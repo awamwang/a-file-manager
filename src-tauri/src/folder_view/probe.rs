@@ -96,11 +96,13 @@ fn probe_ds_store(path: &str) -> Option<DsStoreProbe> {
 
 /// Capture raw OS view configuration for `path` so a fixture can be recorded for the
 /// feature-2 decoders. Safe + read-only; never called on the normal navigation path.
-#[tauri::command]
-pub fn folder_view_probe_system(path: String) -> SystemProbe {
+/// The `#[tauri::command]` wrapper lives in `mod.rs` — Tauri's generated `__cmd__*`
+/// helper items are resolved in the module `generate_handler!` references, so a command
+/// re-exported from a submodule via `pub use` would not resolve.
+pub(crate) fn probe_system_view(path: String) -> SystemProbe {
     let mut notes = vec![
         "Feature 2 decoding is deferred: capture raw bytes here, validate the layout, \
-         then implement the decoders in folder_view::system::folder_view_read_system."
+         then implement the decoders in folder_view::system::decode_system_view."
             .to_string(),
     ];
     if cfg!(windows) {

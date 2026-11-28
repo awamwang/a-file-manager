@@ -9,13 +9,13 @@
 //! Windows Shell Bags `Sort`/`Mode`/`ColInfo` (REG_BINARY, reverse-engineered FMTID+PID
 //! encoding walked via BagMRU) and macOS `.DS_Store` (a B-tree). Those decoders must be
 //! validated against captured fixtures on the real OS before they can be trusted, so
-//! they are deliberately NOT implemented here — `folder_view_read_system` returns `None`
-//! (the frontend falls back to global default) rather than shipping a guessed mapping
-//! that would mislabel folders. The safe, deterministic piece that IS implemented and
-//! unit-tested is the `desktop.ini` `[ViewState]` text reader below, which future work
-//! will combine with the binary decoders.
-
-use super::store::FolderView;
+//! they are deliberately NOT implemented here — the `folder_view_read_system` command
+//! (a thin wrapper defined in `mod.rs`, because Tauri resolves a command's generated
+//! `__cmd__*` helpers in the module `generate_handler!` references, not across a
+//! `pub use`) returns `None` (the frontend falls back to global default) rather than
+//! shipping a guessed mapping that would mislabel folders. The safe, deterministic piece
+//! that IS implemented and unit-tested is the `desktop.ini` `[ViewState]` text reader
+//! below, which future work will combine with the binary decoders.
 
 /// Keys AFM cares about from a `desktop.ini [ViewState]` section (all optional).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -100,18 +100,17 @@ pub(crate) fn decode_ini_text(bytes: &[u8]) -> Option<String> {
     }
 }
 
-/// Frontend seam (feature 2). Returns `None` today across all hosts — see the module
-/// doc for why the binary decoders are deferred instead of guessed. Once fixtures are
-/// captured via `folder_view_probe_system`, fill this to map raw values → `FolderView`.
-#[tauri::command]
-pub fn folder_view_read_system(_path: String) -> Result<Option<FolderView>, String> {
+/// Frontend seam (feature 2), called by the `folder_view_read_system` command in
+/// `mod.rs`. Returns `None` today; this is where the value→`FolderView` mapping goes
+/// once the Shell Bags / `.DS_Store` decoders are validated against captured fixtures.
+pub(crate) fn decode_system_view(_path: &str) -> Option<super::store::FolderView> {
     // TODO(feature-2): decode Windows Shell Bags (BagMRU walk → per-bag `Mode`/
     //   `LogicalViewMode`/`IconSize` for view mode, `Sort` REG_BINARY FMTID+PID for
     //   sort) and macOS `.DS_Store` (`viewOptions` → style + sortKey + descending).
     //   Both are undocumented → validate against fixtures captured by
     //   `folder_view/probe.rs` on a real machine before mapping any value, so we never
     //   mislabel a folder. Until then the frontend falls back to the global default.
-    Ok(None)
+    None
 }
 
 #[cfg(test)]

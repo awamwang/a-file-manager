@@ -20,8 +20,6 @@ mod store;
 mod system;
 
 pub use store::FolderView;
-pub use system::folder_view_read_system;
-pub use probe::folder_view_probe_system;
 
 use store::{clear_entry, read_all_count, read_entry, remove_entry, write_entry};
 use tauri::{AppHandle, Manager};
@@ -61,6 +59,28 @@ pub fn folder_view_clear(app: AppHandle, path: Option<String>) -> Result<usize, 
         }
         None => clear_entry(&dir),
     }
+}
+
+/// Frontend seam (feature 2): read the OS file manager's stored view for `path`.
+/// Returns `None` today on every host — the authoritative values live in undocumented
+/// binaries (Windows Shell Bags, macOS `.DS_Store`) that must be validated against
+/// captured fixtures before any value is mapped, so we never mislabel a folder. The
+/// frontend falls back to the global default. NOTE: this `#[tauri::command]` must be
+/// defined in THIS module (not `system.rs`) — `generate_handler!` resolves the macro's
+/// generated `__cmd__*` sibling in the referenced module, and a `pub use` re-export from
+/// a submodule does not carry those helper items.
+#[tauri::command]
+pub fn folder_view_read_system(path: String) -> Result<Option<FolderView>, String> {
+    // Thin wrapper — the (still-None) decode seam lives in `system.rs`, where the Shell
+    // Bags / `.DS_Store` binary decoders will land once validated against fixtures.
+    Ok(system::decode_system_view(&path))
+}
+
+/// Dev/diagnostic fixture capture for feature 2 (see `probe.rs`). Thin wrapper so the
+/// `#[tauri::command]` helper items land in this module; never called on the nav path.
+#[tauri::command]
+pub fn folder_view_probe_system(path: String) -> probe::SystemProbe {
+    probe::probe_system_view(path)
 }
 
 #[cfg(test)]
