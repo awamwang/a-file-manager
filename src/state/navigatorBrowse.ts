@@ -56,6 +56,7 @@ import {
   refreshDrill,
 } from "./navigatorDrill.ts";
 import { showHiddenItems } from "./showHidden/index.ts";
+import { forgetTabScrolls } from "./navigatorTabScroll.ts";
 import {
   commitPinnedPersistence,
   forgetPinnedTabs,
@@ -704,6 +705,7 @@ export async function newNavigatorTab(path?: string): Promise<void> {
 export async function closeNavigatorTab(groupIndex: number): Promise<void> {
   const closing = liveOpenState.value.tabGroups[groupIndex] ?? [];
   forgetPinnedTabs(closing.map((tab) => tab.id));
+  forgetTabScrolls(closing.map((tab) => tab.id));
   const next = openStateAfterCloseGroup(liveOpenState.value, groupIndex);
   liveOpenState.value = next;
   // Closing often activates another group — keep strip responsive (AIA-225).
@@ -731,6 +733,7 @@ export async function closeOtherNavigatorTabs(keepIndex: number): Promise<void> 
     index === keepIndex ? [] : group.map((tab) => tab.id),
   );
   forgetPinnedTabs(closingIds);
+  forgetTabScrolls(closingIds);
   const next = openStateAfterCloseOtherGroups(prev, keepIndex);
   liveOpenState.value = next;
   scheduleOpenStatePersist(false);
@@ -754,6 +757,7 @@ export async function closeNavigatorTabsToRight(groupIndex: number): Promise<voi
     .slice(groupIndex + 1)
     .flatMap((group) => group.map((tab) => tab.id));
   forgetPinnedTabs(closingIds);
+  forgetTabScrolls(closingIds);
   const next = openStateAfterCloseGroupsToRight(prev, groupIndex);
   liveOpenState.value = next;
   scheduleOpenStatePersist(false);
@@ -767,7 +771,9 @@ export async function closeNavigatorTabsToRight(groupIndex: number): Promise<voi
 export async function closeAllNavigatorTabs(): Promise<void> {
   const prev = liveOpenState.value;
   if (!prev.tabGroups.length) return;
-  forgetPinnedTabs(prev.tabGroups.flatMap((group) => group.map((tab) => tab.id)));
+  const closingIds = prev.tabGroups.flatMap((group) => group.map((tab) => tab.id));
+  forgetPinnedTabs(closingIds);
+  forgetTabScrolls(closingIds);
   liveOpenState.value = openStateAfterCloseAllGroups(prev);
   scheduleOpenStatePersist(false);
   void loadDefaultPath();

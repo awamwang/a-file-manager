@@ -33,11 +33,19 @@ assert.match(
 assert.ok(sort.includes("export const sortColumn = ref"));
 assert.ok(sort.includes("export const sortDirection = ref"));
 
-// LC-011 scroll survives a refresh: the list scrollTop is reset to 0 only on navigation
-// (watch(currentPath)), never unconditionally by the file-mutation refresh path.
+// LC-011 scroll survives a refresh: the list scrollTop is reset to 0 only on
+// in-tab navigation (the navigation branch of syncPrimaryScrollForContextChange,
+// fed by watch(currentPath)), never unconditionally by the file-mutation
+// refresh path. Tab switches restore per-tab scroll instead of resetting.
+const syncBody = view.slice(
+  view.indexOf("function syncPrimaryScrollForContextChange("),
+  view.indexOf("function syncPrimaryScrollForContextChange(") + 1600,
+);
+assert.ok(syncBody.length > 0, "syncPrimaryScrollForContextChange must exist");
 assert.match(
-  view,
-  /watch\(currentPath, \(\) => \{[\s\S]*?primaryScrollTop\.value = 0;[\s\S]*?listRoot\.value\.scrollTop = 0;[\s\S]*?\}\);/,
+  syncBody,
+  /primaryScrollTop\.value = 0;[\s\S]*?listRoot\.value\.scrollTop = 0;/,
+  "in-tab navigation must reset the list scroll to top",
 );
 const refreshBody = view.slice(
   view.indexOf("async function refreshListing("),

@@ -127,6 +127,13 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | --- | --- | --- | --- |
 | Network shares in tree (ADR 0026) | STATIC · CARGO | `check-shell-places.mjs` / `check-folder-tree.mjs` (Network root wiring); `navigator/places.rs` `parse_mount_network_filters_to_network_fstypes`, `parse_mount_network_accepts_macos_bare_mount_output` | Windows: Shell Network folder (WS-Discovery) + `net view \\server` for share expansion. macOS/Linux: bare `mount` (macOS rejects `-p`) parsed into mounted smbfs/afpfs/nfs/cifs/webdav volumes, mountpoints with spaces preserved. Unmounted-server Bonjour discovery is deliberately out of scope |
 
+## Navigator view (per-tab scroll memory)
+
+| Behavior | Layers | Gate / test | Notes |
+| --- | --- | --- | --- |
+| 每标签独立滚动位置（运行态 session 内存，不落盘） | STATIC · FE | `check-navigator-tab-scroll.mjs` → `navigator-tab-scroll-checks.ts`（`src/state/navigatorTabScroll.ts` 纯决策 `planTabScroll` 真执行：切标签保存旧/恢复新、标签内导航归零、刷新不动 + 记忆存取/遗忘 + 视图接线针：`watch(currentPath)`/`watch(activeTabId)`/`watch(listing)`、listing 匹配当前路径才落 DOM（防占位内容 clamp 吞深滚动）、`ownerScrollSettled` 未呈现不回写 + `navigatorBrowse` 四条关闭路径 `forgetTabScrolls` + 链接入 `test:navigator-tab-scroll`）；`check-paste-post-state.mjs` LC-011 针脚同步迁移至 `syncPrimaryScrollForContextChange` | 2026-11-28：切换标签恢复该标签上次 scrollTop（同路径双标签互切也生效，走活动标签 watcher）；标签内导航（同 id 换路径）回顶部；F5/重列保持滚动；恢复目标等 listing 就绪后 nextTick 落 DOM，期间防快速连切串位；标签关闭清记忆；跨 WG 切换按 tabId 保留记忆 |
+
+
 ## Navigator view (sort / group)
 
 | Behavior | Layers | Gate / test | Notes |

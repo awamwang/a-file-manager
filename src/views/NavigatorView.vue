@@ -235,6 +235,11 @@ import {
 } from "../state/navigatorTypeFilter";
 import { toastError, toastInfo, toastSuccess } from "../state/toast";
 import {
+  planTabScroll,
+  saveTabScroll,
+} from "../state/navigatorTabScroll";
+import { pathsEqual } from "../state/pathKey";
+import {
   acceptFolderDragOver,
   armOutboundPathsForPress,
   clearOutboundPathsForPress,
@@ -492,6 +497,27 @@ const secondaryViewport = ref({ w: 0, h: 0 });
 /** 大目录窗口化：跟踪滚动位置以切片挂载行。 */
 const primaryScrollTop = ref(0);
 const secondaryScrollTop = ref(0);
+/**
+ * 活动标签 id：切换标签时变化，标签内导航（同标签换路径）不变。
+ * 用于区分「切标签恢复滚动」与「进新目录回顶部」。
+ */
+const activeTabId = computed((): string | null => {
+  const state = liveOpenState.value;
+  const group = state.tabGroups[state.currentTabGroupIndex];
+  const tab = group?.[state.currentTabIndex] ?? group?.[0];
+  return tab?.id ?? null;
+});
+/**
+ * 每标签滚动位置（运行态，session 内存不落盘）：
+ * scrollOwnerTabId = 当前 primaryScrollTop 归属的标签；
+ * pendingScrollTarget = 切标签后待恢复的 scrollTop，listing 就绪（内容足够高）再落 DOM，
+ * 避免对占位内容写深滚动被浏览器 clamp 吞掉；
+ * ownerScrollSettled = 当前 scrollTop 是否已反映归属标签的已呈现内容
+ * （未呈现就切走时不回写，防止把上一个标签的深度串进本标签记忆）。
+ */
+let scrollOwnerTabId: string | null = null;
+let pendingScrollTarget: number | null = null;
+let ownerScrollSettled = false;
 /**
  * 实测网格几何（动态发现，不预设一屏数目）：
  * columns = grid auto-fill 按容器宽度解析后的真实轨道数；rowHeight = 首行真实高度。
@@ -1229,9 +1255,69 @@ function onSecondaryListScroll(event: Event) {
   scheduleViewportIconObservers();
 }
 
-watch(currentPath, () => {
+/** listing 指向当前路径时把待恢复的滚动落到 DOM；未就绪则留给 listing watcher 重试。 */
+function maybeApplyPendingTabScroll(): void {
+  if (pendingScrollTarget == null) return;
+  const lst = listing.value;
+  // 无缓存加载中内容是占位块：此刻写深滚动会被 clamp，等 listing 到位。
+  if (!lst) return;
+  if (!pathsEqual(lst.path, currentPath.value)) return;
+  const target = pendingScrollTarget;
+  pendingScrollTarget = null;
+  const ownerAtSchedule = scrollOwnerTabId;
+  void nextTick(() => {
+    if (!listRoot.value) return;
+    // 排程期间又切了标签：本次恢复作废，交给新一轮 maybeApply。
+    if (scrollOwnerTabId !== ownerAtSchedule) return;
+    primaryScrollTop.value = target;
+    listRoot.value.scrollTop = target;
+    ownerScrollSettled = true;
+  });
+}
+
+/**
+ * 活动标签/路径变化后的主栏滚动处置（决策见 planTabScroll）：
+ * 切标签 → 保存旧标签位置、恢复新标签位置；标签内导航 → 回顶部；刷新 → 不动。
+ */
+function syncPrimaryScrollForContextChange(pathChanged: boolean): void {
+  const plan = planTabScroll({
+    prevOwnerTabId: scrollOwnerTabId,
+    nextOwnerTabId: activeTabId.value,
+    pathChanged,
+  });
+  if (plan.kind === "none") return;
+  if (plan.kind === "tabSwitch") {
+    // 只回写已呈现内容的标签：加载中切走时保留其原有记忆，不串入旧标签深度。
+    if (plan.saveTabId && ownerScrollSettled) {
+      saveTabScroll(
+        plan.saveTabId,
+        listRoot.value ? listRoot.value.scrollTop : primaryScrollTop.value,
+      );
+    }
+    scrollOwnerTabId = plan.restoreTabId;
+    pendingScrollTarget = plan.restoreScrollTop;
+    ownerScrollSettled = false;
+    maybeApplyPendingTabScroll();
+    return;
+  }
+  // 标签内导航：进入新目录回顶部（资源管理器惯例）。
+  pendingScrollTarget = null;
+  ownerScrollSettled = true;
   primaryScrollTop.value = 0;
   if (listRoot.value) listRoot.value.scrollTop = 0;
+}
+
+watch(currentPath, (next, prev) => {
+  syncPrimaryScrollForContextChange(next !== prev);
+});
+
+// 同路径双标签互切不会触发 currentPath watcher：单独盯活动标签变化。
+watch(activeTabId, () => {
+  syncPrimaryScrollForContextChange(false);
+});
+
+watch(listing, () => {
+  maybeApplyPendingTabScroll();
 });
 
 // 折叠组/切换分组字段会让内容总高骤缩：浏览器 clamp 滚动条之前，
