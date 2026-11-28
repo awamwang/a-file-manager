@@ -178,8 +178,14 @@ pub fn file_ops_create_shortcuts(
 
 #[cfg(test)]
 mod tests {
-    use super::{create_shortcuts, read_shortcut_target, shortcut_file_name};
+    use super::shortcut_file_name;
+    // The symlink round-trip test below is Unix-only; importing these unconditionally
+    // leaves them unused (→ warning) on Windows builds where that test is cfg'd out.
+    #[cfg(not(windows))]
+    use super::{create_shortcuts, read_shortcut_target};
+    #[cfg(not(windows))]
     use crate::file_ops::NameConflict;
+    #[cfg(not(windows))]
     use std::fs;
 
     #[cfg(windows)]
