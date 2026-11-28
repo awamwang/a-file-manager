@@ -1022,8 +1022,12 @@
           "description": "永久刪除操作前徵求確認"
         },
         "perPathOverridesEnabled": {
-          "title": "按路徑覆蓋",
-          "description": "允許按路徑的瀏覽預設值覆蓋組/全域性設定"
+          "title": "每個資料夾記憶檢視",
+          "description": "開啟資料夾時套用其已儲存的檢視（模式 + 排序），可在資料夾屬性的檢視面板儲存"
+        },
+        "navigatorLoadSystemView": {
+          "title": "載入系統檢視設定",
+          "description": "開啟資料夾時讀取系統檔案管理員已存的檢視（模式 + 排序）並直接生效（Windows Shell Bags / desktop.ini，macOS .DS_Store）"
         },
         "providerPreloadKnowledge": {
           "title": "預載入知識庫 Provider",
@@ -1720,6 +1724,12 @@
     "hidden": "隱藏",
     "attributes": "屬性",
     "applyAttributes": "應用",
+    "viewConfig": "檢視",
+    "viewMode": "檢視模式",
+    "viewSort": "排序依據",
+    "viewSave": "儲存此資料夾的檢視",
+    "viewSaved": "已儲存資料夾檢視",
+    "resize": "調整屬性面板寬度",
     "attributesSaved": "屬性已更新",
     "kindFolder": "資料夾",
     "kindFile": "檔案",

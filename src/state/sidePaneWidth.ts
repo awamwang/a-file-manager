@@ -16,12 +16,17 @@ export const SIDE_PANE_MIN_WORKSPACE = 280;
 export const DEFAULT_PREVIEW_PANE_WIDTH = 352;
 /** Matches prior CSS `width: min(20rem, …)` default. */
 export const DEFAULT_DETAILS_PANE_WIDTH = 320;
+/** ADR 0033: prior properties drawer `width: min(24rem, …)` default. */
+export const DEFAULT_PROPERTIES_PANE_WIDTH = 384;
 
 const PREVIEW_STORAGE_KEY = "afm.previewPaneWidth";
 const DETAILS_STORAGE_KEY = "afm.detailsPaneWidth";
+const PROPERTIES_STORAGE_KEY = "afm.propertiesPaneWidth";
 
 export const previewPaneWidth = ref(DEFAULT_PREVIEW_PANE_WIDTH);
 export const detailsPaneWidth = ref(DEFAULT_DETAILS_PANE_WIDTH);
+/** ADR 0033: properties panel is left-drag resizable (right edge pinned). */
+export const propertiesPaneWidth = ref(DEFAULT_PROPERTIES_PANE_WIDTH);
 
 export function clampSidePaneWidth(
   width: number,
@@ -94,5 +99,23 @@ export function setPreviewPaneWidth(width: number, viewportWidth?: number): numb
 export function setDetailsPaneWidth(width: number, viewportWidth?: number): number {
   const next = applyDetailsPaneWidth(width, viewportWidth);
   writeStored(DETAILS_STORAGE_KEY, next, DEFAULT_DETAILS_PANE_WIDTH);
+  return next;
+}
+
+export function loadPropertiesPaneWidth(): number {
+  const next = readStored(PROPERTIES_STORAGE_KEY, DEFAULT_PROPERTIES_PANE_WIDTH);
+  propertiesPaneWidth.value = next;
+  return next;
+}
+
+export function applyPropertiesPaneWidth(width: number, viewportWidth?: number): number {
+  const next = clampSidePaneWidth(width, DEFAULT_PROPERTIES_PANE_WIDTH, viewportWidth);
+  propertiesPaneWidth.value = next;
+  return next;
+}
+
+export function setPropertiesPaneWidth(width: number, viewportWidth?: number): number {
+  const next = applyPropertiesPaneWidth(width, viewportWidth);
+  writeStored(PROPERTIES_STORAGE_KEY, next, DEFAULT_PROPERTIES_PANE_WIDTH);
   return next;
 }

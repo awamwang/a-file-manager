@@ -13,6 +13,26 @@ import {
   type VirtualEntryInfo,
 } from "../../state/virtualEntryInfo.ts";
 import type { PreviewLinkInfo } from "./PreviewPane.vue";
+import {
+  navigatorViewMode,
+  NAVIGATOR_VIEW_MODES,
+  viewModeLabelKey,
+} from "../../state/navigatorViewMode.ts";
+import {
+  sortColumn,
+  sortDirection,
+  NAVIGATOR_SORT_COLUMNS,
+  sortColumnLabelKey,
+} from "../../state/navigatorSort.ts";
+import { saveCurrentFolderView } from "../../state/folderViewMemory.ts";
+import {
+  propertiesPaneWidth,
+  loadPropertiesPaneWidth,
+  applyPropertiesPaneWidth,
+  setPropertiesPaneWidth,
+  SIDE_PANE_MIN_WIDTH,
+  SIDE_PANE_MAX_WIDTH,
+} from "../../state/sidePaneWidth.ts";
 
 export type EntryStat = {
   name: string;
@@ -241,10 +261,83 @@ async function applyAttributes() {
   }
 }
 
+// ADR 0033 — per-folder view memory: the panel edits the SAME live refs the nav
+// toolbar dropdowns bind (navigatorViewMode / sortColumn / sortDirection), so the
+// two are same-source linked. Save writes those to this folder's memory entry only.
+const savingView = ref(false);
+const resizing = ref(false);
+let resizeStartX = 0;
+let resizeStartWidth = 0;
+
+const showViewConfig = computed(
+  () => Boolean(stat.value && stat.value.kind === "dir" && !virtualInfo.value),
+);
+
+async function saveView() {
+  if (!props.path) return;
+  savingView.value = true;
+  error.value = null;
+  try {
+    await saveCurrentFolderView(props.path);
+    toastSuccess(t("properties.viewSaved"));
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    savingView.value = false;
+  }
+}
+
+function onResizeStart(event: PointerEvent) {
+  resizing.value = true;
+  resizeStartX = event.clientX;
+  resizeStartWidth = propertiesPaneWidth.value;
+  const target = event.currentTarget;
+  if (target instanceof HTMLElement) target.setPointerCapture(event.pointerId);
+  window.addEventListener("pointermove", onResizeMove);
+  window.addEventListener("pointerup", onResizeEnd);
+  window.addEventListener("pointercancel", onResizeEnd);
+}
+
+function onResizeMove(event: PointerEvent) {
+  if (!resizing.value) return;
+  // Left-edge splitter on a right drawer: drag left widens; right edge stays pinned.
+  const delta = resizeStartX - event.clientX;
+  applyPropertiesPaneWidth(resizeStartWidth + delta, window.innerWidth);
+}
+
+function onResizeEnd() {
+  if (!resizing.value) return;
+  resizing.value = false;
+  window.removeEventListener("pointermove", onResizeMove);
+  window.removeEventListener("pointerup", onResizeEnd);
+  window.removeEventListener("pointercancel", onResizeEnd);
+  setPropertiesPaneWidth(propertiesPaneWidth.value, window.innerWidth);
+}
+
+function onSplitterKey(event: KeyboardEvent) {
+  const step = event.shiftKey ? 32 : 8;
+  if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    setPropertiesPaneWidth(propertiesPaneWidth.value + step, window.innerWidth);
+  } else if (event.key === "ArrowRight") {
+    event.preventDefault();
+    setPropertiesPaneWidth(propertiesPaneWidth.value - step, window.innerWidth);
+  } else if (event.key === "Home") {
+    event.preventDefault();
+    setPropertiesPaneWidth(SIDE_PANE_MIN_WIDTH, window.innerWidth);
+  } else if (event.key === "End") {
+    event.preventDefault();
+    setPropertiesPaneWidth(SIDE_PANE_MAX_WIDTH, window.innerWidth);
+  }
+}
+
 watch(
   () => [props.open, props.path, props.entry] as const,
   ([open]) => {
-    if (open) void load();
+    if (open) {
+      loadPropertiesPaneWidth();
+      void load();
+    }
   },
   { immediate: true },
 );
@@ -258,7 +351,22 @@ watch(
       role="presentation"
       @click.self="emit('close')"
     >
-      <aside class="props-panel fluent-surface" role="dialog" :aria-label="t('properties.title')">
+      <aside
+        class="props-panel fluent-surface"
+        role="dialog"
+        :aria-label="t('properties.title')"
+        :style="{ width: `${propertiesPaneWidth}px` }"
+      >
+        <div
+          class="side-pane-splitter"
+          :class="{ 'side-pane-splitter--active': resizing }"
+          role="separator"
+          aria-orientation="vertical"
+          tabindex="0"
+          :aria-label="t('properties.resize')"
+          @pointerdown="onResizeStart"
+          @keydown="onSplitterKey"
+        ></div>
         <header class="props-head">
           <h2>{{ t("properties.title") }}</h2>
           <button type="button" class="fluent-control" :aria-label="t('common.dismiss')" @click="emit('close')">
@@ -340,6 +448,46 @@ watch(
               </div>
             </li>
           </ul>
+          <section v-if="showViewConfig" class="props-view">
+            <h3 class="props-view-title">{{ t("properties.viewConfig") }}</h3>
+            <div class="props-view-group">
+              <span class="props-label">{{ t("properties.viewMode") }}</span>
+              <div class="props-view-chips">
+                <button
+                  v-for="mode in NAVIGATOR_VIEW_MODES"
+                  :key="mode"
+                  type="button"
+                  class="fluent-control props-view-chip"
+                  :class="{ 'props-view-chip--active': navigatorViewMode === mode }"
+                  @click="navigatorViewMode = mode"
+                >
+                  {{ t(viewModeLabelKey(mode)) }}
+                </button>
+              </div>
+            </div>
+            <div class="props-view-group">
+              <span class="props-label">{{ t("properties.viewSort") }}</span>
+              <div class="props-view-inline">
+                <select v-model="sortColumn" class="fluent-control" :aria-label="t('properties.viewSort')">
+                  <option v-for="col in NAVIGATOR_SORT_COLUMNS" :key="col" :value="col">
+                    {{ t(sortColumnLabelKey(col)) }}
+                  </option>
+                </select>
+                <select v-model="sortDirection" class="fluent-control" :aria-label="t('chrome.groupBy')">
+                  <option value="asc">{{ t("chrome.sortAscending") }}</option>
+                  <option value="desc">{{ t("chrome.sortDescending") }}</option>
+                </select>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="fluent-control props-view-save"
+              :disabled="savingView"
+              @click="saveView"
+            >
+              {{ savingView ? t("common.loading") : t("properties.viewSave") }}
+            </button>
+          </section>
         </template>
       </aside>
     </div>
@@ -357,7 +505,10 @@ watch(
 }
 
 .props-panel {
+  position: relative;
   width: min(24rem, 100%);
+  min-width: 15rem;
+  max-width: 100%;
   height: 100%;
   padding: 0;
   border-radius: 0;
@@ -480,6 +631,80 @@ watch(
 }
 
 .props-apply {
+  align-self: flex-start;
+}
+
+/* ADR 0033: left-edge drag splitter (mirrors PreviewPane / DetailsPane). */
+.side-pane-splitter {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  background: transparent;
+  z-index: 1;
+}
+
+.side-pane-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 100%;
+  background: transparent;
+}
+
+.side-pane-splitter:hover::after,
+.side-pane-splitter:focus-visible::after,
+.side-pane-splitter--active::after {
+  background: var(--fluent-color-fill-accent);
+}
+
+.props-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-sm);
+  padding: var(--fluent-space-md) var(--fluent-space-lg);
+  border-top: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+}
+
+.props-view-title {
+  margin: 0;
+  font-size: var(--fluent-font-size-caption);
+  font-weight: var(--fluent-font-weight-semibold);
+  text-transform: uppercase;
+  color: var(--fluent-color-text-secondary);
+}
+
+.props-view-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-xs);
+}
+
+.props-view-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fluent-space-xs);
+}
+
+.props-view-chip {
+  font-size: var(--fluent-font-size-caption);
+}
+
+.props-view-chip--active {
+  border-color: var(--fluent-color-fill-accent);
+  color: var(--fluent-color-fill-accent);
+}
+
+.props-view-inline {
+  display: flex;
+  gap: var(--fluent-space-sm);
+}
+
+.props-view-save {
   align-self: flex-start;
 }
 </style>

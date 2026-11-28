@@ -282,6 +282,21 @@ fn migrate_step(
             notes.push("Added core.openTool.* enabled/path pairs for ten new open tools (schema v19)".to_string());
             Ok(())
         }
+        (19, 20) => {
+            // ADR 0033: additive. Reuses the dormant power.perPathOverridesEnabled
+            // as the per-folder view memory toggle (stored value untouched — no
+            // special handling); backfills feature 2's navigatorLoadSystemView.
+            // Also backfills the navigator type-filter category ↔ extension
+            // override config (Settings → File types; "" = built-in defaults).
+            for (key, value) in default_document().values {
+                values.entry(key).or_insert(value);
+            }
+            notes.push(
+                "Added power.navigatorLoadSystemView and core.typeCategoryExtensions (schema v20)"
+                    .to_string(),
+            );
+            Ok(())
+        }
         _ => Err(format!("No migration path from {from} → {to}")),
     }
 }
@@ -445,6 +460,33 @@ mod tests {
         let result = migrate_to_latest(&raw).unwrap();
         assert_eq!(
             result.document.values.get("core.openTool.vlc.enabled"),
+            Some(&json!(false))
+        );
+    }
+
+    #[test]
+    fn migrates_v19_to_v20_adding_load_system_view() {
+        let raw = json!({ "version": 19, "values": {} });
+        let result = migrate_to_latest(&raw).unwrap();
+        assert_eq!(result.from_version, 19);
+        assert_eq!(result.to_version, SETTINGS_SCHEMA_VERSION);
+        assert_eq!(
+            result.document.values.get("power.navigatorLoadSystemView"),
+            Some(&json!(false))
+        );
+    }
+
+    #[test]
+    fn migration_v20_does_not_touch_existing_per_path_override_value() {
+        // ADR 0033 reuses the key but leaves a stored value untouched (no special
+        // handling of the historical placeholder).
+        let raw = json!({
+            "version": 19,
+            "values": { "power.perPathOverridesEnabled": false }
+        });
+        let result = migrate_to_latest(&raw).unwrap();
+        assert_eq!(
+            result.document.values.get("power.perPathOverridesEnabled"),
             Some(&json!(false))
         );
     }

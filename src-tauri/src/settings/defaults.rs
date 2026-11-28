@@ -623,14 +623,27 @@ pub(crate) fn raw_setting_definitions() -> Vec<SettingDefinition> {
             None,
             json!(true),
         ),
+        // ADR 0033: dormant placeholder repurposed as the per-folder view memory
+        // toggle. Default left `true` — with active-save semantics the mapping
+        // starts empty, so an existing `true` neither writes anything nor changes
+        // behaviour until the user explicitly saves a folder view.
         def(
             "power.perPathOverridesEnabled",
             SettingsTier::Power,
-            "Per-path overrides",
-            "Allow per-path navigator defaults to override group/global",
+            "Per-folder view memory",
+            "Apply each folder's saved view (mode + sort) when opening it; save from the folder's properties view panel",
             SettingValueKind::Boolean,
             None,
             json!(true),
+        ),
+        def(
+            "power.navigatorLoadSystemView",
+            SettingsTier::Power,
+            "Load system view config",
+            "When opening a folder, read the system file manager's stored view (mode + sort) and apply it (Windows Shell Bags / desktop.ini, macOS .DS_Store)",
+            SettingValueKind::Boolean,
+            None,
+            json!(false),
         ),
         def(
             "power.providerPreloadKnowledge",

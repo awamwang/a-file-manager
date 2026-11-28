@@ -1285,8 +1285,12 @@
           "title": "削除前に確認"
         },
         "perPathOverridesEnabled": {
-          "description": "パスごとの閲覧既定値でグループ/全体を上書き可能にする",
-          "title": "パスごとの上書き"
+          "description": "フォルダーを開くとき、保存済みのビュー（モード + 並び替え）を適用します。フォルダーのプロパティにあるビューパネルから保存できます",
+          "title": "フォルダー別にビューを記憶"
+        },
+        "navigatorLoadSystemView": {
+          "description": "フォルダーを開くとき、システムのエクスプローラーが保存したビュー（モード + 並び替え）を読み込んで適用します（Windows Shell Bags / desktop.ini、macOS .DS_Store）",
+          "title": "システムのビュー設定を読み込む"
         },
         "providerPreloadKnowledge": {
           "title": "Knowledge プロバイダーを事前読込",
@@ -1698,6 +1702,12 @@
     "hidden": "隠し",
     "attributes": "属性",
     "applyAttributes": "適用",
+    "viewConfig": "ビュー",
+    "viewMode": "表示モード",
+    "viewSort": "並び替え",
+    "viewSave": "このフォルダーのビューを保存",
+    "viewSaved": "フォルダーのビューを保存しました",
+    "resize": "プロパティパネルの幅を変更",
     "attributesSaved": "属性を更新しました",
     "kindFolder": "フォルダー",
     "kindFile": "ファイル",

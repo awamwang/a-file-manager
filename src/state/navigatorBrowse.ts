@@ -49,6 +49,7 @@ import { readNewTabBehavior } from "./newTabBehavior.ts";
 import { hydrateSettings } from "./settingsHydrate.ts";
 import { recordPathVisit } from "./visitStats.ts";
 import { clearNavigatorFilter } from "./navigatorFilter.ts";
+import { applyFolderViewOnOpen } from "./folderViewMemory.ts";
 import {
   clearDrill,
   drillSurvivesNavigation,
@@ -588,6 +589,8 @@ export async function navigateTo(
         liveOpenState.value = openStateAfterNavigate(liveOpenState.value, warm.path);
         scheduleOpenStatePersist(false);
       }
+      // ADR 0033: apply this folder's remembered/system view (non-blocking, opt-in).
+      void applyFolderViewOnOpen(warm.path, () => epoch === browseEpoch);
       return;
     }
   }
@@ -627,6 +630,8 @@ export async function navigateTo(
       liveOpenState.value = openStateAfterNavigate(liveOpenState.value, result.path);
       scheduleOpenStatePersist(false);
     }
+    // ADR 0033: apply this folder's remembered/system view (non-blocking, opt-in).
+    void applyFolderViewOnOpen(result.path, () => epoch === browseEpoch);
   } catch (err) {
     if (epoch !== browseEpoch) return;
     if (!listing.value) {

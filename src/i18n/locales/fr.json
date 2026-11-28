@@ -1285,8 +1285,12 @@
           "title": "Confirmer avant suppression"
         },
         "perPathOverridesEnabled": {
-          "description": "Autoriser les défauts Explorateur par chemin à remplacer groupe/global",
-          "title": "Remplacements par chemin"
+          "description": "Appliquer la vue enregistrée (mode + tri) à l'ouverture du dossier ; enregistrer depuis le panneau de vue des propriétés du dossier",
+          "title": "Mémoriser la vue par dossier"
+        },
+        "navigatorLoadSystemView": {
+          "description": "À l'ouverture d'un dossier, lire la vue enregistrée par le gestionnaire de fichiers du système (mode + tri) et l'appliquer (Windows Shell Bags / desktop.ini, macOS .DS_Store)",
+          "title": "Charger la vue système"
         },
         "providerPreloadKnowledge": {
           "title": "Précharger le provider knowledge",
@@ -1698,6 +1702,12 @@
     "hidden": "Masqué",
     "attributes": "Attributs",
     "applyAttributes": "Appliquer",
+    "viewConfig": "Affichage",
+    "viewMode": "Mode d'affichage",
+    "viewSort": "Trier par",
+    "viewSave": "Enregistrer l'affichage pour ce dossier",
+    "viewSaved": "Affichage du dossier enregistré",
+    "resize": "Redimensionner le volet des propriétés",
     "attributesSaved": "Attributs mis à jour",
     "kindFolder": "Dossier",
     "kindFile": "Fichier",

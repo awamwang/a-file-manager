@@ -12,6 +12,7 @@ mod extension_host;
 mod favorites;
 mod visit_stats;
 mod file_ops;
+mod folder_view;
 mod knowledge_service;
 mod managed_dependency;
 mod navigator;
@@ -358,6 +359,11 @@ pub fn run() {
                     settings::settings_schema_get,
                     settings::settings_get,
                     settings::settings_set,
+                    folder_view::folder_view_save,
+                    folder_view::folder_view_load,
+                    folder_view::folder_view_clear,
+                    folder_view::folder_view_read_system,
+                    folder_view::folder_view_probe_system,
                     shortcuts::shortcuts_overrides_get,
                     shortcuts::shortcuts_overrides_set,
                     discovery::discovery_status,

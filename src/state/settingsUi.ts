@@ -97,6 +97,7 @@ const KEY_GROUP: Record<string, SettingsUiGroupId> = {
 
   "power.confirmBeforeDelete": "safety",
   "power.perPathOverridesEnabled": "advanced",
+  "power.navigatorLoadSystemView": "advanced",
   "power.providerPreloadKnowledge": "advanced",
   // ADR 0016：知识服务地址/令牌在设置 → 扩展能力渲染；分组仅供排序/诊断。
   "power.awamKnowledgeServiceUrl": "advanced",

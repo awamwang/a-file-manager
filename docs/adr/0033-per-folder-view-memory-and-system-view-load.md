@@ -1,0 +1,152 @@
+# 每目录视图记忆（集中映射 + 主动保存）+ 加载系统视图配置
+
+Status: **Accepted — feature 1 landed; feature 2 partial** — supersedes the per-folder-hidden-file draft in [../per-directory-view-and-system-view-config-design.md](../per-directory-view-and-system-view-config-design.md). Resolves D1/D2/D4; D3 is **removed** by the move to centralized storage; D5 folded in.
+
+## Implementation status (2026-11-28)
+
+Landed (settings layer + backend store + FE resolution/panel, `vue-tsc` + node gates green):
+- Settings v19→v20 (types/defaults/migrate + 6 locales + `settingsUi`/`glyphs`/`settingsFields`), additive; `perPathOverridesEnabled` repurposed (default untouched), `navigatorLoadSystemView` added.
+- Backend `folder_view` module: `folder-view-memory.json` store (canonical key, atomic, self-version, graceful degrade) + commands `folder_view_save`/`_load`/`_clear` + cargo tests. **Compiles/tested on your machine only** — this sandbox has no crates.io egress.
+- FE: `folderViewCore.ts` (pure memory>system>global) + `folderViewMemory.ts` (non-persisting apply) + `navigateTo` apply-on-open hook + `PropertiesPanel.vue` view section (mode + sort) with Save + reused `side-pane-splitter`.
+- Gate `check-folder-view.mjs` → `folder-view-checks.ts`, wired into the `npm test` chain; coverage-ledger row added.
+
+Deferred / open (do not claim done):
+- **Feature 2 binary decode** — Shell Bags `Sort`/`Mode`/`ColInfo` (REG_BINARY via BagMRU) and macOS `.DS_Store` (B-tree): undocumented, must be validated against captured fixtures on the real OS. `folder_view_read_system` returns `None` today (falls back to global). **Probe capability landed**: `folder_view/probe.rs` exposes the `folder_view_probe_system` command (dumps the folder's `.DS_Store` head bytes + `desktop.ini [ViewState]` raw values + capture notes) and `folderViewMemory.probeSystemView(path)` for the dev console — collect fixtures on a real Mac/Windows, then implement the decoders per the `TODO(feature-2)` in `system.rs`. The safe `desktop.ini [ViewState]` text parser + cross-platform reader already exist (tested).
+- **Dedicated toolbar button + view-menu "save current folder view" entry** — panel Save + shared refs already give same-source linkage; the `AppShell.vue` dropdown items are not yet added (they collide with `check-navigator-sort-group` menu-order needles and need live testing).
+- **Group/columns/icon-size in `FolderView`** (D4 said v1 = mode + sort only).
+
+两个**互相独立**、围绕"某目录打开时用哪个视图"的 Power 设置：
+
+1. **每目录视图记忆**（feature 1）——复用既有休眠键 `power.perPathOverridesEnabled`（此前无消费者）。开启后，AFM 打开目录时**应用**已记忆的每目录视图；用户在**视图配置面板**里点**保存**才把该目录当前视图写入一份**集中路径映射**（不再往目录里写隐藏文件）。
+2. **加载系统视图配置**（feature 2）——新键 `power.navigatorLoadSystemView`。开启后，打开目录时**只读**取回系统资源管理器/Finder 已存的可读视图（视图模式 + 排序）并直接生效。
+
+核心是**优先级模型**与**"当前目录视图"这一份可观察状态**，不是文件格式。
+
+## 决策
+
+- **D1（复用接线）**：feature 1 接管 `power.perPathOverridesEnabled`，不另造平行键。**默认值不动（保持 `true`）**，仅改 title/description 语义。原因见"迁移"：改主动保存后映射初始为空，存量 `true` 也不会触发任何写盘或改变行为，无需特殊处理。
+- **D2（优先级）**：`记忆层 > 系统层 > 全局默认`。
+- **D4（首版范围）**：feature 1 保存/应用与 feature 2 读取，**首版只覆盖"视图模式 + 排序（字段+方向）"**。`FolderView` 预留 group/columns/icon-size/bounds 字段位，v1 不写不读。
+- **D3（取消）**：不再写目录内隐藏文件，非 Windows 属性隐藏问题（`attrs.rs:67-76` 恒 `false`）随集中存储消失，无需点号名约定或列表过滤。
+- **D5**：v1 不记录手动图标坐标 / 窗口 bounds，只记视图模式与排序（由 D4 界定）。
+- **触发方式**：**主动保存**，非自动记录。去掉了"每次变更去抖写盘 / 污染每个浏览过目录"的整块风险。
+
+## 存储模型：集中路径映射
+
+- 位置：AppData / config 目录下**独立文件** `folder-view-memory.json`，**自带小版本号**，独立于 `SETTINGS_SCHEMA_VERSION`。
+- **为什么不塞 `settings.json`**：`sanitize.rs` 按 `definitions` 逐 key 校验，动态路径 key 不在声明内会被丢弃；且会把大 map 混进 flat 设置，污染备份/导出/迁移阶梯。→ 独立文件 = AFM 的第二个持久化存储，但干净。
+- 结构：
+  ```
+  { "version": 1,
+    "entries": {
+      "<canonical-abs-path>": { "viewMode": "...", "sortColumn": "...", "sortDirection": "..." }
+    } }
+  ```
+- key 用**规范化绝对路径**：复用现有 `assert_os_path` 口径统一大小写、尾分隔符、盘符、UNC、符号链接/junction 解析，避免同目录多 key。
+- **性能**：载入内存成 `HashMap`，查表 O(1)、开目录零额外 IO；比每目录隐藏文件更快。主动保存是低频显式动作，全量原子重写（临时名→改名，复用 `safe_io`）在几千条内毫秒级；超量再评估 SQLite/KV。**真正的取舍是路径身份**（目录改名/移动→条目失效），非性能。
+- 容量：提供"清除全部记忆"；孤儿条目（目录已删）自然失效、可随清除回收。
+
+## 领域模型：一份"当前目录视图"状态
+
+`FolderView`（v1 只前 3 字段有值）：
+
+```
+FolderView {
+  view_mode:      NavigatorViewMode
+  sort_column:    SortColumn
+  sort_direction: SortDirection
+  // 预留：group_by / group_direction / details_columns / icon_size / bounds
+  source:         Default | System | Memory
+}
+```
+
+目录 `P` 打开时的解析（设置决定哪些层参与，顺序固定）：
+
+```
+1. 全局默认            core.navigator*（恒在）
+2. 系统层（feature 2 开且平台可读）  Windows Shell Bags + desktop.ini；macOS .DS_Store
+3. 记忆层（feature 1 开且映射命中）  folder-view-memory.json[P]（最高）
+```
+
+解析结果写入**当前目录视图**这一份 reactive 状态（现有 `navigatorViewMode.ts:58`、`navigatorSort.ts:84-96` 的模块级 ref，改为每次导航被解析结果覆盖）。**导航栏视图菜单 / 排序下拉 / 视图配置面板都双向绑定同一份状态**——任一改动即时反映到其余两处；只有"保存"落盘到映射。这把"单例改按路径"的重构收敛为：单例继续作为"当前视图"存在，只是变为路径感知 + 可观察。
+
+## Feature 1 —— 视图配置面板 + 主动保存
+
+- **面板**：在 `src/components/navigator/PropertiesPanel.vue` 现有属性区**下方**新增"视图配置"段（复用其 `path`/`open`/`saving` 契约）。v1 项：视图模式、排序字段、排序方向。
+- **入口**：导航栏加按钮 → 打开该属性面板（带视图配置）。
+- **保存（同源两处）**：① 面板内"保存"；② 导航栏视图菜单里"保存当前文件夹视图"。两者调用同一后端 action，把当前 `FolderView` 按 `canonicalPath` 写入 `folder-view-memory.json`。
+- **响应式布局**：`PropertiesPanel.vue` 采用既有 `side-pane-splitter` 配方（见 `PreviewPane.vue:100-131`、`DetailsPane.vue:222-330`）——左边缘拖拽加宽（`resizeStartX` + pointer capture）、`SIDE_PANE_MIN_WIDTH` clamp、`onSplitterKey` 键盘可调、宽度持久化。面板本在右侧，右边界天然固定。
+
+## Feature 2 —— 加载系统视图配置（只读）
+
+读稳写脆 → **只读、开目录一次性生效、不回写系统**。
+
+- Windows：`HKCU\...\Shell\Bags`（+ 镜像）经 `BagMRU` 路径→bag，解 `Mode`/`LogicalViewMode`/`IconSize` → 视图模式，`Sort`(REG_BINARY) → 排序字段+方向；`desktop.ini [ViewState]` 存在时按目录自身意图优先。私有二进制、best-effort，解不出即忽略回退。依赖 `Win32_UI_Shell`/`_System_Registry`（Cargo 已开）。
+- macOS：解析 `.DS_Store`（view style + sortKey + 方向）。需**新增** `.DS_Store`/B-tree plist 解析。best-effort，未知记录忽略。
+- 门控：新增 `PlatformCapabilities.system_view_config_readable`（遵循"不散落 `#[cfg]`"）。失败/锁定/缺 bag/非 NTFS/网络路径 → 静默回退，绝不阻塞导航。
+
+## Settings 变更（v19 → v20，纯加性）
+
+1. `types.rs:7`：`SETTINGS_SCHEMA_VERSION` `19` → `20`。
+2. `defaults.rs`：
+   - `power.perPathOverridesEnabled`（626-634）：**默认 `true` 不动**，仅改 title/description 为"每目录视图记忆"语义。
+   - 新增 `power.navigatorLoadSystemView`（Power / Boolean / 默认 `false`）。
+3. `migrate.rs`：新增 `(19, 20)` 分支——**只 `or_insert` 补齐新键默认**，无强制翻转（历史值不特殊处理）。
+
+## 迁移代码
+
+`migrate.rs` `migrate_step` 内新增（紧邻 `(18, 19)` 之后）：
+
+```rust
+(19, 20) => {
+    // ADR 0033：加性。复用既有 power.perPathOverridesEnabled（值不动）作为
+    // "每目录视图记忆"应用开关；新增 feature 2 的 navigatorLoadSystemView。
+    // 无历史值特殊处理——主动保存使映射初始为空，存量 true 也不触发任何写盘。
+    for (key, value) in default_document().values {
+        values.entry(key).or_insert(value);
+    }
+    notes.push("Added power.navigatorLoadSystemView (schema v20)".to_string());
+    Ok(())
+}
+```
+
+`defaults.rs` 两处：
+
+```rust
+// 复用：默认与 tier 不动，只改文案（语义从"休眠占位"变为"应用已记忆的每目录视图"）
+def(
+    "power.perPathOverridesEnabled",
+    SettingsTier::Power,
+    "Per-folder view memory",
+    "Apply each folder's saved view (mode + sort) when opening it; save via the view panel in folder properties",
+    SettingValueKind::Boolean,
+    None,
+    json!(true),
+),
+// 新增
+def(
+    "power.navigatorLoadSystemView",
+    SettingsTier::Power,
+    "Load system view config",
+    "When opening a folder, read the system file manager's stored view (mode + sort) and apply it (Windows Shell Bags / desktop.ini, macOS .DS_Store)",
+    SettingValueKind::Boolean,
+    None,
+    json!(false),
+),
+```
+
+## Consequences
+
+- **撤销了上一版的"强制 `true→false`"非加性动作**：改主动保存 + 空映射后，存量 `true` 不再导致升级即写盘，符合"历史开关值不特殊处理"。
+- **集中映射的固有取舍 = 路径身份**：目录移动/重命名后条目失效；靠统一 `canonicalize` 降低 key 分裂。若日后要"跟随目录移动"，需引入 file-id/journal ref 方案，另议。
+- **第二个持久化存储**：`folder-view-memory.json` 独立版本、独立原子写，**不进 `migrate.rs`**（与 settings 不同存储）。
+- **最大改动在 FE**：`navigatorViewMode.ts`/`navigatorSort.ts`/`applySessionSettings.ts` 从"全局 hydrate 一次"改为路径感知的"当前目录视图"observable，供菜单 + 下拉 + 面板双向绑定。
+- **i18n parity**：新键 `power.navigatorLoadSystemView` 必须加到全部 6 locale（en/zh-CN/zh-TW/ja/de/fr），否则 `test:i18n`（key 数×6）挂。改 `perPathOverridesEnabled` title/description 文本不破坏 parity（只增删 key 才破）。
+- **gate 针（AGENTS.md gotcha）**：`perPathOverridesEnabled` 被 `settingsFields.ts:39`、`settingsUi.ts:99`（advanced）、`glyphs.ts:600`（flash）引用；新键需登记进这三处。若某 `check-*.mjs` grep 了改动的 title/description 字面串，**同改针**——先 `rg scripts/` 确认。面板新增按钮/保存项的 class 名若被 fluent 门禁断言，同步补。
+- **feature 2 依赖**：`.DS_Store` 解析器需新增（Cargo 目前无）；Bags `Sort`/`Mode` 私有格式跨版本可能误读，best-effort + 版本门控。
+- **行为基线（ADR 0025）**：cargo 覆盖 (a) `folder-view-memory.json` 写读回环 + canonicalize 归一；(b) 记忆>系统>全局在开关各 on/off 下解析；(c) 目录已删/空映射的读取回退全局；(d) 19→20 迁移带出新键默认 `false` 且不动 `perPathOverridesEnabled`。Windows 用离线捕获的 `Sort`/`Mode` 字节确定性断言，真实注册表 `#[ignore]`；macOS 用 `.DS_Store` fixture。新 Tauri 命令（如 `save_folder_view`/`load_folder_view`/`read_system_view_config`）加 FE↔BE 名一致静态门禁。无 e2e。
+
+## 未决 / 后续
+
+- feature 1 是否扩展到分组/列/图标尺寸（扩 `FolderView` + feature 2 解码）；feature 2 是否给"只取视图 / 只取排序"细粒度开关——留首版落地后评估。
+- 面板是否也放"重置此目录记忆 / 清除全部记忆"入口（映射已有回收语义，建议 v1 附一个"清除全部"）。

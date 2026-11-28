@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * ADR 0033 — reactive wrappers over the per-folder view store + platform read.
+ *
+ * Pure resolution lives in `folderViewCore.ts` (gate-tested). This file owns the
+ * Tauri invoke calls and the direct (non-persisting) application to the current
+ * view refs. Applying writes the refs WITHOUT calling `settings_set`, so a per-folder
+ * view never mutates the global default — that is the whole point of the feature.
+ */
+
+import { invoke } from "@tauri-apps/api/core";
+import { navigatorViewMode } from "./navigatorViewMode.ts";
+import { sortColumn, sortDirection } from "./navigatorSort.ts";
+import { getCachedSettingsValues } from "./settingsHydrate.ts";
+import {
+  resolveFolderView,
+  globalViewFromValues,
+  type FolderView,
+  type ResolvedView,
+} from "./folderViewCore.ts";
+
+interface ViewToggles {
+  applyMemory: boolean;
+  applySystem: boolean;
+}
+
+function readToggles(values: Record<string, unknown>): ViewToggles {
+  return {
+    applyMemory: values["power.perPathOverridesEnabled"] === true,
+    applySystem: values["power.navigatorLoadSystemView"] === true,
+  };
+}
+
+async function loadFolderView(path: string): Promise<FolderView | null> {
+  try {
+    return (await invoke<FolderView | null>("folder_view_load", { path })) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function readSystemView(path: string): Promise<FolderView | null> {
+  try {
+    return (await invoke<FolderView | null>("folder_view_read_system", { path })) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Persist the CURRENT on-screen view for `path` (the panel / menu Save action). */
+export async function saveCurrentFolderView(path: string): Promise<void> {
+  const view: FolderView = {
+    viewMode: navigatorViewMode.value,
+    sortColumn: sortColumn.value,
+    sortDirection: sortDirection.value,
+  };
+  await invoke("folder_view_save", { path, view });
+}
+
+/** Drop one folder's memory, or all of it when `path` is omitted. */
+export async function clearFolderView(path?: string): Promise<number> {
+  return await invoke<number>("folder_view_clear", { path: path ?? null });
+}
+
+/**
+ * ADR 0033 feature 2 — DEV/diagnostic fixture capture. Not used on the navigation path.
+ * Run from the dev console against a folder whose view you configured in Finder/Explorer
+ * to record the raw `.DS_Store` / `desktop.ini` bytes that the (TODO) decoders need.
+ */
+export async function probeSystemView(path: string): Promise<unknown> {
+  return await invoke("folder_view_probe_system", { path });
+}
+
+/** Push a resolved view into the live refs. Non-persisting by design. */
+export function applyResolvedView(resolved: ResolvedView): void {
+  navigatorViewMode.value = resolved.viewMode;
+  sortColumn.value = resolved.sortColumn;
+  sortDirection.value = resolved.sortDirection;
+}
+
+/**
+ * Resolve the winning view for `path`, or `null` when neither toggle is on
+ * (caller then leaves the global refs untouched). `isActive` guards against a
+ * fast re-navigation applying a now-stale folder's view after an await.
+ */
+export async function applyFolderViewOnOpen(
+  path: string,
+  isActive: () => boolean = () => true,
+): Promise<ResolvedView | null> {
+  const values = getCachedSettingsValues() ?? {};
+  const { applyMemory, applySystem } = readToggles(values);
+  if (!applyMemory && !applySystem) return null;
+
+  const memory = applyMemory ? await loadFolderView(path) : null;
+  const system = applySystem && !memory ? await readSystemView(path) : null;
+  if (!isActive()) return null;
+
+  const resolved = resolveFolderView({
+    global: globalViewFromValues(values),
+    memory,
+    system,
+    applyMemory,
+    applySystem,
+  });
+  applyResolvedView(resolved);
+  return resolved;
+}

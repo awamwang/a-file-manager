@@ -1285,8 +1285,12 @@
           "title": "Vor dem Löschen bestätigen"
         },
         "perPathOverridesEnabled": {
-          "description": "Pfadbezogene Explorer-Standards dürfen Gruppe/Global überschreiben",
-          "title": "Pfadbezogene Überschreibungen"
+          "description": "Beim Öffnen eines Ordners die gespeicherte Ansicht (Modus + Sortierung) anwenden; über den Ansichtsbereich der Ordner-Eigenschaften speichern",
+          "title": "Ordneransicht merken"
+        },
+        "navigatorLoadSystemView": {
+          "description": "Beim Öffnen eines Ordners die vom System-Dateimanager gespeicherte Ansicht (Modus + Sortierung) lesen und anwenden (Windows Shell Bags / desktop.ini, macOS .DS_Store)",
+          "title": "Systemansicht laden"
         },
         "providerPreloadKnowledge": {
           "title": "Knowledge-Provider vorladen",
@@ -1698,6 +1702,12 @@
     "hidden": "Versteckt",
     "attributes": "Attribute",
     "applyAttributes": "Übernehmen",
+    "viewConfig": "Ansicht",
+    "viewMode": "Ansichtsmodus",
+    "viewSort": "Sortieren nach",
+    "viewSave": "Ansicht für diesen Ordner speichern",
+    "viewSaved": "Ordneransicht gespeichert",
+    "resize": "Größe des Eigenschaftsbereichs ändern",
     "attributesSaved": "Attribute aktualisiert",
     "kindFolder": "Ordner",
     "kindFile": "Datei",

@@ -598,6 +598,7 @@ export const SETTINGS_ICON_BY_KEY: Record<string, FluentGlyphId> = {
   "core.discoveryBlacklist": "search",
   "power.confirmBeforeDelete": "shield",
   "power.perPathOverridesEnabled": "flash",
+  "power.navigatorLoadSystemView": "eye",
   "experimental.debugStatusInTitlebar": "bug",
   "experimental.previewPane": "eye",
   "preview.externalProvider": "eye",
