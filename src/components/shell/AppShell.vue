@@ -2337,6 +2337,8 @@ async function onNewNavigatorTab() {
   if (tabDragMoved.value) return;
   await ensureNavigatorRoute();
   await newNavigatorTab();
+  // 新标签打开后，焦点直接落在地址栏，便于立即输入路径跳转。
+  focusAddressBar();
 }
 
 onBeforeMount(() => {
