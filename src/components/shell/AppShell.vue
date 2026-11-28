@@ -4011,6 +4011,23 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
+/* ADR 0034: Alt 引导态。编号徽标替换既有快捷键文本位。 */
+.wg-guide-badge {
+  flex-shrink: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: var(--fluent-color-fill-accent);
+  color: var(--fluent-color-text-on-accent);
+  font-size: var(--fluent-font-size-caption);
+  font-variant-numeric: tabular-nums;
+}
+
 .places-empty {
   margin: 0;
   padding: var(--fluent-space-xs) var(--fluent-space-sm);
@@ -4741,6 +4758,30 @@ onUnmounted(() => {
 .tab-close:hover {
   background: var(--fluent-color-fill-control-pressed);
   opacity: 1;
+}
+
+/* ADR 0034: hold-reveal 引导态。徽标覆盖关闭图标位，不改变标签本体。 */
+.tab--guide .tab-close {
+  visibility: hidden;
+}
+
+.tab-guide-badge {
+  position: absolute;
+  right: var(--fluent-space-sm);
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: var(--fluent-color-fill-accent);
+  color: var(--fluent-color-text-on-accent);
+  font-size: var(--fluent-font-size-caption);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 
 .tab--add {

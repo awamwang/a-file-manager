@@ -1,6 +1,6 @@
 # 快捷键引导：按住修饰键的原地徽标 + settings 总开关
 
-Status: **Accepted**
+Status: **Accepted — v1 landed** — pure core (`src/shortcuts/guideCore.ts`) + hold-reveal controller in AppShell, Ctrl tab badges (cover the close icon), Alt 500ms → work-group menu badges, master switch `power.shortcutGuideEnabled` (settings v21, Shortcuts panel top). Gate `test:shortcut-guide` wired into the `npm test` chain; `vue-tsc` + `cargo test settings::` + i18n parity green.
 
 ## 背景
 

@@ -22,6 +22,7 @@ import {
 import { createListPointerReorder } from "../state/listPointerReorder";
 import { normalizeOpenToolExtensions } from "../state/openToolExtensions";
 import { applyUiChromeFromValues } from "../state/uiChrome";
+import { applyShortcutGuideFromValues } from "../state/shortcutGuide/index.ts";
 import {
   getCachedSettingsDocument,
   getCachedSettingsSchema,
@@ -838,6 +839,7 @@ async function patchValue(key: string, value: unknown) {
     });
     rememberSettingsDocument(document.value);
     applyUiChromeFromValues(document.value.values);
+    applyShortcutGuideFromValues(document.value.values);
     applyAppLocaleFromValues(document.value.values);
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -1234,6 +1236,24 @@ onMounted(() => {
       </div>
 
       <div v-else-if="activeSection === 'shortcuts'" class="fluent-surface shortcuts-panel">
+        <!-- ADR 0034: hold-reveal 引导总开关（分区顶部）。关闭只停引导，快捷键照常。 -->
+        <div class="shortcut-guide-toggle">
+          <div class="shortcut-guide-toggle-text">
+            <span class="title">{{
+              t("settings.fields.power.shortcutGuideEnabled.title")
+            }}</span>
+            <span class="description">{{
+              t("settings.fields.power.shortcutGuideEnabled.description")
+            }}</span>
+          </div>
+          <input
+            type="checkbox"
+            :checked="Boolean(valueOf('power.shortcutGuideEnabled'))"
+            :aria-label="t('settings.fields.power.shortcutGuideEnabled.title')"
+            @change="onBooleanChange('power.shortcutGuideEnabled', $event)"
+          />
+        </div>
+
         <p class="shortcuts-meta">{{ t("shortcuts.meta") }}</p>
 
         <div class="shortcut-toolbar">
@@ -1672,6 +1692,34 @@ onMounted(() => {
 .favorites-meta,
 .open-tools-meta {
   margin: 0 var(--fluent-space-lg) var(--fluent-space-md);
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+}
+
+/* ADR 0034: 快捷键引导总开关（Shortcuts 分区顶部）。 */
+.shortcut-guide-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+  margin: var(--fluent-space-md) var(--fluent-space-lg) var(--fluent-space-md);
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-md);
+  background: var(--fluent-color-fill-control);
+}
+
+.shortcut-guide-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-xxs);
+}
+
+.shortcut-guide-toggle-text .title {
+  font-weight: var(--fluent-font-weight-semibold);
+}
+
+.shortcut-guide-toggle-text .description {
   color: var(--fluent-color-text-secondary);
   font-size: var(--fluent-font-size-caption);
 }

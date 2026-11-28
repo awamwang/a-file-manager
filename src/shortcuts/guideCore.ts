@@ -123,7 +123,11 @@ export function createGuideHoldController(options: {
           state = "pending";
           timer = setTimeout(reveal, revealDelayMs);
         } else if (modifier !== active) {
+          // 另一个修饰键接管：先收起旧引导，再为它重开防误触计时。
           reset(true);
+          active = modifier;
+          state = "pending";
+          timer = setTimeout(reveal, revealDelayMs);
         }
         return;
       }
