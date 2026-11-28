@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -65,6 +65,25 @@ assert.ok(core.includes("export function resolveFolderView"));
 assert.ok(core.includes('return { ...input.global, source: "default" }'), "global fallback present");
 assert.ok(core.includes("source: \"memory\""), "memory precedence branch present");
 assert.ok(core.includes("source: \"system\""), "system precedence branch present");
+
+// 2b. macOS .DS_Store decode readiness (ADR 0033 feature 2)
+const system = read("src-tauri/src/folder_view/system.rs");
+assert.ok(system.includes("parse_ds_store"), "macOS .DS_Store parser must exist in system.rs");
+assert.ok(system.includes("captured_ds_store_fixtures_decode_to_expected_folder_views"),
+  "real .DS_Store fixtures must be pinned by a cargo test");
+assert.ok(system.includes("#[cfg(target_os = \"macos\")]"), "macOS-only decode branch must be gated");
+assert.ok(system.includes("b\"icnv\"" ) && system.includes("b\"Nlsv\"")
+  && system.includes("b\"clmv\"") && system.includes("b\"glyv\""),
+  "all four measured Finder view-style codes must be mapped");
+const readSystem = read("src-tauri/src/folder_view/mod.rs");
+assert.ok(readSystem.includes("system::decode_system_view(&path)"),
+  "folder_view_read_system must delegate to the OS decoder, not a constant None");
+const probe = read("src-tauri/src/folder_view/probe.rs");
+assert.ok(probe.includes("decoders_ready: cfg!(target_os = \"macos\")"),
+  "probe decodersReady must reflect macOS decode availability");
+const fixturesDir = join(root, "src-tauri/src/folder_view/fixtures");
+const fixtures = readdirSync(fixturesDir).filter((f) => f.endsWith(".ds_store"));
+assert.ok(fixtures.length >= 4, `expected at least 4 real .DS_Store fixtures, got ${fixtures.length}`);
 
 // 3. settings surface
 const defaults = read("src-tauri/src/settings/defaults.rs");

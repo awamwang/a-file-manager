@@ -82,6 +82,21 @@ assert.deepEqual(normalizeFolderView({ viewMode: "iconsMedium", sortDirection: "
   sortDirection: "desc",
 });
 
+// --- macOS .DS_Store decoder output vocabulary must survive FE coercion ---
+// The Rust decoder in folder_view/system.rs emits exactly these values for the
+// six captured Finder fixtures; a rename on either side breaks the system layer.
+const decodedFromFixtures = [
+  { viewMode: "iconsLarge", sortColumn: "name" },
+  { viewMode: "list", sortColumn: "name", sortDirection: "asc" },
+  { viewMode: "list", sortColumn: "modified", sortDirection: "desc" },
+  { viewMode: "list", sortColumn: "size", sortDirection: "desc" },
+  { viewMode: "details", sortColumn: "size", sortDirection: "desc" },
+  { viewMode: "content", sortColumn: "name", sortDirection: "asc" },
+];
+for (const decoded of decodedFromFixtures) {
+  assert.deepEqual(normalizeFolderView(decoded), decoded, "decoder vocabulary must be accepted by FE");
+}
+
 // --- global layer built from hydrated settings keys (with defaults) ---
 const fromValues = globalViewFromValues({
   "core.navigatorViewMode": "list",

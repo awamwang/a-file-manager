@@ -65,7 +65,8 @@ export async function clearFolderView(path?: string): Promise<number> {
 /**
  * ADR 0033 feature 2 — DEV/diagnostic fixture capture. Not used on the navigation path.
  * Run from the dev console against a folder whose view you configured in Finder/Explorer
- * to record the raw `.DS_Store` / `desktop.ini` bytes that the (TODO) decoders need.
+ * to record the raw `.DS_Store` / `desktop.ini` bytes. macOS `.DS_Store` decoding is
+ * already fixture-validated; Windows Shell Bags are still deferred.
  */
 export async function probeSystemView(path: string): Promise<unknown> {
   return await invoke("folder_view_probe_system", { path });
