@@ -95,6 +95,11 @@ const routes: RouteRecordRaw[] = [
     component: () => import("../views/SettingsView.vue"),
   },
   {
+    path: "/settings/file-types",
+    name: "settings-file-types",
+    component: () => import("../views/SettingsView.vue"),
+  },
+  {
     path: "/settings/extensions",
     redirect: "/extensions/config",
   },

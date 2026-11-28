@@ -477,6 +477,18 @@ mod tests {
     }
 
     #[test]
+    fn migrates_v19_adds_type_category_extensions() {
+        // Settings → File types: the category ↔ extension override config is
+        // backfilled empty (= built-in defaults).
+        let raw = json!({ "version": 19, "values": {} });
+        let result = migrate_to_latest(&raw).unwrap();
+        assert_eq!(
+            result.document.values.get("core.typeCategoryExtensions"),
+            Some(&json!(""))
+        );
+    }
+
+    #[test]
     fn migration_v20_does_not_touch_existing_per_path_override_value() {
         // ADR 0033 reuses the key but leaves a stored value untouched (no special
         // handling of the historical placeholder).

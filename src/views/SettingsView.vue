@@ -89,6 +89,9 @@ const AboutView = defineAsyncComponent(() => import("./AboutView.vue"));
 const SearchSettingsPanel = defineAsyncComponent(
   () => import("../components/settings/SearchSettingsPanel.vue"),
 );
+const FileTypesSettingsPanel = defineAsyncComponent(
+  () => import("../components/settings/FileTypesSettingsPanel.vue"),
+);
 
 const { t, te, locale } = useI18n();
 const route = useRoute();
@@ -133,6 +136,7 @@ type SettingsSection =
   | SettingsTier
   | "health"
   | "search"
+  | "fileTypes"
   | "shortcuts"
   | "openTools"
   | "about";
@@ -225,6 +229,11 @@ const sections = computed(() => [
     id: "search" as const,
     label: t("settings.sectionSearch"),
     icon: "search" as FluentGlyphId,
+  },
+  {
+    id: "fileTypes" as const,
+    label: t("settings.sectionFileTypes"),
+    icon: "filter" as FluentGlyphId,
   },
   {
     id: "openTools" as const,
@@ -437,6 +446,7 @@ const visibleDefs = computed(() =>
       (def) =>
         activeSection.value !== "health" &&
         activeSection.value !== "search" &&
+        activeSection.value !== "fileTypes" &&
         activeSection.value !== "shortcuts" &&
         activeSection.value !== "openTools" &&
         activeSection.value !== "about" &&
@@ -489,6 +499,7 @@ function isSpecialSettingsPath(path: string) {
   return (
     path.endsWith("/health") ||
     path.endsWith("/discovery") ||
+    path.endsWith("/file-types") ||
     path.endsWith("/shortcuts") ||
     path.endsWith("/favorites") ||
     path.endsWith("/open-tools") ||
@@ -501,6 +512,8 @@ function syncSectionFromRoute() {
     activeSection.value = "health";
   } else if (route.path.endsWith("/discovery")) {
     activeSection.value = "search";
+  } else if (route.path.endsWith("/file-types")) {
+    activeSection.value = "fileTypes";
   } else if (route.path.endsWith("/shortcuts")) {
     activeSection.value = "shortcuts";
   } else if (route.path.endsWith("/favorites")) {
@@ -513,6 +526,7 @@ function syncSectionFromRoute() {
   } else if (
     activeSection.value === "health" ||
     activeSection.value === "search" ||
+    activeSection.value === "fileTypes" ||
     activeSection.value === "shortcuts" ||
     activeSection.value === "openTools" ||
     activeSection.value === "about"
@@ -699,6 +713,12 @@ function selectSection(section: SettingsSection) {
   if (section === "search") {
     if (route.path !== "/settings/discovery") {
       void router.push("/settings/discovery");
+    }
+    return;
+  }
+  if (section === "fileTypes") {
+    if (route.path !== "/settings/file-types") {
+      void router.push("/settings/file-types");
     }
     return;
   }
@@ -954,6 +974,10 @@ onMounted(() => {
           :everything-preferred-saving="savingKey === 'core.everythingPreferred'"
           @update:everything-preferred="onEverythingPreferredChange"
         />
+      </div>
+
+      <div v-else-if="activeSection === 'fileTypes'" class="file-types-slot">
+        <FileTypesSettingsPanel />
       </div>
 
       <div v-else-if="activeSection === 'openTools'" class="fluent-surface open-tools-panel">

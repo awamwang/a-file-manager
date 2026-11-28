@@ -1201,6 +1201,10 @@
           "title": "サブフォルダー展開の深さ",
           "description": "エクスプローラーが 1 つのリストにまとめるサブフォルダーの階層数（1-5）"
         },
+        "typeCategoryExtensions": {
+          "title": "ファイルの種類カテゴリ",
+          "description": "ナビゲーターの種類フィルターにおけるカテゴリと拡張子のマッピング（設定 → ファイルの種類で編集）"
+        },
         "openTool": {
           "vscode": {
             "enabled": {
@@ -1361,6 +1365,7 @@
     "tierPower": "詳細",
     "sectionHealth": "ヘルス",
     "sectionSearch": "検索",
+    "sectionFileTypes": "ファイルの種類",
     "sectionShortcuts": "ショートカット",
     "sectionExtensions": "拡張機能",
     "extensions": {
@@ -1406,6 +1411,15 @@
     "sectionFavorites": "お気に入り",
     "favoritesMeta": "エクスプローラー「AFM のお気に入りに追加」動詞",
     "sectionOpenTools": "開くツール",
+    "fileTypes": {
+      "meta": "ナビゲーターの種類フィルターにおけるカテゴリと拡張子のマッピング。拡張子はカンマまたはスペース区切り。編集したカテゴリのみ固定され、それ以外は内蔵の既定値が使われます。入力欄を空にすると既定値に戻ります。",
+      "categoryHint": "例: png、jpg、webp",
+      "overridden": "カスタマイズ済み",
+      "resetCategory": "リセット",
+      "resetAll": "すべて既定に戻す",
+      "saveFailed": "ファイルの種類マッピングの保存に失敗しました",
+      "saving": "保存中…"
+    },
     "openTools": {
       "meta": "「プログラムから開く」ツール：ドラッグでメニュー順を変更、「有効」にチェック、「設定」で各項目を編集します。パスはまず自動検出、失敗時のみ指定します。",
       "enabled": "有効",

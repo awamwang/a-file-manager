@@ -27,6 +27,7 @@ export const SCHEMA_SETTING_KEYS = [
   "core.navigatorDrillDepth",
   "core.newTabBehavior",
   "core.trackRecentVisits",
+  "core.typeCategoryExtensions",
   "core.openTool.vscode.enabled",
   "core.openTool.vscode.path",
   "core.openTool.cursor.enabled",

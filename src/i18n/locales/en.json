@@ -757,6 +757,7 @@
     "tierExperimental": "Experimental",
     "sectionHealth": "Health",
     "sectionSearch": "Search",
+    "sectionFileTypes": "File types",
     "sectionShortcuts": "Shortcuts",
     "sectionExtensions": "Extensions",
     "extensions": {
@@ -973,6 +974,10 @@
           "title": "Record recent visits",
           "description": "Track folders you open to build the Recent visits list"
         },
+        "typeCategoryExtensions": {
+          "title": "File type categories",
+          "description": "Category ↔ extension mapping for the Navigator type filter (edited in Settings → File types)"
+        },
         "openTool": {
           "vscode": {
             "enabled": {
@@ -1115,6 +1120,15 @@
     "sectionFavorites": "Favorites",
     "favoritesMeta": "Explorer “Add to AFM favorites” verb",
     "sectionOpenTools": "Open tools",
+    "fileTypes": {
+      "meta": "Category ↔ extension mapping for the Navigator type filter. Separate extensions with commas or spaces; only the categories you edit are pinned, the rest keep the built-in defaults. Clear a field to fall back to its default.",
+      "categoryHint": "Extensions like png, jpg, webp",
+      "overridden": "Customized",
+      "resetCategory": "Reset",
+      "resetAll": "Restore all defaults",
+      "saveFailed": "Failed to save file types mapping",
+      "saving": "Saving…"
+    },
     "openTools": {
       "meta": "Open with tools: drag to set the menu order, tick “Enabled”, open “Configure” per tool. Paths are discovered automatically; set a path only when discovery fails.",
       "enabled": "Enabled",

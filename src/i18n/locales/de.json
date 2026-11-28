@@ -1201,6 +1201,10 @@
           "title": "Unterordner-Tiefe",
           "description": "Wie viele Ebenen von Unterordnern der Explorer in eine Liste aufnimmt (1-5)"
         },
+        "typeCategoryExtensions": {
+          "title": "Dateityp-Kategorien",
+          "description": "Zuordnung Kategorie ↔ Dateierweiterung für den Typfilter des Navigators (bearbeitet unter Einstellungen → Dateitypen)"
+        },
         "openTool": {
           "vscode": {
             "enabled": {
@@ -1361,6 +1365,7 @@
     "tierPower": "Erweitert",
     "sectionHealth": "Health",
     "sectionSearch": "Suche",
+    "sectionFileTypes": "Dateitypen",
     "sectionShortcuts": "Tastenkürzel",
     "sectionExtensions": "Erweiterungen",
     "extensions": {
@@ -1406,6 +1411,15 @@
     "sectionFavorites": "Favoriten",
     "favoritesMeta": "Explorer „Zu AFM-Favoriten hinzufügen“",
     "sectionOpenTools": "Öffnen mit",
+    "fileTypes": {
+      "meta": "Zuordnung Kategorie ↔ Dateierweiterung für den Typfilter des Navigators. Erweiterungen durch Komma oder Leerzeichen getrennt; nur bearbeitete Kategorien werden fixiert, alle anderen behalten die integrierten Standardwerte. Feld leeren = Standard dieser Kategorie.",
+      "categoryHint": "Erweiterungen wie png, jpg, webp",
+      "overridden": "Angepasst",
+      "resetCategory": "Zurücksetzen",
+      "resetAll": "Alle Standardwerte wiederherstellen",
+      "saveFailed": "Speichern der Dateityp-Zuordnung fehlgeschlagen",
+      "saving": "Speichern…"
+    },
     "openTools": {
       "meta": "Öffnen-mit-Tools: Ziehen für die Menüreihenfolge, „Aktiviert“ ankreuzen, je Tool „Konfigurieren“ öffnen. Pfade werden automatisch erkannt; nur bei Fehlschlag setzen.",
       "enabled": "Aktiviert",

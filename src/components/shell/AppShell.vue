@@ -206,6 +206,7 @@ import {
   toggleTypeFilterCategory,
   toggleTypeFilterDialog,
   toggleTypeFilterExtension,
+  typeCategoryOverridesVersion,
   typeFilterActive,
   typeFilterCategories,
   typeFilterDialogOpen,
@@ -619,9 +620,12 @@ const TYPE_CATEGORY_GLYPHS: Record<TypeFilterCategoryKey, FluentGlyphId> = {
 };
 
 /** Dynamic facets of the current rows (only present categories/types). */
-const typeFacets = computed(() =>
-  collectTypeFacets(typeFilterFacetEntries.value),
-);
+const typeFacets = computed(() => {
+  // Registry overrides (Settings → File types) are module-level state; the
+  // version ref makes facets re-collect after the mapping changes.
+  void typeCategoryOverridesVersion.value;
+  return collectTypeFacets(typeFilterFacetEntries.value);
+});
 
 /** Categories whose specific-type chip grid is expanded in the dialog. */
 const expandedTypeCategories = ref<string[]>([]);

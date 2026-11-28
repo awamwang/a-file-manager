@@ -4,11 +4,17 @@
  *
  * Two-level model (like modern store filters):
  *  - **Major categories** — folder / image / video / audio / document /
- *    archive / code / other. A fixed registry maps extensions to categories.
+ *    archive / code / other. A registry maps extensions to categories.
  *  - **Specific types** — the extensions actually present in the pane's rows,
  *    collected dynamically per category (facets). Selecting a specific type
  *    refines its category; the category must be selected for any of its
  *    types to apply.
+ *
+ * The category → extension registry starts from the built-in defaults below
+ * and can be overridden by the `core.typeCategoryExtensions` setting
+ * (edited in Settings → File types; JSON object, empty = built-in defaults).
+ * Per-category semantics: a category present in the config is pinned to that
+ * list; absent categories keep the built-in default.
  *
  * The selection is session state (not persisted): it is view state, not a
  * preference, and it deliberately survives navigation so it keeps filtering
@@ -34,6 +40,21 @@ export type TypeFilterCategoryKey =
   | "code"
   | "other";
 
+/** Settings key holding the JSON category→extensions override map. */
+export const TYPE_CATEGORY_EXTENSIONS_SETTING_KEY = "core.typeCategoryExtensions";
+
+/** Categories whose extension lists are editable (folder/other are structural). */
+export type EditableTypeCategory = Exclude<TypeFilterCategoryKey, "folder" | "other">;
+
+export const EDITABLE_TYPE_CATEGORIES: readonly EditableTypeCategory[] = [
+  "image",
+  "video",
+  "audio",
+  "document",
+  "archive",
+  "code",
+];
+
 /** Display order of the major categories (folders first, catch-all last). */
 export const TYPE_FILTER_CATEGORY_ORDER: readonly TypeFilterCategoryKey[] = [
   "folder",
@@ -46,47 +67,165 @@ export const TYPE_FILTER_CATEGORY_ORDER: readonly TypeFilterCategoryKey[] = [
   "other",
 ];
 
-function categorySet(...exts: string[]): Set<string> {
-  return new Set(exts);
-}
-
-/** Extension registry per category ("folder" / "other" are structural). */
-const CATEGORY_EXTENSIONS: Record<
-  Exclude<TypeFilterCategoryKey, "folder" | "other">,
-  Set<string>
-> = {
-  image: categorySet(
+/** Built-in extension registry per category ("folder" / "other" are structural). */
+export const DEFAULT_CATEGORY_EXTENSIONS: Record<EditableTypeCategory, readonly string[]> = {
+  image: [
     "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "tif", "tiff",
     "heic", "avif", "raw", "cr2", "nef",
-  ),
-  video: categorySet(
+  ],
+  video: [
     "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpg", "mpeg",
     "3gp",
-  ),
-  audio: categorySet(
+  ],
+  audio: [
     "mp3", "wav", "flac", "aac", "ogg", "m4a", "wma", "aiff", "opus", "mid",
     "midi",
-  ),
-  document: categorySet(
+  ],
+  document: [
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "rtf",
     "odt", "ods", "odp", "csv", "epub",
-  ),
-  archive: categorySet(
+  ],
+  archive: [
     "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz", "iso", "cab",
-  ),
-  code: categorySet(
+  ],
+  code: [
     "js", "mjs", "cjs", "ts", "tsx", "jsx", "py", "java", "c", "h", "cpp",
     "hpp", "cs", "go", "rs", "rb", "php", "sh", "bat", "ps1", "html", "css",
     "json", "xml", "yml", "yaml", "toml", "sql", "lua", "kt", "swift", "vue",
-  ),
+  ],
 };
+
+function buildExtensionSets(
+  source: Record<EditableTypeCategory, readonly string[]>,
+): Record<EditableTypeCategory, Set<string>> {
+  const sets = {} as Record<EditableTypeCategory, Set<string>>;
+  for (const category of EDITABLE_TYPE_CATEGORIES) {
+    sets[category] = new Set(source[category]);
+  }
+  return sets;
+}
+
+let categoryExtensionSets = buildExtensionSets(DEFAULT_CATEGORY_EXTENSIONS);
+
+/** Trim, lowercase, and strip a leading dot from one extension token. */
+function normalizeExtensionToken(token: string): string {
+  return token.trim().toLowerCase().replace(/^\.+/, "");
+}
+
+/** Split free text (comma / space / newline separated) into a clean list. */
+export function normalizeExtensionInputText(text: string): string[] {
+  const seen = new Set<string>();
+  for (const token of text.split(/[\s,;]+/)) {
+    const ext = normalizeExtensionToken(token);
+    if (ext) seen.add(ext);
+  }
+  return [...seen];
+}
+
+/**
+ * Parse the persisted JSON config (`{category: [ext, ...]}`). Empty string,
+ * invalid JSON, non-object values, unknown categories, and empty lists are
+ * ignored — anything unusable falls back to the built-in defaults.
+ */
+export function parseTypeCategoryOverridesConfig(
+  raw: unknown,
+): Partial<Record<EditableTypeCategory, string[]>> {
+  let parsed: unknown = raw;
+  if (typeof parsed === "string") {
+    const text = parsed.trim();
+    if (!text) return {};
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return {};
+    }
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return {};
+  }
+  const source = parsed as Record<string, unknown>;
+  const result: Partial<Record<EditableTypeCategory, string[]>> = {};
+  for (const category of EDITABLE_TYPE_CATEGORIES) {
+    const list = source[category];
+    if (!Array.isArray(list)) continue;
+    const extensions = normalizeExtensionInputText(
+      list.map((item) => (typeof item === "string" ? item : "")).join(" "),
+    );
+    if (extensions.length) result[category] = extensions;
+  }
+  return result;
+}
+
+/**
+ * Bumped whenever the effective registry changes, so computed facets that
+ * depend on the (non-reactive) registry re-run after a settings edit.
+ */
+export const typeCategoryOverridesVersion = ref(0);
+
+/**
+ * Replace the registry: categories present in `overrides` are pinned to their
+ * list; the rest reset to the built-in defaults. Idempotent.
+ */
+export function applyTypeCategoryOverrides(
+  overrides: Partial<Record<EditableTypeCategory, readonly string[]>>,
+): void {
+  const next = buildExtensionSets(DEFAULT_CATEGORY_EXTENSIONS);
+  for (const category of EDITABLE_TYPE_CATEGORIES) {
+    const list = overrides[category];
+    if (!list || !list.length) continue;
+    const extensions = list.map(normalizeExtensionToken).filter(Boolean);
+    if (extensions.length) next[category] = new Set(extensions);
+  }
+  categoryExtensionSets = next;
+  typeCategoryOverridesVersion.value += 1;
+}
+
+/** Read the override map from settings values and apply it (bootstrap + save). */
+export function applyTypeCategoryOverridesFromValues(
+  values: Record<string, unknown>,
+): void {
+  applyTypeCategoryOverrides(
+    parseTypeCategoryOverridesConfig(values[TYPE_CATEGORY_EXTENSIONS_SETTING_KEY]),
+  );
+}
+
+/** Restore the built-in registry. */
+export function resetTypeCategoryOverrides(): void {
+  applyTypeCategoryOverrides({});
+}
+
+/** Effective extension list of a category (override when pinned, else default). */
+export function typeCategoryExtensionList(category: EditableTypeCategory): string[] {
+  return [...categoryExtensionSets[category]];
+}
+
+/**
+ * Panel helper: merge one category override into the persisted raw config.
+ * `extensions = null` (or an empty list) removes the override so the category
+ * falls back to the built-in default. Returns "" when nothing stays pinned.
+ */
+export function mergeTypeCategoryOverrideConfig(
+  existingRaw: string,
+  category: EditableTypeCategory,
+  extensions: readonly string[] | null,
+): string {
+  const current = parseTypeCategoryOverridesConfig(existingRaw);
+  if (extensions && extensions.length) {
+    current[category] = normalizeExtensionInputText(extensions.join(" "));
+  } else {
+    delete current[category];
+  }
+  const entries = Object.entries(current);
+  if (!entries.length) return "";
+  return JSON.stringify(Object.fromEntries(entries));
+}
 
 /** Category for an extension; everything unregistered lands in "other". */
 export function typeCategoryForExtension(ext: string): TypeFilterCategoryKey {
   const key = ext.trim().toLowerCase();
   for (const category of TYPE_FILTER_CATEGORY_ORDER) {
     if (category === "folder" || category === "other") continue;
-    if (CATEGORY_EXTENSIONS[category].has(key)) return category;
+    if (categoryExtensionSets[category].has(key)) return category;
   }
   return "other";
 }

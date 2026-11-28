@@ -9,6 +9,7 @@ import { applyCloseBehaviorFromValues } from "./closeBehavior.ts";
 import { applyNavigatorDrillDepthFromValues } from "./navigatorDrill.ts";
 import { applyNavigatorSortFromValues } from "./navigatorSort.ts";
 import { applyNavigatorViewModeFromValues } from "./navigatorViewMode.ts";
+import { applyTypeCategoryOverridesFromValues } from "./navigatorTypeFilter.ts";
 import { applyShowHiddenFromValues } from "./showHidden/index.ts";
 
 /** Sync-apply listing/chrome settings that affect first interactive UI. */
@@ -18,4 +19,5 @@ export function applySessionSettingsFromValues(values: Record<string, unknown>):
   applyNavigatorViewModeFromValues(values);
   applyNavigatorDrillDepthFromValues(values);
   applyCloseBehaviorFromValues(values);
+  applyTypeCategoryOverridesFromValues(values);
 }

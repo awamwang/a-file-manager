@@ -323,6 +323,17 @@ pub(crate) fn raw_setting_definitions() -> Vec<SettingDefinition> {
             None,
             json!(true),
         ),
+        // v20：导航器类型筛选的大类↔扩展名映射（JSON 对象 {category: [ext,…]}，
+        // 空串 = 使用前端内置注册表）。编辑入口在设置 → 文件类型分区。
+        def(
+            "core.typeCategoryExtensions",
+            SettingsTier::Core,
+            "File type category extensions",
+            "JSON object mapping navigator type-filter categories to extension lists (empty = built-in defaults)",
+            SettingValueKind::String,
+            None,
+            json!(""),
+        ),
         // Open tools (IDE/Agent) — edited in dedicated Settings section; filtered from Core list.
         def(
             "core.openTool.vscode.enabled",

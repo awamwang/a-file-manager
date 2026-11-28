@@ -1201,6 +1201,10 @@
           "title": "Profondeur des sous-dossiers",
           "description": "Nombre de niveaux de sous-dossiers que l'explorateur aplatit dans une seule liste (1-5)"
         },
+        "typeCategoryExtensions": {
+          "title": "Catégories de types de fichiers",
+          "description": "Correspondance catégorie ↔ extensions pour le filtre de type du navigateur (modifiable dans Paramètres → Types de fichiers)"
+        },
         "openTool": {
           "vscode": {
             "enabled": {
@@ -1361,6 +1365,7 @@
     "tierPower": "Avancé",
     "sectionHealth": "Santé",
     "sectionSearch": "Recherche",
+    "sectionFileTypes": "Types de fichiers",
     "sectionShortcuts": "Raccourcis",
     "sectionExtensions": "Extensions",
     "extensions": {
@@ -1406,6 +1411,15 @@
     "sectionFavorites": "Favoris",
     "favoritesMeta": "Verbe Explorer « Ajouter aux favoris AFM »",
     "sectionOpenTools": "Outils d’ouverture",
+    "fileTypes": {
+      "meta": "Correspondance catégorie ↔ extensions pour le filtre de type du navigateur. Extensions séparées par des virgules ou des espaces ; seules les catégories modifiées sont figées, les autres gardent les valeurs intégrées. Videz un champ pour revenir à sa valeur par défaut.",
+      "categoryHint": "Extensions comme png, jpg, webp",
+      "overridden": "Personnalisé",
+      "resetCategory": "Réinitialiser",
+      "resetAll": "Tout réinitialiser",
+      "saveFailed": "Échec de l’enregistrement du mapping des types",
+      "saving": "Enregistrement…"
+    },
     "openTools": {
       "meta": "Outils d’Ouvrir avec : glissez pour l’ordre du menu, cochez « Activé », ouvrez « Configurer » pour chaque outil. Découverte auto d’abord ; chemin seulement en secours.",
       "enabled": "Activé",

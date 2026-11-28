@@ -757,6 +757,7 @@
     "tierExperimental": "實驗",
     "sectionHealth": "健康",
     "sectionSearch": "搜尋",
+    "sectionFileTypes": "檔案類型",
     "sectionShortcuts": "快捷鍵",
     "sectionExtensions": "擴充套件能力",
     "extensions": {
@@ -973,6 +974,10 @@
           "title": "記錄近期訪問",
           "description": "記錄您開啟過的資料夾，用於產生近期訪問清單"
         },
+        "typeCategoryExtensions": {
+          "title": "檔案類型大類",
+          "description": "導航器類型篩選的大類與副檔名對應（於設定 → 檔案類型中編輯）"
+        },
         "openTool": {
           "vscode": {
             "enabled": {
@@ -1115,6 +1120,15 @@
     "sectionFavorites": "收藏",
     "favoritesMeta": "資源管理器右鍵「新增到 AFM 收藏」",
     "sectionOpenTools": "開啟工具",
+    "fileTypes": {
+      "meta": "導航器類型篩選的大類與副檔名對應。副檔名以逗號或空格分隔；僅編輯過的大類會被固定，其餘保持內建預設。清空輸入框即恢復該大類預設。",
+      "categoryHint": "副檔名，如 png、jpg、webp",
+      "overridden": "已自訂",
+      "resetCategory": "重設",
+      "resetAll": "恢復全部預設",
+      "saveFailed": "檔案類型對應儲存失敗",
+      "saving": "儲存中…"
+    },
     "openTools": {
       "meta": "「開啟方式」工具：拖動調整選單順序，勾選「啟用」，點「配置」查看各項設定。路徑優先自動發現，失敗後再手動指定。",
       "enabled": "啟用",
