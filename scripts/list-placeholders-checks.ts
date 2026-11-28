@@ -31,8 +31,9 @@ assert.equal(
 );
 
 const iconCount = estimatePlaceholderCount("iconsMedium", 480, 400);
-// 480 / 96 = 5 cols; row ≈ 64+64=128 → 4 rows → 20 cells.
-assert.equal(iconCount, 20);
+// 2026-11-28：列数估算计入 padding/gap 后 (480-16+8)/104=4 列（旧口径 5 列）；
+// row ≈ 64+64=128 → 4 rows → 16 cells.
+assert.equal(iconCount, 16);
 
 const capped = estimatePlaceholderCount("list", 800, 50_000);
 assert.equal(capped, PLACEHOLDER_COUNT_CAP);

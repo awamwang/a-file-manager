@@ -9,12 +9,35 @@ export type ArrowSelectionState = {
 };
 
 /** Min column widths mirroring `.list--icons-*` CSS minmax values (px @ 16px rem). */
-const ICON_COL_MIN_PX: Record<string, number> = {
+export const ICON_COL_MIN_PX: Record<string, number> = {
   iconsExtraLarge: 288, // 18rem
   iconsLarge: 120, // 7.5rem
   iconsMedium: 96, // 6rem
   iconsSmall: 80, // 5rem
 };
+
+/**
+ * `.list__canvas` 左右 padding（2 × --fluent-space-sm）：canvas 是 grid 容器，
+ * 轨道从 padding 内侧开始铺，列数估算必须先扣掉。
+ */
+export const LIST_CANVAS_HPAD_PX = 16;
+/** 网格列间距（`.list__canvas` 的 column-gap / gap = --fluent-space-sm）。 */
+export const LIST_COL_GAP_PX = 8;
+
+/**
+ * `repeat(auto-fill, minmax(colMin, 1fr))` 在 containerWidth 下实际铺出的列数：
+ * N 列占宽 = N·colMin + (N-1)·gap，再叠加 canvas 左右 padding。
+ *
+ * 2026-11-28 真机 bug：分组网格把该估算写进显式 `repeat(N, ...)`（非 auto-fill），
+ * 旧公式 `floor(w / colMin)` 不扣 padding/gap，N 偏大 → grid 最小内容宽超出
+ * 容器 → `.list`（overflow:auto）冒出横向滚动条。修复后公式与浏览器
+ * auto-fill 的解析口径一致（含 gap/padding），显式列数永不溢出。
+ */
+export function fitGridColumns(containerWidth: number, colMin: number): number {
+  if (!Number.isFinite(containerWidth) || containerWidth <= 0) return 1;
+  const usable = containerWidth - LIST_CANVAS_HPAD_PX + LIST_COL_GAP_PX;
+  return Math.max(1, Math.floor(usable / (colMin + LIST_COL_GAP_PX)));
+}
 
 export function estimateIconColumns(
   containerWidth: number,
@@ -22,8 +45,7 @@ export function estimateIconColumns(
 ): number {
   if (!mode.startsWith("icons")) return 1;
   const min = ICON_COL_MIN_PX[mode] ?? 96;
-  if (!Number.isFinite(containerWidth) || containerWidth <= 0) return 1;
-  return Math.max(1, Math.floor(containerWidth / min));
+  return fitGridColumns(containerWidth, min);
 }
 
 export function nextIndexForArrow(

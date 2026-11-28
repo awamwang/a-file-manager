@@ -12,7 +12,13 @@ import {
   THUMB_REQUEST_CANCEL_OVERSCAN_ROWS,
   THUMB_REQUEST_FALLBACK_ROWS,
   THUMB_REQUEST_OVERSCAN_ROWS,
+  TILES_COL_MIN_PX,
 } from "../src/state/listVirtualWindow.ts";
+import {
+  ICON_COL_MIN_PX,
+  LIST_CANVAS_HPAD_PX,
+  LIST_COL_GAP_PX,
+} from "../src/state/navigatorKeyboardNav.ts";
 import {
   buildGroupedGridLayout,
   buildGridRows,
@@ -36,8 +42,44 @@ import {
 import type { ListVirtItem } from "../src/state/listVirtItems.ts";
 
 assert.equal(estimateListColumns("details", 800), 1);
-assert.equal(estimateListColumns("iconsMedium", 480), 5);
+// 2026-11-28：估算扣 canvas padding(16)+列间距(8)：(480-16+8)/(96+8)=4.5 → 4。
+assert.equal(estimateListColumns("iconsMedium", 480), 4);
 assert.ok(estimateListColumns("tiles", 480) >= 2);
+
+// ---- 分组网格列数不得横向溢出（2026-11-28 真机 bug：分组模式冒横向滚动条） ----
+// 症状：分组 + 图标/平铺视图把估算列数写进显式 repeat(N, minmax(min, 1fr))
+// （NavigatorView 的 --group-cols），旧估算 floor(w/colMin) 不扣 canvas 左右
+// padding(16px) 与 (N-1) 个列间距(8px)，N 偏大 → grid 最小内容宽超出容器 →
+// .list(overflow:auto) 出现横向滚动条。非分组用 auto-fill 由浏览器自算，
+// 天然含 gap/padding，所以只有分组模式可见。
+// 不变量：估算列数 N ≥ 2 时，N·colMin + (N-1)·gap + padding ≤ 容器宽。
+// （N=1 且容器窄于 colMin+padding 时仍可能溢出——与 auto-fill 单轨道行为一致，放行。）
+{
+  const overflowWidths = [240, 320, 480, 600, 800, 1000, 1200, 1440, 1600, 1920];
+  const colMinsByMode: Record<string, number> = {
+    ...ICON_COL_MIN_PX,
+    tiles: TILES_COL_MIN_PX,
+  };
+  for (const [mode, colMin] of Object.entries(colMinsByMode)) {
+    for (const width of overflowWidths) {
+      const columns = estimateListColumns(mode, width);
+      assert.ok(
+        columns >= 1,
+        `${mode}@${width}: 列数不得低于 1`,
+      );
+      if (columns <= 1) continue;
+      const minWidth =
+        columns * colMin + (columns - 1) * LIST_COL_GAP_PX + LIST_CANVAS_HPAD_PX;
+      assert.ok(
+        minWidth <= width,
+        `${mode}@${width}: ${columns} 列最小内容宽 ${minWidth}px 超出容器 → 横向滚动条回归`,
+      );
+    }
+  }
+  // 回归钉子（修复前 10 列 → 10×96+9×8+16=1048 > 1000，溢出 48px）。
+  assert.equal(estimateListColumns("iconsMedium", 1000), 9);
+  assert.equal(estimateListColumns("iconsMedium", 1200), 11);
+}
 
 assert.equal(resolveListRowHeightPx("details", false), standardDetailsRowHeight());
 assert.equal(resolveListRowHeightPx("details", true), COMPACT_LIST_ROW_HEIGHT_PX);

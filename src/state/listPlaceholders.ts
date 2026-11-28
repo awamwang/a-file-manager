@@ -3,6 +3,7 @@
  * Viewport-sized Navigator loading placeholders (AIA-267).
  * Pure module (no Vue) so Node strip-types checks can import it.
  */
+import { estimateIconColumns } from "./navigatorKeyboardNav.ts";
 
 export type PlaceholderViewMode =
   | "iconsExtraLarge"
@@ -26,14 +27,6 @@ export const PLACEHOLDER_ICON_SIZE: Record<PlaceholderViewMode, number> = {
   content: 32,
 };
 
-/** Keep in sync with `ICON_COL_MIN_PX` in navigatorKeyboardNav.ts. */
-const ICON_COL_MIN_PX: Record<string, number> = {
-  iconsExtraLarge: 288,
-  iconsLarge: 120,
-  iconsMedium: 96,
-  iconsSmall: 80,
-};
-
 /** Matches `--fluent-list-row-height-standard`. */
 export const LIST_ROW_HEIGHT_PX = 32;
 /** Sticky details header row. */
@@ -48,13 +41,6 @@ export const ICON_CAPTION_EXTRA_PX = 64;
 export const PLACEHOLDER_COUNT_CAP = 120;
 /** Fold fallback when the list surface has not been measured yet. */
 export const PLACEHOLDER_FALLBACK_COUNT = 24;
-
-function estimateIconColumns(containerWidth: number, mode: string): number {
-  if (!mode.startsWith("icons")) return 1;
-  const min = ICON_COL_MIN_PX[mode] ?? 96;
-  if (!Number.isFinite(containerWidth) || containerWidth <= 0) return 1;
-  return Math.max(1, Math.floor(containerWidth / min));
-}
 
 export function estimateRowHeightPx(mode: PlaceholderViewMode): number {
   if (mode.startsWith("icons")) {

@@ -23,7 +23,9 @@ assert.equal(nextIndexForArrow(1, "down", 6, 3), 4);
 assert.equal(nextIndexForArrow(4, "up", 6, 3), 1);
 assert.equal(nextIndexForArrow(5, "down", 6, 3), 5);
 
-assert.equal(estimateIconColumns(400, "iconsMedium"), 4);
+// 2026-11-28：列数估算计入 canvas padding(16) + 列间距(8)，
+// (400-16+8)/(96+8)=3.77 → 3（旧口径 400/96=4 会算多一列）。
+assert.equal(estimateIconColumns(400, "iconsMedium"), 3);
 assert.equal(estimateIconColumns(50, "iconsLarge"), 1);
 assert.equal(estimateIconColumns(400, "details"), 1);
 

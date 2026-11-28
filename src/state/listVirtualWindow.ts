@@ -9,7 +9,7 @@ import {
   LIST_ROW_HEIGHT_PX,
   type PlaceholderViewMode,
 } from "./listPlaceholders.ts";
-import { estimateIconColumns } from "./navigatorKeyboardNav.ts";
+import { estimateIconColumns, fitGridColumns } from "./navigatorKeyboardNav.ts";
 
 /** 低于该条数时不做窗口化，避免小目录额外滚动同步开销。 */
 export const LIST_VIRTUALIZE_MIN_ENTRIES = 80;
@@ -54,8 +54,9 @@ export function estimateListColumns(
     return estimateIconColumns(containerWidth, mode);
   }
   if (mode === "tiles") {
-    if (!Number.isFinite(containerWidth) || containerWidth <= 0) return 1;
-    return Math.max(1, Math.floor(containerWidth / TILES_COL_MIN_PX));
+    // 与 icons 同口径：扣 canvas padding、按 (colMin+gap) 分摊列间距，
+    // 否则显式列数（分组网格）最小内容宽超出容器 → 横向滚动条。
+    return fitGridColumns(containerWidth, TILES_COL_MIN_PX);
   }
   return 1;
 }
