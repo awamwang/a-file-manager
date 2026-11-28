@@ -54,6 +54,7 @@ import {
 import {
   createGuideHoldController,
   guideBadgeForActionId,
+  guideHighlightForActionIds,
 } from "../../shortcuts/guideCore.ts";
 import { shortcutGuideEnabled } from "../../state/shortcutGuide/index.ts";
 import {
@@ -498,6 +499,20 @@ function workGroupGuideBadge(group: { id: string }): string | null {
   const slot = workGroupShortcutSlot(group.id);
   if (slot === null) return null;
   return guideBadgeForActionId(`workGroup.switch${slot}`, effectiveChordsForId);
+}
+
+/**
+ * ADR 0034 二期高亮态：无数字序号的稳定锚点只标键名。候选动作按当前
+ * 按住的修饰键择一（如地址栏 Ctrl 下显 Ctrl+L、Alt 下显 Alt+D）。
+ */
+function guideHighlight(...actionIds: string[]): string | null {
+  if (guideModifier.value === null) return null;
+  return guideHighlightForActionIds(
+    actionIds,
+    effectiveChordsForId,
+    effectiveChordLabelsForId,
+    guideModifier.value,
+  );
 }
 
 function toggleViewModeMenu() {
@@ -2754,13 +2769,18 @@ onUnmounted(() => {
             <span>{{ t("nav.navigator") }}</span>
           </button>
           <span
-            class="tab tab--add"
+            class="tab tab--add guide-anchor"
             role="presentation"
             aria-hidden="true"
             v-action-tip="{ label: t('chrome.newTab'), actionId: 'navigator.newTab' }"
             @click="onNewNavigatorTab"
           >
             <FluentIcon name="add" size="sm" aria-hidden="true" />
+            <span
+              v-if="guideHighlight('navigator.newTab')"
+              class="guide-highlight-badge"
+              aria-hidden="true"
+            >{{ guideHighlight('navigator.newTab') }}</span>
           </span>
         </div>
 
@@ -2873,32 +2893,47 @@ onUnmounted(() => {
 
           <button
             type="button"
-            class="fluent-control nav-icon-btn"
+            class="fluent-control nav-icon-btn guide-anchor"
             :disabled="!canGoBack"
             v-action-tip="{ label: t('chrome.back'), actionId: 'navigator.back' }"
             :aria-label="t('chrome.back')"
             @click="onGoBack"
           >
             <FluentIcon name="back" size="sm" />
+            <span
+              v-if="guideHighlight('navigator.back')"
+              class="guide-highlight-badge"
+              aria-hidden="true"
+            >{{ guideHighlight('navigator.back') }}</span>
           </button>
           <button
             type="button"
-            class="fluent-control nav-icon-btn"
+            class="fluent-control nav-icon-btn guide-anchor"
             :disabled="!canGoForward"
             v-action-tip="{ label: t('chrome.forward'), actionId: 'navigator.forward' }"
             :aria-label="t('chrome.forward')"
             @click="onGoForward"
           >
             <FluentIcon name="forward" size="sm" />
+            <span
+              v-if="guideHighlight('navigator.forward')"
+              class="guide-highlight-badge"
+              aria-hidden="true"
+            >{{ guideHighlight('navigator.forward') }}</span>
           </button>
           <button
             type="button"
-            class="fluent-control nav-icon-btn"
+            class="fluent-control nav-icon-btn guide-anchor"
             v-action-tip="{ label: t('chrome.up'), actionId: 'navigator.goUp' }"
             :aria-label="t('chrome.up')"
             @click="onGoUp"
           >
             <FluentIcon name="up" size="sm" />
+            <span
+              v-if="guideHighlight('navigator.goUp')"
+              class="guide-highlight-badge"
+              aria-hidden="true"
+            >{{ guideHighlight('navigator.goUp') }}</span>
           </button>
           <button
             type="button"
@@ -3368,13 +3403,18 @@ onUnmounted(() => {
           <div
             v-if="!addressEditing"
             id="navigator-crumb-menu"
-            class="breadcrumbs"
+            class="breadcrumbs guide-anchor"
             :class="{ 'breadcrumbs--loading': route.path === '/navigator' && listLoading }"
             role="navigation"
             :aria-label="t('chrome.breadcrumbs')"
             :aria-busy="route.path === '/navigator' && listLoading ? 'true' : undefined"
             @click="focusAddressBar"
           >
+            <span
+              v-if="guideHighlight('chrome.focusAddress', 'chrome.focusAddressAltD')"
+              class="guide-highlight-badge"
+              aria-hidden="true"
+            >{{ guideHighlight('chrome.focusAddress', 'chrome.focusAddressAltD') }}</span>
             <template v-if="breadcrumbs.length">
               <div
                 v-for="(crumb, index) in breadcrumbs"
@@ -3482,11 +3522,16 @@ onUnmounted(() => {
 
           <div
             id="navigator-filter-bar"
-            class="navigator-filter-inline"
+            class="navigator-filter-inline guide-anchor"
             role="search"
             :aria-label="t('navigator.filterToggle')"
             v-action-tip="{ label: t('navigator.filterToggle'), actionId: 'navigator.folderSearch' }"
           >
+            <span
+              v-if="guideHighlight('navigator.folderSearch')"
+              class="guide-highlight-badge"
+              aria-hidden="true"
+            >{{ guideHighlight('navigator.folderSearch') }}</span>
             <FluentIcon name="search" size="sm" class="navigator-filter-icon" />
             <input
               id="navigator-folder-filter"
@@ -4781,6 +4826,28 @@ onUnmounted(() => {
   color: var(--fluent-color-text-on-accent);
   font-size: var(--fluent-font-size-caption);
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* ADR 0034 二期：高亮态锚点 + 键名芯片（无数字序号的目标）。 */
+.guide-anchor {
+  position: relative;
+}
+
+.guide-highlight-badge {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  height: 1.05rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--fluent-color-fill-accent);
+  color: var(--fluent-color-text-on-accent);
+  font-size: var(--fluent-font-size-caption);
+  white-space: nowrap;
   pointer-events: none;
 }
 

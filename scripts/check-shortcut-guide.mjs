@@ -76,6 +76,30 @@ assert.ok(
   "Alt-opened menu must be closed by the controller on Alt release",
 );
 
+// Phase 2: highlight-state anchors show key-name chips while the modifier is held.
+assert.ok(
+  shell.includes("guideHighlightForActionIds") && shell.includes("function guideHighlight("),
+  "AppShell must resolve highlight labels through the pure helper",
+);
+for (const anchor of [
+  "guideHighlight('navigator.back')",
+  "guideHighlight('navigator.forward')",
+  "guideHighlight('navigator.goUp')",
+  "guideHighlight('chrome.focusAddress', 'chrome.focusAddressAltD')",
+  "guideHighlight('navigator.folderSearch')",
+  "guideHighlight('navigator.newTab')",
+]) {
+  assert.ok(shell.includes(anchor), `missing highlight anchor: ${anchor}`);
+}
+assert.ok(
+  shell.includes(".guide-highlight-badge") && shell.includes(".guide-anchor"),
+  "highlight chip + anchor styles must exist",
+);
+assert.ok(
+  pure.includes("export function guideHighlightForActionIds"),
+  "the highlight resolver must live in the pure core",
+);
+
 // Settings page: master switch at the top of the Shortcuts section.
 assert.ok(
   settings.includes("shortcut-guide-toggle") &&

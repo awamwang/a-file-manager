@@ -46,6 +46,28 @@ export function guideBadgeForActionId(
   return guideBadgeForChordKey(chord?.key);
 }
 
+export type GuideChordLike = { key: string; ctrl?: boolean; alt?: boolean };
+
+/**
+ * 高亮态（第二期）：无数字序号的目标只显示键名。按当前按住的修饰键，
+ * 在候选动作里找第一个以该修饰键开头的生效绑定，返回其键名标签；否则 null。
+ */
+export function guideHighlightForActionIds(
+  actionIds: readonly string[],
+  chordsFor: (actionId: string) => ReadonlyArray<GuideChordLike>,
+  labelsFor: (actionId: string) => readonly string[],
+  modifier: GuideModifier,
+): string | null {
+  for (const actionId of actionIds) {
+    const chord = chordsFor(actionId)[0];
+    if (!chord) continue;
+    const onModifier = modifier === "ctrl" ? chord.ctrl : chord.alt;
+    if (!onModifier) continue;
+    return labelsFor(actionId)[0] ?? null;
+  }
+  return null;
+}
+
 export interface GuideHoldController {
   handleKeydown(event: GuideKeyEvent): void;
   handleKeyup(event: { key: string }): void;

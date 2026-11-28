@@ -7,6 +7,7 @@ import {
   createGuideHoldController,
   guideBadgeForActionId,
   guideBadgeForChordKey,
+  guideHighlightForActionIds,
   readShortcutGuideEnabled,
   type GuideKeyEvent,
 } from "../src/shortcuts/guideCore.ts";
@@ -33,6 +34,32 @@ assert.equal(readShortcutGuideEnabled({ "power.shortcutGuideEnabled": false }), 
 assert.equal(readShortcutGuideEnabled({ "power.shortcutGuideEnabled": "yes" }), false);
 assert.equal(readShortcutGuideEnabled(undefined), true);
 assert.equal(readShortcutGuideEnabled(null), true);
+
+// —— Highlight state (phase 2): key-name chip for targets without digits ——
+{
+  const chordsFor = (id: string) =>
+    id === "chrome.focusAddress"
+      ? [{ key: "l", ctrl: true }]
+      : id === "chrome.focusAddressAltD"
+        ? [{ key: "d", alt: true }]
+        : [];
+  const labelsFor = (id: string) => [id === "chrome.focusAddress" ? "Ctrl+L" : "Alt+D"];
+  assert.equal(
+    guideHighlightForActionIds(["chrome.focusAddress", "chrome.focusAddressAltD"], chordsFor, labelsFor, "ctrl"),
+    "Ctrl+L",
+    "ctrl hold picks the ctrl-prefixed candidate",
+  );
+  assert.equal(
+    guideHighlightForActionIds(["chrome.focusAddress", "chrome.focusAddressAltD"], chordsFor, labelsFor, "alt"),
+    "Alt+D",
+    "alt hold skips past the ctrl candidate",
+  );
+  assert.equal(
+    guideHighlightForActionIds(["chrome.focusAddress"], chordsFor, labelsFor, "alt"),
+    null,
+    "no matching chord → no highlight",
+  );
+}
 
 // —— Hold-reveal state machine ——
 function ctrlEvent(key = "Control"): GuideKeyEvent {
