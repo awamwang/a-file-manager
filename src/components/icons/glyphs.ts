@@ -599,6 +599,7 @@ export const SETTINGS_ICON_BY_KEY: Record<string, FluentGlyphId> = {
   "power.confirmBeforeDelete": "shield",
   "power.perPathOverridesEnabled": "flash",
   "power.navigatorLoadSystemView": "eye",
+  "power.shortcutGuideEnabled": "commands",
   "experimental.debugStatusInTitlebar": "bug",
   "experimental.previewPane": "eye",
   "preview.externalProvider": "eye",

@@ -297,6 +297,15 @@ fn migrate_step(
             );
             Ok(())
         }
+        (20, 21) => {
+            // ADR 0034: additive. Backfills the shortcut-guide master switch
+            // (default on); no stored value is rewritten.
+            for (key, value) in default_document().values {
+                values.entry(key).or_insert(value);
+            }
+            notes.push("Added power.shortcutGuideEnabled (schema v21)".to_string());
+            Ok(())
+        }
         _ => Err(format!("No migration path from {from} → {to}")),
     }
 }

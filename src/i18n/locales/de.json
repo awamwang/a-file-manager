@@ -1296,6 +1296,10 @@
           "description": "Beim Öffnen eines Ordners die vom System-Dateimanager gespeicherte Ansicht (Modus + Sortierung) lesen und anwenden (Windows Shell Bags / desktop.ini, macOS .DS_Store)",
           "title": "Systemansicht laden"
         },
+        "shortcutGuideEnabled": {
+          "title": "Tastaturführung",
+          "description": "Strg gedrückt halten nummeriert die Tabs; Alt öffnet das Arbeitsgruppen-Menü mit Nummern"
+        },
         "providerPreloadKnowledge": {
           "title": "Knowledge-Provider vorladen",
           "description": "knowledge beim Provider-Preload warmhalten (bei großem Root abschalten)"

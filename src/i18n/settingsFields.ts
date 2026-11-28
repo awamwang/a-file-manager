@@ -39,6 +39,7 @@ export const SCHEMA_SETTING_KEYS = [
   "power.confirmBeforeDelete",
   "power.perPathOverridesEnabled",
   "power.navigatorLoadSystemView",
+  "power.shortcutGuideEnabled",
   "power.providerPreloadKnowledge",
   "power.awamGatewayUrl",
    "power.awamKnowledgeServiceUrl",

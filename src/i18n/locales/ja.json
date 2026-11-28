@@ -1296,6 +1296,10 @@
           "description": "フォルダーを開くとき、システムのエクスプローラーが保存したビュー（モード + 並び替え）を読み込んで適用します（Windows Shell Bags / desktop.ini、macOS .DS_Store）",
           "title": "システムのビュー設定を読み込む"
         },
+        "shortcutGuideEnabled": {
+          "title": "ショートカットガイド",
+          "description": "Ctrl を押し続けるとタブに番号を表示し、Alt でワークグループメニューを番号付きで開きます"
+        },
         "providerPreloadKnowledge": {
           "title": "Knowledge プロバイダーを事前読込",
           "description": "provider preload 時に knowledge を暖める（巨大なルートならオフ推奨）"

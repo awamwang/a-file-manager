@@ -656,6 +656,17 @@ pub(crate) fn raw_setting_definitions() -> Vec<SettingDefinition> {
             None,
             json!(false),
         ),
+        // ADR 0034: hold-reveal shortcut guide master switch (Settings → Shortcuts,
+        // top of the panel). Off disables the reveal UI only; shortcuts keep working.
+        def(
+            "power.shortcutGuideEnabled",
+            SettingsTier::Power,
+            "Shortcut guide",
+            "Hold Ctrl to number tabs, hold Alt to open the work-group menu with numbers",
+            SettingValueKind::Boolean,
+            None,
+            json!(true),
+        ),
         def(
             "power.providerPreloadKnowledge",
             SettingsTier::Power,

@@ -47,9 +47,15 @@ import {
   ariaKeyshortcutsForId,
   dispatchShortcutEvent,
   effectiveChordLabelsForId,
+  effectiveChordsForId,
   registerShortcutHandler,
   unregisterShortcutHandler,
 } from "../../shortcuts/index.ts";
+import {
+  createGuideHoldController,
+  guideBadgeForActionId,
+} from "../../shortcuts/guideCore.ts";
+import { shortcutGuideEnabled } from "../../state/shortcutGuide/index.ts";
 import {
   isMacPlatform,
   platformAriaKeys,
@@ -257,6 +263,10 @@ const placesFileDropOver = ref<string | null>(null);
 /** AIA-250: dwell then open the places popover while file-dragging. */
 const placesHoverOpen = createDropHoverScheduler();
 const workGroupMenuOpen = ref(false);
+/** ADR 0034: hold-reveal 快捷键引导（仅 Navigator 路由生效）。 */
+const guideModifier = ref<"ctrl" | "alt" | null>(null);
+/** Alt 引导自动展开的工作组菜单（松开 Alt 时只收起这份）。 */
+const workGroupGuideOpen = ref(false);
   const viewModeMenuOpen = ref(false);
   const sortMenuOpen = ref(false);
   const groupMenuOpen = ref(false);
@@ -425,6 +435,69 @@ function toggleWorkGroupMenu() {
 
 function closeWorkGroupMenu() {
   workGroupMenuOpen.value = false;
+}
+
+/* —— ADR 0034: hold-reveal 快捷键引导 —— */
+
+function isEditableGuideTarget(target: unknown): boolean {
+  if (!(target instanceof Element)) return false;
+  return Boolean(
+    target.closest(
+      "input, textarea, select, [contenteditable='true'], [contenteditable='']",
+    ),
+  );
+}
+
+const guideHold = createGuideHoldController({
+  revealDelayMs: 500,
+  isEditableTarget: isEditableGuideTarget,
+  onReveal: (modifier) => {
+    guideModifier.value = modifier;
+    if (
+      modifier === "alt" &&
+      isNavigatorRoute.value &&
+      !workGroupMenuOpen.value &&
+      !workGroupChromeBusy.value
+    ) {
+      workGroupGuideOpen.value = true;
+      workGroupMenuOpen.value = true;
+      void loadWorkGroupsChrome({ force: true }).catch(() => undefined);
+    }
+  },
+  onHide: (modifier) => {
+    guideModifier.value = null;
+    if (modifier === "alt" && workGroupGuideOpen.value) {
+      workGroupGuideOpen.value = false;
+      closeWorkGroupMenu();
+    }
+  },
+});
+
+function onGuideKeydown(event: KeyboardEvent) {
+  if (!shortcutGuideEnabled.value || !isNavigatorRoute.value) return;
+  guideHold.handleKeydown(event);
+}
+
+function onGuideKeyup(event: KeyboardEvent) {
+  guideHold.handleKeyup(event);
+}
+
+/** 标签条 Ctrl 徽标：仅引导中、组序号 ≤9 且生效绑定末位为数字时显示。 */
+function tabGuideBadge(groupIndex: number): string | null {
+  if (guideModifier.value !== "ctrl") return null;
+  if (groupIndex < 0 || groupIndex > 8) return null;
+  return guideBadgeForActionId(
+    `navigator.jumpTab${groupIndex + 1}`,
+    effectiveChordsForId,
+  );
+}
+
+/** 工作组菜单 Alt 徽标：槽位生效绑定末位为数字/反引号时显示。 */
+function workGroupGuideBadge(group: { id: string }): string | null {
+  if (guideModifier.value !== "alt") return null;
+  const slot = workGroupShortcutSlot(group.id);
+  if (slot === null) return null;
+  return guideBadgeForActionId(`workGroup.switch${slot}`, effectiveChordsForId);
 }
 
 function toggleViewModeMenu() {
@@ -2383,6 +2456,9 @@ onMounted(() => {
     }),
   );
   window.addEventListener("keydown", onGlobalKeydown);
+  window.addEventListener("keydown", onGuideKeydown, true);
+  window.addEventListener("keyup", onGuideKeyup, true);
+  window.addEventListener("blur", guideHold.handleBlur);
   document.addEventListener("pointerdown", onDocumentPointerDown, true);
   document.addEventListener("visibilitychange", onVisibilityFlush);
   // 拖动取消/落空时收尾；pointerdown 捕获阶段先清旧会话，文件行随后重新登记。
@@ -2432,6 +2508,10 @@ onMounted(() => {
 onUnmounted(() => {
   clearTabSendCloseTimer();
   window.removeEventListener("keydown", onGlobalKeydown);
+  window.removeEventListener("keydown", onGuideKeydown, true);
+  window.removeEventListener("keyup", onGuideKeyup, true);
+  window.removeEventListener("blur", guideHold.handleBlur);
+  guideHold.dispose();
   document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   document.removeEventListener("visibilitychange", onVisibilityFlush);
   window.removeEventListener("dragend", onGlobalDragEnd, true);
@@ -2620,6 +2700,7 @@ onUnmounted(() => {
               'tab--file-drop': tabFileDropOver === tab.groupIndex,
               'tab--dragging': tabDragFrom === tab.groupIndex && tabDragMoved,
               'tab--landed': tabLandedId === tab.id,
+              'tab--guide': guideModifier === 'ctrl',
             }"
             role="tab"
             :data-tab-group-index="tab.groupIndex"
@@ -2655,6 +2736,11 @@ onUnmounted(() => {
             >
               <FluentIcon name="close" size="sm" aria-hidden="true" />
             </span>
+            <span
+              v-if="tabGuideBadge(tab.groupIndex)"
+              class="tab-guide-badge"
+              aria-hidden="true"
+            >{{ tabGuideBadge(tab.groupIndex) }}</span>
           </div>
           <button
             v-if="!stripTabs.length"
@@ -2717,7 +2803,10 @@ onUnmounted(() => {
                     :key="'wg-' + group.id"
                     type="button"
                     class="fluent-list-row places-item"
-                    :class="{ 'places-item--active': group.id === workGroupsDoc?.activeWorkGroupId }"
+                    :class="{
+                      'places-item--active': group.id === workGroupsDoc?.activeWorkGroupId,
+                      'places-item--guide': guideModifier === 'alt',
+                    }"
                     role="menuitem"
                     :disabled="workGroupChromeBusy || group.id === workGroupsDoc?.activeWorkGroupId"
                     v-action-tip="{
@@ -2731,7 +2820,12 @@ onUnmounted(() => {
                       workGroupDisplayName(group, t("workGroups.defaultName"))
                     }}</span>
                     <span
-                      v-if="workGroupChordLabel(group)"
+                      v-if="workGroupGuideBadge(group)"
+                      class="wg-guide-badge"
+                      aria-hidden="true"
+                    >{{ workGroupGuideBadge(group) }}</span>
+                    <span
+                      v-else-if="workGroupChordLabel(group)"
                       class="places-item-chord"
                     >{{ workGroupChordLabel(group) }}</span>
                   </button>

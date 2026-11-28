@@ -1034,6 +1034,10 @@
           "title": "加载系统视图配置",
           "description": "打开文件夹时读取系统文件管理器已存的视图（模式 + 排序）并直接生效（Windows Shell Bags / desktop.ini，macOS .DS_Store）"
         },
+        "shortcutGuideEnabled": {
+          "title": "快捷键引导",
+          "description": "按住 Ctrl 在标签上显示数字编号；按住 Alt 自动展开工作组菜单并标注编号"
+        },
         "providerPreloadKnowledge": {
           "title": "预加载知识库 Provider",
           "description": "启动时预热知识库（知识库很大时可关闭）"

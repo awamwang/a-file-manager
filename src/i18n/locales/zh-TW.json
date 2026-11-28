@@ -1034,6 +1034,10 @@
           "title": "載入系統檢視設定",
           "description": "開啟資料夾時讀取系統檔案管理員已存的檢視（模式 + 排序）並直接生效（Windows Shell Bags / desktop.ini，macOS .DS_Store）"
         },
+        "shortcutGuideEnabled": {
+          "title": "快捷鍵引導",
+          "description": "按住 Ctrl 在分頁上顯示數字編號；按住 Alt 自動展開工作群組選單並標註編號"
+        },
         "providerPreloadKnowledge": {
           "title": "預載入知識庫 Provider",
           "description": "在 provider preload 時預熱 knowledge（知識庫根很大時可關閉）"

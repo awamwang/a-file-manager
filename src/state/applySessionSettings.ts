@@ -11,10 +11,12 @@ import { applyNavigatorSortFromValues } from "./navigatorSort.ts";
 import { applyNavigatorViewModeFromValues } from "./navigatorViewMode.ts";
 import { applyTypeCategoryOverridesFromValues } from "./navigatorTypeFilter.ts";
 import { applyShowHiddenFromValues } from "./showHidden/index.ts";
+import { applyShortcutGuideFromValues } from "./shortcutGuide/index.ts";
 
 /** Sync-apply listing/chrome settings that affect first interactive UI. */
 export function applySessionSettingsFromValues(values: Record<string, unknown>): void {
   applyShowHiddenFromValues(values);
+  applyShortcutGuideFromValues(values);
   applyNavigatorSortFromValues(values);
   applyNavigatorViewModeFromValues(values);
   applyNavigatorDrillDepthFromValues(values);

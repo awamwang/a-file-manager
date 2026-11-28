@@ -1034,6 +1034,10 @@
           "title": "Load system view config",
           "description": "When opening a folder, read the system file manager's stored view (mode + sort) and apply it (Windows Shell Bags / desktop.ini, macOS .DS_Store)"
         },
+        "shortcutGuideEnabled": {
+          "title": "Shortcut guide",
+          "description": "Hold Ctrl to number tabs, hold Alt to open the work-group menu with numbers"
+        },
         "providerPreloadKnowledge": {
           "title": "Preload knowledge provider",
           "description": "Preload the knowledge source when starting up (turn off if the library is very large)"

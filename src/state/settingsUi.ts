@@ -51,6 +51,8 @@ export const SETTINGS_UI_HIDDEN_KEYS = [
   "power.providerPreloadKnowledge",
   // ADR 0018：语音输入四键的编辑入口在设置 → 搜索板块（SearchSettingsPanel）。
   "power.voiceSearchAutoStart",
+  // ADR 0034：快捷键引导总开关的编辑入口在设置 → 快捷键分区顶部，通用列表不重复出现。
+  "power.shortcutGuideEnabled",
   "power.sttBaseUrl",
   "power.sttModel",
   "power.sttApiKey",
