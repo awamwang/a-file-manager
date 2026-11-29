@@ -9,7 +9,7 @@ import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { useRouter } from "vue-router";
 import FluentIcon from "../icons/FluentIcon.vue";
-import type { FluentGlyphId } from "../icons/glyphs.ts";
+import { capabilityIconForPack } from "./capabilityIcons.ts";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -36,7 +36,6 @@ type CapabilityDef = {
   packId: string;
   nameKey: string;
   descKey: string;
-  icon: FluentGlyphId;
   section: string;
 };
 
@@ -45,21 +44,18 @@ const CAPABILITIES: CapabilityDef[] = [
     packId: "awam.file-gateway",
     nameKey: "extensions.cap.fileGateway.name",
     descKey: "extensions.cap.fileGateway.desc",
-    icon: "cloud",
     section: "providers",
   },
   {
     packId: "awam.knowledge",
     nameKey: "extensions.cap.knowledge.name",
     descKey: "extensions.cap.knowledge.desc",
-    icon: "search",
     section: "config",
   },
   {
     packId: "awam.tool-runtime",
     nameKey: "extensions.cap.toolRuntime.name",
     descKey: "extensions.cap.toolRuntime.desc",
-    icon: "flash",
     section: "tool-runtime",
   },
 ];
@@ -94,6 +90,7 @@ function resolveCapStatus(cap: CapabilityDef): CapStatus {
 const capStatuses = computed(() =>
   CAPABILITIES.map((cap) => ({
     ...cap,
+    icon: capabilityIconForPack(cap.packId),
     status: resolveCapStatus(cap),
   })),
 );

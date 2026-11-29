@@ -200,10 +200,108 @@ assert.ok(panel.includes('class="side-pane-splitter"'), "left-edge splitter reus
 assert.ok(panel.includes("onResizeStart") && panel.includes("onResizeMove") && panel.includes("onSplitterKey"));
 assert.ok(panel.includes("setPropertiesPaneWidth"), "panel width persists via sidePaneWidth");
 
+// the saved type filter rides along with the folder view (toolbar popover save +
+// panel field both write the SAME selection the navigator filters rows with)
+assert.ok(
+  memory.includes("filterCategories: [...typeFilterCategories.value]"),
+  "saveCurrentFolderView persists the live type-filter categories",
+);
+assert.ok(
+  memory.includes("filterExtensions: [...typeFilterExtensions.value]"),
+  "saveCurrentFolderView persists the live type-filter extensions",
+);
+assert.ok(
+  memory.includes("resolveSavedTypeFilter"),
+  "opening a folder resolves the saved type filter",
+);
+assert.ok(
+  memory.includes("setTypeFilterSelection(savedFilter.categories"),
+  "opening a folder restores the saved filter into the shared refs",
+);
+assert.ok(
+  core.includes("export function resolveSavedTypeFilter"),
+  "pure saved-filter resolution lives in folderViewCore",
+);
+assert.ok(
+  core.includes("export function normalizeSavedTypeFilter"),
+  "saved-filter coercion is pinned",
+);
+assert.ok(
+  core.includes("export const SAVED_TYPE_FILTER_CATEGORIES"),
+  "saved-filter category whitelist exists",
+);
+// the whitelist must stay in sync with the navigator's display order (the two
+// modules cannot import each other: navigatorTypeFilter pulls in Vue)
+const filterState = read("src/state/navigatorTypeFilter.ts");
+const orderBlock = filterState.slice(
+  filterState.indexOf("export const TYPE_FILTER_CATEGORY_ORDER"),
+  filterState.indexOf("];", filterState.indexOf("export const TYPE_FILTER_CATEGORY_ORDER")),
+);
+for (const key of ["folder", "image", "video", "audio", "document", "archive", "code", "other"]) {
+  assert.ok(orderBlock.includes(`"${key}"`), `navigator filter order lists ${key}`);
+  assert.ok(
+    core.slice(core.indexOf("SAVED_TYPE_FILTER_CATEGORIES")).includes(`"${key}"`),
+    `folderViewCore whitelist lists ${key}`,
+  );
+}
+assert.ok(
+  filterState.includes("export function setTypeFilterSelection"),
+  "shared selector-restore entry point exists",
+);
+// resetting a folder view must also clear the saved filter
+assert.ok(
+  core.includes("filterCategories: [],"),
+  "folderViewReset stores an explicit empty filter",
+);
+
+// the toolbar filter popover carries its own save entry (like sort/group/view)
+const shellForFilter = read("src/components/shell/AppShell.vue");
+const filterMenuStart = shellForFilter.indexOf('id="navigator-type-filter-menu"');
+const filterMenuEnd = shellForFilter.indexOf(
+  'id="navigator-drill-menu"',
+  filterMenuStart,
+);
+assert.ok(filterMenuStart > 0 && filterMenuEnd > filterMenuStart, "filter popover block located");
+const filterMenuBlock = shellForFilter.slice(filterMenuStart, filterMenuEnd);
+assert.ok(
+  filterMenuBlock.includes("canSaveFolderView") &&
+    filterMenuBlock.includes("onSaveCurrentFolderView") &&
+    filterMenuBlock.includes("chrome.saveCurrentFolderView"),
+  "filter popover bottom offers the shared save action",
+);
+// the filter button sits BEFORE the view-settings button (toolbar order)
+const viewSettingsIndex = shellForFilter.indexOf(':disabled="!canOpenViewSettings"');
+assert.ok(
+  filterMenuStart > 0 && viewSettingsIndex > filterMenuStart,
+  "filter button is rendered before the view-settings button",
+);
+const viewModeIndex = shellForFilter.indexOf('id="navigator-view-mode-menu"');
+assert.ok(
+  viewModeIndex > 0 && viewModeIndex < filterMenuStart,
+  "filter button still follows the view-mode menu",
+);
+
+// the view-settings panel owns the filter too (same shared refs, not a copy)
+assert.ok(
+  panel.includes('t("properties.viewFilter")'),
+  "view section carries a localized filter field",
+);
+assert.ok(
+  panel.includes("toggleTypeFilterCategory(facet.key)"),
+  "view section toggles the shared category selection",
+);
+assert.ok(
+  panel.includes("typeFilterActive") && panel.includes("clearTypeFilter"),
+  "view section can clear the filter",
+);
+assert.ok(panel.includes("clearTypeFilter();"), "reset also clears the type filter");
+
 // the persisted payload must carry grouping (feature 1 saves what the panel edits)
 const store = read("src-tauri/src/folder_view/store.rs");
 assert.ok(store.includes("group_by"), "FolderView persists the group field");
 assert.ok(store.includes("group_direction"), "FolderView persists the group direction");
+assert.ok(store.includes("filter_categories"), "FolderView persists the filter categories");
+assert.ok(store.includes("filter_extensions"), "FolderView persists the filter extensions");
 // every field is optional so a "reset" entry can omit mode + sort and let the
 // folder fall back to the global defaults dynamically.
 assert.ok(

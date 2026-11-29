@@ -56,8 +56,9 @@ assert.ok(state.includes("export function toggleTypeFilterCategory"), "切换大
 assert.ok(state.includes("export function toggleTypeFilterExtension"), "切换具体类型");
 assert.ok(state.includes("export function clearTypeFilter"), "清空筛选");
 assert.ok(state.includes("export function toggleTypeFilterDialog"), "弹窗开合");
-// 会话态：不落盘、不迁移 settings。
-assert.ok(!state.includes("settings_set"), "筛选选择是会话态，不写设置");
+assert.ok(state.includes("export function setTypeFilterSelection"), "恢复已保存筛选的入口");
+// 全局偏好：筛选不是 settings 键，只有「保存文件夹视图」时才随文件夹视图落盘。
+assert.ok(!state.includes("settings_set"), "筛选选择不写全局设置");
 
 // ---- NavigatorView：行来源过滤（含穿透）+ 清单同步 + 空态 ----
 assert.ok(view.includes("filterEntriesByType"), "可见行经过类型过滤");
@@ -100,6 +101,25 @@ assert.ok(shell.includes("navigator.typeFilterTitle"), "弹窗标题");
 assert.ok(shell.includes("navigator.typeFilterFormats"), "具体类型展开说明");
 assert.ok(shell.includes("navigator.typeFilterNoTypes"), "无行可筛时的占位");
 assert.ok(shell.includes("typeFilterDialogOpen || typeFilterActive"), "触发钮激活态");
+
+// ---- 工具栏位置：筛选在「视图设置」之前；弹窗底部带保存（与排序/分组一致） ----
+const filterStart = shell.indexOf('id="navigator-type-filter-menu"');
+const settingsBtn = shell.indexOf(':disabled="!canOpenViewSettings"');
+const viewModeMenu = shell.indexOf('id="navigator-view-mode-menu"');
+assert.ok(filterStart > 0 && viewModeMenu > 0 && viewModeMenu < filterStart, "筛选按钮在视图菜单之后");
+assert.ok(settingsBtn > filterStart, "筛选按钮在视图设置之前");
+const drillMenu = shell.indexOf('id="navigator-drill-menu"', filterStart);
+const filterBlock = shell.slice(filterStart, drillMenu);
+assert.ok(
+  filterBlock.includes("chrome.saveCurrentFolderView") &&
+    filterBlock.includes("onSaveCurrentFolderView") &&
+    filterBlock.includes("canSaveFolderView"),
+  "筛选弹窗底部有保存当前文件夹视图",
+);
+assert.ok(
+  shell.includes("closeViewModeMenu();\n  closeTypeFilterMenu();"),
+  "保存后关闭筛选弹窗",
+);
 
 // ---- 菜单互斥 / 点击外部 / Esc ----
 assert.ok(

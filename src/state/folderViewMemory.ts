@@ -24,7 +24,13 @@ import {
 import { sortColumn, sortDirection } from "./navigatorSort.ts";
 import { getCachedSettingsValues } from "./settingsHydrate.ts";
 import {
+  setTypeFilterSelection,
+  typeFilterCategories,
+  typeFilterExtensions,
+} from "./navigatorTypeFilter.ts";
+import {
   resolveFolderView,
+  resolveSavedTypeFilter,
   globalViewFromValues,
   type FolderView,
   type ResolvedView,
@@ -68,7 +74,12 @@ export async function saveFolderView(path: string, view: FolderView): Promise<vo
   await invoke("folder_view_save", { path, view });
 }
 
-/** Persist the CURRENT on-screen view for `path` (the panel / menu Save action). */
+/**
+ * Persist the CURRENT on-screen view for `path` (the panel / menu Save action).
+ * The saved payload is what every save entry point captures: view mode, sort,
+ * grouping AND the type-filter selection — so a filter saved here comes back
+ * when the folder is reopened.
+ */
 export async function saveCurrentFolderView(path: string): Promise<void> {
   await saveFolderView(path, {
     viewMode: navigatorViewMode.value,
@@ -76,6 +87,8 @@ export async function saveCurrentFolderView(path: string): Promise<void> {
     sortDirection: sortDirection.value,
     groupBy: navigatorGroupBy.value,
     groupDirection: navigatorGroupDirection.value,
+    filterCategories: [...typeFilterCategories.value],
+    filterExtensions: [...typeFilterExtensions.value],
     iconSize: navigatorIconSize.value ?? undefined,
     columns: visibleDetailsColumns.value ?? undefined,
     columnWidths: detailsColumnWidthOverrides.value ?? undefined,
@@ -150,5 +163,17 @@ export async function applyFolderViewOnOpen(
     applySystem,
   });
   applyResolvedView(resolved);
+  // The saved type filter is a separate layer: only a folder whose winning entry
+  // actually saved a selection touches the live filter (an entry that predates the
+  // filter must not unfilter the view).
+  const savedFilter = resolveSavedTypeFilter({
+    memory,
+    system,
+    applyMemory,
+    applySystem,
+  });
+  if (savedFilter) {
+    setTypeFilterSelection(savedFilter.categories, savedFilter.extensions);
+  }
   return resolved;
 }

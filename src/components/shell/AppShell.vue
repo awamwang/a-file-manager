@@ -223,6 +223,7 @@ import {
   typeFilterDialogOpen,
   typeFilterExtensions,
   typeFilterFacetEntries,
+  typeCategoryLabelKey,
   type TypeFilterCategoryKey,
 } from "../../state/navigatorTypeFilter";
 import type { FluentGlyphId } from "../icons/glyphs";
@@ -689,17 +690,6 @@ function tabDrillSuffix(path: string): string {
  * lives in the shared navigatorTypeFilter state.
  * ------------------------------------------------------------------------- */
 
-const TYPE_CATEGORY_LABEL_KEYS: Record<TypeFilterCategoryKey, string> = {
-  folder: "navigator.typeCatFolder",
-  image: "navigator.typeCatImage",
-  video: "navigator.typeCatVideo",
-  audio: "navigator.typeCatAudio",
-  document: "navigator.typeCatDocument",
-  archive: "navigator.typeCatArchive",
-  code: "navigator.typeCatCode",
-  other: "navigator.typeCatOther",
-};
-
 const TYPE_CATEGORY_GLYPHS: Record<TypeFilterCategoryKey, FluentGlyphId> = {
   folder: "folder",
   image: "picture",
@@ -741,10 +731,7 @@ function chooseTypeFilterClear() {
 }
 
 function typeCategoryLabel(key: string): string {
-  return t(
-    TYPE_CATEGORY_LABEL_KEYS[key as TypeFilterCategoryKey] ??
-      "navigator.typeCatOther",
-  );
+  return t(typeCategoryLabelKey(key));
 }
 
 function typeCategoryGlyph(key: string): FluentGlyphId {
@@ -813,6 +800,7 @@ async function onSaveCurrentFolderView() {
   closeSortMenu();
   closeGroupMenu();
   closeViewModeMenu();
+  closeTypeFilterMenu();
 }
 
 async function onToggleShowHidden() {
@@ -3194,7 +3182,7 @@ onUnmounted(() => {
                 :disabled="!canSaveFolderView"
                 @click="onSaveCurrentFolderView"
               >
-                <FluentIcon name="check" size="sm" />
+                <FluentIcon name="save" size="sm" />
                 <span>{{ t("chrome.saveCurrentFolderView") }}</span>
               </button>
             </div>
@@ -3268,7 +3256,7 @@ onUnmounted(() => {
                 :disabled="!canSaveFolderView"
                 @click="onSaveCurrentFolderView"
               >
-                <FluentIcon name="check" size="sm" />
+                <FluentIcon name="save" size="sm" />
                 <span>{{ t("chrome.saveCurrentFolderView") }}</span>
               </button>
             </div>
@@ -3318,75 +3306,8 @@ onUnmounted(() => {
                 :disabled="!canSaveFolderView"
                 @click="onSaveCurrentFolderView"
               >
-                <FluentIcon name="check" size="sm" />
+                <FluentIcon name="save" size="sm" />
                 <span>{{ t("chrome.saveCurrentFolderView") }}</span>
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            class="fluent-control nav-icon-btn"
-            :disabled="!canOpenViewSettings"
-            :title="t('chrome.viewSettings')"
-            :aria-label="t('chrome.viewSettings')"
-            @click="openViewSettings"
-          >
-            <FluentIcon name="settings" size="sm" />
-          </button>
-
-          <div id="navigator-drill-menu" class="places-menu">
-            <button
-              type="button"
-              class="fluent-control nav-icon-btn places-trigger"
-              :class="{ 'nav-icon-btn--active': drillMenuOpen || drillActive }"
-              :title="t('chrome.drillThrough')"
-              :aria-label="t('chrome.drillThrough')"
-              :aria-expanded="drillMenuOpen"
-              aria-haspopup="menu"
-              @click.stop="toggleDrillMenu"
-            >
-              <FluentIcon name="drill" size="sm" force-svg />
-              <FluentIcon name="chevronDown" size="sm" class="places-chevron" />
-            </button>
-            <div
-              v-if="drillMenuOpen"
-              class="places-popover fluent-surface view-mode-popover"
-              role="menu"
-              :aria-label="t('chrome.drillThrough')"
-            >
-              <button
-                type="button"
-                class="fluent-list-row places-item"
-                role="menuitemradio"
-                :aria-checked="!drillActive"
-                :class="{ 'places-item--active': !drillActive }"
-                @click="chooseDrillOff"
-              >
-                <FluentIcon
-                  :name="drillActive ? 'viewAll' : 'check'"
-                  size="sm"
-                  class="places-item-check"
-                />
-                <span>{{ t("chrome.drillOff") }}</span>
-              </button>
-              <div class="places-sep" role="separator" />
-              <button
-                v-for="depth in DRILL_DEPTHS"
-                :key="depth"
-                type="button"
-                class="fluent-list-row places-item"
-                role="menuitemradio"
-                :aria-checked="drillActive && drillPaneDepth === depth"
-                :class="{ 'places-item--active': drillActive && drillPaneDepth === depth }"
-                @click="chooseDrillDepth(depth)"
-              >
-                <FluentIcon
-                  :name="drillActive && drillPaneDepth === depth ? 'check' : 'viewAll'"
-                  size="sm"
-                  class="places-item-check"
-                />
-                <span>{{ t("chrome.drillDepth", { depth }) }}</span>
               </button>
             </div>
           </div>
@@ -3492,6 +3413,84 @@ onUnmounted(() => {
               >
                 <FluentIcon name="close" size="sm" class="places-item-check" />
                 <span>{{ t("navigator.typeFilterClear") }}</span>
+              </button>
+              <div class="places-sep" role="separator" />
+              <button
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitem"
+                :disabled="!canSaveFolderView"
+                @click="onSaveCurrentFolderView"
+              >
+                <FluentIcon name="save" size="sm" />
+                <span>{{ t("chrome.saveCurrentFolderView") }}</span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="fluent-control nav-icon-btn"
+            :disabled="!canOpenViewSettings"
+            :title="t('chrome.viewSettings')"
+            :aria-label="t('chrome.viewSettings')"
+            @click="openViewSettings"
+          >
+            <FluentIcon name="tune" size="sm" />
+          </button>
+
+          <div id="navigator-drill-menu" class="places-menu">
+            <button
+              type="button"
+              class="fluent-control nav-icon-btn places-trigger"
+              :class="{ 'nav-icon-btn--active': drillMenuOpen || drillActive }"
+              :title="t('chrome.drillThrough')"
+              :aria-label="t('chrome.drillThrough')"
+              :aria-expanded="drillMenuOpen"
+              aria-haspopup="menu"
+              @click.stop="toggleDrillMenu"
+            >
+              <FluentIcon name="drill" size="sm" force-svg />
+              <FluentIcon name="chevronDown" size="sm" class="places-chevron" />
+            </button>
+            <div
+              v-if="drillMenuOpen"
+              class="places-popover fluent-surface view-mode-popover"
+              role="menu"
+              :aria-label="t('chrome.drillThrough')"
+            >
+              <button
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitemradio"
+                :aria-checked="!drillActive"
+                :class="{ 'places-item--active': !drillActive }"
+                @click="chooseDrillOff"
+              >
+                <FluentIcon
+                  :name="drillActive ? 'viewAll' : 'check'"
+                  size="sm"
+                  class="places-item-check"
+                />
+                <span>{{ t("chrome.drillOff") }}</span>
+              </button>
+              <div class="places-sep" role="separator" />
+              <button
+                v-for="depth in DRILL_DEPTHS"
+                :key="depth"
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitemradio"
+                :aria-checked="drillActive && drillPaneDepth === depth"
+                :class="{ 'places-item--active': drillActive && drillPaneDepth === depth }"
+                @click="chooseDrillDepth(depth)"
+              >
+                <FluentIcon
+                  :name="drillActive && drillPaneDepth === depth ? 'check' : 'viewAll'"
+                  size="sm"
+                  class="places-item-check"
+                />
+                <span>{{ t("chrome.drillDepth", { depth }) }}</span>
               </button>
             </div>
           </div>

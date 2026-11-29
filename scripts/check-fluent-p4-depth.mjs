@@ -6,9 +6,13 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const checks = [
-  // ADR-0023: ExtensionsView is now the unified section hub (glyphs bound via
-  // icon: "…" / :name="section.icon"); section-title depth renders in sections.
-  ["src/views/ExtensionsView.vue", ['icon: "puzzle"', 'icon: "cloud"', "STATIC_SECTIONS", "ext-nav"]],
+  // ADR-0023: ExtensionsView is now the unified section hub. Glyphs come from
+  // the capability table (capabilityIconForSection) so a section always wears
+  // the same icon as its Overview card; section-title depth renders in sections.
+  [
+    "src/views/ExtensionsView.vue",
+    ["capabilityIconForSection", "STATIC_SECTIONS", "ext-nav"],
+  ],
   ["src/components/extensions/ExtensionsInstalledSection.vue", ["section-title", 'name="library"']],
   ["src/views/WorkGroupsView.vue", ["group-head", "viewAll", "'home'"]],
   [

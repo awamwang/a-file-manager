@@ -6,7 +6,9 @@
 import assert from "node:assert/strict";
 import {
   resolveFolderView,
+  resolveSavedTypeFilter,
   normalizeFolderView,
+  normalizeSavedTypeFilter,
   globalViewFromValues,
   folderViewReset,
   type ResolvedView,
@@ -174,9 +176,14 @@ assert.deepEqual(reset.apply, {
   groupBy: "none",
   groupDirection: "asc",
 });
-// The stored entry keeps ONLY the grouping marker so the folder keeps
-// following the global defaults for mode + sort.
-assert.deepEqual(reset.stored, { groupBy: "none", groupDirection: "asc" });
+// The stored entry keeps ONLY the grouping marker plus an explicitly empty
+// filter, so the folder keeps following the global defaults for mode + sort.
+assert.deepEqual(reset.stored, {
+  groupBy: "none",
+  groupDirection: "asc",
+  filterCategories: [],
+  filterExtensions: [],
+});
 assert.equal(reset.stored.viewMode, undefined);
 assert.equal(reset.stored.sortColumn, undefined);
 
@@ -191,6 +198,79 @@ assert.equal(afterReset.viewMode, global.viewMode);
 assert.equal(afterReset.sortColumn, global.sortColumn);
 assert.equal(afterReset.sortDirection, global.sortDirection);
 assert.equal(afterReset.groupBy, "none");
+
+// --- saved type filter: "absent" and "explicitly empty" mean different things ---
+// Absent = the entry does not own the filter, so the live selection is kept.
+assert.equal(
+  normalizeSavedTypeFilter({ viewMode: "list" }),
+  null,
+  "an entry without filter fields must not clear the live selection",
+);
+assert.equal(normalizeSavedTypeFilter(null), null);
+// Explicit empty = saved with everything visible → clears the live filter.
+assert.deepEqual(
+  normalizeSavedTypeFilter({ filterCategories: [], filterExtensions: [] }),
+  { categories: [], extensions: [] },
+  "explicit empty selection is a real saved value",
+);
+// Unknown categories are dropped and the order is the fixed display order.
+assert.deepEqual(
+  normalizeFolderView({
+    filterCategories: ["video", "bogus", "image", "image"],
+    filterExtensions: ["MP4", ".mp4", "png", ""],
+    viewMode: "tiles",
+  }),
+  {
+    viewMode: "tiles",
+    filterCategories: ["image", "video"],
+    filterExtensions: ["mp4", "png"],
+  },
+);
+assert.deepEqual(normalizeFolderView({ filterCategories: "image" }), {}, "non-array filter is dropped");
+
+// --- filter resolution: the memory layer wins, feature toggles gate it ---
+assert.deepEqual(
+  resolveSavedTypeFilter({
+    memory: { filterCategories: ["image"] },
+    system: { filterCategories: ["video"] },
+    applyMemory: true,
+    applySystem: true,
+  }),
+  { categories: ["image"], extensions: [] },
+  "memory filter wins over the system layer",
+);
+assert.deepEqual(
+  resolveSavedTypeFilter({
+    memory: { filterCategories: ["image"] },
+    system: { filterCategories: ["video"] },
+    applyMemory: false,
+    applySystem: true,
+  }),
+  { categories: ["video"], extensions: [] },
+  "feature 1 off → the system layer's filter applies",
+);
+assert.equal(
+  resolveSavedTypeFilter({
+    memory: { filterCategories: ["image"] },
+    applyMemory: false,
+    applySystem: false,
+  }),
+  null,
+  "both toggles off → nothing touches the live filter",
+);
+// An entry that saved a filter wins even when it saved an empty one.
+assert.deepEqual(
+  resolveSavedTypeFilter({
+    memory: { filterCategories: [], filterExtensions: [] },
+    applyMemory: true,
+    applySystem: false,
+  }),
+  { categories: [], extensions: [] },
+);
+
+// --- reset also clears the saved filter ---
+assert.deepEqual(reset.stored.filterCategories, []);
+assert.deepEqual(reset.stored.filterExtensions, []);
 
 // --- icon size + column layout: normalization ---
 assert.equal(normalizeFolderView({ iconSize: 96 }).iconSize, 96);

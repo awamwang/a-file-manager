@@ -18,6 +18,7 @@ import {
 } from "../state/featurePack/contributions.ts";
 import { resolveBuiltinEntry } from "../state/featurePack/builtinEntries.ts";
 
+import { capabilityIconForSection } from "../components/extensions/capabilityIcons.ts";
 import ExtensionsOverviewSection from "../components/extensions/ExtensionsOverviewSection.vue";
 import ExtensionsInstalledSection from "../components/extensions/ExtensionsInstalledSection.vue";
 import ExtensionsStoreSection from "../components/extensions/ExtensionsStoreSection.vue";
@@ -40,8 +41,18 @@ const STATIC_SECTIONS: SectionDef[] = [
   { id: "overview", labelKey: "extensions.sections.overview", icon: "viewAll", static: true },
   { id: "installed", labelKey: "extensions.sections.installed", icon: "library", static: true },
   { id: "store", labelKey: "extensions.sections.store", icon: "cloud", static: true },
-  { id: "config", labelKey: "extensions.sections.config", icon: "settings", static: true },
-  { id: "providers", labelKey: "extensions.sections.providers", icon: "cloud", static: true },
+  {
+    id: "config",
+    labelKey: "extensions.sections.config",
+    icon: capabilityIconForSection("config"),
+    static: true,
+  },
+  {
+    id: "providers",
+    labelKey: "extensions.sections.providers",
+    icon: capabilityIconForSection("providers"),
+    static: true,
+  },
 ];
 
 /** Pack 贡献的动态分区（响应式：hydrate 后自动合并，无需 remount）。 */
@@ -53,7 +64,7 @@ const allSections = computed<SectionDef[]>(() => {
   const dynamic: SectionDef[] = packSections.value.map((ps) => ({
     id: ps.id,
     labelKey: ps.labelKey,
-    icon: "puzzle" as FluentGlyphId,
+    icon: capabilityIconForSection(ps.id),
     static: false,
   }));
   return [...STATIC_SECTIONS, ...dynamic];

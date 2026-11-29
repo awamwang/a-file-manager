@@ -41,6 +41,16 @@ import {
   folderViewReset,
   globalViewFromValues,
 } from "../../state/folderViewCore.ts";
+import {
+  clearTypeFilter,
+  collectTypeFacets,
+  toggleTypeFilterCategory,
+  typeCategoryLabelKey,
+  typeCategoryOverridesVersion,
+  typeFilterActive,
+  typeFilterCategories,
+  typeFilterFacetEntries,
+} from "../../state/navigatorTypeFilter.ts";
 import { getCachedSettingsValues } from "../../state/settingsHydrate.ts";
 import type { PropertiesSection } from "../../state/propertiesRequest.ts";
 import {
@@ -334,6 +344,25 @@ const showViewConfig = computed(
   () => Boolean(stat.value && stat.value.kind === "dir" && !virtualInfo.value),
 );
 
+/**
+ * Type-filter field of the view section.
+ *
+ * The panel and the toolbar popover edit the SAME selection refs (same-source
+ * linked, like view mode / sort / grouping), and both write it into the folder's
+ * saved view. Facets describe the current rows — NavigatorView keeps them in
+ * sync, so the panel only reads them.
+ */
+const filterFacets = computed(() => {
+  // The category registry is module-level; this version ref re-collects facets
+  // after Settings → File types edits the extension mapping.
+  void typeCategoryOverridesVersion.value;
+  return collectTypeFacets(typeFilterFacetEntries.value);
+});
+
+function typeFilterCategoryChecked(key: string): boolean {
+  return typeFilterCategories.value.includes(key);
+}
+
 // Changing the group field mirrors the toolbar: the direction resets to that
 // field's Explorer default (name/type asc, size/modified desc). Bound to the SAME
 // live refs the nav dropdown uses, so panel ⇄ toolbar stay in sync; nothing is
@@ -365,9 +394,10 @@ async function saveView() {
 
 /**
  * Reset this folder's view: view mode and sort fall back to the global
- * defaults, grouping is turned off. Applies to the live refs immediately AND
- * writes the folder's memory entry (only the "grouping off" marker — mode and
- * sort are omitted so the folder keeps following the global defaults).
+ * defaults, grouping is turned off and the type filter is cleared. Applies to the
+ * live refs immediately AND writes the folder's memory entry (the "grouping off"
+ * marker plus an explicitly empty filter — mode and sort are omitted so the
+ * folder keeps following the global defaults).
  */
 async function resetView() {
   if (!props.path) return;
@@ -382,6 +412,7 @@ async function resetView() {
   navigatorIconSize.value = null;
   visibleDetailsColumns.value = null;
   detailsColumnWidthOverrides.value = null;
+  clearTypeFilter();
   savingView.value = true;
   error.value = null;
   try {
@@ -585,7 +616,7 @@ watch(
             tabindex="-1"
           >
             <h3 class="props-view-title">
-              <FluentIcon name="view" size="sm" />
+              <FluentIcon name="tune" size="sm" />
               <span>{{ t("properties.viewConfig") }}</span>
             </h3>
 
@@ -701,6 +732,42 @@ watch(
               <p v-if="columnWidthSummary" class="props-view-hint">
                 {{ t("properties.viewColumnWidths") }}: {{ columnWidthSummary }}
               </p>
+            </div>
+
+            <div class="props-view-field">
+              <span class="props-view-label">
+                <FluentIcon name="filter" size="sm" />
+                {{ t("properties.viewFilter") }}
+              </span>
+              <div
+                class="props-view-chips"
+                role="group"
+                :aria-label="t('properties.viewFilter')"
+              >
+                <button
+                  v-for="facet in filterFacets"
+                  :key="facet.key"
+                  type="button"
+                  class="fluent-chip props-view-chip"
+                  :class="{ 'fluent-chip--active': typeFilterCategoryChecked(facet.key) }"
+                  :aria-pressed="typeFilterCategoryChecked(facet.key)"
+                  @click="toggleTypeFilterCategory(facet.key)"
+                >
+                  {{ t(typeCategoryLabelKey(facet.key)) }}
+                  <span class="props-view-chip-count">{{ facet.count }}</span>
+                </button>
+                <span v-if="!filterFacets.length" class="props-view-filter-empty">
+                  {{ t("properties.viewFilterEmpty") }}
+                </span>
+              </div>
+              <button
+                v-if="typeFilterActive"
+                type="button"
+                class="props-view-filter-clear"
+                @click="clearTypeFilter()"
+              >
+                {{ t("properties.viewFilterClear") }}
+              </button>
             </div>
 
             <div class="props-view-actions">
@@ -962,6 +1029,36 @@ watch(
   outline-offset: 1px;
 }
 
+.props-view-chip-count {
+  margin-inline-start: var(--fluent-space-xs);
+  color: var(--fluent-color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.props-view-filter-empty {
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+}
+
+.props-view-filter-clear {
+  align-self: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-primary);
+  cursor: pointer;
+}
+
+.props-view-filter-clear:hover {
+  text-decoration: underline;
+}
+
+.props-view-filter-clear:focus-visible {
+  outline: 2px solid var(--fluent-color-stroke-focus);
+  outline-offset: 2px;
+}
+
 .props-view-inline {
   display: flex;
   flex-wrap: wrap;
@@ -992,7 +1089,6 @@ watch(
   display: flex;
   gap: var(--fluent-space-sm);
 }
-
 .props-view-reset {
   flex: 0 0 auto;
 }

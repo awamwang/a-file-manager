@@ -16,6 +16,7 @@ import {
   filterEntriesByType,
   isTypeFilterActive,
   normalizeTypeFilterSelection,
+  setTypeFilterSelection,
   toggleTypeFilterCategory,
   toggleTypeFilterExtension,
   TYPE_FILTER_CATEGORY_ORDER,
@@ -189,4 +190,19 @@ clearTypeFilter();
 assert.deepEqual(typeFilterCategories.value, []);
 assert.deepEqual(typeFilterExtensions.value, []);
 
-console.log("navigator-type-filter checks OK (major categories + dynamic types).");
+// ---- 恢复已保存的筛选（文件夹视图记忆）：同一套不变式，脏数据被修复 ----
+setTypeFilterSelection(["video", "image", "bogus"], ["MP4", "mp4", "exe"]);
+assert.deepEqual(
+  typeFilterCategories.value,
+  ["image", "video"],
+  "恢复时固定顺序 + 丢弃未知大类",
+);
+assert.deepEqual(
+  typeFilterExtensions.value,
+  ["mp4"],
+  "恢复时小写化、去重、并丢掉不属于已选大类的扩展名",
+);
+setTypeFilterSelection([], []);
+assert.equal(typeFilterActive.value, false, "恢复空选择 = 不过滤");
+
+console.log("navigator-type-filter checks OK (major categories + dynamic types + saved filter).");

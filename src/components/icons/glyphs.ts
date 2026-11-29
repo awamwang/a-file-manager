@@ -68,6 +68,10 @@ export type FluentGlyphId =
   | "mic"
   | "help"
   | "filter"
+  | "tune"
+  | "save"
+  | "bookOpen"
+  | "terminal"
   | "code";
 
 export type FluentGlyph = {
@@ -373,6 +377,63 @@ export const FLUENT_GLYPHS: Record<FluentGlyphId, FluentGlyph> = {
       "M2.9 5.6h3.5v1.5H2.9z",
       "M9.6 5.6h3.5v1.5H9.6z",
       "M1.7 11.4h12.6v1.8H1.7z",
+    ],
+  },
+
+  /**
+   * View-settings metaphor: three slider tracks with chunky knobs.
+   * AFM-drawn, SVG rendering only — it must stay distinguishable from `sort`
+   * (descending bars + arrow), `density` (three plain bars) and `filter`
+   * (funnel), all of which sit in the same toolbar cluster.
+   */
+  tune: {
+    // AFM-internal ID (never rendered through Segoe because of svgOnly).
+    codepoint: "\uF004",
+    svgOnly: true,
+    paths: [
+      "M2.4 2.95h11.2v1.3H2.4V2.95z",
+      "M8.9 2h2.4v3.2H8.9V2z",
+      "M2.4 7.35h11.2v1.3H2.4V7.35z",
+      "M4.3 6.4h2.4v3.2H4.3V6.4z",
+      "M2.4 11.75h11.2v1.3H2.4v-1.3z",
+      "M10.2 10.8h2.4v3.2h-2.4v-3.2z",
+    ],
+  },
+  /**
+   * Segoe Save — floppy disk (write to disk). Used by every "save this view"
+   * action; `check` stays reserved for menu selection state.
+   *
+   * Subpaths inside one `d` are wound in opposite directions so the body and
+   * the label read as outlines (the renderer fills with the default nonzero
+   * rule; separate <path> elements would paint solid).
+   */
+  save: {
+    codepoint: "\uE74E",
+    paths: [
+      "M2.7 2.5h8l2.6 2.6v8.4H2.7V2.5zM3.9 12.3h8.2V5.7l-2-2H3.9v8.6z",
+      "M6.3 3.7h3.4v2.6H6.3V3.7z",
+      "M4.9 8.9h6.2v3.4H4.9V8.9zM6 11.3h4V10H6v1.3z",
+    ],
+  },
+  /** Knowledge capability: open book (two pages, spine gap). AFM-drawn. */
+  bookOpen: {
+    // AFM-internal ID (never rendered through Segoe because of svgOnly).
+    codepoint: "\uF005",
+    svgOnly: true,
+    paths: [
+      "M2.6 3.3c2 0 3.6.4 4.7 1.1v8.3c-1.1-.7-2.7-1.1-4.7-1.1V3.3z",
+      "M13.4 3.3c-2 0-3.6.4-4.7 1.1v8.3c1.1-.7 2.7-1.1 4.7-1.1V3.3z",
+    ],
+  },
+  /** Tool-runtime capability: terminal window with `>_` prompt. AFM-drawn. */
+  terminal: {
+    // AFM-internal ID (never rendered through Segoe because of svgOnly).
+    codepoint: "\uF006",
+    svgOnly: true,
+    paths: [
+      "M2.2 2.9h11.6v10H2.2V2.9zM3.3 11.8h9.4V4H3.3v7.8z",
+      "M4.6 5.5 7.1 7.9 4.6 10.3l.9.9L9 7.9 5.5 4.6z",
+      "M9.2 9.1h3.3v1.3H9.2V9.1z",
     ],
   },
 

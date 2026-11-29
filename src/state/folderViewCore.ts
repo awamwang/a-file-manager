@@ -37,6 +37,15 @@ export interface FolderView {
   groupBy?: FolderGroupField;
   groupDirection?: FolderGroupDirection;
   /**
+   * Saved type-filter selection (major categories). An EMPTY array is a real
+   * saved value ("this folder shows everything") — the field being ABSENT is what
+   * means "this entry predates the filter / does not own it", so applying such an
+   * entry leaves the live selection alone instead of silently unfiltering.
+   */
+  filterCategories?: string[];
+  /** Saved specific-extension refinements (lowercase, no leading dot). */
+  filterExtensions?: string[];
+  /**
    * Icon edge length in pixels. Undefined = follow the view mode's own size.
    * The OS view layer reports the Explorer preset (16/32/48/96/256).
    */
@@ -53,12 +62,19 @@ export interface FolderView {
 }
 
 /**
- * The always-resolved scalar fields of a folder view. The refinements
- * (icon size / columns) are optional and therefore NOT part of it.
+ * The scalar view fields (the layers) — everything that always resolves to a
+ * concrete value. The type filter is deliberately NOT part of it: "no saved
+ * filter" must stay distinguishable from "saved: no filter" (see FolderView).
  */
 export type ScalarFolderView = Required<
   Pick<FolderView, "viewMode" | "sortColumn" | "sortDirection" | "groupBy" | "groupDirection">
 >;
+
+/** A resolved type-filter selection (mirrors the navigator's live refs). */
+export interface SavedTypeFilter {
+  categories: string[];
+  extensions: string[];
+}
 
 export type ViewSource = "default" | "system" | "memory";
 
@@ -87,6 +103,22 @@ export interface ResolveInput {
   applySystem: boolean;
 }
 
+/**
+ * Major categories a saved filter may name, in display order. Mirrors
+ * `TYPE_FILTER_CATEGORY_ORDER` in `navigatorTypeFilter.ts` (which pulls in Vue and
+ * therefore cannot be imported here) — the folder-view gate asserts both agree.
+ */
+export const SAVED_TYPE_FILTER_CATEGORIES: readonly string[] = [
+  "folder",
+  "image",
+  "video",
+  "audio",
+  "document",
+  "archive",
+  "code",
+  "other",
+];
+
 const VALID_MODES: readonly string[] = [
   "iconsExtraLarge",
   "iconsLarge",
@@ -98,13 +130,6 @@ const VALID_MODES: readonly string[] = [
   "content",
 ];
 const VALID_COLUMNS: readonly string[] = ["name", "size", "modified", "type"];
-const VALID_GROUP_FIELDS: readonly string[] = [
-  "none",
-  "name",
-  "size",
-  "modified",
-  "type",
-];
 /** Details columns AFM can show, in the order the listing grid lays them out. */
 export const FOLDER_COLUMN_ORDER: readonly FolderColumnId[] = [
   "name",
@@ -113,11 +138,60 @@ export const FOLDER_COLUMN_ORDER: readonly FolderColumnId[] = [
   "modified",
 ];
 const VALID_FOLDER_COLUMNS: readonly string[] = FOLDER_COLUMN_ORDER;
+const VALID_GROUP_FIELDS: readonly string[] = [
+  "none",
+  "name",
+  "size",
+  "modified",
+  "type",
+];
 /** Icon sizes the OS may report (Explorer presets) and AFM may store. */
 export const MIN_FOLDER_ICON_SIZE = 16;
 export const MAX_FOLDER_ICON_SIZE = 512;
 
-/** Coerce anything from disk / OS into a typed FolderView, dropping bad fields. */
+/** Trim, lowercase, strip a leading dot, drop empties and duplicates. */
+function normalizeExtensionList(raw: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const token of raw) {
+    const ext = token.trim().toLowerCase().replace(/^\.+/, "");
+    if (!ext || seen.has(ext)) continue;
+    seen.add(ext);
+    out.push(ext);
+  }
+  return out;
+}
+
+/** Keep only string members of a persisted array (anything else is dropped). */
+function stringMembers(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.filter((item): item is string => typeof item === "string");
+}
+
+/**
+ * Coerce a persisted filter selection.
+ *
+ * `null` means the entry carries no filter at all (absent fields) — the caller
+ * must then leave the live selection alone. An empty category list is a real
+ * value: "saved with everything visible", which clears the live filter.
+ */
+export function normalizeSavedTypeFilter(
+  view: FolderView | null | undefined,
+): SavedTypeFilter | null {
+  if (!view) return null;
+  const rawCategories = stringMembers(view.filterCategories);
+  const rawExtensions = stringMembers(view.filterExtensions);
+  if (!rawCategories && !rawExtensions) return null;
+  const picked = new Set(rawCategories ?? []);
+  return {
+    categories: SAVED_TYPE_FILTER_CATEGORIES.filter((key) => picked.has(key)),
+    extensions: normalizeExtensionList(rawExtensions ?? []),
+  };
+}
+
+/**
+ * Coerce anything from disk / OS into a typed FolderView, dropping bad fields.
+ */
 export function normalizeFolderView(input: unknown): FolderView {
   if (!input || typeof input !== "object") return {};
   const rec = input as Record<string, unknown>;
@@ -140,6 +214,15 @@ export function normalizeFolderView(input: unknown): FolderView {
   if (rec.groupDirection === "asc" || rec.groupDirection === "desc") {
     view.groupDirection = rec.groupDirection;
   }
+  const rawCategories = stringMembers(rec.filterCategories);
+  const rawExtensions = stringMembers(rec.filterExtensions);
+  if (rawCategories || rawExtensions) {
+    const picked = new Set(rawCategories ?? []);
+    view.filterCategories = SAVED_TYPE_FILTER_CATEGORIES.filter((key) =>
+      picked.has(key),
+    );
+    view.filterExtensions = normalizeExtensionList(rawExtensions ?? []);
+  }
   // Icon size: a positive pixel count within the sane range.
   if (typeof rec.iconSize === "number" && Number.isFinite(rec.iconSize)) {
     const size = Math.round(rec.iconSize);
@@ -148,11 +231,7 @@ export function normalizeFolderView(input: unknown): FolderView {
     }
   }
   // Visible columns: keep the known ids, dedupe, restore AFM's canonical order.
-  // (No shared helper here: this file must not depend on the parallel
-  // type-filter work, so the array filter is spelled out inline.)
-  const rawColumns = Array.isArray(rec.columns)
-    ? rec.columns.filter((item): item is string => typeof item === "string")
-    : null;
+  const rawColumns = stringMembers(rec.columns);
   if (rawColumns) {
     const picked = new Set(rawColumns);
     const ordered = FOLDER_COLUMN_ORDER.filter((id) => picked.has(id));
@@ -180,10 +259,7 @@ export function normalizeFolderView(input: unknown): FolderView {
   return view;
 }
 
-function merge(
-  upper: FolderView | null | undefined,
-  lower: ScalarFolderView,
-): ScalarFolderView {
+function merge(upper: FolderView | null | undefined, lower: ScalarFolderView): ScalarFolderView {
   return {
     viewMode: upper?.viewMode ?? lower.viewMode,
     sortColumn: upper?.sortColumn ?? lower.sortColumn,
@@ -227,6 +303,32 @@ export function resolveFolderView(input: ResolveInput): ResolvedView {
   return { ...input.global, source: "default" };
 }
 
+/**
+ * Resolve the saved TYPE FILTER for a folder, or `null` when no enabled layer
+ * carries one.
+ *
+ * The filter is not a whole-view field: an entry that never saved a filter must
+ * not clear the user's live selection (the toolbar filter deliberately survives
+ * navigation), while an entry saved with an empty selection must clear it. So the
+ * first enabled layer that owns the field wins and `null` means "leave it alone".
+ */
+export function resolveSavedTypeFilter(input: {
+  system?: FolderView | null;
+  memory?: FolderView | null;
+  applyMemory: boolean;
+  applySystem: boolean;
+}): SavedTypeFilter | null {
+  if (input.applyMemory) {
+    const fromMemory = normalizeSavedTypeFilter(input.memory);
+    if (fromMemory) return fromMemory;
+  }
+  if (input.applySystem) {
+    const fromSystem = normalizeSavedTypeFilter(input.system);
+    if (fromSystem) return fromSystem;
+  }
+  return null;
+}
+
 /** Build the global layer from hydrated settings values (sync path). */
 export function globalViewFromValues(values: Record<string, unknown>): ScalarFolderView {
   const normalized = normalizeFolderView({
@@ -250,11 +352,13 @@ export function globalViewFromValues(values: Record<string, unknown>): ScalarFol
  *
  * - `apply` — what the live refs must show right away: the global defaults for
  *   view mode and sort, grouping explicitly off.
- * - `stored` — what the folder's memory entry keeps: ONLY the grouping marker.
- *   Mode and sort are deliberately omitted so the folder falls back to the
- *   global defaults dynamically (a later global change reaches this folder).
- *   `"none"` is a real saved group value, so it must be written explicitly —
- *   omitting it would inherit the global grouping instead of turning it off.
+ * - `stored` — what the folder's memory entry keeps: ONLY the grouping marker
+ *   plus an explicitly empty type filter. Mode and sort are deliberately omitted
+ *   so the folder falls back to the global defaults dynamically (a later global
+ *   change reaches this folder). `"none"` is a real saved group value, and `[]`
+ *   is a real saved filter value ("show everything"), so both must be written
+ *   explicitly — omitting them would inherit the global grouping / keep the live
+ *   filter instead of turning them off.
  */
 export function folderViewReset(global: ScalarFolderView): {
   apply: ScalarFolderView;
@@ -262,6 +366,11 @@ export function folderViewReset(global: ScalarFolderView): {
 } {
   return {
     apply: { ...global, groupBy: "none", groupDirection: "asc" },
-    stored: { groupBy: "none", groupDirection: "asc" },
+    stored: {
+      groupBy: "none",
+      groupDirection: "asc",
+      filterCategories: [],
+      filterExtensions: [],
+    },
   };
 }

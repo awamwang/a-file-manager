@@ -16,9 +16,11 @@
  * Per-category semantics: a category present in the config is pinned to that
  * list; absent categories keep the built-in default.
  *
- * The selection is session state (not persisted): it is view state, not a
- * preference, and it deliberately survives navigation so it keeps filtering
- * while the user walks a drill-through tree.
+ * The selection is view state: it survives navigation (so it keeps filtering
+ * while the user walks a drill-through tree) and it is NOT a global preference.
+ * It becomes persistent only when the user saves a folder view — the saved view
+ * carries `filterCategories` / `filterExtensions` (see `folderViewCore.ts`), and
+ * opening that folder restores the selection through `setTypeFilterSelection`.
  *
  * Pure helpers are exported for the gate (`navigator-type-filter-checks.ts`).
  */
@@ -66,6 +68,26 @@ export const TYPE_FILTER_CATEGORY_ORDER: readonly TypeFilterCategoryKey[] = [
   "code",
   "other",
 ];
+
+/** i18n key per category — shared by the toolbar popover and the view panel. */
+export const TYPE_CATEGORY_LABEL_KEYS: Record<TypeFilterCategoryKey, string> = {
+  folder: "navigator.typeCatFolder",
+  image: "navigator.typeCatImage",
+  video: "navigator.typeCatVideo",
+  audio: "navigator.typeCatAudio",
+  document: "navigator.typeCatDocument",
+  archive: "navigator.typeCatArchive",
+  code: "navigator.typeCatCode",
+  other: "navigator.typeCatOther",
+};
+
+/** i18n key of one category label; unknown keys fall back to the catch-all. */
+export function typeCategoryLabelKey(key: string): string {
+  return (
+    TYPE_CATEGORY_LABEL_KEYS[key as TypeFilterCategoryKey] ??
+    "navigator.typeCatOther"
+  );
+}
 
 /** Built-in extension registry per category ("folder" / "other" are structural). */
 export const DEFAULT_CATEGORY_EXTENSIONS: Record<EditableTypeCategory, readonly string[]> = {
@@ -423,6 +445,22 @@ export function toggleTypeFilterExtension(ext: string): void {
 export function clearTypeFilter(): void {
   typeFilterCategories.value = [];
   typeFilterExtensions.value = [];
+}
+
+/**
+ * Replace the whole selection (restoring a folder view's saved filter).
+ *
+ * Runs the same invariant as every other mutation, so a saved selection that
+ * names a dropped category or an extension outside its category is repaired
+ * rather than applied verbatim.
+ */
+export function setTypeFilterSelection(
+  categories: readonly string[],
+  extensions: readonly string[],
+): void {
+  const next = normalizeTypeFilterSelection(categories, extensions);
+  typeFilterCategories.value = next.categories;
+  typeFilterExtensions.value = next.extensions;
 }
 
 export function closeTypeFilterDialog(): void {
