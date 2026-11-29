@@ -16,6 +16,7 @@
 //! memory > system > global; this backend only stores / loads / clears entries.
 
 mod probe;
+mod shell_bags;
 mod store;
 mod system;
 

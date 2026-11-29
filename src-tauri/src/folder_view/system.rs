@@ -561,8 +561,8 @@ pub(crate) fn parse_ds_store(bytes: &[u8], entry_name: &str) -> Option<FolderVie
     })
 }
 
-/// Read-only system view seam (feature 2). macOS decodes `.DS_Store`; Windows Shell
-/// Bags remain deliberately deferred until real registry fixtures are captured.
+/// Read-only system view seam (feature 2). macOS decodes `.DS_Store`; Windows
+/// decodes the Explorer "Shell Bags" registry (see `shell_bags.rs`).
 pub(crate) fn decode_system_view(path: &str) -> Option<FolderView> {
     #[cfg(target_os = "macos")]
     {
@@ -584,11 +584,13 @@ pub(crate) fn decode_system_view(path: &str) -> Option<FolderView> {
         }
         None
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        super::shell_bags::read_system_view(path)
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         let _ = path;
-        // TODO(feature-2-windows): walk HKCU\...\Shell\Bags via BagMRU and decode
-        // `Mode`/`Sort` REG_BINARY only after real registry fixtures are captured.
         None
     }
 }

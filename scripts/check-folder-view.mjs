@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -88,6 +88,27 @@ assert.ok(probe.includes("decoders_ready: cfg!(target_os = \"macos\")"),
 const fixturesDir = join(root, "src-tauri/src/folder_view/fixtures");
 const fixtures = readdirSync(fixturesDir).filter((f) => f.endsWith(".ds_store"));
 assert.ok(fixtures.length >= 4, `expected at least 4 real .DS_Store fixtures, got ${fixtures.length}`);
+
+// 2c. Windows Shell Bags decode readiness (ADR 0033 feature 2, Windows half)
+const bags = read("src-tauri/src/folder_view/shell_bags.rs");
+assert.ok(bags.includes("pub(crate) fn decode_sort"), "Windows sort blob decoder must exist");
+assert.ok(bags.includes("pub(crate) fn view_mode_from"), "Windows view-mode mapping must exist");
+assert.ok(bags.includes("Shell\\Bags"), "decoder must target the Shell Bags tree");
+assert.ok(bags.includes("BagMRU"), "decoder must know the BagMRU path tree");
+const bagFixturesDir = join(root, "src-tauri/src/folder_view/fixtures/shell_bags");
+assert.ok(
+  existsSync(bagFixturesDir),
+  "captured Shell Bags fixtures directory must exist",
+);
+const bagFixtures = readdirSync(bagFixturesDir).filter((f) => f.endsWith(".json"));
+assert.ok(
+  bagFixtures.length >= 3,
+  `expected at least 3 captured Shell Bags fixtures, got ${bagFixtures.length}`,
+);
+assert.ok(
+  existsSync(join(root, "scripts/capture-shell-bags.py")),
+  "the read-only capture tool must live in the repo",
+);
 
 // 3. settings surface
 const defaults = read("src-tauri/src/settings/defaults.rs");

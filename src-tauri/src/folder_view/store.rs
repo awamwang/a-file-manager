@@ -36,6 +36,18 @@ pub struct FolderView {
     pub group_direction: Option<String>,
 }
 
+impl Default for FolderView {
+    fn default() -> Self {
+        FolderView {
+            view_mode: None,
+            sort_column: None,
+            sort_direction: None,
+            group_by: None,
+            group_direction: None,
+        }
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 struct StoreDoc {
     version: u32,
