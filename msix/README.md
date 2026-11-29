@@ -113,6 +113,16 @@ secret），二选一：
 | `AFM_SIGN_CERT_PASSWORD` | PFX 密码（与上一项配套）；走环境变量，不进命令行参数 |
 | `AFM_SIGN_THUMBPRINT` | 证书存储 SHA1 指纹（UKey / 云签名客户端，替代 PFX 方案） |
 
+**一键生成并校验**：`scripts/make-sign-secrets.ps1` 验证 PFX 密码、私钥、Code Signing EKU、
+有效期，把 base64 放进剪贴板（或 `-NoClipboard` 打印到 stdout），不写任何文件：
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\make-sign-secrets.ps1 -PfxPath C:\certs\afm.pfx
+```
+
+不带参数运行会列出本机可用的代码签名证书；UKey / 云签名用 `-Thumbprint <SHA1>`
+（仅自托管 runner 有效，托管 runner 请用 PFX）；另一个软件用 `-Prefix THS`。
+
 > 签名必须在 GitHub Release 上传**之前**完成，否则下载到的文件与任何已发布校验和不一致。
 
 ## 交接清单（Partner Center 操作，我无法代劳）
