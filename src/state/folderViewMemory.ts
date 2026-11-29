@@ -14,7 +14,13 @@ import {
   navigatorViewMode,
   navigatorGroupBy,
   navigatorGroupDirection,
+  navigatorIconSize,
 } from "./navigatorViewMode.ts";
+import {
+  visibleDetailsColumns,
+  detailsColumnWidthOverrides,
+  applyDetailsColumns,
+} from "./navigatorColumns.ts";
 import { sortColumn, sortDirection } from "./navigatorSort.ts";
 import { getCachedSettingsValues } from "./settingsHydrate.ts";
 import {
@@ -70,6 +76,9 @@ export async function saveCurrentFolderView(path: string): Promise<void> {
     sortDirection: sortDirection.value,
     groupBy: navigatorGroupBy.value,
     groupDirection: navigatorGroupDirection.value,
+    iconSize: navigatorIconSize.value ?? undefined,
+    columns: visibleDetailsColumns.value ?? undefined,
+    columnWidths: detailsColumnWidthOverrides.value ?? undefined,
   });
 }
 
@@ -110,6 +119,10 @@ export function applyResolvedView(resolved: ResolvedView): void {
   sortDirection.value = resolved.sortDirection;
   navigatorGroupBy.value = resolved.groupBy;
   navigatorGroupDirection.value = resolved.groupDirection;
+  // Icon size + column layout are optional refinements: absent means "follow the
+  // view mode / the default column set".
+  navigatorIconSize.value = resolved.iconSize ?? null;
+  applyDetailsColumns(resolved.columns, resolved.columnWidths);
 }
 
 /**

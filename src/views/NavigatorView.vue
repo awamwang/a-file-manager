@@ -183,7 +183,7 @@ import {
   nudgeIconViewMode,
   setNavigatorViewMode,
   toggleGroupCollapsed,
-  VIEW_ICON_SIZE,
+  effectiveIconSize,
 } from "../state/navigatorViewMode";
 import {
   groupEntriesBy,
@@ -198,6 +198,10 @@ import { isLinkEntry, linkTargetForEntry } from "../state/linkTarget";
 import {
   DEFAULT_DETAILS_COLUMN_WIDTHS,
   detailsGridTemplate,
+  detailsColumnVisible,
+  detailsColumnGridIndex,
+  visibleDetailsColumns,
+  detailsColumnWidthOverrides,
   resizeColumnWidth,
   type DetailsColumnId,
   type DetailsColumnWidths,
@@ -1401,7 +1405,7 @@ function requestIconsFor(
   // Provider URI 无本地 shell 图标；走 Fluent 回退即可。
   const localEntries = entries.filter((entry) => !isProviderPath(entry.path));
   if (!localEntries.length) return;
-  const size = VIEW_ICON_SIZE[navigatorViewMode.value];
+  const size = effectiveIconSize.value;
   const iconView = isIconView.value;
   const allowContent =
     iconView &&
@@ -1471,7 +1475,7 @@ function syncThumbRequestsForPane(
   entries: { path: string; kind?: string }[];
 } {
   const mode = navigatorViewMode.value;
-  const size = VIEW_ICON_SIZE[mode];
+  const size = effectiveIconSize.value;
   // 动态发现：实测列数/行高优先，未测到回退估算。
   const columns = geom.columns >= 1
     ? geom.columns
@@ -1609,7 +1613,7 @@ function syncGroupedThumbRequests(
     entriesInRange(keepWin.startIndex, keepWin.endIndex).map((entry) => entry.path),
   );
   const left = pathsLeavingWindow(previousRetained, retained);
-  const size = VIEW_ICON_SIZE[navigatorViewMode.value];
+  const size = effectiveIconSize.value;
   if (left.length) cancelShellIconRequests(left, size);
   probeThumbSync("primary", primaryScrollTop.value, win, keepWin, left.length, items.length);
   return {
@@ -1881,8 +1885,17 @@ function sortIndicator(column: "name" | "size" | "modified" | "type"): string {
 
 const columnWidths = ref<DetailsColumnWidths>({ ...DEFAULT_DETAILS_COLUMN_WIDTHS });
 const detailsGridStyle = computed(() => ({
-  gridTemplateColumns: detailsGridTemplate(columnWidths.value),
+  gridTemplateColumns: detailsGridTemplate(
+    detailsColumnWidthOverrides.value ?? columnWidths.value,
+    visibleDetailsColumns.value,
+  ),
 }));
+
+/** Grid column of a Details column (1-based); hidden columns get 0. */
+function detailsGridIndex(id: DetailsColumnId): number {
+  if (!detailsColumnVisible(id)) return 0;
+  return detailsColumnGridIndex(id);
+}
 
 const typeLabels = computed(() => ({
   folder: t("navigator.typeFolder"),
@@ -1947,7 +1960,7 @@ function onColumnResizeEnd() {
   window.removeEventListener("pointerup", onColumnResizeEnd);
 }
 
-const iconPixelSize = computed(() => VIEW_ICON_SIZE[navigatorViewMode.value]);
+const iconPixelSize = computed(() => effectiveIconSize.value);
 
 /**
  * 图标/平铺为 CSS grid：用 padding 承担窗口化前后偏移。
@@ -3271,7 +3284,15 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             @pointerdown.stop="onColumnResizeStart($event, 'name')"
           />
         </button>
-        <button type="button" class="col-sort col-type" role="columnheader" :aria-sort="ariaSortFor('type')" @click="toggleSort('type')">
+        <button
+          v-if="detailsColumnVisible('type')"
+          type="button"
+          class="col-sort col-type"
+          role="columnheader"
+          :style="{ gridColumn: detailsGridIndex('type') }"
+          :aria-sort="ariaSortFor('type')"
+          @click="toggleSort('type')"
+        >
           {{ t("navigator.colType") }}{{ sortIndicator("type") }}
           <span
             class="col-resizer"
@@ -3280,7 +3301,15 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             @pointerdown.stop="onColumnResizeStart($event, 'type')"
           />
         </button>
-        <button type="button" class="col-sort col-size" role="columnheader" :aria-sort="ariaSortFor('size')" @click="toggleSort('size')">
+        <button
+          v-if="detailsColumnVisible('size')"
+          type="button"
+          class="col-sort col-size"
+          role="columnheader"
+          :style="{ gridColumn: detailsGridIndex('size') }"
+          :aria-sort="ariaSortFor('size')"
+          @click="toggleSort('size')"
+        >
           {{ t("navigator.colSize") }}{{ sortIndicator("size") }}
           <span
             class="col-resizer"
@@ -3289,7 +3318,15 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             @pointerdown.stop="onColumnResizeStart($event, 'size')"
           />
         </button>
-        <button type="button" class="col-sort col-modified" role="columnheader" :aria-sort="ariaSortFor('modified')" @click="toggleSort('modified')">
+        <button
+          v-if="detailsColumnVisible('modified')"
+          type="button"
+          class="col-sort col-modified"
+          role="columnheader"
+          :style="{ gridColumn: detailsGridIndex('modified') }"
+          :aria-sort="ariaSortFor('modified')"
+          @click="toggleSort('modified')"
+        >
           {{ t("navigator.colModified") }}{{ sortIndicator("modified") }}
           <span
             class="col-resizer"
@@ -3318,9 +3355,9 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             <span class="name name--placeholder" />
             <span v-if="isTilesView || isContentView" class="row-meta row-meta--placeholder" />
           </span>
-          <span v-if="isDetailsView" class="type type--placeholder" />
-          <span v-if="isDetailsView" class="size size--placeholder" />
-          <span v-if="isDetailsView" class="modified modified--placeholder" />
+          <span v-if="isDetailsView && detailsColumnVisible('type')" class="type type--placeholder" />
+          <span v-if="isDetailsView && detailsColumnVisible('size')" class="size size--placeholder" />
+          <span v-if="isDetailsView && detailsColumnVisible('modified')" class="modified modified--placeholder" />
         </div>
       </template>
       <template v-else>
@@ -3416,9 +3453,9 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
               <template v-if="item.entry.kind !== 'dir'"> · {{ formatSize(item.entry) }}</template>
             </span>
           </span>
-          <span v-if="isDetailsView" class="type" role="gridcell" :aria-selected="isSelected(item.entry.path)">{{ formatEntryType(item.entry) }}</span>
-          <span v-if="isDetailsView" class="size" role="gridcell" :aria-selected="isSelected(item.entry.path)">{{ formatSize(item.entry) }}</span>
-          <span v-if="isDetailsView" class="modified" role="gridcell" :aria-selected="isSelected(item.entry.path)">{{ formatModified(item.entry) }}</span>
+          <span v-if="isDetailsView && detailsColumnVisible('type')" class="type" role="gridcell" :aria-selected="isSelected(item.entry.path)">{{ formatEntryType(item.entry) }}</span>
+          <span v-if="isDetailsView && detailsColumnVisible('size')" class="size" role="gridcell" :aria-selected="isSelected(item.entry.path)">{{ formatSize(item.entry) }}</span>
+          <span v-if="isDetailsView && detailsColumnVisible('modified')" class="modified" role="gridcell" :aria-selected="isSelected(item.entry.path)">{{ formatModified(item.entry) }}</span>
         </div>
       </template>
       <div
@@ -3617,9 +3654,9 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
               <template v-if="entry.kind !== 'dir'"> · {{ formatSize(entry) }}</template>
             </span>
           </span>
-          <span v-if="isDetailsView" class="type" role="gridcell" :aria-selected="isSelected(entry.path)">{{ formatEntryType(entry) }}</span>
-          <span v-if="isDetailsView" class="size" role="gridcell" :aria-selected="isSelected(entry.path)">{{ formatSize(entry) }}</span>
-          <span v-if="isDetailsView" class="modified" role="gridcell" :aria-selected="isSelected(entry.path)">{{ formatModified(entry) }}</span>
+          <span v-if="isDetailsView && detailsColumnVisible('type')" class="type" role="gridcell" :aria-selected="isSelected(entry.path)">{{ formatEntryType(entry) }}</span>
+          <span v-if="isDetailsView && detailsColumnVisible('size')" class="size" role="gridcell" :aria-selected="isSelected(entry.path)">{{ formatSize(entry) }}</span>
+          <span v-if="isDetailsView && detailsColumnVisible('modified')" class="modified" role="gridcell" :aria-selected="isSelected(entry.path)">{{ formatModified(entry) }}</span>
         </div>
         <div
           v-if="showSecondaryVirtSpacers && secondaryVirtual.offsetAfterPx > 0"

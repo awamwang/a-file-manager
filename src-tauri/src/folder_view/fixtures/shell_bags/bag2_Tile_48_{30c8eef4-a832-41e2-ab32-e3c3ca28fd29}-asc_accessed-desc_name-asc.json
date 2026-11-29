@@ -29,5 +29,12 @@
       "direction": "asc",
       "column": "name"
     }
-  ]
+  ],
+  "decodedColumns": [
+    "name",
+    "modified",
+    "type",
+    "size"
+  ],
+  "decodedColumnWidths": {}
 }

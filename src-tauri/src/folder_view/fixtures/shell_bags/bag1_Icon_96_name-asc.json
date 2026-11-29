@@ -17,5 +17,17 @@
       "direction": "asc",
       "column": "name"
     }
-  ]
+  ],
+  "decodedColumns": [
+    "name",
+    "modified",
+    "type",
+    "size"
+  ],
+  "decodedColumnWidths": {
+    "name": 272,
+    "modified": 144,
+    "type": 120,
+    "size": 80
+  }
 }

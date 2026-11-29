@@ -135,6 +135,8 @@ struct DsView {
     style: [u8; 4],
     icon_sort: Option<(String, Option<bool>)>,
     list_sort: Option<(String, Option<bool>)>,
+    /// Visible Details columns (+ widths) as stored in the plist.
+    columns: Option<(Vec<String>, std::collections::BTreeMap<String, u32>)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -169,6 +171,73 @@ impl PVal {
             _ => None,
         }
     }
+    fn as_int(&self) -> Option<u64> {
+        match self {
+            PVal::Int(v) => Some(*v),
+            _ => None,
+        }
+    }
+}
+
+/// Finder column identifier -> AFM column id.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn column_id_from_finder(id: &str) -> Option<&'static str> {
+    match id {
+        "name" => Some("name"),
+        "kind" => Some("type"),
+        "size" => Some("size"),
+        "dateModified" => Some("modified"),
+        _ => None,
+    }
+}
+
+/// The visible Details columns of a Finder folder (id + width).
+///
+/// Finder stores them in the same `columns` map/array that carries the sort
+/// direction: either a dict keyed by the column identifier, or an array of
+/// dicts with `identifier` / `width`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn columns_from_plist(
+    plist: &PVal,
+) -> Option<(Vec<String>, std::collections::BTreeMap<String, u32>)> {
+    let cols = plist.get("columns")?;
+    let mut columns = Vec::new();
+    let mut widths = std::collections::BTreeMap::new();
+    let mut push = |id: &str, width: Option<u64>| {
+        let Some(afm) = column_id_from_finder(id) else {
+            return;
+        };
+        if !columns.iter().any(|c| c == afm) {
+            columns.push(afm.to_string());
+        }
+        if let Some(w) = width {
+            if w > 0 && w <= 2000 {
+                widths.insert(afm.to_string(), w as u32);
+            }
+        }
+    };
+    match cols {
+        PVal::Dict(items) => {
+            for (id, value) in items {
+                let width = value.get("width").and_then(PVal::as_int);
+                push(id, width);
+            }
+        }
+        PVal::Array(items) => {
+            for item in items {
+                let Some(id) = item.get("identifier").and_then(PVal::as_str) else {
+                    continue;
+                };
+                let width = item.get("width").and_then(PVal::as_int);
+                push(id, width);
+            }
+        }
+        _ => return None,
+    }
+    if columns.is_empty() {
+        return None;
+    }
+    Some((columns, widths))
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -375,6 +444,11 @@ fn collect_record(view: &mut DsView, kind: &[u8; 4], dtype: &[u8; 4], data: &[u8
             } else if view.list_sort.is_none() || kind == b"lsvp" {
                 view.list_sort = sort_from_plist(&plist, false);
             }
+            // The column layout lives in the same plist; the list-style record is
+            // the one that matches the current view style.
+            if view.columns.is_none() && kind != b"icvp" {
+                view.columns = columns_from_plist(&plist);
+            }
         }
     }
 }
@@ -510,7 +584,12 @@ pub(crate) fn parse_ds_store(bytes: &[u8], entry_name: &str) -> Option<FolderVie
     }
     let tree_at = *blocks.get(dsdb?)?;
     let root = be_u32(bytes, tree_at)? as usize;
-    let mut view = DsView { style: *b"????", icon_sort: None, list_sort: None };
+    let mut view = DsView {
+        style: *b"????",
+        icon_sort: None,
+        list_sort: None,
+        columns: None,
+    };
     walk_ds_node(bytes, &blocks, root, entry_name, &mut view, 0)?;
     if view.style == *b"????" {
         return None;
@@ -550,6 +629,17 @@ pub(crate) fn parse_ds_store(bytes: &[u8], entry_name: &str) -> Option<FolderVie
     } else {
         None
     };
+    let (columns, column_widths) = match &view.columns {
+        Some((columns, widths)) => (
+            Some(columns.clone()),
+            if widths.is_empty() {
+                None
+            } else {
+                Some(widths.clone())
+            },
+        ),
+        None => (None, None),
+    };
     Some(FolderView {
         view_mode: Some(view_mode.to_string()),
         sort_column: sort_column.map(str::to_string),
@@ -558,6 +648,11 @@ pub(crate) fn parse_ds_store(bytes: &[u8], entry_name: &str) -> Option<FolderVie
         // separate store), so grouping falls through to the lower layers.
         group_by: None,
         group_direction: None,
+        // Finder stores the visible Details columns (+ widths) in the same plist
+        // as the sort direction.
+        columns,
+        column_widths,
+        ..FolderView::default()
     })
 }
 
@@ -652,6 +747,27 @@ mod tests {
             assert_eq!(view.view_mode.as_deref(), Some(*mode), "{file} viewMode");
             assert_eq!(view.sort_column.as_deref(), *column, "{file} sortColumn");
             assert_eq!(view.sort_direction.as_deref(), *direction, "{file} sortDirection");
+        }
+    }
+
+    /// The list-style fixtures also carry the visible Details columns; the icon
+    /// fixture does not (Finder only persists them for the list-like views).
+    #[test]
+    fn captured_ds_store_fixtures_expose_the_visible_columns() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/folder_view/fixtures/list-name-asc.ds_store");
+        let data = std::fs::read(&path).unwrap();
+        let view = parse_ds_store(&data, "f1").expect("no view decoded");
+        let columns = view.columns.expect("no columns decoded");
+        assert!(
+            columns.contains(&"name".to_string()),
+            "the name column is always visible: {columns:?}"
+        );
+        for id in &columns {
+            assert!(
+                ["name", "type", "size", "modified"].contains(&id.as_str()),
+                "unknown column id decoded: {id}"
+            );
         }
     }
 

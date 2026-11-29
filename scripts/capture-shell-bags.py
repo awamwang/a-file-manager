@@ -230,6 +230,46 @@ def read_bag(bag_id: str):
     return out
 
 
+def decode_col_info(col_info_hex):
+    """Windows `ColInfo` = the Details column layout.
+
+    Layout (measured on a real Windows 11 machine):
+      [16B zero][4B flags][4B 0x10][8B zero][u32 count][u32 entry size (= 24)]
+      [(16B FMTID | u32 PID | u32 width) * count]
+    """
+    if not col_info_hex:
+        return [], {}
+    raw = bytes.fromhex(col_info_hex)
+    if len(raw) < 40:
+        return [], {}
+    count = struct.unpack("<I", raw[32:36])[0]
+    entry_size = struct.unpack("<I", raw[36:40])[0]
+    if count == 0 or count > 32 or entry_size != 24:
+        return [], {}
+    columns, widths = [], {}
+    for i in range(count):
+        off = 40 + i * entry_size
+        if off + entry_size > len(raw):
+            break
+        fmtid = raw[off:off + 16]
+        pid = struct.unpack("<I", raw[off + 16:off + 20])[0]
+        width = struct.unpack("<I", raw[off + 20:off + 24])[0]
+        guid = "{%s-%s-%s-%s-%s}" % (
+            fmtid[3::-1].hex(),
+            fmtid[5:3:-1].hex(),
+            fmtid[7:5:-1].hex(),
+            fmtid[8:10].hex(),
+            fmtid[10:16].hex(),
+        )
+        name = SORT_KEYS.get((guid.strip("{}").lower(), pid))
+        if not name:
+            continue
+        columns.append(name)
+        if width:
+            widths[name] = width
+    return columns, widths
+
+
 def decode_sort(sort_hex):
     """[16B zero header][u32 count][(16B fmtid | u32 pid | u32 direction)]*"""
     if not sort_hex:
@@ -331,9 +371,10 @@ def main() -> int:
         for path, bag_id, bag in rows:
             vals = next(iter(bag.values()))
             sort = decode_sort(vals.get("Sort", ""))
+            columns, widths = decode_col_info(vals.get("ColInfo", ""))
             view_key = (vals.get("Mode"), vals.get("IconSize"))
             sort_key = tuple((s["column"] or s["fmtid"], s["direction"]) for s in sort)
-            entry = (path, bag_id, bag, vals, sort)
+            entry = (path, bag_id, bag, vals, sort, columns, widths)
             by_view.setdefault(view_key, entry)
             by_sort.setdefault(sort_key, entry)
 
@@ -346,7 +387,7 @@ def main() -> int:
             picked.append(entry)
 
         written = 0
-        for (path, bag_id, bag, vals, sort) in picked:
+        for (path, bag_id, bag, vals, sort, columns, widths) in picked:
             fixture = {
                 "path": path,
                 "bagId": bag_id,
@@ -360,6 +401,8 @@ def main() -> int:
                 "groupByKeyPid": vals.get("GroupByKey:PID"),
                 "groupByDirection": vals.get("GroupByDirection"),
                 "decodedSort": sort,
+                "decodedColumns": columns,
+                "decodedColumnWidths": widths,
             }
             safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", path.strip("\\"))[:60] or f"bag_{bag_id}"
             if safe.startswith("."):

@@ -17,5 +17,11 @@
       "direction": "asc",
       "column": null
     }
-  ]
+  ],
+  "decodedColumns": [
+    "name"
+  ],
+  "decodedColumnWidths": {
+    "name": 240
+  }
 }

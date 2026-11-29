@@ -21,6 +21,10 @@ pub const FOLDER_VIEW_STORE_VERSION: u32 = 1;
 /// entry written before grouping existed still loads (it simply carries no group),
 /// and so a "reset" entry can omit view mode + sort and let the folder fall back
 /// to the global defaults dynamically.
+///
+/// `icon_size` / `columns` / `column_widths` (2026-11-29) carry the per-folder
+/// icon size and the Details column layout. They are optional: `None` means
+/// "follow the global view mode / the default column set".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderView {
@@ -34,6 +38,23 @@ pub struct FolderView {
     pub group_by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_direction: Option<String>,
+    /// Icon edge length in pixels (Explorer stores 16/32/48/96/256).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_size: Option<u32>,
+    /// Visible Details columns, in display order (`name`/`type`/`size`/`modified`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<Vec<String>>,
+    /// Per-column width in pixels, keyed by column id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_widths: Option<BTreeMap<String, u32>>,
+    /// Saved type-filter categories (folder/image/video/...). An EMPTY list is a
+    /// real saved value ("show everything"); `None` means the entry predates the
+    /// filter, so applying it leaves the live selection alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter_categories: Option<Vec<String>>,
+    /// Saved specific-extension refinements of the type filter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter_extensions: Option<Vec<String>>,
 }
 
 impl Default for FolderView {
@@ -44,6 +65,11 @@ impl Default for FolderView {
             sort_direction: None,
             group_by: None,
             group_direction: None,
+            icon_size: None,
+            columns: None,
+            column_widths: None,
+            filter_categories: None,
+            filter_extensions: None,
         }
     }
 }

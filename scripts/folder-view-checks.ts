@@ -192,6 +192,49 @@ assert.equal(afterReset.sortColumn, global.sortColumn);
 assert.equal(afterReset.sortDirection, global.sortDirection);
 assert.equal(afterReset.groupBy, "none");
 
+// --- icon size + column layout: normalization ---
+assert.equal(normalizeFolderView({ iconSize: 96 }).iconSize, 96);
+assert.equal(normalizeFolderView({ iconSize: 4 }).iconSize, undefined, "below the floor");
+assert.equal(normalizeFolderView({ iconSize: 4096 }).iconSize, undefined, "above the ceiling");
+assert.equal(normalizeFolderView({ iconSize: 96.4 }).iconSize, 96, "rounded");
+assert.equal(normalizeFolderView({ iconSize: "96" }).iconSize, undefined, "not a number");
+// Columns are normalized to AFM's canonical order and deduped.
+assert.deepEqual(normalizeFolderView({ columns: ["size", "name", "size"] }).columns, [
+  "name",
+  "size",
+]);
+assert.equal(
+  normalizeFolderView({ columns: ["size"] }).columns,
+  undefined,
+  "a column set without the name column is dropped",
+);
+assert.deepEqual(normalizeFolderView({ columns: ["name", "bogus"] }).columns, ["name"]);
+assert.deepEqual(normalizeFolderView({ columnWidths: { name: 200, bogus: 10 } }).columnWidths, {
+  name: 200,
+});
+assert.equal(normalizeFolderView({ columnWidths: { name: 1 } }).columnWidths, undefined, "too narrow");
+
+// --- the refinements follow the layer rule: memory shadows the system layer ---
+const withExtras = resolveFolderView({
+  global: { ...global },
+  memory: { iconSize: 48 },
+  system: { iconSize: 96, columns: ["name", "size"] },
+  applyMemory: true,
+  applySystem: true,
+});
+assert.equal(withExtras.iconSize, 48, "memory wins");
+assert.equal(withExtras.columns, undefined, "the system layer stays shadowed");
+
+const systemExtras = resolveFolderView({
+  global: { ...global },
+  system: { iconSize: 96, columns: ["name", "size"], columnWidths: { name: 300 } },
+  applyMemory: false,
+  applySystem: true,
+});
+assert.equal(systemExtras.iconSize, 96);
+assert.deepEqual(systemExtras.columns, ["name", "size"]);
+assert.deepEqual(systemExtras.columnWidths, { name: 300 });
+
 console.log(
-  "folder-view resolution OK (memory>system>global; partial merge; coercion; defaults; grouping; reset).",
+  "folder-view resolution OK (memory>system>global; partial merge; coercion; defaults; grouping; reset; icon size + columns).",
 );

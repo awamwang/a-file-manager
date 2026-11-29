@@ -111,24 +111,106 @@ pub(crate) fn decode_sort(sort: &[u8]) -> Option<(&'static str, &'static str)> {
     Some((column, dir))
 }
 
-/// Decode one bag's values into a `FolderView` (mode + sort only).
+/// Decode one bag's values into a `FolderView` (mode + sort + icon size + columns).
 pub(crate) fn decode_bag_values(
     mode: Option<u32>,
     icon_size: Option<u32>,
     sort: Option<&[u8]>,
+    col_info: Option<&[u8]>,
 ) -> Option<FolderView> {
     let view_mode = view_mode_from(mode?, icon_size.unwrap_or(0))?;
     let mut view = FolderView {
         view_mode: Some(view_mode.to_string()),
         ..FolderView::default()
     };
+    if let Some(size) = icon_size {
+        if size > 0 {
+            view.icon_size = Some(size);
+        }
+    }
     if let Some(bytes) = sort {
         if let Some((column, direction)) = decode_sort(bytes) {
             view.sort_column = Some(column.to_string());
             view.sort_direction = Some(direction.to_string());
         }
     }
+    if let Some(bytes) = col_info {
+        if let Some((columns, widths)) = decode_col_info(bytes) {
+            view.columns = Some(columns);
+            if !widths.is_empty() {
+                view.column_widths = Some(widths);
+            }
+        }
+    }
     Some(view)
+}
+
+/// Decode the `ColInfo` REG_BINARY: the Details column layout.
+///
+/// Layout (measured on a real Windows 11 machine):
+/// `[16 byte zero header][4 byte flags][4 byte 0x10][8 byte zero][u32 column
+/// count][u32 entry size (= 24)][(16 byte FMTID | u32 PID | u32 width) * count]`
+///
+/// The FMTID/PID pairs are the same shell property family the `Sort` blob uses,
+/// so the column id comes from the same mapping. The stored list is the set of
+/// columns Explorer shows, in display order.
+pub(crate) fn decode_col_info(
+    col_info: &[u8],
+) -> Option<(Vec<String>, std::collections::BTreeMap<String, u32>)> {
+    const COUNT_OFFSET: usize = 32;
+    const ENTRY_SIZE_OFFSET: usize = 36;
+    const ENTRIES_OFFSET: usize = 40;
+    if col_info.len() < ENTRIES_OFFSET {
+        return None;
+    }
+    let count = u32::from_le_bytes([
+        col_info[COUNT_OFFSET],
+        col_info[COUNT_OFFSET + 1],
+        col_info[COUNT_OFFSET + 2],
+        col_info[COUNT_OFFSET + 3],
+    ]) as usize;
+    let entry_size = u32::from_le_bytes([
+        col_info[ENTRY_SIZE_OFFSET],
+        col_info[ENTRY_SIZE_OFFSET + 1],
+        col_info[ENTRY_SIZE_OFFSET + 2],
+        col_info[ENTRY_SIZE_OFFSET + 3],
+    ]) as usize;
+    if count == 0 || count > 32 || entry_size != 24 {
+        return None;
+    }
+    let mut columns = Vec::new();
+    let mut widths = std::collections::BTreeMap::new();
+    for i in 0..count {
+        let off = ENTRIES_OFFSET + i * entry_size;
+        if off + entry_size > col_info.len() {
+            return None;
+        }
+        let fmtid = &col_info[off..off + 16];
+        let pid = u32::from_le_bytes([
+            col_info[off + 16],
+            col_info[off + 17],
+            col_info[off + 18],
+            col_info[off + 19],
+        ]);
+        let width = u32::from_le_bytes([
+            col_info[off + 20],
+            col_info[off + 21],
+            col_info[off + 22],
+            col_info[off + 23],
+        ]);
+        let Some(column) = sort_column_from(fmtid, pid) else {
+            continue; // a column AFM has no slot for
+        };
+        columns.push(column.to_string());
+        if width > 0 {
+            widths.insert(column.to_string(), width);
+        }
+    }
+    if columns.is_empty() {
+        None
+    } else {
+        Some((columns, widths))
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -274,17 +356,18 @@ mod win {
         out
     }
 
-    /// Read one bag's values: `(Mode, IconSize, Sort)`.
+    /// Read one bag's values: `(Mode, IconSize, Sort, ColInfo)`.
     ///
     /// Only the `Shell` family holds the EXPLORER view for the folder; the
     /// `ComDlg` family holds the Open/Save dialog's view, which is a different
     /// surface. A bag whose Shell family has no `Mode` therefore has no stored
     /// Explorer view and yields `None`.
-    fn read_bag(bag_id: u32) -> Option<(Option<u32>, Option<u32>, Option<Vec<u8>>)> {
+    fn read_bag(bag_id: u32) -> Option<(Option<u32>, Option<u32>, Option<Vec<u8>>, Option<Vec<u8>>)> {
         let path = format!("{}\\{}", BAGS_KEY, bag_id);
         let bag = open_key(&path)?;
         let shell = open_sub_key(bag, "Shell");
-        let mut result = (None, None, None);
+        let mut result: (Option<u32>, Option<u32>, Option<Vec<u8>>, Option<Vec<u8>>) =
+            (None, None, None, None);
         if let Some(shell) = shell {
             for vid in subkey_names(shell) {
                 let vk = match open_sub_key(shell, &vid) {
@@ -308,6 +391,7 @@ mod win {
                             }
                         }
                         ("Sort", REG_BINARY) => result.2 = Some(data),
+                        ("ColInfo", REG_BINARY) => result.3 = Some(data),
                         _ => {}
                     }
                 }
@@ -503,8 +587,8 @@ mod win {
     /// Read the system view of `path` from the Windows Shell Bags.
     pub(super) fn read_system_view(path: &str) -> Option<FolderView> {
         let bag_id = find_bag_for_path(path)?;
-        let (mode, icon_size, sort) = read_bag(bag_id)?;
-        decode_bag_values(mode, icon_size, sort.as_deref())
+        let (mode, icon_size, sort, col_info) = read_bag(bag_id)?;
+        decode_bag_values(mode, icon_size, sort.as_deref(), col_info.as_deref())
     }
 }
 
@@ -535,8 +619,13 @@ mod tests {
         mode: u32,
         icon_size: u32,
         sort: Option<String>,
+        col_info: Option<String>,
         #[serde(default)]
         decoded_sort: Vec<DecodedSort>,
+        #[serde(default)]
+        decoded_columns: Vec<String>,
+        #[serde(default)]
+        decoded_column_widths: std::collections::BTreeMap<String, u32>,
     }
 
     #[derive(serde::Deserialize)]
@@ -550,7 +639,15 @@ mod tests {
     }
 
     fn sort_bytes(fixture: &BagFixture) -> Option<Vec<u8>> {
-        fixture.sort.as_ref().map(|hex| {
+        hex_bytes(fixture.sort.as_deref())
+    }
+
+    fn col_info_bytes(fixture: &BagFixture) -> Option<Vec<u8>> {
+        hex_bytes(fixture.col_info.as_deref())
+    }
+
+    fn hex_bytes(hex: Option<&str>) -> Option<Vec<u8>> {
+        hex.map(|hex| {
             (0..hex.len() / 2)
                 .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap())
                 .collect()
@@ -586,10 +683,12 @@ mod tests {
             let text = std::fs::read_to_string(&file).unwrap();
             let fixture: BagFixture = serde_json::from_str(&text).unwrap();
             let bytes = sort_bytes(&fixture);
+            let col_info = col_info_bytes(&fixture);
             let decoded = decode_bag_values(
                 Some(fixture.mode),
                 Some(fixture.icon_size),
                 bytes.as_deref(),
+                col_info.as_deref(),
             )
             .unwrap_or_else(|| panic!("{} did not decode", file.display()));
             // View mode: the Explorer mode + icon size decide it.
@@ -625,6 +724,31 @@ mod tests {
             }
             // Grouping is never part of the system layer.
             assert_eq!(decoded.group_by, None);
+            // Icon size: the Explorer preset is carried over verbatim.
+            if fixture.icon_size > 0 {
+                assert_eq!(decoded.icon_size, Some(fixture.icon_size), "{} icon size", file.display());
+            }
+            // Columns: the visible set + widths come from the ColInfo blob.
+            if fixture.decoded_columns.is_empty() {
+                assert_eq!(decoded.columns, None, "{} columns", file.display());
+            } else {
+                assert_eq!(
+                    decoded.columns.as_deref(),
+                    Some(fixture.decoded_columns.as_slice()),
+                    "{} columns",
+                    file.display()
+                );
+            }
+            if fixture.decoded_column_widths.is_empty() {
+                assert_eq!(decoded.column_widths, None, "{} column widths", file.display());
+            } else {
+                assert_eq!(
+                    decoded.column_widths.as_ref(),
+                    Some(&fixture.decoded_column_widths),
+                    "{} column widths",
+                    file.display()
+                );
+            }
         }
     }
 

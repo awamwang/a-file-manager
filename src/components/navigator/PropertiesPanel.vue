@@ -17,12 +17,19 @@ import {
   navigatorViewMode,
   navigatorGroupBy,
   navigatorGroupDirection,
+  navigatorIconSize,
   NAVIGATOR_VIEW_MODES,
   NAVIGATOR_GROUP_FIELDS,
   viewModeLabelKey,
   groupFieldLabelKey,
   defaultDirectionForGroupField,
 } from "../../state/navigatorViewMode.ts";
+import {
+  DETAILS_COLUMN_ORDER,
+  visibleDetailsColumns,
+  detailsColumnWidthOverrides,
+  type DetailsColumnId,
+} from "../../state/navigatorColumns.ts";
 import {
   sortColumn,
   sortDirection,
@@ -289,6 +296,39 @@ let resizeStartWidth = 0;
 const uid = useId();
 const sortFieldId = `${uid}-sort-field`;
 const groupFieldId = `${uid}-group-field`;
+const iconSizeId = `${uid}-icon-size`;
+
+/** Icon sizes offered by the panel ("auto" = follow the view mode). */
+const ICON_SIZE_CHOICES: readonly number[] = [16, 24, 32, 48, 64, 96, 128, 256];
+
+const iconSizeChoice = computed(() => navigatorIconSize.value ?? "auto");
+
+function onIconSizeChange(event: Event): void {
+  const raw = (event.target as HTMLSelectElement).value;
+  navigatorIconSize.value = raw === "auto" ? null : Number(raw);
+}
+
+/** Visible Details columns; "name" is always on (the file itself must show). */
+function columnChecked(id: DetailsColumnId): boolean {
+  return !visibleDetailsColumns.value || visibleDetailsColumns.value.includes(id);
+}
+
+function toggleColumn(id: DetailsColumnId): void {
+  const current = visibleDetailsColumns.value ?? [...DETAILS_COLUMN_ORDER];
+  const next = current.includes(id)
+    ? current.filter((item) => item !== id)
+    : DETAILS_COLUMN_ORDER.filter((item) => item === id || current.includes(item));
+  // The name column can never be hidden.
+  visibleDetailsColumns.value = next.includes("name") ? next : [...DETAILS_COLUMN_ORDER];
+}
+
+const columnWidthSummary = computed(() => {
+  const widths = detailsColumnWidthOverrides.value;
+  if (!widths) return "";
+  return DETAILS_COLUMN_ORDER.filter((id) => widths[id] !== undefined)
+    .map((id) => `${id}:${widths[id]}`)
+    .join(", ");
+});
 
 const showViewConfig = computed(
   () => Boolean(stat.value && stat.value.kind === "dir" && !virtualInfo.value),
@@ -338,6 +378,10 @@ async function resetView() {
   sortDirection.value = apply.sortDirection;
   navigatorGroupBy.value = apply.groupBy;
   navigatorGroupDirection.value = apply.groupDirection;
+  // Icon size + column layout fall back to the view mode / the default columns.
+  navigatorIconSize.value = null;
+  visibleDetailsColumns.value = null;
+  detailsColumnWidthOverrides.value = null;
   savingView.value = true;
   error.value = null;
   try {
@@ -609,6 +653,54 @@ watch(
                   <option value="desc">{{ t("chrome.sortDescending") }}</option>
                 </select>
               </div>
+            </div>
+
+            <div class="props-view-field">
+              <label class="props-view-label" :for="iconSizeId">
+                <FluentIcon name="view" size="sm" />
+                {{ t("properties.viewIconSize") }}
+              </label>
+              <div class="props-view-inline">
+                <select
+                  :id="iconSizeId"
+                  class="fluent-control"
+                  :value="iconSizeChoice"
+                  @change="onIconSizeChange"
+                >
+                  <option value="auto">{{ t("properties.viewIconSizeAuto") }}</option>
+                  <option v-for="size in ICON_SIZE_CHOICES" :key="size" :value="size">
+                    {{ size }} px
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            <div class="props-view-field">
+              <span class="props-view-label">
+                <FluentIcon name="list" size="sm" />
+                {{ t("properties.viewColumns") }}
+              </span>
+              <div
+                class="props-view-chips"
+                role="group"
+                :aria-label="t('properties.viewColumns')"
+              >
+                <button
+                  v-for="column in DETAILS_COLUMN_ORDER"
+                  :key="column"
+                  type="button"
+                  class="fluent-chip props-view-chip"
+                  :class="{ 'fluent-chip--active': columnChecked(column) }"
+                  :aria-pressed="columnChecked(column)"
+                  :disabled="column === 'name'"
+                  @click="toggleColumn(column)"
+                >
+                  {{ t(`navigator.col${column === 'modified' ? 'Modified' : column === 'name' ? 'Name' : column === 'type' ? 'Type' : 'Size'}`) }}
+                </button>
+              </div>
+              <p v-if="columnWidthSummary" class="props-view-hint">
+                {{ t("properties.viewColumnWidths") }}: {{ columnWidthSummary }}
+              </p>
             </div>
 
             <div class="props-view-actions">
@@ -887,6 +979,13 @@ watch(
 .props-view-dir {
   flex: 0 1 auto;
   min-width: 7rem;
+}
+
+.props-view-hint {
+  margin: 0;
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+  overflow-wrap: anywhere;
 }
 
 .props-view-actions {

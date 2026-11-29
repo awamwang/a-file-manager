@@ -96,6 +96,7 @@ mod tests {
             sort_direction: Some("desc".to_string()),
             group_by: Some("type".to_string()),
             group_direction: Some("asc".to_string()),
+            ..FolderView::default()
         }
     }
 
@@ -189,6 +190,7 @@ mod tests {
             sort_direction: None,
             group_by: Some("none".to_string()),
             group_direction: Some("asc".to_string()),
+            ..FolderView::default()
         };
         write_entry(&dir, r"C:\Reset", &reset).unwrap();
         let loaded = read_entry(&dir, r"C:\Reset").unwrap().expect("entry exists");
@@ -206,6 +208,60 @@ mod tests {
         assert!(entry.get("viewMode").is_none(), "reset omits viewMode");
         assert!(entry.get("sortColumn").is_none(), "reset omits sortColumn");
         assert_eq!(entry["groupBy"], json!("none"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The saved type filter is part of the folder view: categories +
+    /// specific extensions survive a store round-trip, and an explicitly EMPTY
+    /// selection is serialized as `[]` — that is what tells "saved: show
+    /// everything" apart from "entry predates the filter" (`None`, key absent).
+    #[test]
+    fn saved_type_filter_round_trips_and_keeps_an_explicit_empty() {
+        let dir = temp_dir("filter");
+        let filtered = FolderView {
+            view_mode: Some("details".to_string()),
+            filter_categories: Some(vec!["image".to_string(), "video".to_string()]),
+            filter_extensions: Some(vec!["png".to_string(), "mp4".to_string()]),
+            ..FolderView::default()
+        };
+        write_entry(&dir, r"C:\Filtered", &filtered).unwrap();
+        let loaded = read_entry(&dir, r"C:\Filtered").unwrap().expect("entry");
+        assert_eq!(
+            loaded.filter_categories.as_deref(),
+            Some(&["image".to_string(), "video".to_string()][..])
+        );
+        assert_eq!(
+            loaded.filter_extensions.as_deref(),
+            Some(&["png".to_string(), "mp4".to_string()][..])
+        );
+
+        let cleared = FolderView {
+            filter_categories: Some(Vec::new()),
+            filter_extensions: Some(Vec::new()),
+            ..FolderView::default()
+        };
+        write_entry(&dir, r"C:\Cleared", &cleared).unwrap();
+        let loaded = read_entry(&dir, r"C:\Cleared").unwrap().expect("entry");
+        assert_eq!(loaded.filter_categories.as_deref(), Some(&[][..]));
+
+        // On disk: the explicit empty stays, and an entry without a filter keeps
+        // the key out entirely (that `None` is what the frontend reads as
+        // "leave the live selection alone").
+        write_entry(&dir, r"C:\Plain", &FolderView::default()).unwrap();
+        let text = std::fs::read_to_string(folder_view_path(&dir)).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let entries = parsed["entries"].as_object().expect("entries map");
+        assert_eq!(entries.len(), 3);
+        let with_filter = entries
+            .values()
+            .filter(|entry| entry.get("filterCategories").is_some())
+            .count();
+        assert_eq!(with_filter, 2, "saved filters are serialized");
+        let without_filter = entries
+            .values()
+            .filter(|entry| entry.get("filterCategories").is_none())
+            .count();
+        assert_eq!(without_filter, 1, "the plain entry omits the filter keys");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

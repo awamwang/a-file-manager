@@ -57,6 +57,18 @@ export function nudgeIconViewMode(
 
 export const navigatorViewMode = ref<NavigatorViewMode>("details");
 
+/**
+ * Per-folder icon size override (pixels). `null` = follow the view mode's own
+ * size (`VIEW_ICON_SIZE`). ADR 0033 feature 2: the Explorer bag reports the
+ * icon preset (16/32/48/96/256) and the folder view memory can carry one.
+ */
+export const navigatorIconSize = ref<number | null>(null);
+
+/** The icon edge length actually used for rendering. */
+export const effectiveIconSize = computed(
+  () => navigatorIconSize.value ?? VIEW_ICON_SIZE[navigatorViewMode.value],
+);
+
 /** v17（ADR 0030）：分组字段；"none" = 不分组。 */
 export const navigatorGroupBy = ref<NavigatorGroupField>("none");
 

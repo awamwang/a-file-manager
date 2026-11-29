@@ -109,6 +109,39 @@ assert.ok(
   existsSync(join(root, "scripts/capture-shell-bags.py")),
   "the read-only capture tool must live in the repo",
 );
+// Windows: the icon size + the Details column layout are decoded too.
+assert.ok(bags.includes("pub(crate) fn decode_col_info"), "Windows ColInfo decoder must exist");
+assert.ok(bags.includes("icon_size"), "the bag decoder must carry the icon size");
+assert.ok(bags.includes("column_widths"), "the bag decoder must carry the column widths");
+const dsStore = read("src-tauri/src/folder_view/system.rs");
+assert.ok(dsStore.includes("columns_from_plist"), "macOS column layout decoder must exist");
+assert.ok(dsStore.includes("column_widths"), "macOS decoder must carry the column widths");
+const storeFile = read("src-tauri/src/folder_view/store.rs");
+assert.ok(storeFile.includes("pub icon_size"), "FolderView must persist the icon size");
+assert.ok(storeFile.includes("pub columns"), "FolderView must persist the column set");
+assert.ok(storeFile.includes("pub column_widths"), "FolderView must persist the column widths");
+
+// FE: the refinements are applied to the live listing.
+const coreFile = read("src/state/folderViewCore.ts");
+assert.ok(coreFile.includes("iconSize"), "the FE view model must carry the icon size");
+assert.ok(coreFile.includes("columns"), "the FE view model must carry the column set");
+assert.ok(coreFile.includes("columnWidths"), "the FE view model must carry the column widths");
+assert.ok(coreFile.includes("FOLDER_COLUMN_ORDER"), "the FE must normalize columns to its own order");
+const modeFile = read("src/state/navigatorViewMode.ts");
+assert.ok(modeFile.includes("export const navigatorIconSize"), "the icon size needs a live ref");
+assert.ok(modeFile.includes("effectiveIconSize"), "the icon size must override the mode's size");
+const columnsFile = read("src/state/navigatorColumns.ts");
+assert.ok(columnsFile.includes("export const visibleDetailsColumns"), "visible columns need a live ref");
+assert.ok(columnsFile.includes("export function detailsGridTemplate"), "the grid must follow the column set");
+const navigatorView = read("src/views/NavigatorView.vue");
+assert.ok(
+  navigatorView.includes("detailsColumnVisible('type')"),
+  "the listing must honour the visible column set",
+);
+assert.ok(
+  navigatorView.includes("effectiveIconSize"),
+  "the listing must use the effective icon size",
+);
 
 // 3. settings surface
 const defaults = read("src-tauri/src/settings/defaults.rs");
@@ -125,6 +158,13 @@ assert.ok(panel.includes("showViewConfig"), "view section gated to folders");
 assert.ok(panel.includes("saveCurrentFolderView"), "save calls the store wrapper");
 assert.ok(panel.includes('properties.viewSave'), "localized save label");
 assert.ok(panel.includes('properties.viewConfig'), "localized section title");
+// icon size + column set (ADR 0033 follow-up)
+assert.ok(
+  panel.includes("properties.viewIconSize") && panel.includes("properties.viewColumns"),
+  "the panel must offer the icon size and the column set",
+);
+assert.ok(panel.includes("navigatorIconSize"), "the panel edits the live icon size ref");
+assert.ok(panel.includes("visibleDetailsColumns"), "the panel edits the live column set");
 // same-source: bound to the shared refs, not local copies
 assert.ok(panel.includes("navigatorViewMode"), "panel binds the live view-mode ref");
 assert.ok(panel.includes('v-model="sortColumn"'), "panel binds the live sort ref");
@@ -232,6 +272,10 @@ for (const id of LOCALES) {
     "viewSaved",
     "viewReset",
     "viewResetDone",
+    "viewIconSize",
+    "viewIconSizeAuto",
+    "viewColumns",
+    "viewColumnWidths",
     "resize",
   ]) {
     assert.ok(

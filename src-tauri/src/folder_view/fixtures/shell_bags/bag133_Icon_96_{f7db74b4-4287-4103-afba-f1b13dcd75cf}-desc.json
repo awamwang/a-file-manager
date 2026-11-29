@@ -17,5 +17,15 @@
       "direction": "desc",
       "column": null
     }
-  ]
+  ],
+  "decodedColumns": [
+    "name",
+    "type",
+    "size"
+  ],
+  "decodedColumnWidths": {
+    "name": 160,
+    "type": 120,
+    "size": 80
+  }
 }
