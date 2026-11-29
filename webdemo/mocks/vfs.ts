@@ -246,7 +246,7 @@ export function handle(cmd: string, a: any = {}): any {
     case "projects_workspace_list": return projDoc();
     case "projects_workspace_member_list": return (MEMBERS[a.slug] || []).map((m) => ({ ...m }));
     case "projects_workspace_context_get": return a.slug === "a-file-manager"
-      ? "# A File Manager · 项目上下文\n\nTauri 2 + Vue 3 + TypeScript，Windows 优先的现代桌面文件管理器。\n\n## 约定\n- UI 共享样式：src/styles/fluent-tokens.css\n- 行为基线：docs/file-ops-scenario-baseline.md\n- 门禁：scripts/check-*.mjs（与源码字符串强耦合）\n"
+      ? "# A File Manager · 项目上下文\n\nTauri 2 + Vue 3 + TypeScript，为 AI 智能体打造的现代桌面文件管理器。\n\n## 约定\n- UI 共享样式：src/styles/fluent-tokens.css\n- 行为基线：docs/file-ops-scenario-baseline.md\n- 门禁：scripts/check-*.mjs（与源码字符串强耦合）\n"
       : "# 智存 · 同花顺联动\n\n本地控制面 HTTP 8766 / WS 8765，需官方同花顺客户端 + 授权。\n前端 webui（Vue3+Vite，dev 8767），数据来自本地控制面。\n";
     case "projects_workspace_activate": return { workspace: projects.workspaces.find((w) => w.project.slug === a.slug) || projects.workspaces[0], index: { activeProject: { slug: a.slug } }, silentSwitch: null };
     case "projects_workspace_bind_work_group": { const w = projects.workspaces.find((x) => x.project.slug === a.slug); if (w) w.project.boundWorkGroupId = a.workGroupId || null; return projDoc(); }

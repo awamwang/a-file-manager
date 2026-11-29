@@ -6,7 +6,7 @@
 [![stars](https://img.shields.io/github/stars/awamwang/a-file-manager?style=social)](https://github.com/awamwang/a-file-manager/stargazers)
 [![downloads](https://img.shields.io/github/downloads/awamwang/a-file-manager/total)](https://github.com/awamwang/a-file-manager/releases)
 
-Windows 优先的现代桌面文件管理器，基于 **Tauri 2 + Vue 3**，采用 Fluent 原生界面。它把双栏浏览、标签页、全局搜索，以及「工作组 / 项目」这类工作现场管理整合到一起 —— 让常用的一批位置可以一键切换、随时回到你正在处理的上下文。
+为 AI 智能体打造的现代桌面文件管理器，基于 **Tauri 2 + Vue 3**，采用 Fluent 原生界面。它把双栏浏览、标签页、全局搜索，以及「工作组 / 项目」这类工作现场管理整合到一起 —— 让常用的一批位置可以一键切换、随时回到你正在处理的上下文。
 
 快速上手三个理由：
 
@@ -16,19 +16,14 @@ Windows 优先的现代桌面文件管理器，基于 **Tauri 2 + Vue 3**，采�
 
 ## 界面预览
 
-<img src="docs/screenshots/explorer.png" alt="A File Manager 资源管理器：侧栏树 + 多标签 + 双栏浏览 + 文件预览" width="100%">
+<img src="docs/screenshots/demo.gif" alt="A File Manager 演示：文件浏览、工作组切换、项目结构与全局搜索" width="100%">
 
-<!--
-  曝光专项 · GIF 占位说明（待补）
-  录制 10 秒演示后，把上方 <img> 的 src 改为 docs/screenshots/demo.gif 即可。
-  分镜（重点拍 3.5-6s 的工作组切换，这是独有价值点）：
-    0-1.5s   冷启动，Fluent 双栏并列展示两个不同目录
-    1.5-3.5s 顶部标签页新建 / 切换 2-3 个
-    3.5-6s   点击「工作组」一键切到「项目 A」，双栏路径与标签全部恢复
-    6-8.5s   Ctrl+K 唤起 Discovery，输入文件名即时命中
-    8.5-10s  挂载 rclone 虚拟来源 / 切深色主题，定格 Logo 与 v0.4.0
-  制作：OBS 录制 → ffmpeg 转 GIF，体积控制在 5MB 以内。
--->
+<details>
+<summary>静态截图版（动图加载不出来时展开）</summary>
+
+![资源管理器](docs/screenshots/explorer.png)
+
+</details>
 
 其他界面：
 
@@ -66,7 +61,7 @@ Windows 优先的现代桌面文件管理器，基于 **Tauri 2 + Vue 3**，采�
 - **可选 AI 能力**：AI 技能与 MCP 作为可选附加组件（另有精简版不含该部分）。
 - **外观与本地化**：Fluent 设计语言、深 / 浅色主题；内置中（简/繁）、英、日、德、法多语言。
 
-> Windows 为第一优先平台；macOS 版也在持续构建（见下载）。
+> Windows 与 macOS 双平台持续构建（见下载）；AI 技能与 MCP 为可选附加组件。
 
 ## 下载与安装
 
@@ -104,7 +99,7 @@ macOS 也可下载对应的 `.dmg` / `.app.zip`（Apple Silicon / Intel），或
 
 ## 运行环境
 
-- **系统**：Windows 10 / 11（macOS 版见 Releases）。
+- **系统**：Windows 10 / 11 · macOS（见 Releases）。
 - **WebView2 Runtime**：运行必需，安装程序会自动处理；也可在「设置 → 健康」里体检。
 - **可选依赖**：rclone、awam-file 网关、QuickLook / PowerToys Peek、本机 IDE 等按需安装；缺什么、怎么补，「设置 → 健康」会逐项提示。
 
