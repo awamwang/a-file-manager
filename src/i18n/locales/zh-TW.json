@@ -1747,6 +1747,8 @@
     "viewConfig": "檢視",
     "viewMode": "檢視模式",
     "viewSort": "排序依據",
+    "viewSortDirection": "排序方向",
+    "viewGroupDirection": "分組方向",
     "viewSave": "儲存此資料夾的檢視",
     "viewSaved": "已儲存資料夾檢視",
     "resize": "調整屬性面板寬度",

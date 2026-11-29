@@ -1725,6 +1725,8 @@
     "viewConfig": "ビュー",
     "viewMode": "表示モード",
     "viewSort": "並び替え",
+    "viewSortDirection": "並べ替え方向",
+    "viewGroupDirection": "グループ方向",
     "viewSave": "このフォルダーのビューを保存",
     "viewSaved": "フォルダーのビューを保存しました",
     "resize": "プロパティパネルの幅を変更",

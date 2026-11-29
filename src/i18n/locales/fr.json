@@ -1725,6 +1725,8 @@
     "viewConfig": "Affichage",
     "viewMode": "Mode d'affichage",
     "viewSort": "Trier par",
+    "viewSortDirection": "Direction de tri",
+    "viewGroupDirection": "Direction de groupe",
     "viewSave": "Enregistrer l'affichage pour ce dossier",
     "viewSaved": "Affichage du dossier enregistré",
     "resize": "Redimensionner le volet des propriétés",

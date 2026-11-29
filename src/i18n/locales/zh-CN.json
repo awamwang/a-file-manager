@@ -1725,6 +1725,8 @@
     "viewConfig": "视图",
     "viewMode": "视图模式",
     "viewSort": "排序依据",
+    "viewSortDirection": "排序方向",
+    "viewGroupDirection": "分组方向",
     "viewSave": "保存此文件夹的视图",
     "viewSaved": "已保存文件夹视图",
     "resize": "调整属性面板宽度",

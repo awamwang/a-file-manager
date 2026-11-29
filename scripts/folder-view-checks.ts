@@ -11,7 +11,13 @@ import {
   type ResolvedView,
 } from "../src/state/folderViewCore.ts";
 
-const global = { viewMode: "details", sortColumn: "name", sortDirection: "asc" } as const;
+const global = {
+  viewMode: "details",
+  sortColumn: "name",
+  sortDirection: "asc",
+  groupBy: "none",
+  groupDirection: "asc",
+} as const;
 
 // --- precedence: memory wins over system wins over global (both toggles on) ---
 const mem = { viewMode: "iconsLarge", sortColumn: "modified", sortDirection: "desc" };
@@ -82,14 +88,61 @@ assert.deepEqual(normalizeFolderView({ viewMode: "iconsMedium", sortDirection: "
   sortDirection: "desc",
 });
 
+// --- grouping: "none" is a real saved value, bad fields are dropped ---
+assert.deepEqual(normalizeFolderView({ groupBy: "none" }), { groupBy: "none" });
+assert.deepEqual(normalizeFolderView({ groupBy: "banana" }), {});
+assert.deepEqual(normalizeFolderView({ groupDirection: "sideways" }), {});
+assert.deepEqual(normalizeFolderView({ groupBy: "size", groupDirection: "desc" }), {
+  groupBy: "size",
+  groupDirection: "desc",
+});
+
+// --- grouping participates in the precedence chain (memory wins) ---
+const grouped = resolveFolderView({
+  global: { ...global },
+  memory: { groupBy: "type", groupDirection: "desc" },
+  system: { groupBy: "modified" },
+  applyMemory: true,
+  applySystem: true,
+});
+assert.equal(grouped.source, "memory");
+assert.equal(grouped.groupBy, "type");
+assert.equal(grouped.groupDirection, "desc");
+
+// --- a partial upper layer never blanks the lower layer's grouping ---
+const partialGroup = resolveFolderView({
+  global: { ...global },
+  system: { viewMode: "content" },
+  applySystem: true,
+  applyMemory: false,
+});
+assert.equal(partialGroup.groupBy, "none", "unspecified group falls back to global");
+assert.equal(partialGroup.groupDirection, "asc");
+
 // --- global layer built from hydrated settings keys (with defaults) ---
 const fromValues = globalViewFromValues({
   "core.navigatorViewMode": "list",
   "core.navigatorSortColumn": "type",
   "core.navigatorSortDirection": "desc",
+  "core.navigatorGroupBy": "size",
+  "core.navigatorGroupDirection": "desc",
 });
-assert.deepEqual(fromValues, { viewMode: "list", sortColumn: "type", sortDirection: "desc" });
+assert.deepEqual(fromValues, {
+  viewMode: "list",
+  sortColumn: "type",
+  sortDirection: "desc",
+  groupBy: "size",
+  groupDirection: "desc",
+});
 const fromEmpty = globalViewFromValues({});
-assert.deepEqual(fromEmpty, { viewMode: "details", sortColumn: "name", sortDirection: "asc" });
+assert.deepEqual(fromEmpty, {
+  viewMode: "details",
+  sortColumn: "name",
+  sortDirection: "asc",
+  groupBy: "none",
+  groupDirection: "asc",
+});
 
-console.log("folder-view resolution OK (memory>system>global; partial merge; coercion; defaults).");
+console.log(
+  "folder-view resolution OK (memory>system>global; partial merge; coercion; defaults; grouping).",
+);

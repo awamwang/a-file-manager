@@ -1725,6 +1725,8 @@
     "viewConfig": "View",
     "viewMode": "View mode",
     "viewSort": "Sort by",
+    "viewSortDirection": "Sort direction",
+    "viewGroupDirection": "Group direction",
     "viewSave": "Save view for this folder",
     "viewSaved": "Folder view saved",
     "resize": "Resize properties panel",

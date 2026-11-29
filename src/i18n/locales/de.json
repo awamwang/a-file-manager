@@ -1725,6 +1725,8 @@
     "viewConfig": "Ansicht",
     "viewMode": "Ansichtsmodus",
     "viewSort": "Sortieren nach",
+    "viewSortDirection": "Sortierrichtung",
+    "viewGroupDirection": "Gruppenrichtung",
     "viewSave": "Ansicht für diesen Ordner speichern",
     "viewSaved": "Ordneransicht gespeichert",
     "resize": "Größe des Eigenschaftsbereichs ändern",

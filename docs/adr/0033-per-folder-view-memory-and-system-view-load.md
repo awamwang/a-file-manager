@@ -2,18 +2,23 @@
 
 Status: **Accepted — feature 1 landed; feature 2 partial** — supersedes the per-folder-hidden-file draft in [../per-directory-view-and-system-view-config-design.md](../per-directory-view-and-system-view-config-design.md). Resolves D1/D2/D4; D3 is **removed** by the move to centralized storage; D5 folded in.
 
-## Implementation status (2026-11-28)
+## Implementation status (2026-11-29)
 
 Landed (settings layer + backend store + FE resolution/panel, `vue-tsc` + node gates green):
-- Settings v19→v20 (types/defaults/migrate + 6 locales + `settingsUi`/`glyphs`/`settingsFields`), additive; `perPathOverridesEnabled` repurposed (default untouched), `navigatorLoadSystemView` added.
+- Settings v19→20 (types/defaults/migrate + 6 locales + `settingsUi`/`glyphs`/`settingsFields`), additive; `perPathOverridesEnabled` repurposed (default untouched), `navigatorLoadSystemView` added.
 - Backend `folder_view` module: `folder-view-memory.json` store (canonical key, atomic, self-version, graceful degrade) + commands `folder_view_save`/`_load`/`_clear` + cargo tests. **Compiles/tested on your machine only** — this sandbox has no crates.io egress.
-- FE: `folderViewCore.ts` (pure memory>system>global) + `folderViewMemory.ts` (non-persisting apply) + `navigateTo` apply-on-open hook + `PropertiesPanel.vue` view section (mode + sort) with Save + reused `side-pane-splitter`.
+- FE: `folderViewCore.ts` (pure memory>system>global) + `folderViewMemory.ts` (non-persisting apply) + `navigateTo` apply-on-open hook + `PropertiesPanel.vue` view section (mode + sort + **grouping**) with Save + reused `side-pane-splitter`.
 - Gate `check-folder-view.mjs` → `folder-view-checks.ts`, wired into the `npm test` chain; coverage-ledger row added.
+
+Grouping follow-up (2026-11-29): the panel now edits **grouping** too (field + direction), persisted with the folder's view and restored on open.
+- Backend: `FolderView` gains `group_by` / `group_direction` (`Option<String>`, `#[serde(default)]`) → **backward compatible**: an entry written before grouping existed still loads and simply carries no group (the resolution then falls back to the global group).
+- FE: `folderViewCore.ts` models `groupBy`/`groupDirection` (`"none"` is a real, explicitly un-grouped value), `applyResolvedView` writes the group refs, the panel binds the same `navigatorGroupBy`/`navigatorGroupDirection` refs the toolbar group menu uses (same-source), and changing the group field resets the direction to that field's Explorer default (mirrors the toolbar).
+- Panel a11y/polish: the two direction selects had a shared "Direction" accessible name — replaced by real `<label for>` pairs (`sortFieldId` / `groupFieldId`, `useId()`-scoped) plus distinct `properties.viewSortDirection` / `properties.viewGroupDirection` names; rows wrap instead of squeezing the field select at the minimum panel width; chips cap at `max-width: 100%`.
 
 Deferred / open (do not claim done):
 - **Feature 2 binary decode** — Shell Bags `Sort`/`Mode`/`ColInfo` (REG_BINARY via BagMRU) and macOS `.DS_Store` (B-tree): undocumented, must be validated against captured fixtures on the real OS. `folder_view_read_system` returns `None` today (falls back to global). **Probe capability landed**: `folder_view/probe.rs` exposes the `folder_view_probe_system` command (dumps the folder's `.DS_Store` head bytes + `desktop.ini [ViewState]` raw values + capture notes) and `folderViewMemory.probeSystemView(path)` for the dev console — collect fixtures on a real Mac/Windows, then implement the decoders per the `TODO(feature-2)` in `system.rs`. The safe `desktop.ini [ViewState]` text parser + cross-platform reader already exist (tested).
 - **Dedicated toolbar button + view-menu "save current folder view" entry** — panel Save + shared refs already give same-source linkage; the `AppShell.vue` dropdown items are not yet added (they collide with `check-navigator-sort-group` menu-order needles and need live testing).
-- **Group/columns/icon-size in `FolderView`** (D4 said v1 = mode + sort only).
+- **Columns / icon-size in `FolderView`** (D4 said v1 = mode + sort; grouping was added later — columns and icon size are still out).
 
 两个**互相独立**、围绕"某目录打开时用哪个视图"的 Power 设置：
 
@@ -26,7 +31,7 @@ Deferred / open (do not claim done):
 
 - **D1（复用接线）**：feature 1 接管 `power.perPathOverridesEnabled`，不另造平行键。**默认值不动（保持 `true`）**，仅改 title/description 语义。原因见"迁移"：改主动保存后映射初始为空，存量 `true` 也不会触发任何写盘或改变行为，无需特殊处理。
 - **D2（优先级）**：`记忆层 > 系统层 > 全局默认`。
-- **D4（首版范围）**：feature 1 保存/应用与 feature 2 读取，**首版只覆盖"视图模式 + 排序（字段+方向）"**。`FolderView` 预留 group/columns/icon-size/bounds 字段位，v1 不写不读。
+- **D4（首版范围）**：feature 1 保存/应用与 feature 2 读取，**首版只覆盖"视图模式 + 排序（字段+方向）"**。`FolderView` 预留 group/columns/icon-size/bounds 字段位，v1 不写不读。**（2026-11-29 追加：分组字段+方向随产品跟进并入 v1，见「Implementation status」；columns / icon-size 仍为预留。）**
 - **D3（取消）**：不再写目录内隐藏文件，非 Windows 属性隐藏问题（`attrs.rs:67-76` 恒 `false`）随集中存储消失，无需点号名约定或列表过滤。
 - **D5**：v1 不记录手动图标坐标 / 窗口 bounds，只记视图模式与排序（由 D4 界定）。
 - **触发方式**：**主动保存**，非自动记录。去掉了"每次变更去抖写盘 / 污染每个浏览过目录"的整块风险。
@@ -55,7 +60,9 @@ FolderView {
   view_mode:      NavigatorViewMode
   sort_column:    SortColumn
   sort_direction: SortDirection
-  // 预留：group_by / group_direction / details_columns / icon_size / bounds
+  group_by:       NavigatorGroupField   // 追加：2026-11-29，"none" 表示显式不分组
+  group_direction: GroupDirection
+  // 预留：details_columns / icon_size / bounds
   source:         Default | System | Memory
 }
 ```
@@ -72,7 +79,7 @@ FolderView {
 
 ## Feature 1 —— 视图配置面板 + 主动保存
 
-- **面板**：在 `src/components/navigator/PropertiesPanel.vue` 现有属性区**下方**新增"视图配置"段（复用其 `path`/`open`/`saving` 契约）。v1 项：视图模式、排序字段、排序方向。
+- **面板**：在 `src/components/navigator/PropertiesPanel.vue` 现有属性区**下方**新增"视图配置"段（复用其 `path`/`open`/`saving` 契约）。v1 项：视图模式、排序字段、排序方向；2026-11-29 追加**分组字段 + 分组方向**（与导航栏分组菜单同源）。
 - **入口**：导航栏加按钮 → 打开该属性面板（带视图配置）。
 - **保存（同源两处）**：① 面板内"保存"；② 导航栏视图菜单里"保存当前文件夹视图"。两者调用同一后端 action，把当前 `FolderView` 按 `canonicalPath` 写入 `folder-view-memory.json`。
 - **响应式布局**：`PropertiesPanel.vue` 采用既有 `side-pane-splitter` 配方（见 `PreviewPane.vue:100-131`、`DetailsPane.vue:222-330`）——左边缘拖拽加宽（`resizeStartX` + pointer capture）、`SIDE_PANE_MIN_WIDTH` clamp、`onSplitterKey` 键盘可调、宽度持久化。面板本在右侧，右边界天然固定。
@@ -148,5 +155,5 @@ def(
 
 ## 未决 / 后续
 
-- feature 1 是否扩展到分组/列/图标尺寸（扩 `FolderView` + feature 2 解码）；feature 2 是否给"只取视图 / 只取排序"细粒度开关——留首版落地后评估。
+- feature 1 是否再扩展到列/图标尺寸（扩 `FolderView` + feature 2 解码）；feature 2 是否给"只取视图 / 只取排序"细粒度开关——留首版落地后评估。
 - 面板是否也放"重置此目录记忆 / 清除全部记忆"入口（映射已有回收语义，建议 v1 附一个"清除全部"）。

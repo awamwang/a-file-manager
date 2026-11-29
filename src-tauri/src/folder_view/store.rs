@@ -15,8 +15,10 @@ use std::path::{Path, PathBuf};
 /// Bumped only when the on-disk shape changes; independent of SETTINGS_SCHEMA_VERSION.
 pub const FOLDER_VIEW_STORE_VERSION: u32 = 1;
 
-/// A folder's resolved view. v1 persists only view mode + sort (ADR 0033 D4); the
-/// `#[serde]` field names are camelCase to mirror the frontend `FolderView` contract.
+/// A folder's resolved view. v1 persists view mode + sort + grouping (ADR 0033 D4,
+/// grouping added per product follow-up); the `#[serde]` field names are camelCase to
+/// mirror the frontend `FolderView` contract. Group fields are optional so a memory
+/// entry written before grouping existed still loads (it simply carries no group).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderView {
@@ -25,6 +27,10 @@ pub struct FolderView {
     pub sort_column: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort_direction: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_direction: Option<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

@@ -23,12 +23,17 @@ export type FolderViewMode =
 
 export type FolderSortColumn = "name" | "size" | "modified" | "type";
 export type FolderSortDirection = "asc" | "desc";
+export type FolderGroupField = "none" | "name" | "size" | "modified" | "type";
+export type FolderGroupDirection = "asc" | "desc";
 
 /** What AFM persists per folder (feature 1) and what feature 2 can yield. */
 export interface FolderView {
   viewMode?: FolderViewMode;
   sortColumn?: FolderSortColumn;
   sortDirection?: FolderSortDirection;
+  /** "none" is a real, saved value (explicitly un-group this folder). */
+  groupBy?: FolderGroupField;
+  groupDirection?: FolderGroupDirection;
 }
 
 export type ViewSource = "default" | "system" | "memory";
@@ -59,6 +64,13 @@ const VALID_MODES: readonly string[] = [
   "content",
 ];
 const VALID_COLUMNS: readonly string[] = ["name", "size", "modified", "type"];
+const VALID_GROUP_FIELDS: readonly string[] = [
+  "none",
+  "name",
+  "size",
+  "modified",
+  "type",
+];
 
 /** Coerce anything from disk / OS into a typed FolderView, dropping bad fields. */
 export function normalizeFolderView(input: unknown): FolderView {
@@ -77,6 +89,12 @@ export function normalizeFolderView(input: unknown): FolderView {
   if (rec.sortDirection === "asc" || rec.sortDirection === "desc") {
     view.sortDirection = rec.sortDirection;
   }
+  if (typeof rec.groupBy === "string" && VALID_GROUP_FIELDS.includes(rec.groupBy)) {
+    view.groupBy = rec.groupBy as FolderGroupField;
+  }
+  if (rec.groupDirection === "asc" || rec.groupDirection === "desc") {
+    view.groupDirection = rec.groupDirection;
+  }
   return view;
 }
 
@@ -85,6 +103,8 @@ function merge(upper: FolderView | null | undefined, lower: Required<FolderView>
     viewMode: upper?.viewMode ?? lower.viewMode,
     sortColumn: upper?.sortColumn ?? lower.sortColumn,
     sortDirection: upper?.sortDirection ?? lower.sortDirection,
+    groupBy: upper?.groupBy ?? lower.groupBy,
+    groupDirection: upper?.groupDirection ?? lower.groupDirection,
   };
 }
 
@@ -105,10 +125,14 @@ export function globalViewFromValues(values: Record<string, unknown>): Required<
     viewMode: values["core.navigatorViewMode"],
     sortColumn: values["core.navigatorSortColumn"],
     sortDirection: values["core.navigatorSortDirection"],
+    groupBy: values["core.navigatorGroupBy"],
+    groupDirection: values["core.navigatorGroupDirection"],
   });
   return {
     viewMode: normalized.viewMode ?? "details",
     sortColumn: normalized.sortColumn ?? "name",
     sortDirection: normalized.sortDirection ?? "asc",
+    groupBy: normalized.groupBy ?? "none",
+    groupDirection: normalized.groupDirection ?? "asc",
   };
 }

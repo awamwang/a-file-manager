@@ -65,6 +65,10 @@ assert.ok(core.includes("export function resolveFolderView"));
 assert.ok(core.includes('return { ...input.global, source: "default" }'), "global fallback present");
 assert.ok(core.includes("source: \"memory\""), "memory precedence branch present");
 assert.ok(core.includes("source: \"system\""), "system precedence branch present");
+// grouping is part of the persisted view (v1 extended beyond mode + sort)
+assert.ok(core.includes("groupBy"), "core models the group field");
+assert.ok(core.includes("groupDirection"), "core models the group direction");
+assert.ok(core.includes('"none"'), '"none" is a valid (explicitly un-grouped) group field');
 
 // 3. settings surface
 const defaults = read("src-tauri/src/settings/defaults.rs");
@@ -84,16 +88,56 @@ assert.ok(panel.includes('properties.viewConfig'), "localized section title");
 // same-source: bound to the shared refs, not local copies
 assert.ok(panel.includes("navigatorViewMode"), "panel binds the live view-mode ref");
 assert.ok(panel.includes('v-model="sortColumn"'), "panel binds the live sort ref");
+// grouping shares the navigator group refs (same source as the toolbar group menu)
+assert.ok(panel.includes("navigatorGroupBy"), "panel binds the live group-field ref");
+assert.ok(panel.includes("navigatorGroupDirection"), "panel binds the live group-direction ref");
+assert.ok(panel.includes("setGroupField"), "group field change resets direction");
+assert.ok(panel.includes("defaultDirectionForGroupField"), "group direction follows the field default");
+// each select has its own accessible name (no shared "Direction" label)
+assert.ok(panel.includes("properties.viewSortDirection"), "sort direction has a distinct label");
+assert.ok(panel.includes("properties.viewGroupDirection"), "group direction has a distinct label");
+assert.ok(!panel.includes("properties.viewDirection"), "the shared Direction label is gone");
+assert.ok(
+  panel.includes(':for="sortFieldId"') && panel.includes(':id="sortFieldId"'),
+  "the sort caption is a real label bound to its select",
+);
+assert.ok(
+  panel.includes(':for="groupFieldId"') && panel.includes(':id="groupFieldId"'),
+  "the group caption is a real label bound to its select",
+);
 // responsive: reuses the established side-pane splitter
 assert.ok(panel.includes('class="side-pane-splitter"'), "left-edge splitter reused");
 assert.ok(panel.includes("onResizeStart") && panel.includes("onResizeMove") && panel.includes("onSplitterKey"));
 assert.ok(panel.includes("setPropertiesPaneWidth"), "panel width persists via sidePaneWidth");
 
+// the persisted payload must carry grouping (feature 1 saves what the panel edits)
+const store = read("src-tauri/src/folder_view/store.rs");
+assert.ok(store.includes("group_by"), "FolderView persists the group field");
+assert.ok(store.includes("group_direction"), "FolderView persists the group direction");
+// applying a resolved view must restore grouping into the live refs
+assert.ok(
+  memory.includes("navigatorGroupBy.value = resolved.groupBy"),
+  "applyResolvedView restores the group field",
+);
+assert.ok(
+  memory.includes("navigatorGroupDirection.value = resolved.groupDirection"),
+  "applyResolvedView restores the group direction",
+);
+
 // i18n parity for the new panel strings across all six locales
 const LOCALES = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
 for (const id of LOCALES) {
   const doc = JSON.parse(read(`src/i18n/locales/${id}.json`));
-  for (const key of ["viewConfig", "viewMode", "viewSort", "viewSave", "viewSaved", "resize"]) {
+  for (const key of [
+    "viewConfig",
+    "viewMode",
+    "viewSort",
+    "viewSortDirection",
+    "viewGroupDirection",
+    "viewSave",
+    "viewSaved",
+    "resize",
+  ]) {
     assert.ok(
       typeof doc.properties[key] === "string" && doc.properties[key].trim().length > 0,
       `${id}.properties.${key} missing`,

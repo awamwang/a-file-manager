@@ -93,6 +93,8 @@ mod tests {
             view_mode: "iconsLarge".to_string(),
             sort_column: Some("modified".to_string()),
             sort_direction: Some("desc".to_string()),
+            group_by: Some("type".to_string()),
+            group_direction: Some("asc".to_string()),
         }
     }
 
@@ -117,6 +119,14 @@ mod tests {
         assert_eq!(
             loaded.as_ref().and_then(|v| v.sort_direction.clone()).as_deref(),
             Some("desc")
+        );
+        assert_eq!(
+            loaded.as_ref().and_then(|v| v.group_by.clone()).as_deref(),
+            Some("type")
+        );
+        assert_eq!(
+            loaded.as_ref().and_then(|v| v.group_direction.clone()).as_deref(),
+            Some("asc")
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import FluentIcon from "../icons/FluentIcon.vue";
@@ -15,8 +15,13 @@ import {
 import type { PreviewLinkInfo } from "./PreviewPane.vue";
 import {
   navigatorViewMode,
+  navigatorGroupBy,
+  navigatorGroupDirection,
   NAVIGATOR_VIEW_MODES,
+  NAVIGATOR_GROUP_FIELDS,
   viewModeLabelKey,
+  groupFieldLabelKey,
+  defaultDirectionForGroupField,
 } from "../../state/navigatorViewMode.ts";
 import {
   sortColumn,
@@ -269,9 +274,31 @@ const resizing = ref(false);
 let resizeStartX = 0;
 let resizeStartWidth = 0;
 
+// Unique ids so the visible captions can be real <label for> pairs (each select
+// then gets a distinct accessible name instead of a shared "Direction" label).
+const uid = useId();
+const sortFieldId = `${uid}-sort-field`;
+const groupFieldId = `${uid}-group-field`;
+
 const showViewConfig = computed(
   () => Boolean(stat.value && stat.value.kind === "dir" && !virtualInfo.value),
 );
+
+// Changing the group field mirrors the toolbar: the direction resets to that
+// field's Explorer default (name/type asc, size/modified desc). Bound to the SAME
+// live refs the nav dropdown uses, so panel ⇄ toolbar stay in sync; nothing is
+// persisted until Save.
+function setGroupField(field: typeof navigatorGroupBy.value): void {
+  navigatorGroupBy.value = field;
+  navigatorGroupDirection.value = defaultDirectionForGroupField(field);
+}
+
+function onGroupFieldChange(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  if ((NAVIGATOR_GROUP_FIELDS as readonly string[]).includes(value)) {
+    setGroupField(value as typeof navigatorGroupBy.value);
+  }
+}
 
 async function saveView() {
   if (!props.path) return;
@@ -449,39 +476,80 @@ watch(
             </li>
           </ul>
           <section v-if="showViewConfig" class="props-view">
-            <h3 class="props-view-title">{{ t("properties.viewConfig") }}</h3>
-            <div class="props-view-group">
-              <span class="props-label">{{ t("properties.viewMode") }}</span>
-              <div class="props-view-chips">
+            <h3 class="props-view-title">
+              <FluentIcon name="view" size="sm" />
+              <span>{{ t("properties.viewConfig") }}</span>
+            </h3>
+
+            <div class="props-view-field">
+              <span class="props-view-label">{{ t("properties.viewMode") }}</span>
+              <div class="props-view-chips" role="group" :aria-label="t('properties.viewMode')">
                 <button
                   v-for="mode in NAVIGATOR_VIEW_MODES"
                   :key="mode"
                   type="button"
-                  class="fluent-control props-view-chip"
-                  :class="{ 'props-view-chip--active': navigatorViewMode === mode }"
+                  class="fluent-chip props-view-chip"
+                  :class="{ 'fluent-chip--active': navigatorViewMode === mode }"
+                  :aria-pressed="navigatorViewMode === mode"
                   @click="navigatorViewMode = mode"
                 >
                   {{ t(viewModeLabelKey(mode)) }}
                 </button>
               </div>
             </div>
-            <div class="props-view-group">
-              <span class="props-label">{{ t("properties.viewSort") }}</span>
+
+            <div class="props-view-field">
+              <label class="props-view-label" :for="sortFieldId">
+                <FluentIcon name="sort" size="sm" />
+                {{ t("properties.viewSort") }}
+              </label>
               <div class="props-view-inline">
-                <select v-model="sortColumn" class="fluent-control" :aria-label="t('properties.viewSort')">
+                <select :id="sortFieldId" v-model="sortColumn" class="fluent-control">
                   <option v-for="col in NAVIGATOR_SORT_COLUMNS" :key="col" :value="col">
                     {{ t(sortColumnLabelKey(col)) }}
                   </option>
                 </select>
-                <select v-model="sortDirection" class="fluent-control" :aria-label="t('chrome.groupBy')">
+                <select
+                  v-model="sortDirection"
+                  class="fluent-control props-view-dir"
+                  :aria-label="t('properties.viewSortDirection')"
+                >
                   <option value="asc">{{ t("chrome.sortAscending") }}</option>
                   <option value="desc">{{ t("chrome.sortDescending") }}</option>
                 </select>
               </div>
             </div>
+
+            <div class="props-view-field">
+              <label class="props-view-label" :for="groupFieldId">
+                <FluentIcon name="group" size="sm" />
+                {{ t("chrome.groupBy") }}
+              </label>
+              <div class="props-view-inline">
+                <select
+                  :id="groupFieldId"
+                  :value="navigatorGroupBy"
+                  class="fluent-control"
+                  @change="onGroupFieldChange"
+                >
+                  <option v-for="field in NAVIGATOR_GROUP_FIELDS" :key="field" :value="field">
+                    {{ t(groupFieldLabelKey(field)) }}
+                  </option>
+                </select>
+                <select
+                  v-model="navigatorGroupDirection"
+                  class="fluent-control props-view-dir"
+                  :aria-label="t('properties.viewGroupDirection')"
+                >
+                  <option value="asc">{{ t("chrome.sortAscending") }}</option>
+                  <option value="desc">{{ t("chrome.sortDescending") }}</option>
+                </select>
+              </div>
+            </div>
+
             <button
               type="button"
-              class="fluent-control props-view-save"
+              class="fluent-control fluent-control--accent props-view-save"
               :disabled="savingView"
               @click="saveView"
             >
@@ -665,23 +733,38 @@ watch(
 .props-view {
   display: flex;
   flex-direction: column;
-  gap: var(--fluent-space-sm);
-  padding: var(--fluent-space-md) var(--fluent-space-lg);
-  border-top: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  gap: var(--fluent-space-md);
+  margin: var(--fluent-space-sm) var(--fluent-space-lg) var(--fluent-space-lg);
+  padding: var(--fluent-space-md);
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-lg);
+  background: var(--fluent-color-fill-layer-alt);
 }
 
 .props-view-title {
-  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  /* The caption is a group header, so it gets more air above the fields than
+     the fields get from each other. */
+  margin: 0 0 var(--fluent-space-xs);
   font-size: var(--fluent-font-size-caption);
   font-weight: var(--fluent-font-weight-semibold);
-  text-transform: uppercase;
   color: var(--fluent-color-text-secondary);
 }
 
-.props-view-group {
+.props-view-field {
   display: flex;
   flex-direction: column;
   gap: var(--fluent-space-xs);
+}
+
+.props-view-label {
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
 }
 
 .props-view-chips {
@@ -691,20 +774,37 @@ watch(
 }
 
 .props-view-chip {
+  min-height: 1.85rem;
+  padding-inline: var(--fluent-space-sm);
+  max-width: 100%;
   font-size: var(--fluent-font-size-caption);
 }
 
-.props-view-chip--active {
-  border-color: var(--fluent-color-fill-accent);
-  color: var(--fluent-color-fill-accent);
+.props-view-chip:focus-visible {
+  outline: 2px solid var(--fluent-color-stroke-focus);
+  outline-offset: 1px;
 }
 
 .props-view-inline {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--fluent-space-sm);
 }
 
+.props-view-inline > select:first-child {
+  /* 10rem basis: on a narrow panel the direction select wraps to its own row
+     instead of squeezing the field select into an unreadable width. */
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.props-view-dir {
+  flex: 0 1 auto;
+  min-width: 7rem;
+}
+
 .props-view-save {
-  align-self: flex-start;
+  width: 100%;
 }
 </style>

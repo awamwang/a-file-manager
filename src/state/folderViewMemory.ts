@@ -9,7 +9,11 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
-import { navigatorViewMode } from "./navigatorViewMode.ts";
+import {
+  navigatorViewMode,
+  navigatorGroupBy,
+  navigatorGroupDirection,
+} from "./navigatorViewMode.ts";
 import { sortColumn, sortDirection } from "./navigatorSort.ts";
 import { getCachedSettingsValues } from "./settingsHydrate.ts";
 import {
@@ -39,6 +43,11 @@ async function loadFolderView(path: string): Promise<FolderView | null> {
   }
 }
 
+/** Public: read a folder's stored memory entry (panel dirty/clear state). */
+export async function loadFolderViewMemory(path: string): Promise<FolderView | null> {
+  return await loadFolderView(path);
+}
+
 async function readSystemView(path: string): Promise<FolderView | null> {
   try {
     return (await invoke<FolderView | null>("folder_view_read_system", { path })) ?? null;
@@ -53,6 +62,8 @@ export async function saveCurrentFolderView(path: string): Promise<void> {
     viewMode: navigatorViewMode.value,
     sortColumn: sortColumn.value,
     sortDirection: sortDirection.value,
+    groupBy: navigatorGroupBy.value,
+    groupDirection: navigatorGroupDirection.value,
   };
   await invoke("folder_view_save", { path, view });
 }
@@ -76,6 +87,8 @@ export function applyResolvedView(resolved: ResolvedView): void {
   navigatorViewMode.value = resolved.viewMode;
   sortColumn.value = resolved.sortColumn;
   sortDirection.value = resolved.sortDirection;
+  navigatorGroupBy.value = resolved.groupBy;
+  navigatorGroupDirection.value = resolved.groupDirection;
 }
 
 /**

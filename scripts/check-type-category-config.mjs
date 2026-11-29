@@ -37,9 +37,12 @@ assert.ok(
   defaults.includes('"core.typeCategoryExtensions"'),
   "defaults.rs 定义 core.typeCategoryExtensions",
 );
+// The key was introduced in schema v20; later bumps (v21+) must not break this gate,
+// so assert "at least v20" and let the (19, 20) migration arm below pin the step.
 assert.ok(
-  /SETTINGS_SCHEMA_VERSION:\s*u\d+\s*=\s*20/.test(types),
-  "schema version 20（新增键需要迁移）",
+  /SETTINGS_SCHEMA_VERSION:\s*u\d+\s*=\s*(\d+)/.test(types) &&
+    Number(/SETTINGS_SCHEMA_VERSION:\s*u\d+\s*=\s*(\d+)/.exec(types)[1]) >= 20,
+  "schema version ≥ 20（新增键需要迁移）",
 );
 assert.ok(migrate.includes("(19, 20)"), "migrate.rs 有 19→20 迁移步骤");
 assert.ok(
