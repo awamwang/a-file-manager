@@ -15,7 +15,10 @@ assert.ok(
 );
 assert.ok(shell.includes("onGoBack"));
 assert.ok(shell.includes("onGoForward"));
-assert.ok(shell.includes("class=\"breadcrumbs\"") || shell.includes("class='breadcrumbs'"));
+assert.ok(
+  /class\s*=\s*["'][^"']*\bbreadcrumbs\b[^"']*["']/.test(shell),
+  "shell must render the breadcrumbs container",
+);
 assert.ok(shell.includes("canGoBack"));
 assert.ok(!/toolbar-btn[\s\S]{0,80}historyLater/.test(shell));
 assert.ok(registry.includes('id: "navigator.back"'));

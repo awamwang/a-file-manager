@@ -38,10 +38,13 @@ assert.ok(
   "defaults.rs 定义 core.typeCategoryExtensions",
 );
 assert.ok(
-  /SETTINGS_SCHEMA_VERSION:\s*u\d+\s*=\s*20/.test(types),
-  "schema version 20（新增键需要迁移）",
+  /SETTINGS_SCHEMA_VERSION:\s*u\d+\s*=\s*21/.test(types),
+  "schema version 21（新增键需要迁移）",
 );
-assert.ok(migrate.includes("(19, 20)"), "migrate.rs 有 19→20 迁移步骤");
+assert.ok(
+  migrate.includes("(19, 20)") && migrate.includes("(20, 21)"),
+  "migrate.rs 有 19→20 与 20→21 迁移步骤",
+);
 assert.ok(
   /or_insert[^;]*core\.typeCategoryExtensions/s.test(migrate) ||
     migrate.includes('core.typeCategoryExtensions'),

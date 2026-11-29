@@ -70,14 +70,15 @@ Windows 优先的现代桌面文件管理器，基于 **Tauri 2 + Vue 3**，采�
 
 ## 下载与安装
 
-**macOS 一行安装（推荐）：**
+**macOS 安装（推荐）：**
 
 ```sh
+brew tap awamwang/tap
 brew install --cask awamwang/tap/a-file-manager
 # 升级：brew upgrade --cask a-file-manager
 ```
 
-自建 tap 不受官方 homebrew/cask 对未公证包的限制；装完自动清隔离，macOS 15+ 可直接双击打开。
+自建 tap 不受官方 homebrew/cask 对未公证包的限制；首次需先 `brew tap`，全名安装不会自动添加 tap，也无需额外 `brew trust`。装完自动清隔离，macOS 15+ 可直接双击打开。
 
 **Windows（winget，审核中）：**
 

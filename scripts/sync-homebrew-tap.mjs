@@ -4,8 +4,11 @@
  *
  * The tap is self-hosted (awamwang/homebrew-tap) because the build is ad-hoc
  * signed: official homebrew/cask no longer accepts casks that fail Gatekeeper.
- * We keep a declarative postflight_steps xattr step instead of a legacy Ruby
- * `postflight` block (deprecated in Homebrew 7, removed 2027-12-11).
+ * Quarantine removal needs an arbitrary command: `postflight_steps` only
+ * supports declarative file operations (mkdir/move/symlink/...), so we keep
+ * the Ruby `postflight` block with `system_command "/usr/bin/xattr"`. This
+ * parses and audits cleanly on Homebrew >=4.3.0; if Homebrew 7 removes the
+ * Ruby block in 2027, switch to a Developer ID/notarized build instead.
  *
  * Usage:
  *   node scripts/sync-homebrew-tap.mjs \

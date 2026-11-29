@@ -52,7 +52,7 @@
       "upgradeCommand": "brew upgrade --cask a-file-manager",
       "caption": "macOS 终端执行（自建 tap）",
       "label": "Homebrew",
-      "note": "自建 tap 不受官方 homebrew/cask 对未公证包的限制；全名安装只信任本 cask，不需要 brew trust 整个 tap。装完自动清隔离，macOS 15+ 可直接双击打开。",
+      "note": "自建 tap 不受官方 homebrew/cask 对未公证包的限制；首次需先 brew tap awamwang/tap（全名安装不会自动 tap，也无需额外 brew trust）。装完自动清隔离，macOS 15+ 可直接双击打开。",
       "docsUrl": "https://github.com/awamwang/homebrew-tap"
     }
   },
