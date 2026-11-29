@@ -17,7 +17,7 @@
 | --- | --- |
 | `rclone` | **已安装**：`~/.local/bin/rclone` v1.76.0（官方二进制，brew 因沙箱写锁失败后改用用户目录安装）；无 remote，`rclone listremotes` 为空 |
 | `127.0.0.1:18787` awam-file 网关 | **由 AFM 托管拉起并监听**（PID 见托管记录；`/health` = `{"ok":true,"service":"awam-resource-gateway"}`） |
-| `127.0.0.1:8078` 本地 feed | 运行中，提供 `manifest.json` / x64 onefile / pack zip，供托管下载校验 |
+| `127.0.0.1:8078` 本地 feed | 已停用（2026-11-29 切到线上 release feed；仅用于早期托管链路验证） |
 | `127.0.0.1:18778` 工具运行时 / `18790` 知识服务 | 无监听（对应 Feature Pack 未启用或 feed 未配置） |
 | `/usr/bin/mdfind` / `/usr/bin/qlmanage` | 均存在（Spotlight 搜索、QuickLook 预览具备系统条件） |
 | App 签名 | `Signature=adhoc`、`TeamIdentifier=not set`；无 Developer ID / 公证，首次安装需安装脚本或 `xattr` 清隔离 |
@@ -68,7 +68,7 @@
 | awam-file 网关 provider（浏览器书签、downloads、Prowlarr、虚拟文件下载） | 🟡 | 🟡 网关已托管运行 | 网关由 AFM 以 Managed 模式启动；书签/Prowlarr/qBittorrent 仍需各自外部服务配置 |
 | torrent / magnet 打开 | 🟡 | 🔴 | 依赖网关或本机默认程序；本机无对应服务 |
 | Feature Pack 安装/启用/卸载 | ✅ | ✅ | 无 Mac 平台限制；本地 zip/文件夹安装 |
-| 托管 Pack 更新检查（file-gateway / tool-runtime / knowledge） | 🟡 | 🟡 | 默认 feed 为空；需配置 `managed-dependency-feed.json` 且 feed 含 `macos-x86_64` 条目 |
+| 托管 Pack 更新检查（file-gateway / tool-runtime / knowledge） | 🟡 | 🟡 | 本机已配置线上 v0.4.0 feed（含 `macos-x86_64` 条目）；需启用对应 pack 才会下载/拉起 |
 | 工具运行时服务（18778） | 🟡 | 🔴 | 未启用；sidecar 为 PyInstaller onefile，运行期不需本机 Python/uv |
 | 知识库服务（18790） | 🟡 | 🔴 | 未启用；需 feed 或自跑服务 + 令牌/数据根设置 |
 | 健康体检 | ✅ | ✅ | Mac 上 WebView2/Peek/Everything 卡片均不生成；QuickLook 卡片已显示 macOS 系统预览的正确文案（无假阳性） |
@@ -190,3 +190,10 @@
 3. 知识 / 工具运行时仍需配置 feed 或自跑 18790 / 18778。
 4. 语音输入：在设置里填 STT 服务 URL / model / API key，并在系统弹窗允许麦克风。
 5. 回收站删除若失败：系统设置 → 隐私与安全性 → 自动化 → 允许 AFM 控制 Finder。
+
+## 第五轮（2026-11-29）：本机客户端切到线上真 feed
+
+- `~/Library/Application Support/com.a-file-manager.app/managed-dependency-feed.json` 从本地 `http://127.0.0.1:8078/manifest.json` 切到线上 release feed：
+  `https://github.com/awamwang/a-file-manager/releases/download/v0.4.0/manifest.json`；`allowHosts` 同步改为 `["github.com"]`（去掉重复的 `127.0.0.1`）。
+- 线上 manifest 实测可用：sha256 `d4863ece97c48d00a7d2dee0c7e71f8bab16a3c054fafa7c59bc33c23c3b1db3`，与 GitHub Release `assets[].digest` 一致；9 条 entry 覆盖 `macos-aarch64` / `macos-x86_64` / `windows-x86_64` 三平台，3 条 pack zip 的 `assetUrl`/`installUrl` 主机均为 `github.com`，未配置回落源（allow-list 满足）。
+- 本地 8078 feed 与 AFM 后台进程已按用户要求停止，**未重启**；新配置在下次启动 AFM 时生效。

@@ -62,13 +62,13 @@ pub fn folder_view_clear(app: AppHandle, path: Option<String>) -> Result<usize, 
 }
 
 /// Frontend seam (feature 2): read the OS file manager's stored view for `path`.
-/// Returns `None` today on every host — the authoritative values live in undocumented
-/// binaries (Windows Shell Bags, macOS `.DS_Store`) that must be validated against
-/// captured fixtures before any value is mapped, so we never mislabel a folder. The
-/// frontend falls back to the global default. NOTE: this `#[tauri::command]` must be
-/// defined in THIS module (not `system.rs`) — `generate_handler!` resolves the macro's
-/// generated `__cmd__*` sibling in the referenced module, and a `pub use` re-export from
-/// a submodule does not carry those helper items.
+/// macOS decodes `.DS_Store` (fixture-validated); Windows Shell Bags remain deferred,
+/// so that branch still returns `None` and the frontend falls back to the global
+/// default. Strictly read-only: nothing is written back to Finder/Explorer.
+/// NOTE: this `#[tauri::command]` must be defined in THIS module (not `system.rs`) —
+/// `generate_handler!` resolves the macro's generated `__cmd__*` sibling in the
+/// referenced module, and a `pub use` re-export from a submodule does not carry those
+/// helper items.
 #[tauri::command]
 pub fn folder_view_read_system(path: String) -> Result<Option<FolderView>, String> {
     // Thin wrapper — the (still-None) decode seam lives in `system.rs`, where the Shell
@@ -112,9 +112,15 @@ mod tests {
     #[test]
     fn save_then_load_round_trips_under_canonical_key() {
         let dir = temp_dir("roundtrip");
-        write_entry(&dir, r"C:\Projects\Mixed", &sample()).unwrap();
+        // Canonicalization is host-OS based: use an absolute path form this host
+        // actually normalizes, otherwise the two keys are legitimately different.
+        #[cfg(windows)]
+        let (saved, mixed) = (r"C:\Projects\Mixed", r"c:/projects/mixed");
+        #[cfg(not(windows))]
+        let (saved, mixed) = ("/tmp/Projects/Mixed", "/tmp/Projects/Mixed/");
+        write_entry(&dir, saved, &sample()).unwrap();
         // Different casing / separators must hit the same canonical entry.
-        let loaded = read_entry(&dir, r"c:/projects/mixed").unwrap();
+        let loaded = read_entry(&dir, mixed).unwrap();
         assert_eq!(
             loaded.as_ref().and_then(|v| v.view_mode.clone()).as_deref(),
             Some("iconsLarge")

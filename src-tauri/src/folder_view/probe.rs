@@ -10,7 +10,8 @@
 //! Decoding those safely requires REAL captured fixtures (we must not guess a byte
 //! layout and then mislabel a user's folders). This module is the probing capability:
 //! it dumps the parts that are cheap/safe to capture so fixtures can be collected on a
-//! real machine, then handed to the (still TODO) decoders in `system.rs`.
+//! real machine. The macOS `.DS_Store` decoder in `system.rs` is now fixture-validated;
+//! Windows Shell Bags remain TODO.
 //!
 //! It is deliberately diagnostic-only: the frontend's open-a-folder path does NOT call
 //! it. A developer runs it (dev console / a one-off invoke) against a folder whose
@@ -52,7 +53,8 @@ pub struct DsStoreProbe {
 #[serde(rename_all = "camelCase")]
 pub struct SystemProbe {
     pub platform: String,
-    /// Always false today — true only once `system.rs` can return a decoded view.
+    /// True on macOS, where `system.rs` has a fixture-validated `.DS_Store` decoder;
+    /// false on Windows until Shell Bags decoding lands.
     pub decoders_ready: bool,
     pub desktop_ini: Option<DesktopIniProbe>,
     pub ds_store: Option<DsStoreProbe>,
@@ -101,8 +103,9 @@ fn probe_ds_store(path: &str) -> Option<DsStoreProbe> {
 /// re-exported from a submodule via `pub use` would not resolve.
 pub(crate) fn probe_system_view(path: String) -> SystemProbe {
     let mut notes = vec![
-        "Feature 2 decoding is deferred: capture raw bytes here, validate the layout, \
-         then implement the decoders in folder_view::system::decode_system_view."
+        "Feature 2: macOS .DS_Store decoding is fixture-validated in \
+         folder_view::system::parse_ds_store. Windows Shell Bags decoding is deferred; \
+         capture raw bytes here before implementing it."
             .to_string(),
     ];
     if cfg!(windows) {
@@ -124,7 +127,7 @@ pub(crate) fn probe_system_view(path: String) -> SystemProbe {
     }
     SystemProbe {
         platform: std::env::consts::OS.to_string(),
-        decoders_ready: false,
+        decoders_ready: cfg!(target_os = "macos"),
         desktop_ini: Some(probe_desktop_ini(&path)),
         ds_store: probe_ds_store(&path),
         notes,

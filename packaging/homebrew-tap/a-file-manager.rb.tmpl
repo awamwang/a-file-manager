@@ -18,10 +18,9 @@ cask "a-file-manager" do
 
   # Ad-hoc signed build (no Developer ID / notarization): clear the download
   # quarantine after install so the first double-click works on macOS 15+.
-  postflight_steps do
-    on_macos do
-      run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{appdir}}/A File Manager.app"]
-    end
+  postflight do
+    system_command "/usr/bin/xattr",
+                   args: ["-dr", "com.apple.quarantine", "#{appdir}/A File Manager.app"]
   end
 
   uninstall quit: "com.a-file-manager.app"

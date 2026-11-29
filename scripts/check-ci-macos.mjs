@@ -296,13 +296,16 @@ for (const phrase of [
     "cask must point at canonical mainline .app.zip assets",
   );
   assert.ok(
-    caskTemplate.includes("postflight_steps do") &&
-      caskTemplate.includes('run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine"'),
-    "cask must clear quarantine via Homebrew 7 postflight_steps",
+    caskTemplate.includes("postflight do") &&
+      caskTemplate.includes('system_command "/usr/bin/xattr"') &&
+      caskTemplate.includes('"#{appdir}/A File Manager.app"'),
+    "cask must clear quarantine via postflight + system_command xattr",
   );
   assert.ok(
-    !caskTemplate.includes("postflight do") && !caskTemplate.includes("--no-quarantine"),
-    "cask must avoid deprecated Ruby hooks and removed --no-quarantine",
+    !caskTemplate.includes("postflight_steps") &&
+      !caskTemplate.includes("on_macos") &&
+      !caskTemplate.includes("--no-quarantine"),
+    "cask must avoid unsupported postflight_steps DSL and removed --no-quarantine",
   );
   assert.ok(
     tapSync.includes("createHash") && tapSync.includes("sha256"),

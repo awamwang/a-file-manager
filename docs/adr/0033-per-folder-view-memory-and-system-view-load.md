@@ -1,6 +1,6 @@
 # 每目录视图记忆（集中映射 + 主动保存）+ 加载系统视图配置
 
-Status: **Accepted — feature 1 landed; feature 2 partial** — supersedes the per-folder-hidden-file draft in [../per-directory-view-and-system-view-config-design.md](../per-directory-view-and-system-view-config-design.md). Resolves D1/D2/D4; D3 is **removed** by the move to centralized storage; D5 folded in.
+Status: **Accepted — feature 1 landed; feature 2 macOS landed (Windows Shell Bags deferred)** — supersedes the per-folder-hidden-file draft in [../per-directory-view-and-system-view-config-design.md](../per-directory-view-and-system-view-config-design.md). Resolves D1/D2/D4; D3 is **removed** by the move to centralized storage; D5 folded in.
 
 ## Implementation status (2026-11-29)
 
@@ -9,6 +9,7 @@ Landed (settings layer + backend store + FE resolution/panel, `vue-tsc` + node g
 - Backend `folder_view` module: `folder-view-memory.json` store (canonical key, atomic, self-version, graceful degrade) + commands `folder_view_save`/`_load`/`_clear` + cargo tests. **Compiles/tested on your machine only** — this sandbox has no crates.io egress.
 - FE: `folderViewCore.ts` (pure memory>system>global) + `folderViewMemory.ts` (non-persisting apply) + `navigateTo` apply-on-open hook + `PropertiesPanel.vue` view section (mode + sort + **grouping**) with Save + reused `side-pane-splitter`.
 - Gate `check-folder-view.mjs` → `folder-view-checks.ts`, wired into the `npm test` chain; coverage-ledger row added.
+- **Feature 2 macOS `.DS_Store` decode (2026-11-28 real Mac)**: `folder_view/system.rs::parse_ds_store` walks BUD1 + the `DSDB` B-tree and reads a minimal binary plist; six Finder-captured fixtures in `src-tauri/src/folder_view/fixtures/*.ds_store` pin `vstl` (icnv/Nlsv/clmv/glyv) → `iconsLarge`/`list`/`details`/`content`, `lsvp`/`icvp` sort keys → `name`/`modified`/`type`/`size`, and `columns[*].ascending` → `asc`/`desc`. `folder_view_read_system` now delegates to `decode_system_view` on macOS; missing/corrupt/unknown records still yield `None`. Read-only: Finder is never written back. `probe.rs::decodersReady` is `true` on macOS. One `#[ignore]` real-FS test is outside the `npm test` chain.
 
 Grouping follow-up (2026-11-29): the panel now edits **grouping** too (field + direction), persisted with the folder's view and restored on open.
 - Backend: `FolderView` gains `group_by` / `group_direction` (`Option<String>`, `#[serde(default)]`) → **backward compatible**: an entry written before grouping existed still loads and simply carries no group (the resolution then falls back to the global group).
@@ -22,7 +23,7 @@ Toolbar entry + reset (2026-11-29):
 - **三个下拉都加了「保存当前文件夹视图」入口**（视图切换 / 排序 / 分组，`role="menuitem"` 命令项，与面板保存**同源**）：共用 `folderViewMemory.saveCurrentFolderViewNow(path, message)` 这一个动作，因此捕获的是同一份 live refs（视图模式 + 排序 + 分组），不会各写各的；保存成功后收起下拉并 toast。虚拟路径下入口禁用。
 
 Deferred / open (do not claim done):
-- **Feature 2 binary decode** — Shell Bags `Sort`/`Mode`/`ColInfo` (REG_BINARY via BagMRU) and macOS `.DS_Store` (B-tree): undocumented, must be validated against captured fixtures on the real OS. `folder_view_read_system` returns `None` today (falls back to global). **Probe capability landed**: `folder_view/probe.rs` exposes the `folder_view_probe_system` command (dumps the folder's `.DS_Store` head bytes + `desktop.ini [ViewState]` raw values + capture notes) and `folderViewMemory.probeSystemView(path)` for the dev console — collect fixtures on a real Mac/Windows, then implement the decoders per the `TODO(feature-2)` in `system.rs`. The safe `desktop.ini [ViewState]` text parser + cross-platform reader already exist (tested).
+- **Feature 2 Windows binary decode** — Shell Bags `Sort`/`Mode`/`ColInfo` (REG_BINARY via BagMRU) is still undocumented and unvalidated; `folder_view_read_system` returns `None` on Windows (falls back to global). Capture real registry fixtures before implementing. **Probe capability landed**: `folder_view/probe.rs` exposes the `folder_view_probe_system` command (dumps the folder's `.DS_Store` head bytes + `desktop.ini [ViewState]` raw values + capture notes) and `folderViewMemory.probeSystemView(path)` for the dev console — Windows fixtures still need collecting before its decoder is safe. The safe `desktop.ini [ViewState]` text parser + cross-platform reader already exist (tested).
 - **Columns / icon-size in `FolderView`** (D4 said v1 = mode + sort; grouping was added later — columns and icon size are still out).
 
 两个**互相独立**、围绕"某目录打开时用哪个视图"的 Power 设置：
@@ -156,7 +157,7 @@ def(
 - **最大改动在 FE**：`navigatorViewMode.ts`/`navigatorSort.ts`/`applySessionSettings.ts` 从"全局 hydrate 一次"改为路径感知的"当前目录视图"observable，供菜单 + 下拉 + 面板双向绑定。
 - **i18n parity**：新键 `power.navigatorLoadSystemView` 必须加到全部 6 locale（en/zh-CN/zh-TW/ja/de/fr），否则 `test:i18n`（key 数×6）挂。改 `perPathOverridesEnabled` title/description 文本不破坏 parity（只增删 key 才破）。
 - **gate 针（AGENTS.md gotcha）**：`perPathOverridesEnabled` 被 `settingsFields.ts:39`、`settingsUi.ts:99`（advanced）、`glyphs.ts:600`（flash）引用；新键需登记进这三处。若某 `check-*.mjs` grep 了改动的 title/description 字面串，**同改针**——先 `rg scripts/` 确认。面板新增按钮/保存项的 class 名若被 fluent 门禁断言，同步补。
-- **feature 2 依赖**：`.DS_Store` 解析器需新增（Cargo 目前无）；Bags `Sort`/`Mode` 私有格式跨版本可能误读，best-effort + 版本门控。
+- **feature 2 依赖**：`.DS_Store` 解析器已新增（纯 Rust，无新 crate；真机 fixture 单测锁定）；Bags `Sort`/`Mode` 私有格式跨版本可能误读，best-effort + 版本门控（仍延后）。
 - **行为基线（ADR 0025）**：cargo 覆盖 (a) `folder-view-memory.json` 写读回环 + canonicalize 归一；(b) 记忆>系统>全局在开关各 on/off 下解析；(c) 目录已删/空映射的读取回退全局；(d) 19→20 迁移带出新键默认 `false` 且不动 `perPathOverridesEnabled`。Windows 用离线捕获的 `Sort`/`Mode` 字节确定性断言，真实注册表 `#[ignore]`；macOS 用 `.DS_Store` fixture。新 Tauri 命令（如 `save_folder_view`/`load_folder_view`/`read_system_view_config`）加 FE↔BE 名一致静态门禁。无 e2e。
 
 ## 未决 / 后续
