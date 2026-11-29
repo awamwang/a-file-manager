@@ -2,7 +2,7 @@
 /**
  * ADR 0034 — 快捷键引导纯核心。
  * 徽标推导（effectiveChord 末位为纯数字 / 反引号才出徽标）+ hold-reveal 状态机
- * （按住 Ctrl/Alt → 500ms 防误触 → 揭示；松开或失焦取消）。
+ * （按住 Ctrl/Alt → 200ms 防误触 → 揭示；松开或失焦取消）。
  * 无框架依赖，供 scripts/shortcut-guide-checks.ts 直接断言。
  */
 
@@ -79,7 +79,7 @@ export interface GuideHoldController {
 
 /**
  * hold-reveal 状态机。事件驱动、回调通知，不持有 DOM。
- * - idle →（按下 Ctrl/Alt 且目标可编辑）pending，500ms 后 revealed
+ * - idle →（按下 Ctrl/Alt 且目标可编辑）pending，200ms 后 revealed
  * - 松开被跟踪修饰键 / 窗口失焦 / 按下其他非数字键 → 回 idle（回调 onHide）
  * - 引导期间按数字不拦截（由调用方决定是否执行动作），状态保持
  */
@@ -89,7 +89,7 @@ export function createGuideHoldController(options: {
   onReveal?: (modifier: GuideModifier) => void;
   onHide?: (modifier: GuideModifier) => void;
 } = {}): GuideHoldController {
-  const revealDelayMs = options.revealDelayMs ?? 500;
+  const revealDelayMs = options.revealDelayMs ?? 200;
   const isEditableTarget = options.isEditableTarget ?? (() => false);
 
   let state: GuideHoldState = "idle";

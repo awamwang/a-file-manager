@@ -451,7 +451,7 @@ function isEditableGuideTarget(target: unknown): boolean {
 }
 
 const guideHold = createGuideHoldController({
-  revealDelayMs: 500,
+  revealDelayMs: 200,
   isEditableTarget: isEditableGuideTarget,
   onReveal: (modifier) => {
     guideModifier.value = modifier;

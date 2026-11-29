@@ -1,6 +1,6 @@
 # 快捷键引导：按住修饰键的原地徽标 + settings 总开关
 
-Status: **Accepted — v1 + v2 landed** — v1: pure core (`src/shortcuts/guideCore.ts`) + hold-reveal controller in AppShell, Ctrl tab badges (cover the close icon), Alt 500ms → work-group menu badges, master switch `power.shortcutGuideEnabled` (settings v21, Shortcuts panel top). v2 highlight state: toolbar anchors (back/forward/up, address crumbs, folder filter, add-tab) show key-name chips resolved per held modifier via `guideHighlightForActionIds`. Gate `test:shortcut-guide` wired into the `npm test` chain; `vue-tsc` + `cargo test settings::` + i18n parity green.
+Status: **Accepted — v1 + v2 landed** — v1: pure core (`src/shortcuts/guideCore.ts`) + hold-reveal controller in AppShell, Ctrl tab badges (cover the close icon), Alt 200ms → work-group menu badges, master switch `power.shortcutGuideEnabled` (settings v21, Shortcuts panel top). v2 highlight state: toolbar anchors (back/forward/up, address crumbs, folder filter, add-tab) show key-name chips resolved per held modifier via `guideHighlightForActionIds`. Gate `test:shortcut-guide` wired into the `npm test` chain; `vue-tsc` + `cargo test settings::` + i18n parity green.
 
 ## 背景
 

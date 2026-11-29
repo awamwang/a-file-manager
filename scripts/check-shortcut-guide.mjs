@@ -53,8 +53,8 @@ assert.ok(
   "AppShell must gate guide keydown on the master switch and navigator route",
 );
 assert.ok(
-  shell.includes("revealDelayMs: 500"),
-  "the Alt reveal delay must be 500ms",
+  shell.includes("revealDelayMs: 200"),
+  "the Alt reveal delay must be 200ms",
 );
 assert.ok(
   shell.includes("tabGuideBadge(tab.groupIndex)") &&
