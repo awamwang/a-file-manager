@@ -22,6 +22,8 @@ default = ["ai-addon"]
 ## Core-only package: `cargo build --no-default-features` (+ `VITE_AFM_AI_ADDON=0`).
 ## Voice input suite (ADR 0018) ships with the AI flavor only.
 ai-addon = ["dep:cpal"]
+## Opt-in release DevTools (Tauri passthrough; debug builds always have them).
+devtools = ["tauri/devtools"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -95,6 +97,10 @@ windows = { version = "0.62", features = [
 # `windows_core::` paths; a direct dependency puts `windows_core` in the extern
 # prelude so those resolve inside this crate (matches the `windows 0.62` tree).
 windows-core = "0.62"
+# WebView2 COM settings (`ICoreWebView2Settings3`) for the browser-accelerator
+# root disable (`webview_accelerators.rs`); same 0.39 tree wry 0.57 already
+# locks in Cargo.lock, so this adds no new dependency download.
+webview2-com = "0.39"
 
 [dev-dependencies]
 tempfile = "3"

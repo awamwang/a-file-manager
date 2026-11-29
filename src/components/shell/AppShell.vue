@@ -1204,6 +1204,19 @@ function quickAccessLabel(path: string): string {
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
+  // Debug builds keep F12 / Ctrl+Shift+I after the WebView2 browser
+  // accelerator keys were disabled at the source (webview_accelerators.rs):
+  // the keys now reach the DOM, so forward them to the backend DevTools
+  // command. Release builds keep the handler dead (env stripped by Vite).
+  if (
+    import.meta.env.DEV &&
+    (event.key === "F12" ||
+      (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "i"))
+  ) {
+    void invoke("open_devtools");
+    event.preventDefault();
+    return;
+  }
   if (event.key === "Escape" && closeConfirmOpen.value) {
     cancelCloseConfirm();
     event.preventDefault();

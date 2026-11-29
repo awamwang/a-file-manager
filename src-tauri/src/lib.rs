@@ -48,6 +48,8 @@ mod voice;
 mod drag_focus;
 #[cfg(windows)]
 mod window_icon;
+#[cfg(windows)]
+mod webview_accelerators;
 mod win_process;
 mod work_groups;
 
@@ -86,6 +88,21 @@ fn app_quit(app: tauri::AppHandle) {
     system_tray::destroy_system_tray(&app);
     app.exit(0);
 }
+
+/// F12 / Ctrl+Shift+I in dev builds: WebView2 browser accelerator keys are
+/// disabled at the source (`webview_accelerators`), so the keys reach the DOM
+/// and the frontend forwards them here to keep DevTools reachable. In release
+/// builds (or without the `devtools` feature) the command is a no-op — the
+/// DevTools setting itself is off there anyway.
+#[cfg(any(debug_assertions, feature = "devtools"))]
+#[tauri::command]
+fn open_devtools(window: tauri::WebviewWindow) {
+    window.open_devtools();
+}
+
+#[cfg(not(any(debug_assertions, feature = "devtools")))]
+#[tauri::command]
+fn open_devtools(_window: tauri::WebviewWindow) {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -145,6 +162,12 @@ pub fn run() {
             // AIA-261: Explorer-like — background mousedown for outbound drag must not raise AFM.
             #[cfg(windows)]
             drag_focus::install_for_main_window(app.handle());
+            // WebView2 browser accelerator keys (Ctrl+F find bar, Ctrl+P print,
+            // Ctrl+R/F5 reload, Ctrl+Plus/Minus zoom, F12 DevTools…) leak into
+            // browser UI for every chord the app leaves unbound. Disable them at
+            // the source; the keys then reach the DOM for the shortcut registry.
+            #[cfg(windows)]
+            webview_accelerators::disable_browser_accelerator_keys(app.handle());
 
             // 7.16: window chrome is reported by the platform adapter instead of
             // a scattered `#[cfg(target_os = "macos")]` branch. Windows returns
@@ -305,6 +328,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
                     health_get,
+                    open_devtools,
                     perf_baseline::perf_baseline_enabled,
                     perf_baseline::perf_baseline_report,
                     platform::platform_capabilities,

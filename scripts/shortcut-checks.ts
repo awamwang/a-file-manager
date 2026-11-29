@@ -60,6 +60,14 @@ assert.equal(
   "navigator.folderSearchF3",
 );
 assert.equal(
+  winners.get(chordKey({ ctrl: true, key: "f" }))?.id,
+  "navigator.folderSearchCtrlF",
+);
+assert.equal(
+  winners.get(chordKey({ ctrl: true, key: "r" }))?.id,
+  "navigator.refreshCtrlR",
+);
+assert.equal(
   winners.get(chordKey({ alt: true, key: "arrowleft" }))?.id,
   "navigator.back",
 );
@@ -358,6 +366,40 @@ assert.equal(
 );
 assert.equal(copyHandled, true);
 unregisterShortcutHandler("navigator.copy");
+
+/* —— WebView2 浏览器加速键关掉后，释放出的组合键落到应用动作 —— */
+
+assert.deepEqual(effectiveChordLabelsForId("navigator.folderSearch"), [
+  "Ctrl+E",
+  "F3",
+  "Ctrl+F",
+]);
+assert.deepEqual(effectiveChordLabelsForId("navigator.refresh"), [
+  "F5",
+  "Ctrl+R",
+]);
+let folderSearchHandled = false;
+registerShortcutHandler("navigator.folderSearch", () => {
+  folderSearchHandled = true;
+});
+assert.equal(
+  dispatchShortcutEvent(keyEvent({ ctrlKey: true, key: "f" }) as KeyboardEvent),
+  true,
+  "Ctrl+F must reach the folder-search handler (browser find bar disabled)",
+);
+assert.equal(folderSearchHandled, true);
+unregisterShortcutHandler("navigator.folderSearch");
+let refreshHandled = false;
+registerShortcutHandler("navigator.refresh", () => {
+  refreshHandled = true;
+});
+assert.equal(
+  dispatchShortcutEvent(keyEvent({ ctrlKey: true, key: "r" }) as KeyboardEvent),
+  true,
+  "Ctrl+R must reach the refresh handler (webview reload disabled)",
+);
+assert.equal(refreshHandled, true);
+unregisterShortcutHandler("navigator.refresh");
 
 const runtimeSrc = readFileSync(
   join(dirname(fileURLToPath(import.meta.url)), "../src/shortcuts/runtime.ts"),

@@ -62,6 +62,17 @@ export const BUILTIN_SHORTCUTS: ShortcutDefinition[] = [
     chord: { key: "f3" },
     scope: "global",
   },
+  /**
+   * Alias: Ctrl+F — WebView2 browser accelerator keys are disabled at the
+   * source (webview_accelerators.rs), so the browser find bar no longer
+   * claims it and the chord reaches the app's folder search instead.
+   */
+  {
+    id: "navigator.folderSearchCtrlF",
+    labelKey: "shortcuts.items.navigatorFolderSearch",
+    chord: { ctrl: true, key: "f" },
+    scope: "global",
+  },
   {
     id: "navigator.goUp",
     labelKey: "shortcuts.items.navigatorGoUp",
@@ -176,6 +187,13 @@ export const BUILTIN_SHORTCUTS: ShortcutDefinition[] = [
     id: "navigator.refresh",
     labelKey: "shortcuts.items.navigatorRefresh",
     chord: { key: "f5" },
+    scope: "global",
+  },
+  /** Alias: Ctrl+R (WebView2 reload accelerator disabled; F5 stays canonical). */
+  {
+    id: "navigator.refreshCtrlR",
+    labelKey: "shortcuts.items.navigatorRefresh",
+    chord: { ctrl: true, key: "r" },
     scope: "global",
   },
   {
