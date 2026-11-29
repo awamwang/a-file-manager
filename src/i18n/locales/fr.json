@@ -172,6 +172,8 @@
     "closeConfirmRemember": "Mémoriser ce choix",
     "viewMode": "Affichage",
     "viewSettings": "Réglages d'affichage",
+    "saveCurrentFolderView": "Enregistrer l'affichage du dossier actuel",
+    "saveCurrentFolderViewDone": "Affichage du dossier enregistré",
     "viewList": "Liste",
     "viewDetails": "Détails",
     "viewTiles": "Tuiles",

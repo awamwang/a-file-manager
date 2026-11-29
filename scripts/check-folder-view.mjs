@@ -146,9 +146,16 @@ assert.ok(
 // reset helper + explicit save wrapper
 assert.ok(core.includes("export function folderViewReset"), "pure reset helper exists");
 assert.ok(memory.includes("export async function saveFolderView"), "explicit-view save wrapper exists");
+assert.ok(memory.includes("export async function saveCurrentFolderViewNow"), "shared save action exists");
 assert.ok(
   memory.includes("saveCurrentFolderView") && memory.includes("await saveFolderView(path"),
   "saveCurrentFolderView reuses the explicit wrapper",
+);
+// same-source: the panel button and the three toolbar dropdown entries share ONE action
+const panelFile = read("src/components/navigator/PropertiesPanel.vue");
+assert.ok(
+  panelFile.includes("saveCurrentFolderViewNow(props.path"),
+  "panel save uses the shared action",
 );
 
 // toolbar "view settings" button (shell → panel request channel)
@@ -157,6 +164,14 @@ assert.ok(shell.includes("openViewSettings"), "shell has the view-settings actio
 assert.ok(shell.includes("requestProperties(currentPath.value, \"view\")"), "button requests the view section");
 assert.ok(shell.includes("chrome.viewSettings"), "localized toolbar label");
 assert.ok(shell.includes("canOpenViewSettings"), "button is disabled for virtual/guide paths");
+assert.ok(
+  shell.includes("saveCurrentFolderViewNow("),
+  "toolbar save entries use the shared action (same source as the panel)",
+);
+assert.ok(
+  shell.includes("chrome.saveCurrentFolderView"),
+  "localized toolbar save label",
+);
 const request = read("src/state/propertiesRequest.ts");
 assert.ok(request.includes("export function requestProperties"), "request channel exposes the action");
 const nav = read("src/views/NavigatorView.vue");
@@ -188,6 +203,12 @@ for (const id of LOCALES) {
     typeof doc.chrome.viewSettings === "string" && doc.chrome.viewSettings.trim().length > 0,
     `${id}.chrome.viewSettings missing`,
   );
+  for (const key of ["saveCurrentFolderView", "saveCurrentFolderViewDone"]) {
+    assert.ok(
+      typeof doc.chrome[key] === "string" && doc.chrome[key].trim().length > 0,
+      `${id}.chrome.${key} missing`,
+    );
+  }
 }
 
 // 5. execute the pure resolution contract offline

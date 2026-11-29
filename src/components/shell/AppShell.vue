@@ -114,6 +114,7 @@ import { installBrowserNavGestureGuards } from "../../state/browserNavGestures";
 import { requestFolderContextMenu } from "../../state/folderContextMenu";
 import { requestProperties } from "../../state/propertiesRequest";
 import { isVirtualEntryPath } from "../../state/virtualEntryInfo";
+import { saveCurrentFolderViewNow } from "../../state/folderViewMemory";
 import { favoritesDoc, loadFavorites } from "../../state/favorites";
 import { quickAccessList, loadVisitStats, deleteVisit, clearVisits } from "../../state/visitStats";
 import {
@@ -787,6 +788,31 @@ const canOpenViewSettings = computed(
 function openViewSettings() {
   if (!canOpenViewSettings.value) return;
   requestProperties(currentPath.value, "view");
+}
+
+/**
+ * "Save current folder view" — the toolbar dropdown counterpart of the
+ * properties panel's Save button. Both go through the same shared action, so
+ * they capture the same live refs (view mode / sort / grouping).
+ */
+const canSaveFolderView = computed(
+  () => Boolean(currentPath.value) && !isVirtualEntryPath(currentPath.value),
+);
+
+async function onSaveCurrentFolderView() {
+  if (!canSaveFolderView.value) return;
+  try {
+    await saveCurrentFolderViewNow(
+      currentPath.value,
+      t("chrome.saveCurrentFolderViewDone"),
+    );
+  } catch (err) {
+    toastError(err instanceof Error ? err.message : String(err));
+    return;
+  }
+  closeSortMenu();
+  closeGroupMenu();
+  closeViewModeMenu();
 }
 
 async function onToggleShowHidden() {
@@ -3160,6 +3186,17 @@ onUnmounted(() => {
                 <FluentIcon name="arrowDown" size="sm" />
                 <span>{{ t("chrome.sortDescending") }}</span>
               </button>
+              <div class="places-sep" role="separator" />
+              <button
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitem"
+                :disabled="!canSaveFolderView"
+                @click="onSaveCurrentFolderView"
+              >
+                <FluentIcon name="check" size="sm" />
+                <span>{{ t("chrome.saveCurrentFolderView") }}</span>
+              </button>
             </div>
           </div>
 
@@ -3223,6 +3260,17 @@ onUnmounted(() => {
                 <FluentIcon name="arrowDown" size="sm" />
                 <span>{{ t("chrome.sortDescending") }}</span>
               </button>
+              <div class="places-sep" role="separator" />
+              <button
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitem"
+                :disabled="!canSaveFolderView"
+                @click="onSaveCurrentFolderView"
+              >
+                <FluentIcon name="check" size="sm" />
+                <span>{{ t("chrome.saveCurrentFolderView") }}</span>
+              </button>
             </div>
           </div>
 
@@ -3261,6 +3309,17 @@ onUnmounted(() => {
                   size="sm"
                 />
                 <span>{{ t(viewModeLabelKey(mode)) }}</span>
+              </button>
+              <div class="places-sep" role="separator" />
+              <button
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitem"
+                :disabled="!canSaveFolderView"
+                @click="onSaveCurrentFolderView"
+              >
+                <FluentIcon name="check" size="sm" />
+                <span>{{ t("chrome.saveCurrentFolderView") }}</span>
               </button>
             </div>
           </div>

@@ -29,7 +29,7 @@ import {
   NAVIGATOR_SORT_COLUMNS,
   sortColumnLabelKey,
 } from "../../state/navigatorSort.ts";
-import { saveCurrentFolderView, saveFolderView } from "../../state/folderViewMemory.ts";
+import { saveCurrentFolderViewNow, saveFolderView } from "../../state/folderViewMemory.ts";
 import {
   folderViewReset,
   globalViewFromValues,
@@ -315,8 +315,7 @@ async function saveView() {
   savingView.value = true;
   error.value = null;
   try {
-    await saveCurrentFolderView(props.path);
-    toastSuccess(t("properties.viewSaved"));
+    await saveCurrentFolderViewNow(props.path, t("properties.viewSaved"));
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {

@@ -19,10 +19,10 @@ Toolbar entry + reset (2026-11-29):
 - **工具栏「视图设置」按钮**（`AppShell.vue`，视图切换下拉之后）：打开当前目录的属性面板并**滚动定位到视图配置段**。跨组件请求走 `src/state/propertiesRequest.ts`（沿用 `folderContextMenu.ts` 的 `ref` + `seq` 范式）：shell 调 `requestProperties(path, "view")` → `NavigatorView` watch 后 `openProperties(path, section)` → 面板收到 `section`/`revealSeq` 后 `scrollIntoView` + 聚焦视图段标题。虚拟路径（provider / 指南 / 回收站）没有目录视图，按钮置灰。
 - **面板「重置」按钮**：按产品决定——**排序回落到全局默认**、**无分组**、**显示模式回落到全局默认**。语义是"清掉该目录自己的模式/排序覆盖"：后端 `FolderView.view_mode` 随之改为 `Option<String>`（`#[serde(default)]`），重置条目**只写分组标记** `{ groupBy: "none", groupDirection: "asc" }`，模式/排序字段省略 → 该目录继续**动态跟随**全局默认（而不是把重置那一刻的全局值快照下来）。重置**立即生效并落盘**（写该目录记忆 + toast），不需要再点「保存」。
 - 纯逻辑放在 `folderViewCore.ts::folderViewReset`（无 vue/tauri 依赖），门禁 `folder-view-checks.ts` 覆盖「重置后解析回到全局默认 + 分组为 none」。
+- **三个下拉都加了「保存当前文件夹视图」入口**（视图切换 / 排序 / 分组，`role="menuitem"` 命令项，与面板保存**同源**）：共用 `folderViewMemory.saveCurrentFolderViewNow(path, message)` 这一个动作，因此捕获的是同一份 live refs（视图模式 + 排序 + 分组），不会各写各的；保存成功后收起下拉并 toast。虚拟路径下入口禁用。
 
 Deferred / open (do not claim done):
 - **Feature 2 binary decode** — Shell Bags `Sort`/`Mode`/`ColInfo` (REG_BINARY via BagMRU) and macOS `.DS_Store` (B-tree): undocumented, must be validated against captured fixtures on the real OS. `folder_view_read_system` returns `None` today (falls back to global). **Probe capability landed**: `folder_view/probe.rs` exposes the `folder_view_probe_system` command (dumps the folder's `.DS_Store` head bytes + `desktop.ini [ViewState]` raw values + capture notes) and `folderViewMemory.probeSystemView(path)` for the dev console — collect fixtures on a real Mac/Windows, then implement the decoders per the `TODO(feature-2)` in `system.rs`. The safe `desktop.ini [ViewState]` text parser + cross-platform reader already exist (tested).
-- **View-menu "save current folder view" entry** — the toolbar button + panel Save already give the entry points; the `AppShell.vue` **view dropdown** item itself is not added (it collides with `check-navigator-sort-group` menu-order needles and needs live testing).
 - **Columns / icon-size in `FolderView`** (D4 said v1 = mode + sort; grouping was added later — columns and icon size are still out).
 
 两个**互相独立**、围绕"某目录打开时用哪个视图"的 Power 设置：
@@ -87,6 +87,7 @@ FolderView {
 - **面板**：在 `src/components/navigator/PropertiesPanel.vue` 现有属性区**下方**新增"视图配置"段（复用其 `path`/`open`/`saving` 契约）。v1 项：视图模式、排序字段、排序方向；2026-11-29 追加**分组字段 + 分组方向**（与导航栏分组菜单同源）。
 - **入口**：导航栏加按钮 → 打开该属性面板（带视图配置）。
 - **保存（同源两处）**：① 面板内"保存"；② 导航栏视图菜单里"保存当前文件夹视图"。两者调用同一后端 action，把当前 `FolderView` 按 `canonicalPath` 写入 `folder-view-memory.json`。
+  - **落地为四处同源**：属性面板按钮 + **视图切换 / 排序 / 分组三个下拉**各一个入口，全部走 `folderViewMemory.saveCurrentFolderViewNow(path, message)`，因此捕获同一份 live refs（视图模式 + 排序 + 分组）。下拉项是命令项（`role="menuitem"`），不是单选项。
 - **响应式布局**：`PropertiesPanel.vue` 采用既有 `side-pane-splitter` 配方（见 `PreviewPane.vue:100-131`、`DetailsPane.vue:222-330`）——左边缘拖拽加宽（`resizeStartX` + pointer capture）、`SIDE_PANE_MIN_WIDTH` clamp、`onSplitterKey` 键盘可调、宽度持久化。面板本在右侧，右边界天然固定。
 
 ## Feature 2 —— 加载系统视图配置（只读）

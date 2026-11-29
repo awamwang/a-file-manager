@@ -172,6 +172,8 @@
     "closeConfirmRemember": "Diese Auswahl merken",
     "viewMode": "Ansicht",
     "viewSettings": "Ansichtseinstellungen",
+    "saveCurrentFolderView": "Ansicht des aktuellen Ordners speichern",
+    "saveCurrentFolderViewDone": "Ordneransicht gespeichert",
     "viewList": "Liste",
     "viewDetails": "Details",
     "viewTiles": "Kacheln",

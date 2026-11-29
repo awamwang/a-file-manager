@@ -207,6 +207,8 @@
     "closeConfirmRemember": "記住此選擇",
     "viewMode": "檢視",
     "viewSettings": "檢視設定",
+    "saveCurrentFolderView": "儲存目前資料夾檢視",
+    "saveCurrentFolderViewDone": "已儲存資料夾檢視",
     "viewList": "列表",
     "viewDetails": "詳細資訊",
     "viewTiles": "平鋪",

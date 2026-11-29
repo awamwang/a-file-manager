@@ -9,6 +9,7 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import { toastSuccess } from "./toast.ts";
 import {
   navigatorViewMode,
   navigatorGroupBy,
@@ -70,6 +71,21 @@ export async function saveCurrentFolderView(path: string): Promise<void> {
     groupBy: navigatorGroupBy.value,
     groupDirection: navigatorGroupDirection.value,
   });
+}
+
+/**
+ * Save the current view for `path` and confirm it.
+ *
+ * The single write path behind every "save current folder view" entry point —
+ * the properties panel button AND the toolbar dropdown items — so they all
+ * capture the same live refs (view mode / sort / grouping).
+ */
+export async function saveCurrentFolderViewNow(
+  path: string,
+  successMessage: string,
+): Promise<void> {
+  await saveCurrentFolderView(path);
+  toastSuccess(successMessage);
 }
 
 /** Drop one folder's memory, or all of it when `path` is omitted. */

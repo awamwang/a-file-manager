@@ -124,6 +124,35 @@ assert.ok(
   "分组按钮必须排在排序之后、视图切换之前",
 );
 
+// 每个下拉（排序 / 分组 / 视图）都要有「保存当前文件夹视图」入口，且与属性面板
+// 的保存同源（同一个共享动作），不能各写各的。
+for (const [from, to] of [
+  ['id="navigator-sort-menu"', 'id="navigator-group-menu"'],
+  ['id="navigator-group-menu"', 'id="navigator-view-mode-menu"'],
+  ['id="navigator-view-mode-menu"', 'id="navigator-drill-menu"'],
+]) {
+  const start = shell.indexOf(from);
+  const end = shell.indexOf(to);
+  assert.ok(start > 0 && end > start, `菜单块 ${from} .. ${to} 存在`);
+  const block = shell.slice(start, end);
+  assert.ok(
+    block.includes("onSaveCurrentFolderView"),
+    `${from} 缺少「保存当前文件夹视图」入口`,
+  );
+  assert.ok(
+    block.includes('role="menuitem"'),
+    `${from} 的保存项必须是命令项（menuitem，不是 menuitemradio）`,
+  );
+}
+assert.ok(
+  shell.includes("saveCurrentFolderViewNow"),
+  "工具栏保存入口走共享保存动作（与面板同源）",
+);
+assert.ok(
+  shell.includes("canSaveFolderView"),
+  "虚拟路径下保存入口禁用",
+);
+
 // ---- 右键菜单：空白菜单排序/分组子菜单（含 radio 状态） ----
 assert.ok(ctxModel.includes("buildSortGroupMenuItems(options)"), "空白菜单挂排序/分组子菜单");
 assert.ok(ctxModel.includes("`sortColumn:${"));
@@ -160,6 +189,8 @@ for (const loc of LOCALES) {
     "sortModified",
     "sortType",
     "sortSize",
+    "saveCurrentFolderView",
+    "saveCurrentFolderViewDone",
   ]) {
     assert.ok(
       typeof doc.chrome[key] === "string" && doc.chrome[key].length > 0,

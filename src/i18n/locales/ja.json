@@ -172,6 +172,8 @@
     "closeConfirmRemember": "この選択を記憶する",
     "viewMode": "表示",
     "viewSettings": "表示設定",
+    "saveCurrentFolderView": "現在のフォルダーのビューを保存",
+    "saveCurrentFolderViewDone": "フォルダーのビューを保存しました",
     "viewList": "一覧",
     "viewDetails": "詳細",
     "viewTiles": "タイル",

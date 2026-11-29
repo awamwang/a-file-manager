@@ -207,6 +207,8 @@
     "closeConfirmRemember": "记住此选择",
     "viewMode": "视图",
     "viewSettings": "视图设置",
+    "saveCurrentFolderView": "保存当前文件夹视图",
+    "saveCurrentFolderViewDone": "已保存文件夹视图",
     "viewList": "列表",
     "viewDetails": "详细信息",
     "viewTiles": "平铺",

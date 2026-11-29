@@ -207,6 +207,8 @@
     "closeConfirmRemember": "Remember this choice",
     "viewMode": "View",
     "viewSettings": "View settings",
+    "saveCurrentFolderView": "Save current folder view",
+    "saveCurrentFolderViewDone": "Folder view saved",
     "viewList": "List",
     "viewDetails": "Details",
     "viewTiles": "Tiles",
