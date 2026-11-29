@@ -1,0 +1,21 @@
+{
+  "path": "",
+  "bagId": 953,
+  "mode": 6,
+  "logicalViewMode": 2,
+  "iconSize": 48,
+  "sort": "000000000000000000000000000000000100000002d5cdd59c2e1b10939708002b2cf9ae0200000001000000",
+  "colInfo": "00000000000000000000000000000000fddfdffd100000000000000000000000040000001800000030f125b7ef471a10a5f102608c9eebac0a000000f000000002d5cdd59c2e1b10939708002b2cf9ae02000000f00000000e9fde5ce41d534496a956e8832efa3d02000000f0000000a66a63283d95d211b5d600c04fd918d004000000f0000000",
+  "groupView": 4294967295,
+  "groupByKeyFmtid": "{D5CDD502-2E9C-101B-9397-08002B2CF9AE}",
+  "groupByKeyPid": 2,
+  "groupByDirection": 1,
+  "decodedSort": [
+    {
+      "fmtid": "{d5cdd502-2e9c-101b-9397-08002b2cf9ae}",
+      "pid": 2,
+      "direction": "asc",
+      "column": null
+    }
+  ]
+}

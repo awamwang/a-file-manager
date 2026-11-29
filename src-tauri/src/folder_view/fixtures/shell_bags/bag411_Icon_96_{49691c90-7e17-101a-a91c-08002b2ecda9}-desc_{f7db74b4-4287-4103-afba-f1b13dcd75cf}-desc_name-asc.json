@@ -1,0 +1,33 @@
+{
+  "path": "",
+  "bagId": 411,
+  "mode": 1,
+  "logicalViewMode": 3,
+  "iconSize": 96,
+  "sort": "0000000000000000000000000000000003000000901c6949177e1a10a91c08002b2ecda903000000ffffffffb474dbf787420341afbaf1b13dcd75cf64000000ffffffff30f125b7ef471a10a5f102608c9eebac0a00000001000000",
+  "colInfo": "00000000000000000000000000000000fddfdffd100000000000000000000000060000001800000030f125b7ef471a10a5f102608c9eebac0a000000a0000000b474dbf787420341afbaf1b13dcd75cf64000000a000000030f125b7ef471a10a5f102608c9eebac040000007800000030f125b7ef471a10a5f102608c9eebac0c00000050000000900444648b4cd1118b70080036b11a0303000000780000004c58e0e388b75a4abb207f5a44c9acdd0600000078000000",
+  "groupView": 0,
+  "groupByKeyFmtid": "{00000000-0000-0000-0000-000000000000}",
+  "groupByKeyPid": 0,
+  "groupByDirection": 1,
+  "decodedSort": [
+    {
+      "fmtid": "{49691c90-7e17-101a-a91c-08002b2ecda9}",
+      "pid": 3,
+      "direction": "desc",
+      "column": null
+    },
+    {
+      "fmtid": "{f7db74b4-4287-4103-afba-f1b13dcd75cf}",
+      "pid": 100,
+      "direction": "desc",
+      "column": null
+    },
+    {
+      "fmtid": "{b725f130-47ef-101a-a5f1-02608c9eebac}",
+      "pid": 10,
+      "direction": "asc",
+      "column": "name"
+    }
+  ]
+}

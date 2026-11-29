@@ -155,7 +155,12 @@ def segment_of(blob: bytes):
 
 
 def collect_mru():
-    """-> [(path, bag_id)] from the BagMRU tree."""
+    """-> [(path, bag_id)] from the BagMRU tree.
+
+    The path is best effort: some shell items (drive roots, virtual folders)
+    carry no folder name, so a bag may end up with an empty path. The bag id
+    (the last four bytes of the node value) is always reliable.
+    """
     pairs = []
     root = winreg.OpenKey(winreg.HKEY_CURRENT_USER, BAGMRU_KEY)
 
@@ -167,9 +172,7 @@ def collect_mru():
                 continue
             bag_id = struct.unpack("<I", data[-4:])[0]
             seg = segment_of(data)
-            if not seg:
-                continue
-            path = "".join(ancestors) + seg
+            path = "".join(ancestors) + (seg or "")
             pairs.append((path, bag_id))
         for sub in subkeys(key):
             try:
@@ -188,35 +191,43 @@ def collect_mru():
 
 
 def read_bag(bag_id: str):
-    """Read one bag's interesting values."""
-    out = {}
+    """Read one bag's interesting values.
+
+    Only the `Shell` family holds the EXPLORER view for the folder; `ComDlg`
+    holds the view of the Open/Save dialog, which is a different surface. A bag
+    whose Shell family carries no `Mode` therefore has no stored Explorer view
+    and is skipped (the folder simply uses the shell default).
+    """
     try:
         bag = winreg.OpenKey(winreg.HKEY_CURRENT_USER, BAGS_KEY + "\\" + str(bag_id))
     except OSError:
         return None
-    for family in subkeys(bag):
+    try:
+        fam = winreg.OpenKey(bag, "Shell")
+    except OSError:
+        return None
+    out = {}
+    for vid in subkeys(fam):
         try:
-            fam = winreg.OpenKey(bag, family)
+            vk = winreg.OpenKey(fam, vid)
         except OSError:
             continue
-        for vid in subkeys(fam):
-            try:
-                vk = winreg.OpenKey(fam, vid)
-            except OSError:
+        vals = {}
+        for (name, data, vtype) in values(vk):
+            if name not in INTERESTING:
                 continue
-            vals = {}
-            for (name, data, vtype) in values(vk):
-                if name not in INTERESTING:
-                    continue
-                if vtype == winreg.REG_BINARY:
-                    vals[name] = data.hex()
-                elif vtype == winreg.REG_DWORD:
-                    vals[name] = int(data)
-                else:
-                    vals[name] = data
-            if vals:
-                out[f"{family}\\{vid}"] = vals
-    return out or None
+            if vtype == winreg.REG_BINARY:
+                vals[name] = data.hex()
+            elif vtype == winreg.REG_DWORD:
+                vals[name] = int(data)
+            else:
+                vals[name] = data
+        if vals:
+            out[f"Shell\\{vid}"] = vals
+    # A bag without a Shell view has nothing for us to mirror.
+    if not any("Mode" in vals for vals in out.values()):
+        return None
+    return out
 
 
 def decode_sort(sort_hex):
@@ -275,7 +286,30 @@ def main() -> int:
         if not bag:
             continue
         rows.append((path, bag_id, bag))
-    rows.sort(key=lambda r: r[0].lower())
+
+    # Also sweep every bag in the store: some bags are not reachable through
+    # the MRU (their folder was never visited again), yet they still pin a
+    # decode branch we want covered.
+    try:
+        store = winreg.OpenKey(winreg.HKEY_CURRENT_USER, BAGS_KEY)
+        index = 0
+        known = {bag_id for _, bag_id, _ in rows}
+        while True:
+            try:
+                bid = winreg.EnumKey(store, index)
+            except OSError:
+                break
+            index += 1
+            if not bid.isdigit() or int(bid) in known:
+                continue
+            bag = read_bag(int(bid))
+            if not bag:
+                continue
+            rows.append(("", int(bid), bag))
+    except OSError:
+        pass
+
+    rows.sort(key=lambda r: (r[0].lower(), r[1]))
 
     print(f"MRU entries with a bag id : {len(pairs)}")
     print(f"bags resolved to a path   : {len(rows)}")

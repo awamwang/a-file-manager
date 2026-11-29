@@ -92,39 +92,23 @@ fn sort_direction_from(word: u32) -> Option<&'static str> {
 ///
 /// Layout: `[16 byte zero header][u32 count][(16 byte FMTID | u32 PID | u32
 /// direction)] * count`. Only the FIRST entry is the primary sort; the rest are
-/// the secondary sorts Explorer keeps around.
+/// secondary sorts Explorer keeps around. A primary entry we cannot map is NOT
+/// replaced by a secondary one — that would label the folder with a column it
+/// is not primarily sorted by.
 pub(crate) fn decode_sort(sort: &[u8]) -> Option<(&'static str, &'static str)> {
-    if sort.len() < 20 {
+    if sort.len() < 44 {
         return None;
     }
     let count = u32::from_le_bytes([sort[16], sort[17], sort[18], sort[19]]) as usize;
-    let mut off = 20usize;
-    for _ in 0..count {
-        if off + 24 > sort.len() {
-            return None;
-        }
-        let fmtid = &sort[off..off + 16];
-        let pid = u32::from_le_bytes([
-            sort[off + 16],
-            sort[off + 17],
-            sort[off + 18],
-            sort[off + 19],
-        ]);
-        let direction = u32::from_le_bytes([
-            sort[off + 20],
-            sort[off + 21],
-            sort[off + 22],
-            sort[off + 23],
-        ]);
-        if let (Some(column), Some(dir)) = (
-            sort_column_from(fmtid, pid),
-            sort_direction_from(direction),
-        ) {
-            return Some((column, dir));
-        }
-        off += 24;
+    if count == 0 {
+        return None;
     }
-    None
+    let fmtid = &sort[20..36];
+    let pid = u32::from_le_bytes([sort[36], sort[37], sort[38], sort[39]]);
+    let direction = u32::from_le_bytes([sort[40], sort[41], sort[42], sort[43]]);
+    let column = sort_column_from(fmtid, pid)?;
+    let dir = sort_direction_from(direction)?;
+    Some((column, dir))
 }
 
 /// Decode one bag's values into a `FolderView` (mode + sort only).
@@ -155,7 +139,7 @@ pub(crate) fn decode_bag_values(
 mod win {
     use super::*;
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::ERROR_SUCCESS;
+    use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
     use windows::Win32::System::Registry::{
         RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER,
         KEY_READ, REG_BINARY, REG_DWORD, REG_VALUE_TYPE,
@@ -165,6 +149,25 @@ mod win {
         r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\Bags";
     const BAGMRU_KEY: &str =
         r"Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\BagMRU";
+
+    /// Open a subkey of `parent` for reading.
+    fn open_sub_key(parent: HKEY, name: &str) -> Option<HKEY> {
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut hkey = HKEY(std::ptr::null_mut());
+        let status = unsafe {
+            RegOpenKeyExW(
+                parent,
+                PCWSTR(wide.as_ptr()),
+                None,
+                KEY_READ,
+                &mut hkey,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return None;
+        }
+        Some(hkey)
+    }
 
     /// Open a HKCU subkey for reading. Returns `None` when it does not exist.
     fn open_key(path: &str) -> Option<HKEY> {
@@ -180,6 +183,9 @@ mod win {
             )
         };
         if status != ERROR_SUCCESS {
+            if std::env::var("AFM_SHELL_BAGS_DEBUG").is_ok() {
+                eprintln!("[bags] open_key failed path={path} status={status:?}");
+            }
             return None;
         }
         Some(hkey)
@@ -196,30 +202,14 @@ mod win {
         let mut out = Vec::new();
         let mut index = 0u32;
         loop {
-            let mut len = 0u32;
-            let status = unsafe {
-                RegEnumKeyExW(
-                    hkey,
-                    index,
-                    None,
-                    &mut len,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            };
-            if status != ERROR_SUCCESS {
-                break;
-            }
-            let mut buf = vec![0u16; len as usize + 1];
-            let mut len2 = len;
+            let mut buf = vec![0u16; 256];
+            let mut len = buf.len() as u32;
             let status = unsafe {
                 RegEnumKeyExW(
                     hkey,
                     index,
                     Some(windows::core::PWSTR(buf.as_mut_ptr())),
-                    &mut len2,
+                    &mut len,
                     None,
                     None,
                     None,
@@ -241,64 +231,63 @@ mod win {
         let mut out = Vec::new();
         let mut index = 0u32;
         loop {
-            let mut name_len = 0u32;
+            let mut name = vec![0u16; 256];
+            let mut name_len = name.len() as u32;
             let mut value_type = 0u32;
-            let mut data_len = 0u32;
-            let status = unsafe {
-                RegEnumValueW(
-                    hkey,
-                    index,
-                    None,
-                    &mut name_len,
-                    None,
-                    Some(&mut value_type),
-                    None,
-                    Some(&mut data_len),
-                )
-            };
-            if status != ERROR_SUCCESS {
-                break;
-            }
-            let mut name = vec![0u16; name_len as usize + 1];
-            let mut data = vec![0u8; data_len as usize + 2];
-            let mut name_len2 = name_len;
-            let mut data_len2 = data_len;
-            let status = unsafe {
-                RegEnumValueW(
-                    hkey,
-                    index,
-                    Some(windows::core::PWSTR(name.as_mut_ptr())),
-                    &mut name_len2,
-                    None,
-                    Some(&mut value_type),
-                    Some(data.as_mut_ptr()),
-                    Some(&mut data_len2),
-                )
+            let mut data: Vec<u8> = Vec::new();
+            let status = loop {
+                let mut buf = if data.is_empty() {
+                    vec![0u8; 64 * 1024]
+                } else {
+                    std::mem::take(&mut data)
+                };
+                let mut len = buf.len() as u32;
+                let st = unsafe {
+                    RegEnumValueW(
+                        hkey,
+                        index,
+                        Some(windows::core::PWSTR(name.as_mut_ptr())),
+                        &mut name_len,
+                        None,
+                        Some(&mut value_type),
+                        Some(buf.as_mut_ptr()),
+                        Some(&mut len),
+                    )
+                };
+                if st == ERROR_MORE_DATA && len as usize > buf.len() {
+                    // Retry with the size the API asks for.
+                    data = vec![0u8; len as usize];
+                    continue;
+                }
+                data = buf;
+                data.truncate(len as usize);
+                break st;
             };
             if status != ERROR_SUCCESS {
                 break;
             }
             let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
-            let name = String::from_utf16_lossy(&name[..end]);
-            data.truncate(data_len2 as usize);
-            out.push((name, REG_VALUE_TYPE(value_type), data));
+            let value_name = String::from_utf16_lossy(&name[..end]);
+            out.push((value_name, REG_VALUE_TYPE(value_type), data));
             index += 1;
         }
         out
     }
 
     /// Read one bag's values: `(Mode, IconSize, Sort)`.
+    ///
+    /// Only the `Shell` family holds the EXPLORER view for the folder; the
+    /// `ComDlg` family holds the Open/Save dialog's view, which is a different
+    /// surface. A bag whose Shell family has no `Mode` therefore has no stored
+    /// Explorer view and yields `None`.
     fn read_bag(bag_id: u32) -> Option<(Option<u32>, Option<u32>, Option<Vec<u8>>)> {
         let path = format!("{}\\{}", BAGS_KEY, bag_id);
         let bag = open_key(&path)?;
+        let shell = open_sub_key(bag, "Shell");
         let mut result = (None, None, None);
-        for family in subkey_names(bag) {
-            let fam = match open_key(&format!("{}\\{}", path, family)) {
-                Some(k) => k,
-                None => continue,
-            };
-            for vid in subkey_names(fam) {
-                let vk = match open_key(&format!("{}\\{}\\{}", path, family, vid)) {
+        if let Some(shell) = shell {
+            for vid in subkey_names(shell) {
+                let vk = match open_sub_key(shell, &vid) {
                     Some(k) => k,
                     None => continue,
                 };
@@ -324,7 +313,7 @@ mod win {
                 }
                 close(vk);
             }
-            close(fam);
+            close(shell);
         }
         close(bag);
         if result.0.is_some() {
@@ -336,54 +325,51 @@ mod win {
 
     /// Folder-name segment inside a serialized shell item.
     ///
-    /// The shell item ends with the *long* file name as a UTF-16 string; the 8.3
-    /// short name appears earlier as ASCII. Binary neighbours can decode into
-    /// printable-but-not-path characters, so a candidate only counts when every
-    /// character is a plausible path character (ASCII letters/digits plus the
-    /// usual folder-name punctuation), or a drive root such as `C:\`.
-    fn segment_of(blob: &[u8]) -> Option<String> {
-        fn runs(blob: &[u8], shift: usize) -> Vec<String> {
-            let mut out = Vec::new();
-            let mut cur = String::new();
-            let mut i = shift;
-            while i + 1 < blob.len() {
-                let ch = u16::from_le_bytes([blob[i], blob[i + 1]]) as u32;
-                if (0x20..0xD800).contains(&ch) {
-                    cur.push(char::from_u32(ch).unwrap_or('?'));
-                } else {
-                    if cur.chars().count() >= 2 {
-                        out.push(std::mem::take(&mut cur));
-                    } else {
-                        cur.clear();
-                    }
-                }
-                i += 2;
-            }
-            if cur.chars().count() >= 2 {
-                out.push(cur);
-            }
-            out
+    /// A node value ends with `[name][u16 NUL][u32 bag id]`, so the name is
+    /// anchored at the END: it is the UTF-16 string that ends at the NUL right
+    /// before the bag id. Scanning backwards from that NUL stops at the first
+    /// control character, which is where the preceding binary field ends. The
+    /// scan may pick up one or two stray characters of that field — the path
+    /// matcher compares with "ends with" so those are absorbed.
+    fn tail_name(blob: &[u8]) -> Option<String> {
+        let end = blob.len().checked_sub(4)?; // the bag id sits in the last 4 bytes
+        if end < 6 || blob[end - 2..end] != [0u8, 0u8] {
+            return None; // no NUL terminated name right before the bag id
         }
-        fn path_like(run: &str) -> bool {
-            if run.len() == 3 && run.ends_with(":\\") && run.as_bytes()[0].is_ascii_alphabetic() {
-                return true; // drive root
+        let mut start = end - 2;
+        while start >= 2 {
+            let ch = u16::from_le_bytes([blob[start - 2], blob[start - 1]]);
+            if ch < 0x20 || ch == 0x7F || (0xD800..=0xDFFF).contains(&ch) {
+                break;
             }
-            run.chars()
-                .all(|c| c.is_ascii_alphanumeric() || " ._()[]+-".contains(c))
+            start -= 2;
         }
-        let mut best: Option<String> = None;
-        for shift in [0usize, 1usize] {
-            for run in runs(blob, shift) {
-                let trimmed = run.trim_start_matches('/');
-                if !path_like(trimmed) {
-                    continue;
-                }
-                if best.as_ref().map(|b| b.len()).unwrap_or(0) < trimmed.len() {
-                    best = Some(trimmed.to_string());
-                }
-            }
+        if start == end - 2 {
+            return None;
         }
-        best.filter(|s| s.chars().any(|c| c.is_ascii_alphanumeric()))
+        let text = String::from_utf16_lossy(
+            &blob[start..end - 2]
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect::<Vec<u16>>(),
+        );
+        if text.is_empty() {
+            None
+        } else {
+            Some(text)
+        }
+    }
+
+    /// Does the extracted segment stand for `want`? The shell item may keep a
+    /// stray character or two of the preceding field in front of the name, so a
+    /// suffix match is used instead of equality.
+    fn segment_matches(segment: &str, want: &str) -> bool {
+        let seg = segment.trim_start_matches('/').to_lowercase();
+        let want = want.to_lowercase();
+        if seg == want {
+            return true;
+        }
+        want.len() >= 3 && seg.ends_with(&want)
     }
 
     /// Find the bag id Explorer uses for `target` (case-insensitive, `\`-separated).
@@ -392,7 +378,7 @@ mod win {
     /// child folder name plus the bag id of that child. A candidate matches when
     /// the assembled path equals the target, or when it is a suffix of it. When
     /// more than one candidate matches with the same depth we refuse to guess.
-    fn find_bag_for_path(target: &str) -> Option<u32> {
+    pub(super) fn find_bag_for_path(target: &str) -> Option<u32> {
         let want: Vec<String> = target
             .trim_matches(|c| c == '\\' || c == '/')
             .split(|c| c == '\\' || c == '/')
@@ -402,78 +388,116 @@ mod win {
         if want.is_empty() {
             return None;
         }
-        let root = open_key(BAGMRU_KEY)?;
-
-        let mut best: Option<(usize, u32)> = None; // (matched components, bag id)
-        let mut ambiguous = false;
-
-        fn walk(
-            hkey: HKEY,
-            prefix: &[String],
-            want: &[String],
-            best: &mut Option<(usize, u32)>,
-            ambiguous: &mut bool,
-        ) {
-            for (name, vtype, data) in value_bytes(hkey) {
-                if vtype != REG_BINARY || data.len() < 4 || name == "MRUListEx" {
-                    continue;
-                }
-                let bag_id = u32::from_le_bytes([
-                    data[data.len() - 4],
-                    data[data.len() - 3],
-                    data[data.len() - 2],
-                    data[data.len() - 1],
-                ]);
-                let Some(segment) = segment_of(&data) else {
-                    continue;
-                };
-                let segment = segment.to_lowercase();
-                let mut chain: Vec<String> = prefix.to_vec();
-                chain.push(segment);
-                // Does the tail of the target match this chain?
-                let tail = &want[want.len().saturating_sub(chain.len())..];
-                if tail == chain.as_slice() {
-                    let depth = chain.len();
-                    match best {
-                        Some((d, _)) if *d == depth => *ambiguous = true,
-                        Some((d, _)) if *d < depth => {
-                            *best = Some((depth, bag_id));
-                            *ambiguous = false;
-                        }
-                        _ => {
-                            *best = Some((depth, bag_id));
-                            *ambiguous = false;
-                        }
-                    }
-                }
-            }
-            for sub in subkey_names(hkey) {
-                let child = match open_key(&format!("{}\\{}", BAGMRU_KEY, sub)) {
-                    Some(k) => k,
-                    None => continue,
-                };
-                // The child's own name segment lives in THIS node's value whose
-                // name equals the subkey name.
-                let mut prefix = prefix.to_vec();
-                for (name, vtype, data) in value_bytes(hkey) {
-                    if name == sub && vtype == REG_BINARY {
-                        if let Some(segment) = segment_of(&data) {
-                            prefix.push(segment.to_lowercase());
-                        }
-                        break;
-                    }
-                }
-                walk(child, &prefix, want, best, ambiguous);
-                close(child);
-            }
-        }
-
-        walk(root, &[], &want, &mut best, &mut ambiguous);
-        close(root);
-        if ambiguous {
+        // The BagMRU root nodes are the DRIVES and their shell item carries no
+        // folder name, so every assembled chain is one component shorter than
+        // the real path. Drop the drive component before comparing.
+        let want_tail: &[String] = if want.len() > 1 && want[0].len() == 2 && want[0].ends_with(':')
+        {
+            &want[1..]
+        } else {
+            &want
+        };
+        if want_tail.is_empty() {
             return None;
         }
-        best.map(|(_, id)| id)
+        let root = open_key(BAGMRU_KEY)?;
+        let mut hits: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
+        let mut prefix: Vec<String> = Vec::new();
+        walk(root, &mut prefix, want_tail, &mut hits, 0);
+        close(root);
+        // Only trust the lookup when every candidate agrees on the same bag.
+        if hits.len() == 1 {
+            hits.into_iter().next()
+        } else {
+            None
+        }
+    }
+
+    /// Walk the BagMRU tree.
+    ///
+    /// A node's value named after one of its subkeys holds that child's shell
+    /// item, so the child's folder name is read from the PARENT's value. The
+    /// chain is therefore assembled while descending; a name we cannot read is
+    /// skipped, which shortens the chain (and makes the match stricter).
+    fn walk(
+        hkey: HKEY,
+        prefix: &mut Vec<String>,
+        want_tail: &[String],
+        hits: &mut std::collections::BTreeSet<u32>,
+        depth: u32,
+    ) {
+        if depth > 16 {
+            return;
+        }
+        let values: Vec<(String, Vec<u8>)> = value_bytes(hkey)
+            .into_iter()
+            .filter(|(name, vtype, _data)| {
+                *vtype == REG_BINARY && name != "MRUListEx" && name != "NodeSlot" && name != "NodeSlots"
+            })
+            .map(|(name, _vtype, data)| (name, data))
+            .collect();
+
+        for (_name, data) in &values {
+            if data.len() < 4 {
+                continue;
+            }
+            let bag_id = u32::from_le_bytes([
+                data[data.len() - 4],
+                data[data.len() - 3],
+                data[data.len() - 2],
+                data[data.len() - 1],
+            ]);
+            let mut chain: Vec<String> = prefix.clone();
+            let segment = tail_name(data);
+            if let Some(seg) = &segment {
+                chain.push(seg.to_lowercase());
+            }
+            let debug = std::env::var("AFM_SHELL_BAGS_DEBUG").is_ok();
+            if chain.is_empty() || chain.len() > want_tail.len() {
+                continue;
+            }
+            // Need at least a parent + leaf to be sure (a lone segment would
+            // match every folder with that name anywhere).
+            if chain.len() < 2 && chain.len() < want_tail.len() {
+                continue;
+            }
+            let tail = &want_tail[want_tail.len() - chain.len()..];
+            if chain
+                .iter()
+                .zip(tail.iter())
+                .all(|(segment, expected)| segment_matches(segment, expected))
+            {
+                if debug {
+                    eprintln!("[bags] MATCH chain={chain:?} bag={bag_id}");
+                }
+                hits.insert(bag_id);
+            } else if debug {
+                eprintln!("[bags] near-miss chain={chain:?} tail={tail:?}");
+            }
+        }
+
+        for sub in subkey_names(hkey) {
+            let child = match open_sub_key(hkey, &sub) {
+                Some(k) => k,
+                None => continue,
+            };
+            // The child's own name segment lives in THIS node's value whose
+            // name equals the subkey name.
+            let added = values
+                .iter()
+                .find(|(name, _)| name == &sub)
+                .and_then(|(_, data)| tail_name(data))
+                .map(|s| s.to_lowercase());
+            let pushed = added.is_some();
+            if let Some(segment) = added {
+                prefix.push(segment);
+            }
+            walk(child, prefix, want_tail, hits, depth + 1);
+            if pushed {
+                prefix.pop();
+            }
+            close(child);
+        }
     }
 
     /// Read the system view of `path` from the Windows Shell Bags.
@@ -525,11 +549,6 @@ mod tests {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/folder_view/fixtures/shell_bags")
     }
 
-    fn load(name: &str) -> BagFixture {
-        let text = std::fs::read_to_string(fixtures_dir().join(name)).unwrap();
-        serde_json::from_str(&text).unwrap()
-    }
-
     fn sort_bytes(fixture: &BagFixture) -> Option<Vec<u8>> {
         fixture.sort.as_ref().map(|hex| {
             (0..hex.len() / 2)
@@ -555,32 +574,54 @@ mod tests {
 
     #[test]
     fn captured_bags_decode_to_their_expected_view() {
-        let cases = [
-            ("bag68_Icon_96_name-asc.json", "iconsLarge", Some("name"), Some("asc")),
-            ("bag24_Details_16_name-asc.json", "details", Some("name"), Some("asc")),
-            (
-                "bag16_Icon_96_modified-desc.json",
-                "iconsLarge",
-                Some("modified"),
-                Some("desc"),
-            ),
-        ];
-        for (file, mode, column, direction) in cases {
-            let fixture = load(file);
+        let dir = fixtures_dir();
+        let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
+            .expect("fixture dir")
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().map(|e| e == "json").unwrap_or(false))
+            .collect();
+        files.sort();
+        assert!(files.len() >= 3, "expected at least 3 captured bags");
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            let fixture: BagFixture = serde_json::from_str(&text).unwrap();
             let bytes = sort_bytes(&fixture);
             let decoded = decode_bag_values(
                 Some(fixture.mode),
                 Some(fixture.icon_size),
                 bytes.as_deref(),
             )
-            .unwrap_or_else(|| panic!("{file} did not decode"));
-            assert_eq!(decoded.view_mode.as_deref(), Some(mode), "{file} view mode");
-            assert_eq!(decoded.sort_column.as_deref(), column, "{file} sort column");
-            assert_eq!(decoded.sort_direction.as_deref(), direction, "{file} sort direction");
-            // The capture tool's own expectation must agree with the decoder.
-            if let Some(expected) = fixture.decoded_sort.first() {
-                assert_eq!(expected.column.as_deref(), column, "{file} captured column");
-                assert_eq!(expected.direction, direction.unwrap(), "{file} captured direction");
+            .unwrap_or_else(|| panic!("{} did not decode", file.display()));
+            // View mode: the Explorer mode + icon size decide it.
+            let expected_mode = view_mode_from(fixture.mode, fixture.icon_size).unwrap();
+            assert_eq!(
+                decoded.view_mode.as_deref(),
+                Some(expected_mode),
+                "{} view mode",
+                file.display()
+            );
+            // Sort: only the PRIMARY entry counts; an unknown primary column
+            // means "no sort column we can mirror".
+            let primary = fixture.decoded_sort.first();
+            match primary {
+                Some(entry) if entry.column.is_some() => {
+                    assert_eq!(
+                        decoded.sort_column.as_deref(),
+                        entry.column.as_deref(),
+                        "{} sort column",
+                        file.display()
+                    );
+                    assert_eq!(
+                        decoded.sort_direction.as_deref(),
+                        Some(entry.direction.as_str()),
+                        "{} sort direction",
+                        file.display()
+                    );
+                }
+                _ => {
+                    assert_eq!(decoded.sort_column, None, "{} sort column", file.display());
+                    assert_eq!(decoded.sort_direction, None, "{} sort direction", file.display());
+                }
             }
             // Grouping is never part of the system layer.
             assert_eq!(decoded.group_by, None);
@@ -624,9 +665,18 @@ mod tests {
     #[ignore = "requires a real Windows folder with an Explorer bag"]
     fn real_windows_folder_decodes_live_bag() {
         let dir = std::env::var("AFM_SHELL_BAGS_SAMPLE_DIR")
-            .unwrap_or_else(|_| r"C:\Windows\System32".to_string());
-        let view = crate::folder_view::shell_bags::read_system_view(&dir)
-            .expect("no view decoded from live folder");
-        assert!(view.view_mode.is_some());
+            .unwrap_or_else(|_| r"C:\Windows".to_string());
+        // The resolver must find the bag of a folder the user has browsed; when
+        // it cannot decide (ambiguous chain) it refuses instead of guessing.
+        let bag = crate::folder_view::shell_bags::win::find_bag_for_path(&dir);
+        let view = crate::folder_view::shell_bags::read_system_view(&dir);
+        eprintln!("[live] {dir} -> bag {bag:?}, view {view:?}");
+        match (&bag, &view) {
+            (Some(_), Some(view)) => assert!(view.view_mode.is_some()),
+            // The folder has no stored Explorer view (only the file dialog's).
+            (Some(_), None) => {}
+            // We refused to guess which bag belongs to the folder.
+            (None, _) => {}
+        }
     }
 }

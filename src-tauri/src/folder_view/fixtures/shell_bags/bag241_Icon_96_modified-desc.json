@@ -1,0 +1,21 @@
+{
+  "path": "",
+  "bagId": 241,
+  "mode": 1,
+  "logicalViewMode": 3,
+  "iconSize": 96,
+  "sort": "000000000000000000000000000000000100000030f125b7ef471a10a5f102608c9eebac0e000000ffffffff",
+  "colInfo": "00000000000000000000000000000000fddfdffd100000000000000000000000040000001800000030f125b7ef471a10a5f102608c9eebac0a0000001001000030f125b7ef471a10a5f102608c9eebac0e0000009000000030f125b7ef471a10a5f102608c9eebac040000007800000030f125b7ef471a10a5f102608c9eebac0c00000050000000",
+  "groupView": 4294967295,
+  "groupByKeyFmtid": "{B725F130-47EF-101A-A5F1-02608C9EEBAC}",
+  "groupByKeyPid": 14,
+  "groupByDirection": 4294967295,
+  "decodedSort": [
+    {
+      "fmtid": "{b725f130-47ef-101a-a5f1-02608c9eebac}",
+      "pid": 14,
+      "direction": "desc",
+      "column": "modified"
+    }
+  ]
+}
