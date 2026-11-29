@@ -353,26 +353,26 @@ export const FLUENT_GLYPHS: Record<FluentGlyphId, FluentGlyph> = {
     ],
   },
   /**
-   * Win11 drill-through metaphor: a directory tree above, one flat row below
-   * — the tree flattened into a single list. AFM-drawn, SVG rendering only.
+   * Win11 drill-through metaphor: a vertical axis pierces the nested
+   * directory levels and lands on one flat row — the tree collapsed into a
+   * single list. AFM-drawn, SVG rendering only.
    *
-   * Two bars at the top (root line + two stems) and two child lines form the
-   * classic tree-view glyph; the wide bar underneath is the flattened list.
-   * Deliberately free of any arrow: at 16 px an arrow between the two halves
-   * collapses into a blob and reads as "download" instead of "flatten".
-   * Distinct from density (three full-width bars) and sort (descending bars
-   * + arrow).
+   * Two pairs of short bars flank the axis as the folder levels being passed
+   * through; the wide bar at the bottom is the flattened result. Deliberately
+   * free of any arrow: at 16 px an arrow collapses into a blob and reads as
+   * "download" instead of "flatten". Distinct from density (three full-width
+   * bars) and sort (descending bars + arrow).
    */
   drill: {
     codepoint: "\uF002",
     svgOnly: true,
     paths: [
-      "M4.2 3.4h7.6v1.5H4.2z",
-      "M4.9 4.9h1.2v2.4H4.9z",
-      "M9.9 4.9h1.2v2.4H9.9z",
-      "M2.9 7.3h5.2v1.5H2.9z",
-      "M7.9 7.3h5.2v1.5H7.9z",
-      "M1.7 11.4h12.6v1.6H1.7z",
+      "M7.4 2h1.2v9H7.4z",
+      "M2.2 2.6h4.2v1.5H2.2z",
+      "M9.6 2.6h4.2v1.5H9.6z",
+      "M2.9 5.6h3.5v1.5H2.9z",
+      "M9.6 5.6h3.5v1.5H9.6z",
+      "M1.7 11.4h12.6v1.8H1.7z",
     ],
   },
 
