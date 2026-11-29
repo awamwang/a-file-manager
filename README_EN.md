@@ -42,6 +42,23 @@ More views:
 |---|---|
 | ![AI](docs/screenshots/ai.png) | ![Extensions](docs/screenshots/extensions.png) |
 
+## Devlog (video)
+
+AFM is built in public. Every working session is recorded as an episode of *Tool Devlog* on Bilibili — eight episodes so far, from Day 1 to Part 8. The commentary is in Chinese; the screen is the product.
+
+| Episode | What that session did | Length |
+|---|---|---|
+| [Part 8](https://www.bilibili.com/video/BV19v1LzYEjr/) | Packaging (mainline / Mac / extensions), knowledge management, voice input | 10:01 |
+| [Part 7](https://www.bilibili.com/video/BV1yGsK6REmw/) | Command palette searches files and tools; every shortcut configurable | 3:06 |
+| [Day 6](https://www.bilibili.com/video/BV1BuWZ6RERW/) | All filesystem providers wired in; plugin system moves forward | 8:09 |
+| [Day 5](https://www.bilibili.com/video/BV1WVW36iEf5/) | Rename and other rough edges, performance baselines, AI pack distribution | 5:26 |
+| [Day 4](https://www.bilibili.com/video/BV1d4W86zEun/) | Modular refactor, splitting out the Lite build, AI provider and Skills management | 4:42 |
+| [Day 3](https://www.bilibili.com/video/BV1m14E6BEQ3/) | System integration; a baseline doc built from Windows Explorer conventions | 2:00 |
+| [Day 2](https://www.bilibili.com/video/BV1yT4q67Et7/) | Navigation, path bar, tabs, context menu; work groups and projects defined | 5:41 |
+| [Day 1](https://www.bilibili.com/video/BV1Xf4h67ED9/) | From Q-dir and Directory Opus to building our own: why AFM exists | 7:16 |
+
+Full series: [Tool Devlog · A File Manager on Bilibili](https://space.bilibili.com/3546575922006215/lists/5190308?type=series)
+
 ## Why AFM
 
 > Based on public information, as of v0.4.0; corrections via PR are welcome.
