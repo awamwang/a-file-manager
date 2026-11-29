@@ -188,10 +188,29 @@ const MEMBERS: Record<string, any[]> = {
 };
 
 /* ---- settings ---- */
+
+/**
+ * Demo UI language.
+ *
+ * `?lang=en` forces the English catalog — the published English landing page
+ * (/en/a-file-manager/) embeds the demo with that query so the embedded app
+ * matches the page language. Everything else keeps the Chinese default.
+ */
+function initialDemoLanguage(): string {
+  const supported = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
+  try {
+    const requested = new URLSearchParams(globalThis.location?.search ?? "").get("lang");
+    if (requested && supported.includes(requested)) return requested;
+  } catch {
+    /* no location object (unit tests / SSR): fall through to the default */
+  }
+  return "zh-CN";
+}
+
 const settingsDoc = {
   version: 1,
   values: {
-    "core.language": "zh-CN", "core.theme": "system", "core.listDensity": "standard",
+    "core.language": initialDemoLanguage(), "core.theme": "system", "core.listDensity": "standard",
     "core.showHidden": false, "core.navigatorViewMode": "details",
     "core.navigatorSortColumn": "name", "core.navigatorSortDirection": "asc",
     "core.navigatorGroupBy": "none", "core.navigatorGroupDirection": "asc",
