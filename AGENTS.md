@@ -121,6 +121,8 @@ Reach for the feature map table when a row above does not name the file.
 - Run the checks that cover the change and see them pass before calling the work done.
 - Update every dependent locale and every dependent gate needle together with the change.
 - Stage only the files you modified for the current task.
+- Commit locally once a feature/change is verified green (convention since 2026-11-29) —
+  do not wait to be asked; stage only your own files and never push.
 
 **Ask first**
 - Bumping `SETTINGS_SCHEMA_VERSION` or editing `migrate.rs` beyond an additive change.
