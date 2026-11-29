@@ -372,6 +372,8 @@
       "defaultInProjectsOn": "Projektstandard: ein"
     },
     "skills": {
+      "skillsManagerReco": "Tipp: Mit Skills Manager installierst du einen Skill einmal und verteilst ihn auf alle deine Agents.",
+      "skillsManagerOpen": "Skills Manager öffnen",
       "libraryRoot": "Bibliotheksstamm",
       "libraryRootHint": "Standard: %APPDATA%\\com.a-file-manager.app\\.agents\\skills. Leer / zurücksetzen = Standard.",
       "saveRoot": "Stamm speichern",

@@ -372,6 +372,8 @@
       "defaultInProjectsOn": "プロジェクトの既定値：オン"
     },
     "skills": {
+      "skillsManagerReco": "ヒント：Skills Manager を使えば、Skill を一度インストールするだけで、すべてのエージェントに配布できます。",
+      "skillsManagerOpen": "Skills Manager を見る",
       "libraryRoot": "ライブラリ根",
       "libraryRootHint": "既定は %APPDATA%\\com.a-file-manager.app\\.agents\\skills。空/リセットで既定。",
       "saveRoot": "根を保存",

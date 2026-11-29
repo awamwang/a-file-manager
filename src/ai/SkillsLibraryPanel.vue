@@ -6,6 +6,7 @@
  */
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { openConfirmDialog } from "../state/confirmDialog";
 import { toastSuccess } from "../state/toast";
 import {
@@ -36,6 +37,12 @@ import type {
 } from "./types";
 
 const { t } = useI18n();
+
+/** Skills Manager（skillsmanager.dev）：装一次、分发到各 Agent 的中央库管理器。 */
+const SKILLS_MANAGER_URL = "https://skillsmanager.dev/";
+function openSkillsManager(): void {
+  void openUrl(SKILLS_MANAGER_URL).catch(() => undefined);
+}
 
 const status = ref<SkillsLibraryStatus | null>(null);
 const error = ref<string | null>(null);
@@ -348,6 +355,17 @@ onMounted(() => {
   <div class="skills-panel" data-ai-skills-panel>
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
     <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+
+    <div class="fluent-surface skills-reco">
+      <p class="skills-reco-text">{{ t("ai.skills.skillsManagerReco") }}</p>
+      <button
+        type="button"
+        class="fluent-control skills-reco-btn"
+        @click="openSkillsManager"
+      >
+        {{ t("ai.skills.skillsManagerOpen") }}
+      </button>
+    </div>
 
     <div class="skills-toolbar">
       <input
@@ -858,6 +876,27 @@ onMounted(() => {
   display: flex;
   gap: var(--fluent-space-sm);
   align-items: center;
+  font-size: var(--fluent-font-size-caption);
+}
+
+/* Skills Manager 推荐位：文案 + 外链按钮，与工具区解耦、常驻顶部。 */
+.skills-reco {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fluent-space-sm);
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+}
+.skills-reco-text {
+  margin: 0;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  -webkit-user-select: text;
+  user-select: text;
+}
+.skills-reco-btn {
+  flex-shrink: 0;
   font-size: var(--fluent-font-size-caption);
 }
 </style>

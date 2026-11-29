@@ -372,6 +372,8 @@
       "defaultInProjectsOn": "Valeur par défaut du projet : activée"
     },
     "skills": {
+      "skillsManagerReco": "Astuce : avec Skills Manager, installez une compétence une fois et distribuez-la à tous vos agents.",
+      "skillsManagerOpen": "Découvrir Skills Manager",
       "libraryRoot": "Racine de la bibliothèque",
       "libraryRootHint": "Par défaut %APPDATA%\\com.a-file-manager.app\\.agents\\skills. Vide / réinitialiser = défaut.",
       "saveRoot": "Enregistrer la racine",

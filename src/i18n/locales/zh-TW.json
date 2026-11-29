@@ -424,6 +424,8 @@
       "errorIdConflict": "該 id 與內建 Agent Target 衝突"
     },
     "skills": {
+      "skillsManagerReco": "推薦用 Skills Manager 安裝 Skill：裝一次，即可分發至各個 Agent。",
+      "skillsManagerOpen": "認識 Skills Manager",
       "libraryRoot": "庫根目錄",
       "libraryRootHint": "預設 %APPDATA%\\com.a-file-manager.app\\.agents\\skills。留空/重置即用預設。",
       "saveRoot": "儲存根路徑",

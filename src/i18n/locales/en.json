@@ -424,6 +424,8 @@
       "errorIdConflict": "That id conflicts with a built-in Agent Target"
     },
     "skills": {
+      "skillsManagerReco": "Tip: use Skills Manager to install a skill once and distribute it to all your agents.",
+      "skillsManagerOpen": "Get Skills Manager",
       "libraryRoot": "Library root",
       "libraryRootHint": "Default is %APPDATA%\\com.a-file-manager.app\\.agents\\skills. Leave blank / reset for default.",
       "saveRoot": "Save root",

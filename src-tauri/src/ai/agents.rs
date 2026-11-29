@@ -661,6 +661,22 @@ const BUILTIN_DEFS: &[BuiltinDef] = &[
         global_mcp_path: "",
         project_mcp_path: "",
     },
+    // ------------------------------------------------------------------
+    // Skills Manager（skillsmanager.dev）中央 Skills 库：它不是运行 Agent 的
+    // 工具，而是「装一次、分发到各 Agent」的库管理器。这里只登记它的默认库
+    // 路径 `~/.skills-manager/skills` 作为 Skills 的扫描/部署来源（与 `cline`
+    // /`qwenwork` 同为「仅 Skills、无 MCP」形态）；项目槽与 MCP 留空——其分发
+    // 目标是各 Agent 自己的 `~/<agent>/skills`，而非某个项目相对目录。用户启用
+    // 后即可在公共 Skill 库「导入 / 从 Agent 扫描」里把它当作扫描来源。
+    // ------------------------------------------------------------------
+    BuiltinDef {
+        id: "skills-manager",
+        display_name: "Skills Manager",
+        global_skills_dir: r"~/.skills-manager/skills",
+        project_skills_dir: "",
+        global_mcp_path: "",
+        project_mcp_path: "",
+    },
 ];
 
 fn now_millis() -> u64 {
@@ -1204,6 +1220,7 @@ mod tests {
             "gitlab-duo",
             "minimax-code",
             "deepseek-harness",
+            "skills-manager",
         ] {
             assert!(
                 doc.agent_targets.iter().any(|t| t.id == id),
