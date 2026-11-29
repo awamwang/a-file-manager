@@ -43,6 +43,7 @@ for (const fn of [
   "export function toNativeFsPath",
   "export function joinFsPath",
   "export function splitFsPath",
+  "export function stripSurroundingQuotes",
 ]) {
   assert.ok(fsPath.includes(fn), `fsPath.ts must export ${fn}`);
 }

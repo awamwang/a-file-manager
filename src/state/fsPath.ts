@@ -69,6 +69,39 @@ export function joinFsPath(parent: string, name: string): string {
   return `${native.replace(/\\+$/, "")}\\${name}`;
 }
 
+/** Quote pairs an input box should unwrap when they surround the whole value. */
+const WRAPPING_QUOTE_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['"', '"'],
+  ["'", "'"],
+  ["\u201c", "\u201d"], // “ ”
+  ["\u2018", "\u2019"], // ‘ ’
+];
+
+/**
+ * Strip quote pairs that **wrap the whole string** so a copied path like
+ * `"D:\docs\note.txt"` (Windows Explorer “Copy as path”, cmd/PowerShell
+ * completion, chat-app autocorrect with curly quotes) can be used directly.
+ *
+ * Only balanced pairs surrounding the entire trimmed value are removed, one
+ * pair at a time; interior quotes are never touched (on POSIX a quote is a
+ * legal filename character, and `C:\a"b` is a real folder name).
+ */
+export function stripSurroundingQuotes(input: string): string {
+  let value = input.trim();
+  for (;;) {
+    const pair = WRAPPING_QUOTE_PAIRS.find(
+      ([open, close]) =>
+        value.length >= open.length + close.length &&
+        value.startsWith(open) &&
+        value.endsWith(close),
+    );
+    if (!pair) return value;
+    const next = value.slice(pair[0].length, value.length - pair[1].length).trim();
+    if (next === value) return value;
+    value = next;
+  }
+}
+
 /** Split a local path into root + segments for breadcrumb-style rendering. */
 export function splitFsPath(path: string): { root: string; segments: string[] } {
   const trimmed = path.trim();

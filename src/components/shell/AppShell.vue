@@ -95,6 +95,7 @@ import {
   toggleNavigatorTabPin,
   type NavigatorEntry,
 } from "../../state/navigatorBrowse";
+import { stripSurroundingQuotes } from "../../state/fsPath.ts";
 import {
   normalizeRestoredOpenState,
   openStateOpenOrFocusPath,
@@ -1668,7 +1669,7 @@ async function submitAddress() {
   if (route.path !== "/navigator") {
     await router.push("/navigator");
   }
-  let target = addressDraft.value.trim();
+  let target = stripSurroundingQuotes(addressDraft.value);
   if (target.includes("%")) {
     try {
       target = await invoke<string>("navigator_expand_path", { path: target });
@@ -1677,6 +1678,27 @@ async function submitAddress() {
     }
   }
   await navigateTo(target);
+}
+
+/**
+ * 粘贴带引号的路径（Explorer「复制为路径」/ 命令行补全）时先剥掉包裹引号再插入，
+ * 地址框里直接显示可用路径；正文内部的引号不受影响。
+ */
+function onAddressPaste(event: ClipboardEvent) {
+  const pasted = event.clipboardData?.getData("text");
+  if (!pasted) return;
+  const cleaned = stripSurroundingQuotes(pasted);
+  if (cleaned === pasted) return;
+  event.preventDefault();
+  const input = event.target instanceof HTMLInputElement ? event.target : null;
+  const caret = input?.selectionStart ?? addressDraft.value.length;
+  const anchor = input?.selectionEnd ?? caret;
+  const next = addressDraft.value.slice(0, caret) + cleaned + addressDraft.value.slice(anchor);
+  addressDraft.value = next;
+  queueMicrotask(() => {
+    if (!input) return;
+    input.selectionStart = input.selectionEnd = caret + cleaned.length;
+  });
 }
 
 /**
@@ -3494,6 +3516,7 @@ onUnmounted(() => {
             spellcheck="false"
             autocomplete="off"
             :placeholder="t('chrome.pathPlaceholder')"
+            @paste="onAddressPaste"
             @blur="onAddressBlur"
             @keydown.escape.prevent="exitAddressEditing"
           />
