@@ -8,6 +8,7 @@ import {
   resolveFolderView,
   normalizeFolderView,
   globalViewFromValues,
+  folderViewReset,
   type ResolvedView,
 } from "../src/state/folderViewCore.ts";
 
@@ -143,6 +144,39 @@ assert.deepEqual(fromEmpty, {
   groupDirection: "asc",
 });
 
+// --- reset: global defaults for mode/sort, grouping explicitly off ---
+const reset = folderViewReset({
+  viewMode: "tiles",
+  sortColumn: "modified",
+  sortDirection: "desc",
+  groupBy: "type",
+  groupDirection: "desc",
+});
+assert.deepEqual(reset.apply, {
+  viewMode: "tiles",
+  sortColumn: "modified",
+  sortDirection: "desc",
+  groupBy: "none",
+  groupDirection: "asc",
+});
+// The stored entry keeps ONLY the grouping marker so the folder keeps
+// following the global defaults for mode + sort.
+assert.deepEqual(reset.stored, { groupBy: "none", groupDirection: "asc" });
+assert.equal(reset.stored.viewMode, undefined);
+assert.equal(reset.stored.sortColumn, undefined);
+
+// A reset entry resolves back to the global mode/sort with grouping off.
+const afterReset = resolveFolderView({
+  global: { ...global },
+  memory: reset.stored,
+  applyMemory: true,
+  applySystem: false,
+});
+assert.equal(afterReset.viewMode, global.viewMode);
+assert.equal(afterReset.sortColumn, global.sortColumn);
+assert.equal(afterReset.sortDirection, global.sortDirection);
+assert.equal(afterReset.groupBy, "none");
+
 console.log(
-  "folder-view resolution OK (memory>system>global; partial merge; coercion; defaults; grouping).",
+  "folder-view resolution OK (memory>system>global; partial merge; coercion; defaults; grouping; reset).",
 );

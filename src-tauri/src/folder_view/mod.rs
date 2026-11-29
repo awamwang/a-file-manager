@@ -90,7 +90,7 @@ mod tests {
 
     fn sample() -> FolderView {
         FolderView {
-            view_mode: "iconsLarge".to_string(),
+            view_mode: Some("iconsLarge".to_string()),
             sort_column: Some("modified".to_string()),
             sort_direction: Some("desc".to_string()),
             group_by: Some("type".to_string()),
@@ -115,7 +115,10 @@ mod tests {
         write_entry(&dir, r"C:\Projects\Mixed", &sample()).unwrap();
         // Different casing / separators must hit the same canonical entry.
         let loaded = read_entry(&dir, r"c:/projects/mixed").unwrap();
-        assert_eq!(loaded.as_ref().map(|v| v.view_mode.as_str()), Some("iconsLarge"));
+        assert_eq!(
+            loaded.as_ref().and_then(|v| v.view_mode.clone()).as_deref(),
+            Some("iconsLarge")
+        );
         assert_eq!(
             loaded.as_ref().and_then(|v| v.sort_direction.clone()).as_deref(),
             Some("desc")
@@ -165,6 +168,37 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed["version"], json!(FOLDER_VIEW_STORE_VERSION));
         assert_eq!(parsed["entries"].as_object().map(|m| m.len()), Some(1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A "reset" entry carries ONLY the grouping marker: view mode + sort are
+    /// omitted so the folder keeps following the global defaults.
+    #[test]
+    fn reset_entry_keeps_only_the_grouping_marker() {
+        let dir = temp_dir("reset");
+        let reset = FolderView {
+            view_mode: None,
+            sort_column: None,
+            sort_direction: None,
+            group_by: Some("none".to_string()),
+            group_direction: Some("asc".to_string()),
+        };
+        write_entry(&dir, r"C:\Reset", &reset).unwrap();
+        let loaded = read_entry(&dir, r"C:\Reset").unwrap().expect("entry exists");
+        assert_eq!(loaded.view_mode, None);
+        assert_eq!(loaded.sort_column, None);
+        assert_eq!(loaded.sort_direction, None);
+        assert_eq!(loaded.group_by.as_deref(), Some("none"));
+        assert_eq!(loaded.group_direction.as_deref(), Some("asc"));
+
+        // The stored JSON must not carry empty view mode / sort keys.
+        let text = std::fs::read_to_string(folder_view_path(&dir)).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let entries = parsed["entries"].as_object().expect("entries map");
+        let entry = entries.values().next().expect("one entry");
+        assert!(entry.get("viewMode").is_none(), "reset omits viewMode");
+        assert!(entry.get("sortColumn").is_none(), "reset omits sortColumn");
+        assert_eq!(entry["groupBy"], json!("none"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

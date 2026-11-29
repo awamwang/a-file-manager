@@ -15,9 +15,14 @@ Grouping follow-up (2026-11-29): the panel now edits **grouping** too (field + d
 - FE: `folderViewCore.ts` models `groupBy`/`groupDirection` (`"none"` is a real, explicitly un-grouped value), `applyResolvedView` writes the group refs, the panel binds the same `navigatorGroupBy`/`navigatorGroupDirection` refs the toolbar group menu uses (same-source), and changing the group field resets the direction to that field's Explorer default (mirrors the toolbar).
 - Panel a11y/polish: the two direction selects had a shared "Direction" accessible name — replaced by real `<label for>` pairs (`sortFieldId` / `groupFieldId`, `useId()`-scoped) plus distinct `properties.viewSortDirection` / `properties.viewGroupDirection` names; rows wrap instead of squeezing the field select at the minimum panel width; chips cap at `max-width: 100%`.
 
+Toolbar entry + reset (2026-11-29):
+- **工具栏「视图设置」按钮**（`AppShell.vue`，视图切换下拉之后）：打开当前目录的属性面板并**滚动定位到视图配置段**。跨组件请求走 `src/state/propertiesRequest.ts`（沿用 `folderContextMenu.ts` 的 `ref` + `seq` 范式）：shell 调 `requestProperties(path, "view")` → `NavigatorView` watch 后 `openProperties(path, section)` → 面板收到 `section`/`revealSeq` 后 `scrollIntoView` + 聚焦视图段标题。虚拟路径（provider / 指南 / 回收站）没有目录视图，按钮置灰。
+- **面板「重置」按钮**：按产品决定——**排序回落到全局默认**、**无分组**、**显示模式回落到全局默认**。语义是"清掉该目录自己的模式/排序覆盖"：后端 `FolderView.view_mode` 随之改为 `Option<String>`（`#[serde(default)]`），重置条目**只写分组标记** `{ groupBy: "none", groupDirection: "asc" }`，模式/排序字段省略 → 该目录继续**动态跟随**全局默认（而不是把重置那一刻的全局值快照下来）。重置**立即生效并落盘**（写该目录记忆 + toast），不需要再点「保存」。
+- 纯逻辑放在 `folderViewCore.ts::folderViewReset`（无 vue/tauri 依赖），门禁 `folder-view-checks.ts` 覆盖「重置后解析回到全局默认 + 分组为 none」。
+
 Deferred / open (do not claim done):
 - **Feature 2 binary decode** — Shell Bags `Sort`/`Mode`/`ColInfo` (REG_BINARY via BagMRU) and macOS `.DS_Store` (B-tree): undocumented, must be validated against captured fixtures on the real OS. `folder_view_read_system` returns `None` today (falls back to global). **Probe capability landed**: `folder_view/probe.rs` exposes the `folder_view_probe_system` command (dumps the folder's `.DS_Store` head bytes + `desktop.ini [ViewState]` raw values + capture notes) and `folderViewMemory.probeSystemView(path)` for the dev console — collect fixtures on a real Mac/Windows, then implement the decoders per the `TODO(feature-2)` in `system.rs`. The safe `desktop.ini [ViewState]` text parser + cross-platform reader already exist (tested).
-- **Dedicated toolbar button + view-menu "save current folder view" entry** — panel Save + shared refs already give same-source linkage; the `AppShell.vue` dropdown items are not yet added (they collide with `check-navigator-sort-group` menu-order needles and need live testing).
+- **View-menu "save current folder view" entry** — the toolbar button + panel Save already give the entry points; the `AppShell.vue` **view dropdown** item itself is not added (it collides with `check-navigator-sort-group` menu-order needles and needs live testing).
 - **Columns / icon-size in `FolderView`** (D4 said v1 = mode + sort; grouping was added later — columns and icon size are still out).
 
 两个**互相独立**、围绕"某目录打开时用哪个视图"的 Power 设置：
@@ -156,4 +161,4 @@ def(
 ## 未决 / 后续
 
 - feature 1 是否再扩展到列/图标尺寸（扩 `FolderView` + feature 2 解码）；feature 2 是否给"只取视图 / 只取排序"细粒度开关——留首版落地后评估。
-- 面板是否也放"重置此目录记忆 / 清除全部记忆"入口（映射已有回收语义，建议 v1 附一个"清除全部"）。
+- 面板是否也放"清除此目录记忆 / 清除全部记忆"入口（映射已有回收语义；目前只有"重置"=回到全局默认 + 无分组，不会删除条目）。

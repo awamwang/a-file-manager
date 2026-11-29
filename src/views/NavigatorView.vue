@@ -37,6 +37,10 @@ import {
   dirEntryFromPath,
   folderContextMenuRequest,
 } from "../state/folderContextMenu";
+import {
+  propertiesRequest,
+  type PropertiesSection,
+} from "../state/propertiesRequest";
 import { isGuidePath } from "../state/guide";
 import { isRecyclePath } from "../state/recycle";
 import { isProviderPath } from "../state/provider";
@@ -286,6 +290,10 @@ const menuX = ref(0);
 const menuY = ref(0);
 const propertiesOpen = ref(false);
 const propertiesPath = ref<string | null>(null);
+/** Section the panel should reveal on open ("view" = the per-folder view config). */
+const propertiesSection = ref<PropertiesSection>("general");
+/** Bumped per external request so the panel re-reveals even for the same path. */
+const propertiesRevealSeq = ref(0);
 const previewPaneSetting = ref(false);
 /** Session override for Alt+P. Null follows experimental.previewPane. */
 const previewPaneSession = ref<boolean | null>(null);
@@ -450,9 +458,18 @@ function shortcutProperties() {
   openProperties(path);
 }
 
-function openProperties(path: string) {
+function openProperties(path: string, section: PropertiesSection = "general") {
   propertiesPath.value = path;
+  propertiesSection.value = section;
   propertiesOpen.value = true;
+}
+
+/** Toolbar "view settings" request: open the panel on the current folder and
+ *  reveal its view-config section. The seq bump lets the panel re-reveal even
+ *  when it is already open on the same path. */
+function revealPropertiesSection(path: string, section: PropertiesSection, seq: number) {
+  propertiesRevealSeq.value = seq;
+  openProperties(path, section);
 }
 
 function shortcutTogglePreviewPane() {
@@ -481,6 +498,9 @@ function closeDetailsPane() {
 function closeProperties() {
   propertiesOpen.value = false;
   propertiesPath.value = null;
+  // A later plain open (Alt+Enter / right click) must not scroll to the view
+  // section left over from the last toolbar request.
+  propertiesSection.value = "general";
 }
 
 const listRoot = ref<HTMLElement | null>(null);
@@ -2471,6 +2491,13 @@ watch(folderContextMenuRequest, (req) => {
   openFolderMenu(req.entry, req.x, req.y);
 });
 
+// Toolbar "view settings" button (shell) → open the properties panel on the
+// current folder and reveal its view-config section.
+watch(propertiesRequest, (req) => {
+  if (!req) return;
+  revealPropertiesSection(req.path, req.section, req.seq);
+});
+
 function onNotice(message: string, kind: "success" | "error" = "success") {
   if (kind === "error") toastError(message);
   else toastSuccess(message);
@@ -3638,6 +3665,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
       :open="propertiesOpen"
       :path="propertiesPath"
       :entry="propertiesEntry"
+      :section="propertiesSection"
+      :reveal-seq="propertiesRevealSeq"
       @close="closeProperties"
       @attributes-changed="refreshListing"
     />

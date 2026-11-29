@@ -112,6 +112,8 @@ import {
 } from "../../state/navHistory";
 import { installBrowserNavGestureGuards } from "../../state/browserNavGestures";
 import { requestFolderContextMenu } from "../../state/folderContextMenu";
+import { requestProperties } from "../../state/propertiesRequest";
+import { isVirtualEntryPath } from "../../state/virtualEntryInfo";
 import { favoritesDoc, loadFavorites } from "../../state/favorites";
 import { quickAccessList, loadVisitStats, deleteVisit, clearVisits } from "../../state/visitStats";
 import {
@@ -772,6 +774,19 @@ function typeExtensionChecked(ext: string): boolean {
 function chooseViewMode(mode: NavigatorViewMode) {
   void setNavigatorViewMode(mode);
   closeViewModeMenu();
+}
+
+/**
+ * Toolbar "view settings" button: open the properties panel on the current
+ * folder and reveal its per-folder view config section.
+ */
+const canOpenViewSettings = computed(
+  () => Boolean(currentPath.value) && !isVirtualEntryPath(currentPath.value),
+);
+
+function openViewSettings() {
+  if (!canOpenViewSettings.value) return;
+  requestProperties(currentPath.value, "view");
 }
 
 async function onToggleShowHidden() {
@@ -3249,6 +3264,17 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            class="fluent-control nav-icon-btn"
+            :disabled="!canOpenViewSettings"
+            :title="t('chrome.viewSettings')"
+            :aria-label="t('chrome.viewSettings')"
+            @click="openViewSettings"
+          >
+            <FluentIcon name="settings" size="sm" />
+          </button>
 
           <div id="navigator-drill-menu" class="places-menu">
             <button

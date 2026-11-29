@@ -93,6 +93,16 @@ assert.ok(panel.includes("navigatorGroupBy"), "panel binds the live group-field 
 assert.ok(panel.includes("navigatorGroupDirection"), "panel binds the live group-direction ref");
 assert.ok(panel.includes("setGroupField"), "group field change resets direction");
 assert.ok(panel.includes("defaultDirectionForGroupField"), "group direction follows the field default");
+// reset: global defaults for mode/sort, grouping off, applied + persisted at once
+assert.ok(panel.includes("resetView"), "panel has a reset action");
+assert.ok(panel.includes("folderViewReset"), "reset uses the pure reset helper");
+assert.ok(panel.includes("globalViewFromValues"), "reset reads the global defaults");
+assert.ok(panel.includes("saveFolderView(props.path, stored)"), "reset persists the folder entry");
+assert.ok(panel.includes("properties.viewReset"), "localized reset label");
+// reveal: the toolbar request scrolls the view section into view
+assert.ok(panel.includes('ref="viewSectionEl"'), "view section is ref'd for reveal");
+assert.ok(panel.includes("revealViewSection"), "panel reveals the requested section");
+assert.ok(panel.includes("scrollIntoView"), "reveal scrolls the section into view");
 // each select has its own accessible name (no shared "Direction" label)
 assert.ok(panel.includes("properties.viewSortDirection"), "sort direction has a distinct label");
 assert.ok(panel.includes("properties.viewGroupDirection"), "group direction has a distinct label");
@@ -114,6 +124,16 @@ assert.ok(panel.includes("setPropertiesPaneWidth"), "panel width persists via si
 const store = read("src-tauri/src/folder_view/store.rs");
 assert.ok(store.includes("group_by"), "FolderView persists the group field");
 assert.ok(store.includes("group_direction"), "FolderView persists the group direction");
+// every field is optional so a "reset" entry can omit mode + sort and let the
+// folder fall back to the global defaults dynamically.
+assert.ok(
+  /pub view_mode:\s*Option<String>/.test(store),
+  "FolderView.view_mode is optional (reset entries omit it)",
+);
+assert.ok(
+  /#\[serde\(default, skip_serializing_if = "Option::is_none"\)\]\s*\n\s*pub view_mode/.test(store),
+  "view_mode defaults to None when absent",
+);
 // applying a resolved view must restore grouping into the live refs
 assert.ok(
   memory.includes("navigatorGroupBy.value = resolved.groupBy"),
@@ -123,6 +143,25 @@ assert.ok(
   memory.includes("navigatorGroupDirection.value = resolved.groupDirection"),
   "applyResolvedView restores the group direction",
 );
+// reset helper + explicit save wrapper
+assert.ok(core.includes("export function folderViewReset"), "pure reset helper exists");
+assert.ok(memory.includes("export async function saveFolderView"), "explicit-view save wrapper exists");
+assert.ok(
+  memory.includes("saveCurrentFolderView") && memory.includes("await saveFolderView(path"),
+  "saveCurrentFolderView reuses the explicit wrapper",
+);
+
+// toolbar "view settings" button (shell → panel request channel)
+const shell = read("src/components/shell/AppShell.vue");
+assert.ok(shell.includes("openViewSettings"), "shell has the view-settings action");
+assert.ok(shell.includes("requestProperties(currentPath.value, \"view\")"), "button requests the view section");
+assert.ok(shell.includes("chrome.viewSettings"), "localized toolbar label");
+assert.ok(shell.includes("canOpenViewSettings"), "button is disabled for virtual/guide paths");
+const request = read("src/state/propertiesRequest.ts");
+assert.ok(request.includes("export function requestProperties"), "request channel exposes the action");
+const nav = read("src/views/NavigatorView.vue");
+assert.ok(nav.includes("watch(propertiesRequest"), "navigator consumes the request");
+assert.ok(nav.includes(':section="propertiesSection"'), "panel receives the requested section");
 
 // i18n parity for the new panel strings across all six locales
 const LOCALES = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
@@ -136,6 +175,8 @@ for (const id of LOCALES) {
     "viewGroupDirection",
     "viewSave",
     "viewSaved",
+    "viewReset",
+    "viewResetDone",
     "resize",
   ]) {
     assert.ok(
@@ -143,6 +184,10 @@ for (const id of LOCALES) {
       `${id}.properties.${key} missing`,
     );
   }
+  assert.ok(
+    typeof doc.chrome.viewSettings === "string" && doc.chrome.viewSettings.trim().length > 0,
+    `${id}.chrome.viewSettings missing`,
+  );
 }
 
 // 5. execute the pure resolution contract offline

@@ -136,3 +136,24 @@ export function globalViewFromValues(values: Record<string, unknown>): Required<
     groupDirection: normalized.groupDirection ?? "asc",
   };
 }
+
+/**
+ * Reset target for one folder.
+ *
+ * - `apply` — what the live refs must show right away: the global defaults for
+ *   view mode and sort, grouping explicitly off.
+ * - `stored` — what the folder's memory entry keeps: ONLY the grouping marker.
+ *   Mode and sort are deliberately omitted so the folder falls back to the
+ *   global defaults dynamically (a later global change reaches this folder).
+ *   `"none"` is a real saved group value, so it must be written explicitly —
+ *   omitting it would inherit the global grouping instead of turning it off.
+ */
+export function folderViewReset(global: Required<FolderView>): {
+  apply: Required<FolderView>;
+  stored: FolderView;
+} {
+  return {
+    apply: { ...global, groupBy: "none", groupDirection: "asc" },
+    stored: { groupBy: "none", groupDirection: "asc" },
+  };
+}

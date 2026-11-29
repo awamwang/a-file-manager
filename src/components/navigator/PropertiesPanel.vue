@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import FluentIcon from "../icons/FluentIcon.vue";
@@ -29,7 +29,13 @@ import {
   NAVIGATOR_SORT_COLUMNS,
   sortColumnLabelKey,
 } from "../../state/navigatorSort.ts";
-import { saveCurrentFolderView } from "../../state/folderViewMemory.ts";
+import { saveCurrentFolderView, saveFolderView } from "../../state/folderViewMemory.ts";
+import {
+  folderViewReset,
+  globalViewFromValues,
+} from "../../state/folderViewCore.ts";
+import { getCachedSettingsValues } from "../../state/settingsHydrate.ts";
+import type { PropertiesSection } from "../../state/propertiesRequest.ts";
 import {
   propertiesPaneWidth,
   loadPropertiesPaneWidth,
@@ -61,6 +67,10 @@ const props = defineProps<{
   open: boolean;
   /** Listing row for the path; supplies metadata for virtual/remote items. */
   entry?: NavigatorEntry | null;
+  /** Section to reveal on open ("view" scrolls to the per-folder view config). */
+  section?: PropertiesSection;
+  /** Bumped per external request so the same path can be revealed again. */
+  revealSeq?: number;
 }>();
 
 const emit = defineEmits<{ close: []; attributesChanged: [] }>();
@@ -314,6 +324,44 @@ async function saveView() {
   }
 }
 
+/**
+ * Reset this folder's view: view mode and sort fall back to the global
+ * defaults, grouping is turned off. Applies to the live refs immediately AND
+ * writes the folder's memory entry (only the "grouping off" marker — mode and
+ * sort are omitted so the folder keeps following the global defaults).
+ */
+async function resetView() {
+  if (!props.path) return;
+  const values = getCachedSettingsValues() ?? {};
+  const { apply, stored } = folderViewReset(globalViewFromValues(values));
+  navigatorViewMode.value = apply.viewMode;
+  sortColumn.value = apply.sortColumn;
+  sortDirection.value = apply.sortDirection;
+  navigatorGroupBy.value = apply.groupBy;
+  navigatorGroupDirection.value = apply.groupDirection;
+  savingView.value = true;
+  error.value = null;
+  try {
+    await saveFolderView(props.path, stored);
+    toastSuccess(t("properties.viewResetDone"));
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    savingView.value = false;
+  }
+}
+
+/** Scroll the view-config section into view and focus it (toolbar request). */
+const viewSectionEl = ref<HTMLElement | null>(null);
+
+async function revealViewSection() {
+  await nextTick();
+  const el = viewSectionEl.value;
+  if (!el) return;
+  el.scrollIntoView({ block: "nearest" });
+  el.focus({ preventScroll: true });
+}
+
 function onResizeStart(event: PointerEvent) {
   resizing.value = true;
   resizeStartX = event.clientX;
@@ -359,11 +407,22 @@ function onSplitterKey(event: KeyboardEvent) {
 }
 
 watch(
-  () => [props.open, props.path, props.entry] as const,
-  ([open]) => {
-    if (open) {
-      loadPropertiesPaneWidth();
-      void load();
+  () =>
+    [
+      props.open,
+      props.path,
+      props.entry,
+      props.section,
+      props.revealSeq,
+    ] as const,
+  async ([open]) => {
+    if (!open) return;
+    loadPropertiesPaneWidth();
+    await load();
+    // The toolbar request asks for the view-config section specifically; a
+    // plain open (Alt+Enter / right click) must not scroll away from the top.
+    if (props.section === "view") {
+      await revealViewSection();
     }
   },
   { immediate: true },
@@ -475,7 +534,13 @@ watch(
               </div>
             </li>
           </ul>
-          <section v-if="showViewConfig" class="props-view">
+          <section
+            v-if="showViewConfig"
+            id="props-view-section"
+            ref="viewSectionEl"
+            class="props-view"
+            tabindex="-1"
+          >
             <h3 class="props-view-title">
               <FluentIcon name="view" size="sm" />
               <span>{{ t("properties.viewConfig") }}</span>
@@ -547,14 +612,24 @@ watch(
               </div>
             </div>
 
-            <button
-              type="button"
-              class="fluent-control fluent-control--accent props-view-save"
-              :disabled="savingView"
-              @click="saveView"
-            >
-              {{ savingView ? t("common.loading") : t("properties.viewSave") }}
-            </button>
+            <div class="props-view-actions">
+              <button
+                type="button"
+                class="fluent-control props-view-reset"
+                :disabled="savingView"
+                @click="resetView"
+              >
+                {{ t("properties.viewReset") }}
+              </button>
+              <button
+                type="button"
+                class="fluent-control fluent-control--accent props-view-save"
+                :disabled="savingView"
+                @click="saveView"
+              >
+                {{ savingView ? t("common.loading") : t("properties.viewSave") }}
+              </button>
+            </div>
           </section>
         </template>
       </aside>
@@ -741,6 +816,17 @@ watch(
   background: var(--fluent-color-fill-layer-alt);
 }
 
+.props-view:focus {
+  /* Focused programmatically (toolbar reveal) so screen readers announce the
+     section — a stray ring around the whole card would be noise. */
+  outline: none;
+}
+
+.props-view:focus-visible {
+  outline: 2px solid var(--fluent-color-stroke-focus);
+  outline-offset: 2px;
+}
+
 .props-view-title {
   display: flex;
   align-items: center;
@@ -804,7 +890,16 @@ watch(
   min-width: 7rem;
 }
 
+.props-view-actions {
+  display: flex;
+  gap: var(--fluent-space-sm);
+}
+
+.props-view-reset {
+  flex: 0 0 auto;
+}
+
 .props-view-save {
-  width: 100%;
+  flex: 1 1 auto;
 }
 </style>

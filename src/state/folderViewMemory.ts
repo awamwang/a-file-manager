@@ -56,16 +56,20 @@ async function readSystemView(path: string): Promise<FolderView | null> {
   }
 }
 
+/** Persist an explicit view for `path` (the panel Save / Reset actions). */
+export async function saveFolderView(path: string, view: FolderView): Promise<void> {
+  await invoke("folder_view_save", { path, view });
+}
+
 /** Persist the CURRENT on-screen view for `path` (the panel / menu Save action). */
 export async function saveCurrentFolderView(path: string): Promise<void> {
-  const view: FolderView = {
+  await saveFolderView(path, {
     viewMode: navigatorViewMode.value,
     sortColumn: sortColumn.value,
     sortDirection: sortDirection.value,
     groupBy: navigatorGroupBy.value,
     groupDirection: navigatorGroupDirection.value,
-  };
-  await invoke("folder_view_save", { path, view });
+  });
 }
 
 /** Drop one folder's memory, or all of it when `path` is omitted. */
