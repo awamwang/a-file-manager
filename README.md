@@ -39,20 +39,9 @@
 
 ## 开发日记（视频）
 
-AFM 是边写边讲做出来的：从第一个文件浏览器原型，到打包、签名与分发，整个过程录成 B 站「工具开发日记」系列，共 8 集。想看重构思路、踩过的坑和每个功能为什么这么定，按顺序看即可。
+AFM 是边写边讲做出来的：从第一个文件浏览器原型，到打包、签名与分发，整个过程都录在 B 站「工具开发日记」系列里。想看重构思路、踩过的坑和每个功能为什么这么定，看这一个合集就够了：
 
-| 集数 | 这一集做了什么 | 时长 |
-|---|---|---|
-| [Part 8](https://www.bilibili.com/video/BV19v1LzYEjr/) | 分发（主线 / Mac / 扩展）、knowledge 管理、语音输入、视图加强 | 10:01 |
-| [Part 7](https://www.bilibili.com/video/BV1yGsK6REmw/) | 命令面板可搜文件与工具，快捷键全部可配；macOS 适配 | 3:06 |
-| [Day 6](https://www.bilibili.com/video/BV1BuWZ6RERW/) | 文件系统 provider 全量接入，插件系统再推进一步 | 8:09 |
-| [Day 5](https://www.bilibili.com/video/BV1WVW36iEf5/) | 重命名等细节打磨、性能基线、AI 组件分发 | 5:26 |
-| [Day 4](https://www.bilibili.com/video/BV1d4W86zEun/) | 模块化重构、拆出 Lite 版、AI Provider 与 Skills 管理 | 4:42 |
-| [Day 3](https://www.bilibili.com/video/BV1m14E6BEQ3/) | 对接系统能力，按 Windows 资源管理器基线补齐特性 | 2:00 |
-| [Day 2](https://www.bilibili.com/video/BV1yT4q67Et7/) | 导航、路径栏、标签页、右键菜单；定清工作组与项目 | 5:41 |
-| [Day 1](https://www.bilibili.com/video/BV1Xf4h67ED9/) | 从 Q-dir / Directory Opus 到自研：为什么要做 AFM | 7:16 |
-
-完整合集：[B 站 · 工具开发日记 · 文件管理器](https://space.bilibili.com/3546575922006215/lists/5190308?type=series)
+[B 站 · 工具开发日记 · 文件管理器](https://space.bilibili.com/3546575922006215/lists/5190308?type=series)
 
 ## 为什么选 AFM
 
