@@ -234,28 +234,45 @@ async function main() {
 
   for (const filePath of existing) {
     const name = basename(filePath);
-    const key = objectKeyFor(PRODUCT_ID, version, name);
-    const result = await putObject({ creds, key, filePath, dryRun: opts.dryRun });
-    if (opts.dryRun) {
-      console.log(`[dry-run] PUT ${result.url}`);
-      continue;
-    }
-    console.log(`↑ ${name} → ${key}`);
-    if (opts.verify) {
-      const head = await headObject({ creds, key });
-      const localMd5 = md5Of(filePath);
-      if (head.status !== 200) throw new Error(`${key} 上传后 HEAD 返回 ${head.status}`);
-      if (head.size !== statSync(filePath).size) {
-        throw new Error(`${key} 大小不一致: 远端 ${head.size} / 本地 ${statSync(filePath).size}`);
+    // 清单要写两份：版本目录下留一份存档，另外覆盖一份**不带版本号**的别名键。
+    // 客户端问的是「最新」，它不可能先知道版本号；`download-api` 读的就是别名键。
+    const keys = [objectKeyFor(PRODUCT_ID, version, name)];
+    const aliasKey = aliasKeyFor(name);
+    if (aliasKey) keys.push(aliasKey);
+
+    for (const key of keys) {
+      const result = await putObject({ creds, key, filePath, dryRun: opts.dryRun });
+      if (opts.dryRun) {
+        console.log(`[dry-run] PUT ${result.url}`);
+        continue;
       }
-      // ETag 是 MD5 的十六进制；远端可能返回分段上传形态，仅在不符时提示不阻断
-      if (head.etag && !head.etag.includes("-") && head.etag.toLowerCase() !== localMd5) {
-        throw new Error(`${key} MD5 不一致: 远端 ${head.etag} / 本地 ${localMd5}`);
-      }
-      console.log(`  ✓ 校验通过 (${head.size} bytes)`);
+      console.log(`↑ ${name} → ${key}`);
+      if (opts.verify) await verifyUpload(creds, key, filePath);
     }
   }
   console.log("[oss] 完成");
+}
+
+/** 清单类资产的不带版本号别名键（`releases/{product}/latest.json`），其余资产无别名。 */
+export function aliasKeyFor(fileName) {
+  return /^latest(-beta)?\.json(\.minisig)?$/.test(fileName)
+    ? `${OSS_PATH_PREFIX}/${PRODUCT_ID}/${fileName}`
+    : null;
+}
+
+function verifyUpload(creds, key, filePath) {
+  return headObject({ creds, key }).then((head) => {
+    const localMd5 = md5Of(filePath);
+    if (head.status !== 200) throw new Error(`${key} 上传后 HEAD 返回 ${head.status}`);
+    if (head.size !== statSync(filePath).size) {
+      throw new Error(`${key} 大小不一致: 远端 ${head.size} / 本地 ${statSync(filePath).size}`);
+    }
+    // ETag 是 MD5 的十六进制；远端可能返回分段上传形态，仅在不符时提示不阻断
+    if (head.etag && !head.etag.includes("-") && head.etag.toLowerCase() !== localMd5) {
+      throw new Error(`${key} MD5 不一致: 远端 ${head.etag} / 本地 ${localMd5}`);
+    }
+    console.log(`  ✓ 校验通过 (${head.size} bytes)`);
+  });
 }
 
 const entry = process.argv[1] ? pathToFileURL(process.argv[1]).href : "";

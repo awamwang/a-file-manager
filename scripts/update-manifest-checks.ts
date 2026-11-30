@@ -18,6 +18,7 @@ import {
   ossSourceUrl,
   signatureBody,
 } from "../scripts/gen-update-manifest.mjs";
+import { aliasKeyFor } from "../scripts/publish-oss-release.mjs";
 import {
   contentTypeFor,
   endpointHost,
@@ -233,5 +234,16 @@ for (const file of rows.map((r) => r.fileName)) {
   assert.equal(allowed("a-file-manager", ossObjectKey("0.4.0", file)), true, `${file} 的 objectKey 会被 api 拒绝`);
 }
 assert.equal(allowed("a-file-manager", ossObjectKey("0.4.0", "A.File.Minager_x64 setup.exe")), false);
+
+// ── 清单别名键：客户端问「最新」，不可能先知道版本号 ─────────
+// 上传器写 `releases/{product}/latest.json`，download-api 读同一个键；
+// 两边一旦不同，国内源就永远 404，而 GitHub 还能用，症状会伪装成「国内用户升不了级」。
+assert.equal(aliasKeyFor("latest.json"), "releases/a-file-manager/latest.json");
+assert.equal(aliasKeyFor("latest.json.minisig"), "releases/a-file-manager/latest.json.minisig");
+assert.equal(aliasKeyFor("latest-beta.json"), "releases/a-file-manager/latest-beta.json");
+assert.equal(aliasKeyFor("latest-beta.json.minisig"), "releases/a-file-manager/latest-beta.json.minisig");
+// 安装包不写别名：它们必须固定在版本目录里，否则升级到一半被覆盖会让旧清单指向错包
+assert.equal(aliasKeyFor("A.File.Manager_0.4.0_x64-setup.exe"), null);
+assert.equal(aliasKeyFor("latest.json.bak"), null);
 
 console.log("update-manifest-checks: ok");
