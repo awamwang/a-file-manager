@@ -58,6 +58,35 @@
   },
   "releases": [
     {
+      "version": "0.5.0-beta.2",
+      "channel": "beta",
+      "publishedAt": "2026-11-30T14:46:06Z",
+      "assets": [
+        {
+          "platform": "windows",
+          "downloadSources": [
+            {
+              "type": "github",
+              "label": "GitHub Release（主线版 / 精简版 / Feature Pack）",
+              "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.5.0-beta.2",
+              "primary": true
+            }
+          ]
+        },
+        {
+          "platform": "macos",
+          "downloadSources": [
+            {
+              "type": "github",
+              "label": "GitHub Release（Apple Silicon / Intel，含 .dmg 与 .app.zip）",
+              "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.5.0-beta.2",
+              "primary": true
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.4.0",
       "channel": "stable",
       "publishedAt": "2026-11-27T06:26:13.000Z",
