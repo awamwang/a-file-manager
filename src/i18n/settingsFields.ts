@@ -49,6 +49,7 @@ export const SCHEMA_SETTING_KEYS = [
   "experimental.debugStatusInTitlebar",
   "experimental.previewPane",
   "preview.externalProvider",
+  "update.autoCheck",
 ] as const;
 
 export type SchemaSettingKey = (typeof SCHEMA_SETTING_KEYS)[number];

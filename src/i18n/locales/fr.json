@@ -1288,6 +1288,12 @@
           }
         }
       },
+      "update": {
+        "autoCheck": {
+          "title": "Rechercher automatiquement les mises à jour",
+          "description": "Vérifie silencieusement 30 secondes après le démarrage, puis toutes les 24 heures. Une nouvelle version n’allume que le badge de la page « À propos » : rien n’est téléchargé ni installé avant votre confirmation."
+        }
+      },
       "power": {
         "confirmBeforeDelete": {
           "description": "Demander confirmation avant une suppression définitive",
@@ -1741,6 +1747,14 @@
     "viewSaved": "Affichage du dossier enregistré",
     "viewReset": "Réinitialiser",
     "viewResetDone": "Affichage du dossier réinitialisé",
+    "viewClearOne": "Oublier ce dossier",
+    "viewCleared": "Mémoire d’affichage du dossier supprimée",
+    "viewClearAll": "Tout effacer ({count})",
+    "viewClearAllTitle": "Effacer toute la mémoire d’affichage des dossiers ?",
+    "viewClearAllMessage": "{count} dossiers ont une vue enregistrée.",
+    "viewClearAllConfirm": "Tout effacer",
+    "viewClearAllNote": "Les dossiers mémorisés reviennent à l’affichage système ou global. Action irréversible.",
+    "viewClearAllDone": "Mémoire d’affichage des dossiers effacée",
     "resize": "Redimensionner le volet des propriétés",
     "attributesSaved": "Attributs mis à jour",
     "kindFolder": "Dossier",
@@ -2110,5 +2124,30 @@
           "body": "La description indique le rôle de la fonction choisie et les services nécessaires."
         }
       }
-    }
+    },
+  "update": {
+    "title": "Mises à jour",
+    "current": "Version {version}",
+    "check": "Rechercher des mises à jour",
+    "checking": "Recherche…",
+    "available": "La version {version} est disponible",
+    "upToDate": "Vous êtes à jour",
+    "failed": "Impossible de vérifier les mises à jour : {message}",
+    "notes": "Notes de version",
+    "install": "Mettre à jour",
+    "installing": "Préparation de la mise à jour…",
+    "sourceGithub": "GitHub",
+    "sourceOss": "Miroir national",
+    "autoCheck": "Rechercher les mises à jour automatiquement",
+    "autoCheckHint": "Une nouvelle version ajoute seulement un badge ici — votre travail n'est jamais interrompu.",
+    "macosNotice": "Cette version ne peut pas se remplacer elle-même. Téléchargez la nouvelle version depuis la page des versions, ou lancez brew upgrade.",
+    "downloadPage": "Ouvrir la page des versions",
+    "confirmTitle": "Mettre à jour vers la version {version} ?",
+    "confirmIntro": "L'application va se fermer, installer la nouvelle version, puis se rouvrir. Seront d'abord arrêtés :",
+    "confirmApp": "A File Manager lui-même",
+    "sidecarName": "Service d'arrière-plan {id}",
+    "confirmFootNote": "Les onglets ouverts et le groupe de travail courant ne sont pas restaurés après la mise à jour.",
+    "confirmOk": "Mettre à jour et redémarrer",
+    "badge": "Nouveau"
+  }
 }

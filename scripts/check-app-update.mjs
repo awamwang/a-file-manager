@@ -85,4 +85,102 @@ if (!/needs:\s*\[[^\]]*publish-oss-mirror/.test(workflow.slice(finalizeAt))) {
   fail("finalize 的 needs 必须包含 publish-oss-mirror");
 }
 
+// ── 6. 客户端接线：命令名、信任锚、验签顺序、设置与文案 ────────────
+// 这一段防的是「服务端全对、客户端根本没接」——那和没做出来是一样的。
+const lib = readFileSync(join(root, "src-tauri", "src", "lib.rs"), "utf8");
+if (!/^mod app_update;$/m.test(lib)) fail("lib.rs 未声明 mod app_update");
+for (const cmd of ["app_update_status", "app_update_check", "app_update_install"]) {
+  if (!lib.includes(`app_update::${cmd}`)) fail(`lib.rs 的 invoke_handler 缺少 ${cmd}`);
+}
+
+const rust = readFileSync(join(root, "src-tauri", "src", "app_update", "mod.rs"), "utf8");
+for (const cmd of ["app_update_status", "app_update_check", "app_update_install"]) {
+  if (!rust.includes(`pub fn ${cmd}`) && !rust.includes(`pub async fn ${cmd}`)) {
+    fail(`app_update/mod.rs 缺少命令 ${cmd}`);
+  }
+}
+// 公钥必须编译进二进制，不能运行时从磁盘/网络取——否则信任锚可被替换
+if (!rust.includes('include_str!("../../../packaging/update-minisign.pub")')) {
+  fail("app_update 未把 update-minisign.pub 编译进二进制");
+}
+// 验签必须在解析**之前**：先 parse 再用清单内容，等于已经信了不可信输入
+const firstVerify = rust.indexOf("verify_minisign(");
+const firstParse = rust.indexOf("parse_manifest(&body)");
+if (firstVerify < 0 || firstParse < 0) fail("app_update 缺少 verify_minisign / parse_manifest(&body)");
+if (firstVerify > firstParse) fail("清单必须先验签再解析（verify_minisign 应出现在 parse_manifest 之前）");
+if ((rust.match(/verify_minisign\(body\.as_bytes\(\)/g) || []).length < 2) {
+  fail("检查与安装两条路径都必须验签（各有一次 verify_minisign）");
+}
+// 静默安装参数漏了 /R，用户的桌面就空了（模板里只有 silent 模式才认这个开关）
+if (!rust.includes('["/S", "/R"]')) fail("安装参数必须是 /S /R（静默 + 装完拉起）");
+
+const feState = readFileSync(join(root, "src", "state", "appUpdate.ts"), "utf8");
+for (const cmd of ["app_update_status", "app_update_check", "app_update_install"]) {
+  if (!feState.includes(`"${cmd}"`)) fail(`appUpdate.ts 未调用 ${cmd}`);
+}
+if (!feState.includes("export function startUpdateAutoCheck")) {
+  fail("appUpdate.ts 缺少 startUpdateAutoCheck（自动检查调度）");
+}
+const shell = readFileSync(join(root, "src", "components", "shell", "AppShell.vue"), "utf8");
+if (!shell.includes("startUpdateAutoCheck()")) fail("AppShell 未启动自动检查调度");
+
+// 设置在位：默认开。少了这条，用户没处关掉自动检查。
+const defaults = readFileSync(join(root, "src-tauri", "src", "settings", "defaults.rs"), "utf8");
+if (!defaults.includes('"update.autoCheck"')) fail("settings/defaults.rs 缺少 update.autoCheck");
+if (!/def\(\s*"update\.autoCheck"[\s\S]{0,400}?json!\(true\)/.test(defaults)) {
+  fail("update.autoCheck 必须默认 true");
+}
+
+// 文案六语齐备：漏一个语言，那个语言的用户就只看到 key 名
+const locales = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
+const requiredKeys = [
+  "title", "current", "check", "checking", "available", "upToDate", "failed", "notes",
+  "install", "installing", "sourceGithub", "sourceOss", "autoCheck", "autoCheckHint",
+  "macosNotice", "downloadPage", "confirmTitle", "confirmIntro", "confirmApp",
+  "sidecarName", "confirmFootNote", "confirmOk", "badge",
+];
+for (const loc of locales) {
+  const doc = JSON.parse(readFileSync(join(root, "src", "i18n", "locales", `${loc}.json`), "utf8"));
+  const block = doc.update;
+  if (!block) fail(`${loc}.json 缺少 update 命名空间`);
+  for (const key of requiredKeys) {
+    if (typeof block[key] !== "string" || !block[key].trim()) fail(`${loc}.json 缺少 update.${key}`);
+  }
+}
+
+// 托盘的非模态入口（ADR 0035 §6）：发现新版不能只靠用户自己去关于页翻。
+// Rust 的菜单项、Rust 发的事件名、前端监听的事件名三处必须对得上，否则点了没反应。
+const tray = readFileSync(join(root, "src-tauri", "src", "system_tray.rs"), "utf8");
+if (!tray.includes('const UPDATE_MENU_ID: &str = "check_update"')) {
+  fail("system_tray.rs 缺少托盘更新项（UPDATE_MENU_ID）");
+}
+if (!tray.includes("pub fn set_update_menu_state")) {
+  fail("system_tray.rs 缺少 set_update_menu_state（托盘项无法反映「有新版」）");
+}
+if (!rust.includes("crate::system_tray::set_update_menu_state(")) {
+  fail("app_update 检查成功后必须把结果写到托盘项上");
+}
+if (!tray.includes("crate::app_update::UPDATE_TRAY_CHECK_EVENT")) {
+  fail("托盘更新项被点击后必须向前端发事件（否则点了没反应）");
+}
+if (!rust.includes('UPDATE_TRAY_CHECK_EVENT: &str = "app-update:tray-check"')) {
+  fail("app_update 缺少 UPDATE_TRAY_CHECK_EVENT 常量");
+}
+if (!feState.includes('UPDATE_TRAY_CHECK_EVENT = "app-update:tray-check"')) {
+  fail("appUpdate.ts 的 UPDATE_TRAY_CHECK_EVENT 必须与 Rust 侧字面一致");
+}
+if (!shell.includes("UPDATE_TRAY_CHECK_EVENT")) {
+  fail("AppShell 未监听托盘检查事件");
+}
+
+// 设置的三个面：Rust 定义、i18n 覆盖、设置页归类。少一处就是「schema 有、用户看不见」。
+const settingsFields = readFileSync(join(root, "src", "i18n", "settingsFields.ts"), "utf8");
+if (!settingsFields.includes('"update.autoCheck"')) {
+  fail("settingsFields.ts 的 SCHEMA_SETTING_KEYS 缺少 update.autoCheck（i18n 覆盖不到）");
+}
+const settingsUi = readFileSync(join(root, "src", "state", "settingsUi.ts"), "utf8");
+if (!settingsUi.includes('"update.autoCheck"')) {
+  fail("settingsUi.ts 未处理 update.autoCheck（会掉进 other 分组，与关于页开关重复）");
+}
+
 console.log("check-app-update: ok");

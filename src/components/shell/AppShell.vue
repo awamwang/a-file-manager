@@ -2,6 +2,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeMount, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import {
+  checkForUpdates,
+  startUpdateAutoCheck,
+  UPDATE_TRAY_CHECK_EVENT,
+} from "../../state/appUpdate.ts";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -2510,7 +2515,21 @@ function onGlobalDragEnd(): void {
   endDragSession();
 }
 
+let disposeUpdateAutoCheck: (() => void) | null = null;
+
+/**
+ * 托盘「检查更新」→ 立刻查一次，然后跳到关于页（说明与安装按钮都在那儿）。
+ * 发现新版时托盘那项标题已经是「Update to vX」，点它到这里才有下文。
+ */
+async function onTrayCheckUpdate(): Promise<void> {
+  await checkForUpdates({ silent: false });
+  if (!route.path.endsWith("/settings/about")) {
+    void router.push("/settings/about");
+  }
+}
+
 onMounted(() => {
+  disposeUpdateAutoCheck = startUpdateAutoCheck();
   reclaimFluentTitlebar();
   loadSidenavWidth();
   void refreshMaximized();
@@ -2582,6 +2601,11 @@ onMounted(() => {
   void listen("tauri-frame://snap/mouseleave", () => {
     maxHover.value = false;
   }).then((unlisten) => unlisteners.push(unlisten));
+
+  // ADR 0035 §6：托盘的非模态提醒入口。窗口已由 Rust 侧抬到前台，这里只管查与跳转。
+  void listen(UPDATE_TRAY_CHECK_EVENT, () => {
+    void onTrayCheckUpdate();
+  }).then((unlisten) => unlisteners.push(unlisten));
 });
 
 onUnmounted(() => {
@@ -2607,6 +2631,8 @@ onUnmounted(() => {
   }
   tabLandedId.value = null;
   void flushOpenStatePersist();
+  disposeUpdateAutoCheck?.();
+  disposeUpdateAutoCheck = null;
   unregisterShellShortcuts();
   for (const unlisten of unlisteners) {
     unlisten();

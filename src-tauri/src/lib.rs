@@ -3,6 +3,7 @@
 #[cfg(feature = "ai-addon")]
 mod ai;
 mod archive;
+mod app_update;
 mod autostart;
 mod clipboard;
 mod deps_probe;
@@ -329,6 +330,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
                     health_get,
                     open_devtools,
+                    app_update::app_update_status,
+                    app_update::app_update_check,
+                    app_update::app_update_install,
                     perf_baseline::perf_baseline_enabled,
                     perf_baseline::perf_baseline_report,
                     platform::platform_capabilities,

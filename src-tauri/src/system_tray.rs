@@ -11,10 +11,13 @@ use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, State,
+    AppHandle, Emitter, Manager, State,
 };
 
 const TRAY_ID: &str = "main";
+/// ADR 0035 §6：托盘常驻「检查更新」项。发现新版时只换标题（见 [`set_update_menu_state`]）。
+const UPDATE_MENU_ID: &str = "check_update";
+const UPDATE_MENU_IDLE_TEXT: &str = "Check for updates";
 
 /// Compile-time AFM icon (same asset as `tauri.conf.json` / `npx tauri icon` output).
 /// Prefer this over `default_window_icon()` so tray/taskbar do not keep a stale PE embed.
@@ -23,6 +26,10 @@ const APP_ICON_PNG: &[u8] = include_bytes!("../icons/128x128.png");
 /// Keeps the tray handle alive for the process lifetime (dropping it can remove the icon).
 /// Pinned to the default Wry runtime so managed state matches `AppHandle` at `run` time.
 pub struct TrayState(pub Mutex<Option<TrayIcon>>);
+
+/// Handle to the tray's update entry, so the label can follow update availability
+/// without rebuilding the icon (a rebuild makes the shell icon flicker).
+pub struct UpdateTrayItem(pub Mutex<Option<MenuItem<tauri::Wry>>>);
 
 /// One-shot gate: frontend may reveal the main window after first paint (AIA-272).
 /// `false` when OS login autostart + `core.launchAtStartupHidden` — stay in tray.
@@ -55,7 +62,10 @@ pub fn load_app_icon(app: &AppHandle) -> Option<Image<'_>> {
     }
 }
 
-fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+fn build_tray_menu(
+    app: &AppHandle,
+    update_item: &MenuItem<tauri::Wry>,
+) -> tauri::Result<Menu<tauri::Wry>> {
     let version = app.package_info().version.to_string();
     let name = app.package_info().name.to_string();
     let title = format!("{name} – v{version}");
@@ -70,6 +80,9 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &title_item,
             &PredefinedMenuItem::separator(app)?,
             &show_item,
+            // 更新项紧跟在「打开窗口」下面：它是唯一一个「点了会改变应用版本」的动作，
+            // 放在退出按钮旁边容易误触。
+            update_item,
             &PredefinedMenuItem::separator(app)?,
             &quit_item,
         ],
@@ -83,7 +96,14 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
     let version = app.package_info().version.to_string();
     let name = app.package_info().name.to_string();
     let tooltip = format!("{name} – v{version}");
-    let menu = build_tray_menu(app)?;
+    let update_item = MenuItem::with_id(
+        app,
+        UPDATE_MENU_ID,
+        UPDATE_MENU_IDLE_TEXT,
+        true,
+        None::<&str>,
+    )?;
+    let menu = build_tray_menu(app, &update_item)?;
     let Some(icon) = load_app_icon(app) else {
         eprintln!("system tray skipped: no app icon available");
         return Ok(());
@@ -104,13 +124,45 @@ pub fn setup_system_tray(app: &AppHandle) -> tauri::Result<()> {
     } else {
         app.manage(TrayState(Mutex::new(Some(tray))));
     }
+    if let Some(state) = app.try_state::<UpdateTrayItem>() {
+        *state.0.lock().expect("update tray item lock") = Some(update_item);
+    } else {
+        app.manage(UpdateTrayItem(Mutex::new(Some(update_item))));
+    }
 
     Ok(())
+}
+
+/// Point the tray update entry at (or away from) a runnable version.
+///
+/// `Some(version)` when a newer version is known; `None` resets it to the idle
+/// label. No-op before the tray exists, so the check command stays callable in
+/// tests / headless runs and never fails the update check itself.
+pub fn set_update_menu_state(app: &AppHandle, available_version: Option<&str>) {
+    let Some(state) = app.try_state::<UpdateTrayItem>() else {
+        return;
+    };
+    let Ok(guard) = state.0.lock() else {
+        return;
+    };
+    let Some(item) = guard.as_ref() else {
+        return;
+    };
+    let text = match available_version {
+        Some(version) => format!("Update to v{version}"),
+        None => UPDATE_MENU_IDLE_TEXT.to_string(),
+    };
+    let _ = item.set_text(text);
 }
 
 /// Remove the tray icon from the shell (call on process exit / before recreate).
 pub fn destroy_system_tray(app: &AppHandle) {
     if let Some(state) = app.try_state::<TrayState>() {
+        if let Ok(mut guard) = state.0.lock() {
+            *guard = None;
+        }
+    }
+    if let Some(state) = app.try_state::<UpdateTrayItem>() {
         if let Ok(mut guard) = state.0.lock() {
             *guard = None;
         }
@@ -132,6 +184,12 @@ pub fn on_system_tray_event(app: &AppHandle, event: TrayIconEvent) {
 pub fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
     match event.id().as_ref() {
         "show_main_window" => show_main_window(app),
+        // 托盘点「检查更新 / 更新到 vX」：先把窗口叫到前台，再让前端查一次并跳到关于页。
+        // 真正的检查与确认框都在前端（那里才有 i18n 与 notes 展示）。
+        UPDATE_MENU_ID => {
+            show_main_window(app);
+            let _ = app.emit(crate::app_update::UPDATE_TRAY_CHECK_EVENT, ());
+        }
         "quit" => {
             destroy_system_tray(app);
             app.exit(0);

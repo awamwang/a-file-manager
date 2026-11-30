@@ -72,6 +72,17 @@ watch(confirmDialogOpen, (open) => {
     >
       <h2 class="confirm-dialog-title">{{ title }}</h2>
       <p class="confirm-dialog-message">{{ message }}</p>
+      <ul
+        v-if="confirmDialogRequest?.bullets?.length"
+        class="confirm-dialog-bullets"
+      >
+        <li v-for="(bullet, index) in confirmDialogRequest.bullets" :key="index">
+          {{ bullet }}
+        </li>
+      </ul>
+      <p v-if="confirmDialogRequest?.note" class="confirm-dialog-note">
+        {{ confirmDialogRequest.note }}
+      </p>
       <label v-if="showDontAskAgain" class="confirm-dialog-dont-ask">
         <input
           v-model="confirmDialogDontAskAgain"
@@ -141,6 +152,26 @@ watch(confirmDialogOpen, (open) => {
   overflow-wrap: anywhere;
   -webkit-user-select: text;
   user-select: text;
+}
+
+/* Enumerable consequences (e.g. "these processes will be closed") read better as a list
+   than as one comma-joined sentence — the user is deciding, so scanability matters. */
+.confirm-dialog-bullets {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--fluent-color-text-primary);
+  font-size: var(--fluent-font-size-body);
+  line-height: 1.4;
+}
+
+.confirm-dialog-note {
+  margin: 0;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  line-height: 1.4;
 }
 
 .confirm-dialog-dont-ask {

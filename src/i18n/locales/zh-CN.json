@@ -1124,6 +1124,12 @@
             "off": "关闭"
           }
         }
+      },
+      "update": {
+        "autoCheck": {
+          "title": "自动检查更新",
+          "description": "启动 30 秒后静默检查一次，之后每 24 小时一次。发现新版本只点亮「关于」页的徽标，未经你确认不会下载或安装。"
+        }
       }
     },
     "sectionFavorites": "收藏",
@@ -1741,6 +1747,14 @@
     "viewSaved": "已保存文件夹视图",
     "viewReset": "重置",
     "viewResetDone": "已重置为默认视图",
+    "viewClearOne": "忘记此文件夹",
+    "viewCleared": "已清除该文件夹的视图记忆",
+    "viewClearAll": "清除全部（{count}）",
+    "viewClearAllTitle": "清除全部文件夹视图记忆？",
+    "viewClearAllMessage": "{count} 个文件夹已保存视图。",
+    "viewClearAllConfirm": "全部清除",
+    "viewClearAllNote": "被记住的文件夹将回退到系统视图或全局视图。此操作无法撤销。",
+    "viewClearAllDone": "已清除全部文件夹视图记忆",
     "resize": "调整属性面板宽度",
     "attributesSaved": "属性已更新",
     "kindFolder": "文件夹",
@@ -2110,5 +2124,30 @@
           "body": "这里的说明会告诉你所选能力的作用，以及它依赖哪些服务。"
         }
       }
-    }
+    },
+  "update": {
+    "title": "更新",
+    "current": "版本 {version}",
+    "check": "检查更新",
+    "checking": "检查中…",
+    "available": "发现新版本 {version}",
+    "upToDate": "已是最新版本",
+    "failed": "检查更新失败：{message}",
+    "notes": "发行说明",
+    "install": "立即更新",
+    "installing": "正在准备更新…",
+    "sourceGithub": "GitHub",
+    "sourceOss": "国内镜像",
+    "autoCheck": "自动检查更新",
+    "autoCheckHint": "发现新版本只在这里显示徽标，不会打断你正在做的事。",
+    "macosNotice": "此版本不支持应用内安装，请到发布页下载新版本，或用 brew upgrade 更新。",
+    "downloadPage": "打开下载页",
+    "confirmTitle": "更新到版本 {version}？",
+    "confirmIntro": "应用会先关闭，安装新版本后自动重新打开。以下内容会先被关闭：",
+    "confirmApp": "A File Manager 本体",
+    "sidecarName": "后台服务 {id}",
+    "confirmFootNote": "更新后不会恢复已打开的标签页与当前工作组。",
+    "confirmOk": "更新并重启",
+    "badge": "有新版本"
+  }
 }

@@ -1288,6 +1288,12 @@
           }
         }
       },
+      "update": {
+        "autoCheck": {
+          "title": "アップデートを自動確認",
+          "description": "起動から 30 秒後にサイレント確認し、以降は 24 時間ごとに行います。新しいバージョンが見つかっても「バージョン情報」のバッジが点灯するだけで、確認するまでダウンロードもインストールも行いません。"
+        }
+      },
       "power": {
         "confirmBeforeDelete": {
           "description": "完全削除の前に確認する",
@@ -1741,6 +1747,14 @@
     "viewSaved": "フォルダーのビューを保存しました",
     "viewReset": "リセット",
     "viewResetDone": "フォルダーのビューを既定に戻しました",
+    "viewClearOne": "このフォルダーを忘れる",
+    "viewCleared": "フォルダーのビュー記憶を削除しました",
+    "viewClearAll": "すべて消去（{count}）",
+    "viewClearAllTitle": "すべてのフォルダーのビュー記憶を消去しますか？",
+    "viewClearAllMessage": "{count} 個のフォルダーにビューが保存されています。",
+    "viewClearAllConfirm": "すべて消去",
+    "viewClearAllNote": "記憶されたフォルダーはシステムまたはグローバルのビューに戻ります。この操作は元に戻せません。",
+    "viewClearAllDone": "すべてのフォルダーのビュー記憶を消去しました",
     "resize": "プロパティパネルの幅を変更",
     "attributesSaved": "属性を更新しました",
     "kindFolder": "フォルダー",
@@ -2110,5 +2124,30 @@
           "body": "ここには選択した機能の用途と必要なサービスが説明されています。"
         }
       }
-    }
+    },
+  "update": {
+    "title": "アップデート",
+    "current": "バージョン {version}",
+    "check": "アップデートを確認",
+    "checking": "確認中…",
+    "available": "バージョン {version} が利用可能です",
+    "upToDate": "最新バージョンです",
+    "failed": "アップデートを確認できませんでした: {message}",
+    "notes": "リリースノート",
+    "install": "今すぐ更新",
+    "installing": "アップデートを準備しています…",
+    "sourceGithub": "GitHub",
+    "sourceOss": "国内ミラー",
+    "autoCheck": "アップデートを自動確認",
+    "autoCheckHint": "新しいバージョンはここにバッジを出すだけで、作業を中断しません。",
+    "macosNotice": "このビルドは自己更新できません。リリースページから新しいバージョンをダウンロードするか、brew upgrade を実行してください。",
+    "downloadPage": "リリースページを開く",
+    "confirmTitle": "バージョン {version} に更新しますか？",
+    "confirmIntro": "アプリを終了し、新しいバージョンをインストールしてから再起動します。先に終了するもの:",
+    "confirmApp": "A File Manager 本体",
+    "sidecarName": "バックグラウンドサービス {id}",
+    "confirmFootNote": "更新後、開いていたタブと現在のワークグループは復元されません。",
+    "confirmOk": "更新して再起動",
+    "badge": "新着"
+  }
 }

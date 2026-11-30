@@ -58,6 +58,9 @@ export const SETTINGS_UI_HIDDEN_KEYS = [
   "power.sttApiKey",
   // 标题栏调试相位对日常使用噪音大；键仍保留供诊断。
   "experimental.debugStatusInTitlebar",
+  // ADR 0035：自动检查更新的开关与「检查/立即更新」同处关于页的更新区块，
+  // 拆到通用列表会变成两处拨同一个开关。
+  "update.autoCheck",
 ] as const;
 
 const GROUP_ORDER: SettingsUiGroupId[] = [

@@ -51,6 +51,8 @@ ureq = { version = "3.5.1", features = ["json"] }
 # R3 商店下载完整性校验（ADR 0019）：release 资产 SHA-256。二者已是传递依赖，提为直接依赖不触发下载。
 sha2 = "0.10"
 hex = "0.4"
+# 更新清单验签（ADR 0035 §5）：Tauri 生态同一个验证器，支持 minisign 的 Ed / ED 两种签名模式，无外部依赖。
+minisign-verify = "0.3"
 # Voice input suite (ADR 0018): mic capture, optional behind `ai-addon`.
 # WAV 编码为手写 44 字节头（engine.rs），不引 hound。
 cpal = { version = "0.15", optional = true }

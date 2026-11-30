@@ -9,6 +9,10 @@ import { ref } from "vue";
 export type ConfirmDialogRequest = {
   title: string;
   message: string;
+  /** Optional bullet list under the message — use when the confirmation has enumerable consequences. */
+  bullets?: string[];
+  /** Optional quieter footer line (e.g. "this cannot be undone" / "tabs are not restored"). */
+  note?: string;
   confirmLabel?: string;
   cancelLabel?: string;
   /** Show 「以后不再提问」. Default false; delete flow opts in. */

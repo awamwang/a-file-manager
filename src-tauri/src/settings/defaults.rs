@@ -817,6 +817,17 @@ pub(crate) fn raw_setting_definitions() -> Vec<SettingDefinition> {
             ]),
             json!("auto"),
         ),
+        // 应用自更新（ADR 0035 §6）：启动后静默查一次、此后每 24h 一次；关掉后只剩手动检查。
+        // 默认开——文件管理器是被高频开关的工具，更新提示做成非模态即可，不必靠默认关闭来避扰。
+        def(
+            "update.autoCheck",
+            SettingsTier::Core,
+            "Check for updates automatically",
+            "Silently look for a new version shortly after launch and every 24 hours; a found update only shows a badge, never a modal",
+            SettingValueKind::Boolean,
+            None,
+            json!(true),
+        ),
     ]
 }
 

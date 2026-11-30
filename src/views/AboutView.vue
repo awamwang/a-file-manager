@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -11,6 +11,19 @@ import {
   ABOUT_FACTS,
   ABOUT_LINKS,
 } from "../config/about.ts";
+import {
+  checkForUpdates,
+  installUpdate,
+  loadUpdateStatus,
+  persistUpdateAutoCheck,
+  updateAutoCheck,
+  updateAvailable,
+  updateChecking,
+  updateError,
+  updateInstalling,
+  updateResult,
+  updateStatus,
+} from "../state/appUpdate.ts";
 
 type HealthPayload = {
   ok: boolean;
@@ -42,7 +55,57 @@ const linkRows: LinkRow[] = [
   { id: "pulls", glyph: "link", url: ABOUT_LINKS.pulls },
 ];
 
+/** 一行状态文案：还没查过就显示当前版本，查过就按结果说人话。 */
+const updateHeadline = computed(() => {
+  const result = updateResult.value;
+  if (!result) {
+    return t("update.current", { version: version.value || updateStatus.value?.currentVersion || "" });
+  }
+  return result.state === "available"
+    ? t("update.available", { version: result.version })
+    : t("update.upToDate");
+});
+
+const updateSourceLabel = computed(() => {
+  const host = updateResult.value?.sourceHost;
+  if (host === "github") return t("update.sourceGithub");
+  if (host === "oss") return t("update.sourceOss");
+  return host ?? "";
+});
+
+/** macOS 只提示不装：给出下载页入口，而不是一个点了会报错的按钮。 */
+const installSupported = computed(
+  () => updateResult.value?.installSupported ?? updateStatus.value?.installSupported ?? true,
+);
+
+async function onCheck(): Promise<void> {
+  await checkForUpdates();
+}
+
+async function onInstall(): Promise<void> {
+  await installUpdate({
+    confirmTitle: t("update.confirmTitle", { version: updateResult.value?.version ?? "" }),
+    confirmIntro: t("update.confirmIntro"),
+    confirmApp: t("update.confirmApp"),
+    sidecarName: (id: string) => t("update.sidecarName", { id }),
+    confirmFootNote: t("update.confirmFootNote"),
+    confirmOk: t("update.confirmOk"),
+    cancelLabel: t("common.cancel"),
+  });
+}
+
+async function onToggleAutoCheck(event: Event): Promise<void> {
+  const next = (event.target as HTMLInputElement).checked;
+  try {
+    await persistUpdateAutoCheck(next);
+  } catch {
+    // 写设置失败就把复选框回到真实值，别让 UI 撒谎
+    (event.target as HTMLInputElement).checked = updateAutoCheck.value;
+  }
+}
+
 onMounted(() => {
+  void loadUpdateStatus();
   void invoke<HealthPayload>("health_get")
     .then((h) => {
       version.value = h.version ?? "";
@@ -94,6 +157,75 @@ onMounted(() => {
         <dd>{{ identifier }}</dd>
       </template>
     </dl>
+
+    <!-- Updates (ADR 0035): silent check, non-modal badge, one confirmation before restarting. -->
+    <h2 class="about-section-title">{{ t("update.title") }}</h2>
+    <div class="about-update fluent-surface">
+      <div class="about-update-row">
+        <span class="about-update-state">
+          <span v-if="updateAvailable" class="fluent-chip fluent-chip--active about-update-badge">
+            {{ t("update.badge") }}
+          </span>
+          <span class="about-update-headline">{{ updateHeadline }}</span>
+        </span>
+        <span class="about-update-actions">
+          <button
+            class="fluent-control"
+            type="button"
+            :disabled="updateChecking || updateInstalling"
+            @click="onCheck"
+          >
+            {{ updateChecking ? t("update.checking") : t("update.check") }}
+          </button>
+          <button
+            v-if="updateAvailable && installSupported"
+            class="fluent-control fluent-control--accent"
+            type="button"
+            :disabled="updateInstalling"
+            @click="onInstall"
+          >
+            {{ updateInstalling ? t("update.installing") : t("update.install") }}
+          </button>
+          <button
+            v-if="updateAvailable && !installSupported"
+            class="fluent-control"
+            type="button"
+            @click="openExternal(updateResult?.notesUrl || ABOUT_LINKS.releases)"
+          >
+            {{ t("update.downloadPage") }}
+          </button>
+        </span>
+      </div>
+
+      <p v-if="updateError" class="about-update-error">{{ t("update.failed", { message: updateError }) }}</p>
+      <p v-else-if="updateAvailable && !installSupported" class="about-update-hint">
+        {{ t("update.macosNotice") }}
+      </p>
+      <p v-if="updateAvailable && updateResult?.pubDate" class="about-update-meta">
+        {{ updateSourceLabel }} · {{ updateResult.pubDate }}
+        <button
+          v-if="updateResult?.notesUrl"
+          class="about-inline-link"
+          type="button"
+          @click="openExternal(updateResult.notesUrl)"
+        >
+          {{ t("update.notes") }}
+        </button>
+      </p>
+
+      <label class="about-update-auto">
+        <input
+          class="fluent-field-check"
+          type="checkbox"
+          :checked="updateAutoCheck"
+          @change="onToggleAutoCheck"
+        />
+        <span>
+          <span class="about-update-auto-label">{{ t("update.autoCheck") }}</span>
+          <span class="about-update-hint about-update-auto-hint">{{ t("update.autoCheckHint") }}</span>
+        </span>
+      </label>
+    </div>
 
     <!-- Links -->
     <h2 class="about-section-title">{{ t("about.linksTitle") }}</h2>
@@ -300,6 +432,71 @@ onMounted(() => {
   gap: var(--fluent-space-xs);
   font-size: var(--fluent-font-size-body);
   font-weight: var(--fluent-font-weight-semibold);
+}
+
+.about-update {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-sm);
+  padding: var(--fluent-space-md) var(--fluent-space-lg);
+}
+
+.about-update-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fluent-space-sm);
+}
+
+.about-update-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+  min-width: 0;
+}
+
+.about-update-headline {
+  overflow-wrap: anywhere;
+}
+
+.about-update-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--fluent-space-sm);
+}
+
+.about-update-error {
+  margin: 0;
+  color: var(--fluent-color-danger-text, var(--fluent-color-text-primary));
+  font-size: var(--fluent-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.about-update-hint,
+.about-update-meta {
+  margin: 0;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  overflow-wrap: anywhere;
+}
+
+.about-update-auto {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fluent-space-sm);
+  margin-top: var(--fluent-space-xs);
+  cursor: pointer;
+}
+
+.about-update-auto-label {
+  display: block;
+  font-size: var(--fluent-font-size-body);
+}
+
+.about-update-auto-hint {
+  display: block;
+  margin-top: 2px;
 }
 
 @media (max-width: 720px) {

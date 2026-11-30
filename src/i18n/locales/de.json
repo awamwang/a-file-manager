@@ -1288,6 +1288,12 @@
           }
         }
       },
+      "update": {
+        "autoCheck": {
+          "title": "Automatisch nach Updates suchen",
+          "description": "Prüft 30 Sekunden nach dem Start still im Hintergrund und danach alle 24 Stunden. Eine neue Version setzt nur das Abzeichen auf der Seite „Info“ – heruntergeladen oder installiert wird erst nach deiner Bestätigung."
+        }
+      },
       "power": {
         "confirmBeforeDelete": {
           "description": "Vor endgültigem Löschen nachfragen",
@@ -1741,6 +1747,14 @@
     "viewSaved": "Ordneransicht gespeichert",
     "viewReset": "Zurücksetzen",
     "viewResetDone": "Ordneransicht auf Standard zurückgesetzt",
+    "viewClearOne": "Diesen Ordner vergessen",
+    "viewCleared": "Ordneransicht-Speicherung entfernt",
+    "viewClearAll": "Alle löschen ({count})",
+    "viewClearAllTitle": "Alle Ordneransicht-Speicherungen löschen?",
+    "viewClearAllMessage": "Für {count} Ordner ist eine Ansicht gespeichert.",
+    "viewClearAllConfirm": "Alle löschen",
+    "viewClearAllNote": "Gemerkte Ordner fallen auf die System- oder globale Ansicht zurück. Das lässt sich nicht rückgängig machen.",
+    "viewClearAllDone": "Alle Ordneransicht-Speicherungen gelöscht",
     "resize": "Größe des Eigenschaftsbereichs ändern",
     "attributesSaved": "Attribute aktualisiert",
     "kindFolder": "Ordner",
@@ -2110,5 +2124,30 @@
           "body": "Die Beschreibung erklärt die gewählte Funktion und die benötigten Dienste."
         }
       }
-    }
+    },
+  "update": {
+    "title": "Updates",
+    "current": "Version {version}",
+    "check": "Nach Updates suchen",
+    "checking": "Suche läuft …",
+    "available": "Version {version} ist verfügbar",
+    "upToDate": "Sie sind auf dem neuesten Stand",
+    "failed": "Update-Suche fehlgeschlagen: {message}",
+    "notes": "Versionshinweise",
+    "install": "Jetzt aktualisieren",
+    "installing": "Update wird vorbereitet …",
+    "sourceGithub": "GitHub",
+    "sourceOss": "Inländischer Spiegel",
+    "autoCheck": "Automatisch nach Updates suchen",
+    "autoCheckHint": "Eine neue Version zeigt hier nur ein Abzeichen – Ihre Arbeit wird nie unterbrochen.",
+    "macosNotice": "Diese Version kann sich nicht selbst ersetzen. Laden Sie die neue Version von der Release-Seite oder führen Sie brew upgrade aus.",
+    "downloadPage": "Release-Seite öffnen",
+    "confirmTitle": "Auf Version {version} aktualisieren?",
+    "confirmIntro": "Die App wird geschlossen, die neue Version installiert und danach wieder geöffnet. Vorher werden beendet:",
+    "confirmApp": "A File Manager selbst",
+    "sidecarName": "Hintergrunddienst {id}",
+    "confirmFootNote": "Geöffnete Tabs und die aktuelle Arbeitsgruppe werden nach dem Update nicht wiederhergestellt.",
+    "confirmOk": "Aktualisieren und neu starten",
+    "badge": "Neu"
+  }
 }

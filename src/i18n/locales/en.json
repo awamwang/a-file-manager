@@ -1124,6 +1124,12 @@
             "off": "Off"
           }
         }
+      },
+      "update": {
+        "autoCheck": {
+          "title": "Automatically check for updates",
+          "description": "Checks silently 30 seconds after launch, then once every 24 hours. A new version only lights up the badge on the About page — nothing is downloaded or installed until you confirm."
+        }
       }
     },
     "sectionFavorites": "Favorites",
@@ -1741,6 +1747,14 @@
     "viewSaved": "Folder view saved",
     "viewReset": "Reset",
     "viewResetDone": "Folder view reset to defaults",
+    "viewClearOne": "Forget this folder",
+    "viewCleared": "Folder view memory removed",
+    "viewClearAll": "Clear all ({count})",
+    "viewClearAllTitle": "Clear all folder view memory?",
+    "viewClearAllMessage": "{count} folders have a saved view.",
+    "viewClearAllConfirm": "Clear all",
+    "viewClearAllNote": "Remembered folders fall back to the system or global view. This cannot be undone.",
+    "viewClearAllDone": "All folder view memory cleared",
     "resize": "Resize properties panel",
     "attributesSaved": "Attributes updated",
     "kindFolder": "Folder",
@@ -2110,5 +2124,30 @@
           "body": "The description here explains what the selected capability does and which services it needs."
         }
       }
-    }
+    },
+  "update": {
+    "title": "Updates",
+    "current": "Version {version}",
+    "check": "Check for updates",
+    "checking": "Checking…",
+    "available": "Version {version} is available",
+    "upToDate": "You're on the latest version",
+    "failed": "Couldn't check for updates: {message}",
+    "notes": "Release notes",
+    "install": "Update now",
+    "installing": "Preparing the update…",
+    "sourceGithub": "GitHub",
+    "sourceOss": "Domestic mirror",
+    "autoCheck": "Check for updates automatically",
+    "autoCheckHint": "A new version only adds a badge here — it never interrupts what you're doing.",
+    "macosNotice": "This build can't replace itself. Download the new version from the releases page, or run brew upgrade.",
+    "downloadPage": "Open releases page",
+    "confirmTitle": "Update to version {version}?",
+    "confirmIntro": "The app will close, install the new version, then reopen. These will be shut down first:",
+    "confirmApp": "A File Manager itself",
+    "sidecarName": "Background service {id}",
+    "confirmFootNote": "Open tabs and the current work group are not restored after the update.",
+    "confirmOk": "Update and restart",
+    "badge": "New"
+  }
 }
