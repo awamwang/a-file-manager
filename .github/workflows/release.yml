@@ -1150,8 +1150,112 @@ jobs:
           name: winget-${{ needs.prepare.outputs.version }}
           path: dist/winget/**
 
+  # 应用自更新（ADR 0035）：生成并签名更新清单，把安装包与清单推到国内镜像。
+  # 放在 finalize 之前并且是 finalize 的硬前置——用户能不能升到这一版，全看这一步。
+  # 正式版写 latest.json、预发布写 latest-beta.json：两条通道各读各的，稳定版客户端
+  # 永远不会看到 beta，服务端也就不必再做通道过滤。
+  publish-oss-mirror:
+    needs: [prepare, build-app]
+    # 只在正式发布时推镜像：draft 的资产地址对外是 404，提前把清单发出去等于
+    # 把「有新版本」告诉用户却给不了一个能下载的包。
+    if: always() && needs.prepare.result == 'success' && needs.build-app.result == 'success' && needs.prepare.outputs.publish == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # minisign 不在 runner 默认镜像里；钉死版本，避免签名行为随最新版漂移
+      - name: Install minisign
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'minisign.zip'
+          $dest = Join-Path $env:RUNNER_TEMP 'minisign'
+          Invoke-WebRequest -Uri 'https://github.com/jedisct1/minisign/releases/download/0.12/minisign-0.12-win64.zip' -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+          $exe = Get-ChildItem -Path $dest -Filter minisign.exe -Recurse | Select-Object -First 1
+          if (-not $exe) { throw 'minisign.exe 未解出' }
+          $exe.Directory.FullName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - name: Download installers from the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release
+          gh release download "$TAG" --pattern "*x64*setup.exe" --dir dist/release --clobber
+          ls -la dist/release
+
+      - name: Materialize minisign key
+        env:
+          KEY_B64: ${{ secrets.AFM_UPDATE_MINISIGN_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${KEY_B64:-}" ]; then echo "缺少 AFM_UPDATE_MINISIGN_KEY"; exit 1; fi
+          printf '%s' "$KEY_B64" | base64 -d > "$RUNNER_TEMP/afm-minisign.key"
+          echo "AFM_MINISIGN_KEY_FILE=$RUNNER_TEMP/afm-minisign.key" >> "$GITHUB_ENV"
+
+      - name: Generate and sign the update manifest
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PRE: ${{ needs.prepare.outputs.prerelease }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME=latest.json
+          [ "$PRE" = "true" ] && NAME=latest-beta.json
+          echo "MANIFEST_NAME=$NAME" >> "$GITHUB_ENV"
+          node scripts/gen-update-manifest.mjs --version "$VERSION" --assets-dir dist/release --out "dist/release/$NAME"
+
+      - name: Upload manifest to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" "dist/release/$MANIFEST_NAME" "dist/release/$MANIFEST_NAME.minisig" --clobber
+
+      - name: Publish to the OSS mirror
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          OSS_ACCESS_KEY_ID: ${{ secrets.OSS_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.OSS_ACCESS_KEY_SECRET }}
+          OSS_BUCKET: ${{ secrets.OSS_BUCKET }}
+          OSS_ENDPOINT: ${{ secrets.OSS_ENDPOINT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/publish-oss-release.mjs --version "$VERSION" --dir dist/release \
+            --file "dist/release/A.File.Manager_${VERSION}_x64-setup.exe" \
+            --file "dist/release/A.File.Manager_${VERSION}_x64-lite-setup.exe" \
+            --file "dist/release/$MANIFEST_NAME" \
+            --file "dist/release/$MANIFEST_NAME.minisig"
+
+      # 端到端自检：国内那条线真的能把清单吐出来，才算这一步成功
+      - name: Smoke test the domestic manifest endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          code=""
+          for i in 1 2 3 4 5; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "https://api.awam.wang/updates/a-file-manager/$MANIFEST_NAME" || true)"
+            echo "第 $i 次: HTTP $code"
+            [ "$code" = "200" ] && break
+            sleep 5
+          done
+          [ "$code" = "200" ] || { echo "国内清单端点未返回 200"; exit 1; }
+
   finalize:
-    needs: [prepare, build-app, build-app-macos, publish-homebrew-tap, publish-scoop-bucket, prepare-winget-manifests, sync-release-channel-manifest, build-feature-packs, build-pack-feed, build-pack-feed-intel, merge-pack-feed]
+    needs: [prepare, build-app, build-app-macos, publish-homebrew-tap, publish-scoop-bucket, prepare-winget-manifests, sync-release-channel-manifest, build-feature-packs, build-pack-feed, build-pack-feed-intel, merge-pack-feed, publish-oss-mirror]
     if: always() && needs.prepare.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -1177,6 +1281,7 @@ jobs:
           echo "build-pack-feed=${{ needs.build-pack-feed.result }}"
           echo "build-pack-feed-intel=${{ needs.build-pack-feed-intel.result }}"
           echo "merge-pack-feed=${{ needs.merge-pack-feed.result }}"
+          echo "publish-oss-mirror=${{ needs.publish-oss-mirror.result }}"
           app="${{ needs.build-app.result }}"
           mac="${{ needs.build-app-macos.result }}"
           tap="${{ needs.publish-homebrew-tap.result }}"
@@ -1187,6 +1292,7 @@ jobs:
           feed_build="${{ needs.build-pack-feed.result }}"
           feed_intel="${{ needs.build-pack-feed-intel.result }}"
           feed_merge="${{ needs.merge-pack-feed.result }}"
+          oss_mirror="${{ needs.publish-oss-mirror.result }}"
           ok_app=false
           ok_mac=false
           ok_tap=false
@@ -1195,6 +1301,7 @@ jobs:
           ok_channels=false
           ok_fp=false
           ok_feed=false
+          ok_oss=false
           [[ "$app" == "success" || "$app" == "skipped" ]] && ok_app=true
           [[ "$mac" == "success" || "$mac" == "skipped" ]] && ok_mac=true
           [[ "$tap" == "success" || "$tap" == "skipped" ]] && ok_tap=true
@@ -1202,6 +1309,8 @@ jobs:
           [[ "$winget" == "success" || "$winget" == "skipped" ]] && ok_winget=true
           [[ "$channels" == "success" || "$channels" == "skipped" ]] && ok_channels=true
           [[ "$fp" == "success" || "$fp" == "skipped" ]] && ok_fp=true
+          # 只在 publish=true 时跑；跳过不算失败，但「失败」必须拦住（否则会正式发布一个不能升级的版本）
+          [[ "$oss_mirror" == "success" || "$oss_mirror" == "skipped" ]] && ok_oss=true
           # 三段 feed 链路都要健康：任一 build 失败时 merge 会被跳过，单看 merge
           # 会把「跳过」误判为正常并发布一个缺产物的 release。
           if [[ ( "$feed_build" == "success" || "$feed_build" == "skipped" ) && \
@@ -1211,7 +1320,7 @@ jobs:
           fi
           if [ "$ok_app" != true ] || [ "$ok_mac" != true ] || [ "$ok_tap" != true ] || \
              [ "$ok_scoop" != true ] || [ "$ok_winget" != true ] || [ "$ok_channels" != true ] || \
-             [ "$ok_fp" != true ] || [ "$ok_feed" != true ]; then
+             [ "$ok_fp" != true ] || [ "$ok_feed" != true ] || [ "$ok_oss" != true ]; then
             echo "One or more build jobs failed; leaving release as draft"
             exit 1
           fi

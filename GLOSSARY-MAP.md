@@ -9,6 +9,7 @@
 - [语音输入套件（Voice Input Suite）](./docs/glossary-voice-input.md)：全应用「说话转文字」能力：统一语音服务 + 可配置引擎；当前唯一接入点是搜索面板。
 - [帮助与导引（Help & Guidance）](./docs/glossary-help-guidance.md)：应用内帮助体系：帮助文档 / 上手提示 / 引导教学三层；共用一份声明式导引定义，供新特性沿用。
 - [快捷键引导（Shortcut Guide）](./docs/glossary-shortcut-guide.md)：按住修饰键在已有可见目标上就地叠加数字徽标/键名提示；原地徽标形态、两个数字家族先行、settings 总开关。
+- [应用自更新（App Self-Update）](./docs/glossary-app-update.md)：AFM 自身安装包的在线替换；Release Host / 更新清单 / 优选源 / Flavor 与版本通道的口径。
 
 ## Relationships
 
@@ -23,3 +24,5 @@
 - **Core 搜索面板 → 语音输入套件**：面板是套件当前唯一接入点（语音搜索配置、麦克风按钮、快捷键），经语音服务调用；识别文本回填面板输入框，检索仍走面板既有链路，不旁路。
 - **核心概念 → 帮助与导引 / 界面文案 / i18n**：工作组、项目、AI 功能、收藏的定义以核心概念术语表为真相；上手提示、界面描述与帮助文档「它是什么」统一措辞，六语对齐。
 - **核心概念「项目」→ AI Add-on「Project Workspace」**：前者是使用者视角的概念升级（升级自工作组、创建工作目录并建立 AI 开发基础结构）；后者是 AI Add-on 上下文中承载 MCP/Skills 部署落点的工作区目录，两者不互相吞并。
+- **应用自更新 ↔ Feature Pack / 托管依赖**：三条升级线互不代劳；自更新只替换 AFM 本体，不动已装 Pack 与其 sidecar。
+- **应用自更新 → 版本通道**：通道决定「哪些版本算升级」；Flavor 决定「朝哪个包升」，两者不得互相替代。
