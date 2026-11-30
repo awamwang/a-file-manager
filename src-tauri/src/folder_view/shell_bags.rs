@@ -224,7 +224,7 @@ mod win {
     use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
     use windows::Win32::System::Registry::{
         RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER,
-        KEY_READ, REG_BINARY, REG_DWORD, REG_VALUE_TYPE,
+        HKEY_LOCAL_MACHINE, KEY_READ, REG_BINARY, REG_DWORD, REG_SZ, REG_VALUE_TYPE,
     };
 
     const BAGS_KEY: &str =
@@ -276,6 +276,38 @@ mod win {
     fn close(hkey: HKEY) {
         unsafe {
             let _ = RegCloseKey(hkey);
+        }
+    }
+
+    /// `CurrentBuildNumber` from HKLM (e.g. `26200`). `None` when it cannot be read —
+    /// the version gate treats that as "do not decode", so a blocked or missing key
+    /// degrades to the global view instead of unlocking an unverified layout.
+    pub(super) fn windows_build() -> Option<u32> {
+        let hkey = open_sub_key(
+            HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+        )?;
+        let found = value_bytes(hkey)
+            .into_iter()
+            .find(|(name, _, _)| name == "CurrentBuildNumber")
+            .map(|(_, kind, bytes)| (kind, bytes));
+        close(hkey);
+        let (kind, bytes) = found?;
+        match kind {
+            // Stored as a string: UTF-16LE, usually NUL-terminated.
+            REG_SZ => {
+                let units: Vec<u16> = bytes
+                    .chunks_exact(2)
+                    .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                    .take_while(|&c| c != 0)
+                    .collect();
+                String::from_utf16_lossy(&units).trim().parse::<u32>().ok()
+            }
+            // Defensive: a DWORD form appears on some SKUs / images.
+            REG_DWORD => bytes
+                .get(..4)
+                .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+            _ => None,
         }
     }
 
@@ -592,15 +624,71 @@ mod win {
     }
 }
 
+/// Oldest Windows build whose BagMRU / `Sort` / `ColInfo` layout matches what this
+/// module decodes. Windows 10 1809 is the oldest still-serviced build the layout was
+/// confirmed against; earlier shells encode sort keys differently, so decoding them
+/// could silently mislabel a folder — which is worse than showing the global default.
+pub(crate) const SHELL_BAGS_MIN_BUILD: u32 = 17763;
+
+/// The build the captured fixtures came from, recorded so a future regression can be
+/// attributed to "decoded on an unverified build" instead of a pure format bug.
+pub(crate) const SHELL_BAGS_VERIFIED_BUILD: u32 = 26200;
+
+/// Version gate: only decode Shell Bags on a Windows build we can place inside the
+/// supported range. An unreadable build disables decoding rather than guessing, and a
+/// build NEWER than [`SHELL_BAGS_VERIFIED_BUILD`] still decodes — the byte layout is
+/// validated structurally, so refusing would break the feature on every Windows update.
+pub(crate) fn shell_bags_decode_allowed(build: Option<u32>) -> bool {
+    matches!(build, Some(b) if b >= SHELL_BAGS_MIN_BUILD)
+}
+
 /// Read the system view of `path` from the Windows Shell Bags (read-only).
+/// Gated on the OS build (see [`shell_bags_decode_allowed`]): outside the supported
+/// range the feature stays silent and the folder falls back to the global view.
 #[cfg(windows)]
 pub(crate) fn read_system_view(path: &str) -> Option<FolderView> {
+    let build = win::windows_build();
+    if !shell_bags_decode_allowed(build) {
+        if std::env::var("AFM_SHELL_BAGS_DEBUG").is_ok() {
+            eprintln!("[bags] decode gated: build={build:?} min={SHELL_BAGS_MIN_BUILD}");
+        }
+        return None;
+    }
     win::read_system_view(path)
 }
 
 #[cfg(not(windows))]
 pub(crate) fn read_system_view(_path: &str) -> Option<FolderView> {
     None
+}
+
+/// Is Shell Bags decoding live on this host right now? Used by the fixture probe so a
+/// "no system view found" answer can be told apart from "feature disabled by the gate".
+#[cfg(windows)]
+pub(crate) fn decode_enabled() -> bool {
+    shell_bags_decode_allowed(win::windows_build())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn decode_enabled() -> bool {
+    false
+}
+
+/// Human-readable gate state for diagnostics (never parsed by the app).
+#[cfg(windows)]
+pub(crate) fn gate_status_text() -> String {
+    match win::windows_build() {
+        Some(build) if shell_bags_decode_allowed(Some(build)) => {
+            format!("build {build} — decode enabled")
+        }
+        Some(build) => format!("build {build} — GATED OFF (older than supported)"),
+        None => "build unreadable — GATED OFF".to_string(),
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn gate_status_text() -> String {
+    "not applicable (Shell Bags are Windows-only)".to_string()
 }
 
 #[cfg(test)]
@@ -780,6 +868,36 @@ mod tests {
         // Truncated / empty input is ignored.
         assert_eq!(decode_sort(&[]), None);
         assert_eq!(decode_sort(&[0u8; 19]), None);
+    }
+
+    /// The version gate is a FLOOR, not a ceiling: unknown and pre-supported builds
+    /// stay silent, and a newer Windows keeps working (otherwise every feature update
+    /// would switch the feature off).
+    #[test]
+    fn version_gate_blocks_unknown_and_old_builds_only() {
+        assert!(
+            !shell_bags_decode_allowed(None),
+            "an unreadable build must not unlock decoding"
+        );
+        assert!(!shell_bags_decode_allowed(Some(SHELL_BAGS_MIN_BUILD - 1)));
+        assert!(!shell_bags_decode_allowed(Some(9200)), "Windows 8 era");
+        assert!(shell_bags_decode_allowed(Some(SHELL_BAGS_MIN_BUILD)));
+        assert!(shell_bags_decode_allowed(Some(SHELL_BAGS_VERIFIED_BUILD)));
+        assert!(shell_bags_decode_allowed(Some(SHELL_BAGS_VERIFIED_BUILD + 5_000)));
+    }
+
+    /// Manual live check (never part of `npm test`): confirm the build gate can read a
+    /// real `CurrentBuildNumber` from HKLM, i.e. the key path and access are right.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "reads HKLM at runtime"]
+    fn live_windows_build_is_readable_and_gates_decode() {
+        let build = crate::folder_view::shell_bags::win::windows_build();
+        eprintln!(
+            "[live] CurrentBuildNumber = {build:?} (min {SHELL_BAGS_MIN_BUILD}, verified {SHELL_BAGS_VERIFIED_BUILD})"
+        );
+        assert!(build.is_some(), "HKLM CurrentBuildNumber must be readable");
+        assert!(shell_bags_decode_allowed(build));
     }
 
     /// Manual live check (never part of `npm test`): point at a folder Explorer has

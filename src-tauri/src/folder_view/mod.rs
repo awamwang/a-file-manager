@@ -62,18 +62,26 @@ pub fn folder_view_clear(app: AppHandle, path: Option<String>) -> Result<usize, 
     }
 }
 
+/// How many folders are remembered. Backs the panel's "clear all" affordance, which
+/// must show the blast radius before asking for confirmation. A missing store reads as
+/// `0` (nothing has been saved yet) rather than an error.
+#[tauri::command]
+pub fn folder_view_count(app: AppHandle) -> Result<usize, String> {
+    let dir = config_dir(&app)?;
+    Ok(read_all_count(&dir).unwrap_or(0))
+}
+
 /// Frontend seam (feature 2): read the OS file manager's stored view for `path`.
-/// macOS decodes `.DS_Store` (fixture-validated); Windows Shell Bags remain deferred,
-/// so that branch still returns `None` and the frontend falls back to the global
-/// default. Strictly read-only: nothing is written back to Finder/Explorer.
+/// macOS decodes `.DS_Store`; Windows decodes Shell Bags, subject to the build gate in
+/// `shell_bags.rs`. Anything unreadable, unsupported or ambiguous returns `None` and the
+/// frontend falls back to the global default. Strictly read-only: nothing is written
+/// back to Finder/Explorer.
 /// NOTE: this `#[tauri::command]` must be defined in THIS module (not `system.rs`) —
 /// `generate_handler!` resolves the macro's generated `__cmd__*` sibling in the
 /// referenced module, and a `pub use` re-export from a submodule does not carry those
 /// helper items.
 #[tauri::command]
 pub fn folder_view_read_system(path: String) -> Result<Option<FolderView>, String> {
-    // Thin wrapper — the (still-None) decode seam lives in `system.rs`, where the Shell
-    // Bags / `.DS_Store` binary decoders will land once validated against fixtures.
     Ok(system::decode_system_view(&path))
 }
 
@@ -150,6 +158,22 @@ mod tests {
         remove_entry(&dir, r"C:\A").unwrap();
         assert_eq!(read_entry(&dir, r"C:\A").unwrap(), None);
         assert!(read_entry(&dir, r"C:\B").unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The count behind the panel's "clear all" affordance: tracks writes and removals,
+    /// and a store that has never been written reads as `0` rather than an error.
+    #[test]
+    fn read_all_count_tracks_entries_and_missing_store() {
+        let dir = temp_dir("count");
+        assert_eq!(read_all_count(&dir).unwrap(), 0);
+        write_entry(&dir, r"C:\C1", &sample()).unwrap();
+        write_entry(&dir, r"C:\C2", &sample()).unwrap();
+        assert_eq!(read_all_count(&dir).unwrap(), 2);
+        remove_entry(&dir, r"C:\C1").unwrap();
+        assert_eq!(read_all_count(&dir).unwrap(), 1);
+        assert_eq!(clear_entry(&dir).unwrap(), 0);
+        assert_eq!(read_all_count(&dir).unwrap(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

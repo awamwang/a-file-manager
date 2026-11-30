@@ -390,6 +390,7 @@ pub fn run() {
                     folder_view::folder_view_save,
                     folder_view::folder_view_load,
                     folder_view::folder_view_clear,
+                    folder_view::folder_view_count,
                     folder_view::folder_view_read_system,
                     folder_view::folder_view_probe_system,
                     shortcuts::shortcuts_overrides_get,

@@ -28,11 +28,24 @@ for (const cmd of [
   "folder_view::folder_view_save",
   "folder_view::folder_view_load",
   "folder_view::folder_view_clear",
+  "folder_view::folder_view_count",
   "folder_view::folder_view_read_system",
   "folder_view::folder_view_probe_system",
 ]) {
   assert.ok(lib.includes(cmd), `command not registered in invoke_handler: ${cmd}`);
 }
+
+// 1b. clear semantics: one path drops that entry, no path drops the whole store,
+// and the count command is what lets the UI state the blast radius first.
+const modSrc = read("src-tauri/src/folder_view/mod.rs");
+assert.ok(
+  /folder_view_clear\([\s\S]*?path: Option<String>[\s\S]*?None => clear_entry/.test(modSrc),
+  "folder_view_clear must treat an omitted path as clear-all",
+);
+assert.ok(
+  /fn folder_view_count[\s\S]*?read_all_count/.test(modSrc),
+  "folder_view_count must report the entry count",
+);
 
 // 2. frontend invoke literals + integration points
 const memory = read("src/state/folderViewMemory.ts");
@@ -40,12 +53,29 @@ for (const name of [
   "folder_view_load",
   "folder_view_save",
   "folder_view_clear",
+  "folder_view_count",
   "folder_view_read_system",
 ]) {
   assert.ok(memory.includes(`"${name}"`), `folderViewMemory.ts must invoke ${name}`);
 }
 assert.ok(memory.includes("export async function saveCurrentFolderView"));
 assert.ok(memory.includes("export async function applyFolderViewOnOpen"));
+// clear entry points: per-folder re-resolves so the effect is visible, clear-all does not
+assert.ok(memory.includes("export async function clearFolderView"));
+assert.ok(
+  memory.includes("export async function clearFolderViewForPath"),
+  "per-folder clear helper must exist so the panel can forget one folder",
+);
+assert.ok(
+  /clearFolderViewForPath[\s\S]*?await clearFolderView\(path\)[\s\S]*?applyFolderViewOnOpen\(path\)/.test(
+    memory,
+  ),
+  "forgetting a folder must re-resolve (system → global) instead of leaving a stale view",
+);
+assert.ok(
+  memory.includes("export async function countFolderViewMemory"),
+  "count helper must exist for the clear-all affordance",
+);
 // feature-2 fixture probe (dev-only, registered command)
 assert.ok(memory.includes('invoke("folder_view_probe_system"'), "probe command must be invoked from FE helper");
 assert.ok(memory.includes("export async function probeSystemView"));
@@ -113,6 +143,38 @@ assert.ok(
 assert.ok(bags.includes("pub(crate) fn decode_col_info"), "Windows ColInfo decoder must exist");
 assert.ok(bags.includes("icon_size"), "the bag decoder must carry the icon size");
 assert.ok(bags.includes("column_widths"), "the bag decoder must carry the column widths");
+// Windows: the private layout is version-gated — an unreadable or too-old build must
+// stay silent instead of mislabelling a folder, while newer builds keep working.
+assert.ok(
+  /pub\(crate\) const SHELL_BAGS_MIN_BUILD: u32 = (\d+);/.exec(bags)?.[1] &&
+    bags.includes("pub(crate) fn shell_bags_decode_allowed(build: Option<u32>) -> bool"),
+  "Shell Bags decode must be gated on the Windows build",
+);
+const readWinView = bags.slice(
+  bags.indexOf("pub(crate) fn read_system_view(path: &str) -> Option<FolderView> {"),
+  bags.indexOf("#[cfg(not(windows))]"),
+);
+assert.ok(
+  readWinView.includes("windows_build()") &&
+    readWinView.includes("!shell_bags_decode_allowed(build)") &&
+    readWinView.indexOf("shell_bags_decode_allowed") < readWinView.indexOf("win::read_system_view"),
+  "the live read path must consult the gate BEFORE decoding",
+);
+assert.ok(
+  bags.includes("HKEY_LOCAL_MACHINE") &&
+    bags.includes("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion") &&
+    bags.includes("CurrentBuildNumber"),
+  "the build must be read from HKLM CurrentVersion\\CurrentBuildNumber",
+);
+const probeSrc = read("src-tauri/src/folder_view/probe.rs");
+assert.ok(
+  !probeSrc.includes("decoders_ready: cfg!(target_os = \"macos\"),"),
+  "probe must not claim Windows decoders are missing now that they landed",
+);
+assert.ok(
+  probeSrc.includes("shell_bags::decode_enabled()"),
+  "probe must report the live gate state for diagnostics",
+);
 const dsStore = read("src-tauri/src/folder_view/system.rs");
 assert.ok(dsStore.includes("columns_from_plist"), "macOS column layout decoder must exist");
 assert.ok(dsStore.includes("column_widths"), "macOS decoder must carry the column widths");
@@ -335,6 +397,38 @@ assert.ok(
   panelFile.includes("saveCurrentFolderViewNow(props.path"),
   "panel save uses the shared action",
 );
+// memory affordances: forget-this-folder only when an entry exists, clear-all gated
+// behind a destructive confirm that names the count
+assert.ok(
+  panelFile.includes("props-view-clear-one") &&
+    panelFile.includes('disabled="clearingView || !hasStoredView"'),
+  "panel must offer per-folder forget, enabled only when an entry exists",
+);
+assert.ok(
+  panelFile.includes("props-view-clear-all") &&
+    panelFile.includes('disabled="clearingView || totalMemories === 0"'),
+  "panel must offer clear-all, disabled when nothing is remembered",
+);
+assert.ok(
+  panelFile.includes("clearAllStoredViews"),
+  "clear-all action must exist",
+);
+const clearAllBody = panelFile.slice(
+  panelFile.indexOf("async function clearAllStoredViews"),
+  panelFile.indexOf("/** Scroll the view-config section"),
+);
+assert.ok(
+  clearAllBody.includes("openConfirmDialog(") && clearAllBody.includes("danger: true"),
+  "clear-all must confirm through the shared dialog marked destructive",
+);
+assert.ok(
+  clearAllBody.includes("viewClearAllMessage") && clearAllBody.includes("count: totalMemories"),
+  "the confirmation must state how many folders it will drop",
+);
+assert.ok(
+  clearAllBody.includes("await clearFolderView()"),
+  "clear-all must call the store clear with no path",
+);
 
 // toolbar "view settings" button (shell → panel request channel)
 const shell = read("src/components/shell/AppShell.vue");
@@ -370,6 +464,14 @@ for (const id of LOCALES) {
     "viewSaved",
     "viewReset",
     "viewResetDone",
+    "viewClearOne",
+    "viewCleared",
+    "viewClearAll",
+    "viewClearAllTitle",
+    "viewClearAllMessage",
+    "viewClearAllConfirm",
+    "viewClearAllNote",
+    "viewClearAllDone",
     "viewIconSize",
     "viewIconSizeAuto",
     "viewColumns",
@@ -379,6 +481,13 @@ for (const id of LOCALES) {
     assert.ok(
       typeof doc.properties[key] === "string" && doc.properties[key].trim().length > 0,
       `${id}.properties.${key} missing`,
+    );
+  }
+  // the count is interpolated from code, so every locale must keep the placeholder
+  for (const key of ["viewClearAll", "viewClearAllMessage"]) {
+    assert.ok(
+      doc.properties[key].includes("{count}"),
+      `${id}.properties.${key} must keep the {count} placeholder`,
     );
   }
   assert.ok(

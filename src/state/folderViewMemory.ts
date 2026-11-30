@@ -115,6 +115,25 @@ export async function clearFolderView(path?: string): Promise<number> {
   return await invoke<number>("folder_view_clear", { path: path ?? null });
 }
 
+/** How many folders are remembered (the "clear all" affordance). Fails open to 0. */
+export async function countFolderViewMemory(): Promise<number> {
+  try {
+    return await invoke<number>("folder_view_count", {});
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Forget `path` and immediately re-resolve what the folder should look like without
+ * its memory entry (system → global). Used by the panel's per-folder clear action so
+ * the effect is visible instead of leaving a now-stale view on screen.
+ */
+export async function clearFolderViewForPath(path: string): Promise<void> {
+  await clearFolderView(path);
+  await applyFolderViewOnOpen(path);
+}
+
 /**
  * ADR 0033 feature 2 — DEV/diagnostic fixture capture. Not used on the navigation path.
  * Run from the dev console against a folder whose view you configured in Finder/Explorer

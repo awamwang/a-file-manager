@@ -103,17 +103,25 @@ fn probe_ds_store(path: &str) -> Option<DsStoreProbe> {
 /// re-exported from a submodule via `pub use` would not resolve.
 pub(crate) fn probe_system_view(path: String) -> SystemProbe {
     let mut notes = vec![
-        "Feature 2: macOS .DS_Store decoding is fixture-validated in \
-         folder_view::system::parse_ds_store. Windows Shell Bags decoding is deferred; \
-         capture raw bytes here before implementing it."
+        "Feature 2 is strictly read-only. macOS .DS_Store decoding is fixture-validated in \
+         folder_view::system::parse_ds_store; Windows Shell Bags decoding in \
+         folder_view::shell_bags (layout captured from a live host)."
             .to_string(),
     ];
     if cfg!(windows) {
+        notes.push(format!(
+            "Windows: Shell Bags decode is version-gated (min build {}, fixtures captured on \
+             build {}). This host: {}. A folder with no stored Explorer view, or a gated-off \
+             host, returns no system view and falls back to the global setting.",
+            crate::folder_view::shell_bags::SHELL_BAGS_MIN_BUILD,
+            crate::folder_view::shell_bags::SHELL_BAGS_VERIFIED_BUILD,
+            crate::folder_view::shell_bags::gate_status_text(),
+        ));
         notes.push(
-            "Windows: the authoritative per-folder view is in Shell Bags, not desktop.ini. \
-             TODO: walk HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags \
-             + BagMRU to find this folder's bag id, then dump that bag's Mode/LogicalViewMode/IconSize/Sort/ColInfo \
-             bytes. desktop.ini [ViewState] above is the folder-local hint when present."
+            "Windows: the authoritative per-folder view lives in Shell Bags \
+             (HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\Bags \
+             + BagMRU, Shell family only — not ComDlg32, which is the file dialog's view). \
+             desktop.ini [ViewState] above is only the folder-local hint."
                 .to_string(),
         );
     }
@@ -127,7 +135,8 @@ pub(crate) fn probe_system_view(path: String) -> SystemProbe {
     }
     SystemProbe {
         platform: std::env::consts::OS.to_string(),
-        decoders_ready: cfg!(target_os = "macos"),
+        decoders_ready: cfg!(target_os = "macos")
+            || crate::folder_view::shell_bags::decode_enabled(),
         desktop_ini: Some(probe_desktop_ini(&path)),
         ds_store: probe_ds_store(&path),
         notes,

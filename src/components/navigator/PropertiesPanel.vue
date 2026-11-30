@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import FluentIcon from "../icons/FluentIcon.vue";
 import CopyableFieldValue from "../common/CopyableFieldValue.vue";
 import { toastSuccess } from "../../state/toast";
+import { openConfirmDialog } from "../../state/confirmDialog";
 import { newNavigatorTab, type NavigatorEntry } from "../../state/navigatorBrowse.ts";
 import {
   isVirtualEntryPath,
@@ -36,7 +37,14 @@ import {
   NAVIGATOR_SORT_COLUMNS,
   sortColumnLabelKey,
 } from "../../state/navigatorSort.ts";
-import { saveCurrentFolderViewNow, saveFolderView } from "../../state/folderViewMemory.ts";
+import {
+  saveCurrentFolderViewNow,
+  saveFolderView,
+  clearFolderView,
+  clearFolderViewForPath,
+  loadFolderViewMemory,
+  countFolderViewMemory,
+} from "../../state/folderViewMemory.ts";
 import {
   folderViewReset,
   globalViewFromValues,
@@ -425,6 +433,72 @@ async function resetView() {
   }
 }
 
+/**
+ * Memory affordances for the view section: whether THIS folder has a saved entry
+ * (so "forget this folder" is offered only when it does something) and how many
+ * folders the store holds in total (so "clear all" can state its blast radius).
+ */
+const hasStoredView = ref(false);
+const totalMemories = ref(0);
+const clearingView = ref(false);
+
+async function refreshMemoryState(): Promise<void> {
+  if (!props.path || !showViewConfig.value) {
+    hasStoredView.value = false;
+    return;
+  }
+  const [entry, total] = await Promise.all([
+    loadFolderViewMemory(props.path),
+    countFolderViewMemory(),
+  ]);
+  hasStoredView.value = entry !== null;
+  totalMemories.value = total;
+}
+
+/** Forget this folder's saved view; the folder falls back to system / global. */
+async function clearStoredView(): Promise<void> {
+  if (!props.path) return;
+  clearingView.value = true;
+  error.value = null;
+  try {
+    await clearFolderViewForPath(props.path);
+    hasStoredView.value = false;
+    toastSuccess(t("properties.viewCleared"));
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    clearingView.value = false;
+  }
+}
+
+/**
+ * Danger action: drop EVERY remembered folder. Confirmed first and the confirm
+ * names the count, because unlike "reset" this leaves no entry behind.
+ */
+async function clearAllStoredViews(): Promise<void> {
+  const { confirmed } = await openConfirmDialog({
+    title: t("properties.viewClearAllTitle"),
+    message: t("properties.viewClearAllMessage", { count: totalMemories.value }),
+    note: t("properties.viewClearAllNote"),
+    confirmLabel: t("properties.viewClearAllConfirm"),
+    cancelLabel: t("common.cancel"),
+    danger: true,
+  });
+  if (!confirmed) return;
+  clearingView.value = true;
+  error.value = null;
+  try {
+    await clearFolderView();
+    hasStoredView.value = false;
+    totalMemories.value = 0;
+    toastSuccess(t("properties.viewClearAllDone"));
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    clearingView.value = false;
+  }
+}
+
 /** Scroll the view-config section into view and focus it (toolbar request). */
 const viewSectionEl = ref<HTMLElement | null>(null);
 
@@ -493,6 +567,9 @@ watch(
     if (!open) return;
     loadPropertiesPaneWidth();
     await load();
+    // Memory affordances depend on the stat (only real folders have a view entry),
+    // so they refresh after the stat lands and never delay the reveal.
+    void refreshMemoryState();
     // The toolbar request asks for the view-config section specifically; a
     // plain open (Alt+Enter / right click) must not scroll away from the top.
     if (props.section === "view") {
@@ -786,6 +863,28 @@ watch(
                 @click="saveView"
               >
                 {{ savingView ? t("common.loading") : t("properties.viewSave") }}
+              </button>
+            </div>
+
+            <!-- Memory is deleted, unlike Reset (which keeps an entry), so it gets its
+                 own row: per-folder is offered only when an entry exists, and clearing
+                 everything states how many folders it will drop. -->
+            <div class="props-view-memory">
+              <button
+                type="button"
+                class="fluent-control props-view-clear-one"
+                :disabled="clearingView || !hasStoredView"
+                @click="clearStoredView"
+              >
+                {{ t("properties.viewClearOne") }}
+              </button>
+              <button
+                type="button"
+                class="fluent-control props-view-clear-all"
+                :disabled="clearingView || totalMemories === 0"
+                @click="clearAllStoredViews"
+              >
+                {{ t("properties.viewClearAll", { count: totalMemories }) }}
               </button>
             </div>
           </section>
@@ -1095,5 +1194,22 @@ watch(
 
 .props-view-save {
   flex: 1 1 auto;
+}
+
+/* Memory deletion sits below the save pair, divided off and quieter. "Clear all"
+   is tinted with the danger token because it drops every entry at once. */
+.props-view-memory {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fluent-space-sm);
+  padding-top: var(--fluent-space-sm);
+  border-top: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+}
+.props-view-clear-one,
+.props-view-clear-all {
+  flex: 1 1 auto;
+}
+.props-view-clear-all {
+  color: var(--fluent-color-status-danger);
 }
 </style>
