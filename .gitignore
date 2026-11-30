@@ -53,3 +53,6 @@ publish-check-report.json
 
 # MSIX 本地打包中间产物（含唯一 staging / verify 目录）
 /build/msix/
+
+# 本地发布密钥（token 明文，绝不入库；模板 release-secrets.example.env 仍跟踪）
+scripts/release-secrets.env

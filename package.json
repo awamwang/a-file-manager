@@ -19,6 +19,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "sync-version": "node scripts/sync-version.mjs",
+    "secrets:sync": "node scripts/setup-release-secrets.mjs",
     "prepare-release": "node scripts/prepare-release.mjs",
     "package:feature-packs": "node scripts/package-feature-packs.mjs",
     "package:winget": "node scripts/package-winget.mjs",
