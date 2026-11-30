@@ -36,7 +36,11 @@ const between = (from, to) => {
 };
 const sharedJob = between("  build-pack-feed:\n", "  build-pack-feed-intel:");
 const intelJob = between("  build-pack-feed-intel:\n", "  merge-pack-feed:");
-const mergeJob = between("  merge-pack-feed:\n", "  finalize:");
+// 右界必须是 merge 之后的那个 job，不是 finalize：merge 与 finalize 之间还排着若干
+// 通道同步 / 镜像推送 job，它们各自带 `if: always()`；按 finalize 切会把别人的条件算进
+// merge 的正文，于是这条断言永远失败、且失败原因与 merge 无关。新增 job 时把右界钉在
+// merge 之后的第一个 job 上，不要钉在 finalize 上。
+const mergeJob = between("  merge-pack-feed:\n", "  sync-release-channel-manifest:");
 
 assert.ok(sharedJob.includes("os: macos-latest"), "Apple Silicon runner present");
 assert.ok(sharedJob.includes("platform: macos-aarch64"), "aarch64 feed key present");

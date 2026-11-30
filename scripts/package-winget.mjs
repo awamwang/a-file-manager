@@ -3,6 +3,7 @@
  * 生成 winget 社区源（microsoft/winget-pkgs）清单并给出提交指引（ADR 0032）。
  *
  * 用法：npm run package:winget [-- --version 0.4.0] [--dry-run] [--release-date 2026-12-01]
+ *                              [--sha256 <64hex>]  # CI 复用 Release 资产摘要，免下载安装器
  *
  * 约定：
  *   - 只发布**主线版** Windows NSIS 安装器（A.File.Manager_${ver}_x64-setup.exe，
@@ -188,6 +189,7 @@ function parseArgs(argv) {
     if (a === "--dry-run") out.dryRun = true;
     else if (a === "--version") out.version = argv[++i];
     else if (a === "--release-date") out.releaseDate = argv[++i];
+    else if (a === "--sha256") out.sha256 = argv[++i];
     else if (a === "--out") out.out = argv[++i];
     else throw new Error(`未知参数: ${a}`);
   }
@@ -207,7 +209,14 @@ async function main() {
   const manifestDirRel = join(manifestRelativeDir(WINGET_PACKAGE_IDENTIFIER), version);
 
   let sha;
-  if (args.dryRun) {
+  if (args.sha256) {
+    const provided = String(args.sha256).toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(provided)) {
+      throw new Error(`--sha256 必须是 64 位十六进制: ${args.sha256}`);
+    }
+    sha = provided;
+    console.log(`使用 Release 资产摘要：${sha}`);
+  } else if (args.dryRun) {
     console.log(`[dry-run] 跳过下载：${installerUrl(version)}`);
     sha = "0".repeat(64); // 占位，仅用于本地预览，不落盘
   } else {

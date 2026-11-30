@@ -974,8 +974,184 @@ jobs:
           echo "已镜像到 s3://${OSS_BUCKET}/${PREFIX}"
           echo "注：启用回落时，把 AFM feed 的 fallbackManifestUrl 与 OSS 主机 allowHost 配到该镜像地址。"
 
+  # 把新版本写回 packaging/release-channels.json（awam-software 站点产品 JSON 的单一事实源）。
+  # 只有 publish=true 的最终版才写，避免草稿/预发布把站点下载卡指向不存在的版本。
+  sync-release-channel-manifest:
+    needs: [prepare, build-app, build-app-macos]
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Resolve release date
+        id: release_meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          published="$(gh api "repos/${{ github.repository }}/releases/tags/${TAG}" --jq '.published_at // .created_at')"
+          echo "published_at=${published}" >> "$GITHUB_OUTPUT"
+
+      - name: Update packaging/release-channels.json
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PUBLISHED_AT: ${{ steps.release_meta.outputs.published_at }}
+        shell: bash
+        run: node scripts/sync-release-channels.mjs --version "$VERSION" --published-at "$PUBLISHED_AT"
+
+      - name: Commit back to master
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- packaging/release-channels.json; then
+            echo "release-channels.json 无变更"
+            exit 0
+          fi
+          API="repos/${{ github.repository }}/contents/packaging/release-channels.json"
+          SHA="$(gh api "${API}?ref=master" --jq .sha)"
+          CONTENT="$(base64 < packaging/release-channels.json | tr -d '\n')"
+          gh api --method PUT "$API" \
+            -f message="chore(release): register ${VERSION} in release channels" \
+            -f content="$CONTENT" \
+            -f sha="$SHA" \
+            -f branch=master
+          echo "已把 ${VERSION} 写入 master 的 release-channels.json"
+
+  # 自建 Scoop bucket：清单固定版本与 hash，必须随发版推送；否则 scoop update 永远停在旧版。
+  publish-scoop-bucket:
+    needs: [prepare, build-app]
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Read NSIS checksum
+        id: digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="repos/${{ github.repository }}/releases/tags/${TAG}"
+          name="A.File.Manager_${VERSION}_x64-setup.exe"
+          digest="$(gh api "$API" --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Missing sha256 digest for ${name}" >&2
+            exit 1
+          fi
+          echo "sha256=${digest#sha256:}" >> "$GITHUB_OUTPUT"
+
+      - name: Render Scoop manifest
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ steps.digest.outputs.sha256 }}
+        shell: bash
+        run: node scripts/package-scoop.mjs --version "$VERSION" --sha256 "$SHA"
+
+      - name: Push to awamwang/scoop-bucket
+        env:
+          GH_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN || secrets.HOMEBREW_TAP_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="repos/awamwang/scoop-bucket/contents/bucket/a-file-manager.json"
+          SHA="$(gh api "${API}?ref=master" --jq .sha 2>/dev/null || true)"
+          CONTENT="$(base64 < dist/release/scoop/a-file-manager.json | tr -d '\n')"
+          if [ -n "$SHA" ]; then
+            gh api --method PUT "$API" \
+              -f message="chore(scoop): update a-file-manager to ${VERSION}" \
+              -f content="$CONTENT" \
+              -f sha="$SHA" \
+              -f branch=master
+          else
+            gh api --method PUT "$API" \
+              -f message="chore(scoop): add a-file-manager ${VERSION}" \
+              -f content="$CONTENT" \
+              -f branch=master
+          fi
+          echo "Scoop bucket 已更新到 ${VERSION}"
+
+  # winget 社区源：清单自动生成并上传 artifact；配置 WINGET_PAT 后自动开 PR（公开行为， opt-in）。
+  prepare-winget-manifests:
+    needs: [prepare, build-app]
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      pr_url: ${{ steps.publish_pr.outputs.pr_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Read NSIS checksum
+        id: digest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="repos/${{ github.repository }}/releases/tags/${TAG}"
+          name="A.File.Manager_${VERSION}_x64-setup.exe"
+          digest="$(gh api "$API" --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "Missing sha256 digest for ${name}" >&2
+            exit 1
+          fi
+          echo "sha256=${digest#sha256:}" >> "$GITHUB_OUTPUT"
+
+      - name: Generate winget manifests
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ steps.digest.outputs.sha256 }}
+        shell: bash
+        run: node scripts/package-winget.mjs --version "$VERSION" --sha256 "$SHA"
+
+      - name: Publish PR (only when WINGET_PAT is configured)
+        id: publish_pr
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_PAT }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          SHA: ${{ steps.digest.outputs.sha256 }}
+        shell: bash
+        run: node scripts/publish-winget-pr.mjs --version "$VERSION" --sha256 "$SHA"
+
+      - name: Upload manifests
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-${{ needs.prepare.outputs.version }}
+          path: dist/winget/**
+
   finalize:
-    needs: [prepare, build-app, build-app-macos, publish-homebrew-tap, build-feature-packs, build-pack-feed, build-pack-feed-intel, merge-pack-feed]
+    needs: [prepare, build-app, build-app-macos, publish-homebrew-tap, publish-scoop-bucket, prepare-winget-manifests, sync-release-channel-manifest, build-feature-packs, build-pack-feed, build-pack-feed-intel, merge-pack-feed]
     if: always() && needs.prepare.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -993,6 +1169,10 @@ jobs:
           echo "build-app=${{ needs.build-app.result }}"
           echo "build-app-macos=${{ needs.build-app-macos.result }}"
           echo "publish-homebrew-tap=${{ needs.publish-homebrew-tap.result }}"
+          echo "publish-scoop-bucket=${{ needs.publish-scoop-bucket.result }}"
+          echo "prepare-winget-manifests=${{ needs.prepare-winget-manifests.result }}"
+          echo "sync-release-channel-manifest=${{ needs.sync-release-channel-manifest.result }}"
+          echo "winget-pr=${{ needs.prepare-winget-manifests.outputs.pr_url || '（未配置 WINGET_PAT，走 artifact）' }}"
           echo "build-feature-packs=${{ needs.build-feature-packs.result }}"
           echo "build-pack-feed=${{ needs.build-pack-feed.result }}"
           echo "build-pack-feed-intel=${{ needs.build-pack-feed-intel.result }}"
@@ -1000,6 +1180,9 @@ jobs:
           app="${{ needs.build-app.result }}"
           mac="${{ needs.build-app-macos.result }}"
           tap="${{ needs.publish-homebrew-tap.result }}"
+          scoop="${{ needs.publish-scoop-bucket.result }}"
+          winget="${{ needs.prepare-winget-manifests.result }}"
+          channels="${{ needs.sync-release-channel-manifest.result }}"
           fp="${{ needs.build-feature-packs.result }}"
           feed_build="${{ needs.build-pack-feed.result }}"
           feed_intel="${{ needs.build-pack-feed-intel.result }}"
@@ -1007,11 +1190,17 @@ jobs:
           ok_app=false
           ok_mac=false
           ok_tap=false
+          ok_scoop=false
+          ok_winget=false
+          ok_channels=false
           ok_fp=false
           ok_feed=false
           [[ "$app" == "success" || "$app" == "skipped" ]] && ok_app=true
           [[ "$mac" == "success" || "$mac" == "skipped" ]] && ok_mac=true
           [[ "$tap" == "success" || "$tap" == "skipped" ]] && ok_tap=true
+          [[ "$scoop" == "success" || "$scoop" == "skipped" ]] && ok_scoop=true
+          [[ "$winget" == "success" || "$winget" == "skipped" ]] && ok_winget=true
+          [[ "$channels" == "success" || "$channels" == "skipped" ]] && ok_channels=true
           [[ "$fp" == "success" || "$fp" == "skipped" ]] && ok_fp=true
           # 三段 feed 链路都要健康：任一 build 失败时 merge 会被跳过，单看 merge
           # 会把「跳过」误判为正常并发布一个缺产物的 release。
@@ -1020,7 +1209,9 @@ jobs:
                ( "$feed_merge" == "success" || "$feed_merge" == "skipped" ) ]]; then
             ok_feed=true
           fi
-          if [ "$ok_app" != true ] || [ "$ok_mac" != true ] || [ "$ok_tap" != true ] || [ "$ok_fp" != true ] || [ "$ok_feed" != true ]; then
+          if [ "$ok_app" != true ] || [ "$ok_mac" != true ] || [ "$ok_tap" != true ] || \
+             [ "$ok_scoop" != true ] || [ "$ok_winget" != true ] || [ "$ok_channels" != true ] || \
+             [ "$ok_fp" != true ] || [ "$ok_feed" != true ]; then
             echo "One or more build jobs failed; leaving release as draft"
             exit 1
           fi
