@@ -201,17 +201,27 @@ export function sha256File(path) {
 /**
  * 用 minisign 签一个文件，返回签名文件内容。密码走 stdin（空口令也要给一个换行），
  * 避免把密钥口令写进命令行被进程列表看到。
+ *
+ * 可执行文件优先取 `AFM_MINISIGN_BIN`：CI 里 minisign 是现下的，靠 PATH 找不稳
+ * （Windows 上 GITHUB_PATH 写进去的目录要下一条命令才认，挑错架构时还会只报
+ * `spawnSync minisign UNKNOWN`，看不出根因）。
  */
-export function minisignSign(filePath, keyFile, trustedComment, password = "") {
+export function minisignSign(
+  filePath,
+  keyFile,
+  trustedComment,
+  password = "",
+  bin = process.env.AFM_MINISIGN_BIN || "minisign",
+) {
   const args = ["-S", "-s", keyFile, "-m", filePath];
   if (trustedComment) args.push("-t", trustedComment);
-  const r = spawnSync("minisign", args, {
+  const r = spawnSync(bin, args, {
     input: `${password}\n`,
     encoding: "utf8",
   });
   if (r.error) {
     throw new Error(
-      `调用 minisign 失败（${r.error.message}）：需要在本机/CI 安装 minisign 0.11+ 并置于 PATH`,
+      `调用 minisign 失败（${r.error.message}）：需要在本机/CI 安装 minisign 0.11+，或用 AFM_MINISIGN_BIN 指到可执行文件`,
     );
   }
   if (r.status !== 0) {
