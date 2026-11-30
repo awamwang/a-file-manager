@@ -571,7 +571,8 @@ jobs:
   # 这里从 Release 资产 digest 生成 Cask，装完用 postflight + system_command xattr 清隔离。
   publish-homebrew-tap:
     needs: [prepare, build-app-macos]
-    if: needs.prepare.outputs.want_ai == 'true'
+    # 预发布不进 tap：cask 只有一条 latest 线，`brew upgrade` 会把 beta 装给所有人。
+    if: needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -641,7 +642,8 @@ jobs:
 
   build-feature-packs:
     needs: prepare
-    if: needs.prepare.outputs.want_feature_pack == 'true'
+    # 预发布不出 Feature Pack：feed 是应用内一键装 pack 的地址，指向 beta 等于给所有人发 beta。
+    if: needs.prepare.outputs.want_feature_pack == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -679,7 +681,8 @@ jobs:
   # 说明：任一 job 失败时 finalize 会因「依赖未全部 success/skipped」而保留 draft，不会发布坏 release。
   build-pack-feed:
     needs: prepare
-    if: needs.prepare.outputs.want_feature_pack == 'true'
+    # 同上：预发布不出 feed。
+    if: needs.prepare.outputs.want_feature_pack == 'true' && needs.prepare.outputs.prerelease != 'true'
     # 三平台 sidecar 均为发布阻塞项：Windows + Apple Silicon 在本 job 矩阵，Intel 见
     # build-pack-feed-intel。任一平台失败就让 merge 跳过、finalize 保留 draft，绝不发布
     # 一份缺 Mac 产物的 manifest（否则 Mac 用户装到的 pack 只有清单、起不了后端）。
@@ -805,7 +808,8 @@ jobs:
   # build-pack-feed 同构。pack zip 平台无关，仍只由主 job 打一次。
   build-pack-feed-intel:
     needs: prepare
-    if: needs.prepare.outputs.want_feature_pack == 'true'
+    # 同上：预发布不出 feed。
+    if: needs.prepare.outputs.want_feature_pack == 'true' && needs.prepare.outputs.prerelease != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -892,7 +896,8 @@ jobs:
     needs: [prepare, build-pack-feed, build-pack-feed-intel]
     # needs 默认要求三个上游 job 全部 success：任一平台构建失败就不聚合、不发 manifest，
     # finalize 会把 release 留在 draft。缺平台的 manifest 比没有 manifest 更糟（Mac 安装是空壳）。
-    if: needs.prepare.outputs.want_feature_pack == 'true'
+    # 同上：预发布不出 feed。
+    if: needs.prepare.outputs.want_feature_pack == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
@@ -1032,9 +1037,10 @@ jobs:
           echo "已把 ${VERSION} 写入 master 的 release-channels.json"
 
   # 自建 Scoop bucket：清单固定版本与 hash，必须随发版推送；否则 scoop update 永远停在旧版。
+  # 预发布不推：bucket 只有一条 latest 线，`scoop update` 会把 beta 装给所有人。
   publish-scoop-bucket:
     needs: [prepare, build-app]
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true'
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
