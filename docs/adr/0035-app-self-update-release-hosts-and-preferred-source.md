@@ -68,8 +68,8 @@ Authenticode 代码签名**保持现状（可选、默认不签）**，不并入
 **必须一起改的**（否则升级"装上了但没生效"）：
 
 - 装之前要**主动停掉三个 sidecar**。它们落在 `{app_data}/feature-packs/` 而非安装目录，应用退出时也不 kill；下次启动 `reconcile_managed_on_startup` 探到"健康"就**附着**而不是重启——不停就会升级后继续跑旧后端。
-- 装之前要释放单实例锁（命名互斥量 `Local\com.a-file-manager.app.single`），装之后要由安装器拉起新实例。当前 `--relaunch` 白名单只放行 `--add-favorite` 与 perf-baseline，**需要扩**，否则拉起的新进程会被判成"第二个实例"直接退出。
-- Tauri NSIS 模板会在安装时弹「应用正在运行，是否结束进程」（`utils.nsh` 的 `CheckIfAppIsRunning`）。自更新必须先自行退出，让这条交互路径根本不发生；`/S` 下的真实行为仍需实测钉死。
+- 装之前要释放单实例锁（命名互斥量 `Local\com.a-file-manager.app.single`），装之后由安装器拉起新实例。**白名单不用扩**——查过生成出来的 `installer.nsi`：`/R` 执行的是 `nsis_tauri_utils::RunAsUser "$INSTDIR\AFM.exe" "$R0"`，`$R0` 取自 `/ARGS`，我们不传 `/ARGS`，所以拉起的是**裸 exe**（无参数），`launched_from_autostart` / `take_add_favorite_path` / `perf_baseline` 全不命中，`run()` 里那条"已有实例就退出"的分支自然不成立。
+- Tauri NSIS 模板的 `CheckIfAppIsRunning`（`utils.nsh`）在**静默模式不弹框**：`IfSilent` 直接走 RestartManager 强杀占用 exe 的进程，只有强杀失败才 `Abort`。也就是说即使我们自己还没退干净（spawn 安装器后到 `app.exit(0)` 之间那 250ms），静默安装也会替我们收尾；但仍然坚持"先自己退"，因为让安装器强杀可能撞上 WebView2 子进程尚未释放文件。
 
 **已知不可逆点**：
 
@@ -78,8 +78,9 @@ Authenticode 代码签名**保持现状（可选、默认不签）**，不并入
 **流水线**：
 
 - AFM 仓库新增 `scripts/gen-update-manifest.mjs`（生成清单 + 签名）与 OSS 同步 job；`release.yml` 在 finalize 之前完成，任一失败保持 draft。
-- `packaging/release-channels.json` 的 `oss` 通道由 CI 在本步成功后翻成 `live` 并回写 `ossObjectKey`——这正是它注释里预留的用法。
-- 一次性人工动作：生成 minisign 密钥对（私钥进 CI secret、公钥进仓库）、建 OSS 路径、部署一次 `download-api`（`--function-only`，别全量 `s deploy`，会冲掉 `api.awam.wang` 的证书配置）。
+- `packaging/release-channels.json` 的 `oss` 通道**不由 CI 自动翻 `live`**：那份文件是「官网上给人点的下载入口」的事实源，一次误翻等于把一个未经核对的下载入口挂到产品页上。改为一次性人工确认——跑通一次真实发布、核对站点镜像入口能下到包，再改 `status` 并给当版补 `ossObjectKey`。自更新链路不依赖这个字段（客户端自己有清单），所以晚翻不影响升级可用。
+- 一次性人工动作：生成 minisign 密钥对（私钥进 CI secret、公钥进仓库）、建 OSS 路径、部署一次 `download-api`（`--function-only`，别全量 `s deploy`，会冲掉 `api.awam.wang` 的证书配置）。**这三项已于 2026-11-30 完成**（密钥见附录；`download-api` 已部署并实测 `/updates/*` 各路由返回符合预期）。
+- 仍待人工的一步：等**第一次真实发布**跑完，核对 `api.awam.wang/updates/a-file-manager/latest.json` 能取到已签名的清单，再做一次端到端升级（老版本客户端升到新版本、装完能自启），然后才考虑翻 `release-channels.json` 的 `oss` 通道。
 
 **门禁**（按 ADR 0025）：
 

@@ -27,7 +27,7 @@
       "status": "disabled",
       "bucket": "awam-software",
       "pathPrefix": "releases/a-file-manager",
-      "reason": "Binaries not yet uploaded to the awam-software OSS bucket. Flip to live and add per-version ossObjectKey after pnpm release:upload."
+      "reason": "镜像产物由 release.yml 的 publish-oss-mirror job 自动上传（脚本 scripts/publish-oss-release.mjs，本地可用 npm run publish:oss 复现），站点侧直链走 https://api.awam.wang/updates/a-file-manager/download。翻成 live 是一次性人工确认：跑通一次真实发布后，核对站点下载页的镜像入口能下到包，再改 status 并给当版补 ossObjectKey。"
     },
     "winget": {
       "type": "package_manager",
