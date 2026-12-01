@@ -549,8 +549,16 @@ fn unavailable_message(probes: &[Probe]) -> String {
 }
 
 fn manifest_allow_hosts() -> Vec<String> {
-    // 只信这两个域名：清单与包都必须从这里来，别处的一律不 fetch。
-    vec!["github.com".to_string(), "api.awam.wang".to_string()]
+    // 清单与包只能从这些域名来，别处的一律不 fetch。
+    // - github.com：海外主源（清单 + 包）
+    // - api.awam.wang：国内源（清单 + 签名直链）
+    // - dl.awam.wang：EdgeOne 全球加速镜像（回源 GitHub Release，包体与官方逐字节一致，
+    //   仍受清单 sha256 约束）；不含中国大陆节点，仅作海外/备用下载，不参与清单择优。
+    vec![
+        "github.com".to_string(),
+        "api.awam.wang".to_string(),
+        "dl.awam.wang".to_string(),
+    ]
 }
 
 fn installer_file_name(url: &str) -> String {
@@ -922,6 +930,18 @@ qW4P3Wa5TqyXBBY+XKLUCTXy4deU3A+VQ+6usjGfIH7WPf2aP5h7GfZOQPGSnIXWJVfw9s7IawB9WH6R
         assert_eq!(host, "oss");
         assert_eq!(bytes, payload);
         assert_eq!(tried.len(), 2, "github 先试、失败后回落 oss");
+    }
+
+    #[test]
+    fn edgeone_download_host_is_allowed_but_lookalikes_are_not() {
+        use crate::managed_dependency::store::is_host_allowed;
+        let allow = manifest_allow_hosts();
+        assert!(is_host_allowed("https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0/a.exe", &allow).unwrap());
+        assert!(is_host_allowed("https://github.com/awamwang/a-file-manager/a.exe", &allow).unwrap());
+        assert!(is_host_allowed("https://api.awam.wang/updates/a-file-manager/a.exe", &allow).unwrap());
+        // 后缀伪装必须挡住：白名单是清单被篡改后的第二道防线。
+        assert!(!is_host_allowed("https://dl.awam.wang.evil.com/a.exe", &allow).unwrap());
+        assert!(!is_host_allowed("https://evil.com/?next=dl.awam.wang", &allow).unwrap());
     }
 
     #[test]

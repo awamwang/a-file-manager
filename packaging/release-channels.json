@@ -29,6 +29,13 @@
       "pathPrefix": "releases/a-file-manager",
       "reason": "镜像产物由 release.yml 的 publish-oss-mirror job 自动上传（脚本 scripts/publish-oss-release.mjs，本地可用 npm run publish:oss 复现），站点侧直链走 https://api.awam.wang/updates/a-file-manager/download。翻成 live 是一次性人工确认：跑通一次真实发布后，核对站点下载页的镜像入口能下到包，再改 status 并给当版补 ossObjectKey。"
     },
+    "edgeone": {
+      "type": "mirror",
+      "status": "live",
+      "label": "EdgeOne 全球加速镜像",
+      "releasesUrl": "https://dl.awam.wang/awamwang/a-file-manager/releases",
+      "note": "dl.awam.wang 以 CNAME 接入 EdgeOne，回源 GitHub Release 且回源 HOST=github.com，包体与 GitHub 逐字节一致；免费版全球可用区，作为 GitHub 之外的备用下载源。"
+    },
     "winget": {
       "type": "package_manager",
       "status": "pending",
@@ -70,6 +77,18 @@
               "label": "GitHub Release（主线版 / 精简版 / Feature Pack）",
               "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.5.0-beta.2",
               "primary": true
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（Windows 主线版安装器）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_x64-setup.exe",
+              "primary": false
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（Windows 精简版安装器）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_x64-lite-setup.exe",
+              "primary": false
             }
           ]
         },
@@ -81,6 +100,18 @@
               "label": "GitHub Release（Apple Silicon / Intel，含 .dmg 与 .app.zip）",
               "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.5.0-beta.2",
               "primary": true
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（macOS Apple Silicon .dmg）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_aarch64.dmg",
+              "primary": false
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（macOS Intel .dmg）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_x64.dmg",
+              "primary": false
             }
           ]
         }
@@ -99,6 +130,18 @@
               "label": "GitHub Release（主线版 / 精简版 / Feature Pack）",
               "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.4.0",
               "primary": true
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（Windows 主线版安装器）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_x64-setup.exe",
+              "primary": false
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（Windows 精简版安装器）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_x64-lite-setup.exe",
+              "primary": false
             }
           ]
         },
@@ -110,6 +153,18 @@
               "label": "GitHub Release（Apple Silicon / Intel，含 .dmg 与 .app.zip）",
               "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.4.0",
               "primary": true
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（macOS Apple Silicon .dmg）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_aarch64.dmg",
+              "primary": false
+            },
+            {
+              "type": "edgeone",
+              "label": "EdgeOne 全球加速（macOS Intel .dmg）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_x64.dmg",
+              "primary": false
             }
           ]
         }

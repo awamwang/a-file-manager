@@ -43,6 +43,8 @@ export const MANIFEST_SCHEMA = 1;
 export const GITHUB_RELEASE_BASE = "https://github.com/awamwang/a-file-manager/releases";
 export const DEFAULT_OSS_API = "https://api.awam.wang";
 export const OSS_PATH_PREFIX = "releases";
+/** EdgeOne 全球加速镜像域名（回源 GitHub Release，不含中国大陆节点）。见 ADR 0035 后续。 */
+export const EDGEONE_DOWNLOAD_HOST = "dl.awam.wang";
 
 /** 内部 flavor → 面向用户的清单键。主线版占官方 `platforms`，精简版在 `lite.platforms`。 */
 const FLAVOR_LAYOUT = { ai: "mainline", core: "lite" };
@@ -107,6 +109,16 @@ export function githubSourceUrl(releaseUrl, fileName) {
 }
 
 /**
+ * EdgeOne 源的取法：把 GitHub Release 的下载路径换到加速域名下。
+ * EdgeOne CNAME 接入、回源 HOST=github.com，所以路径与 GitHub 一字不差，
+ * 下载到的仍是同一份包（清单 sha256 原样约束）。不参与清单探测，只作下载兜底。
+ */
+export function edgeoneSourceUrl(releaseUrl, fileName) {
+  const gh = new URL(githubSourceUrl(releaseUrl, fileName));
+  return `https://${EDGEONE_DOWNLOAD_HOST}${gh.pathname}`;
+}
+
+/**
  * 组装清单。`files` 是已存在的资产（含 sha256/size），缺失的目标直接跳过——
  * 部分包重建（例如只出 Windows）时仍然能得到一个可用的清单。
  *
@@ -142,6 +154,12 @@ export function buildUpdateManifest(input) {
         sha256: file.sha256,
         size: file.size,
         objectKey: ossObjectKey(version, row.fileName),
+      },
+      {
+        host: "edgeone",
+        url: edgeoneSourceUrl(releaseUrl, row.fileName),
+        sha256: file.sha256,
+        size: file.size,
       },
     ];
 

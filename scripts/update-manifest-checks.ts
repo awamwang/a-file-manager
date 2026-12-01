@@ -12,6 +12,7 @@ import {
   assertAutoInstallTargets,
   buildUpdateManifest,
   channelForVersion,
+  edgeoneSourceUrl,
   expectedTargets,
   githubSourceUrl,
   ossObjectKey,
@@ -71,6 +72,11 @@ assert.equal(
   githubSourceUrl("https://github.com/o/r/releases/download/v0.4.0/", "A File.exe"),
   "https://github.com/o/r/releases/download/v0.4.0/A%20File.exe",
 );
+// EdgeOne 源：路径与 GitHub 一致、只换域名；中文/空格文件名沿用 GitHub 的编码
+assert.equal(
+  edgeoneSourceUrl("https://github.com/o/r/releases/download/v0.4.0/", "A File.exe"),
+  "https://dl.awam.wang/o/r/releases/download/v0.4.0/A%20File.exe",
+);
 
 // ── 组装：完整产物 → 主线 + 精简两套平台表 ──────────────────────
 const sha = (n: string) => n.repeat(64).slice(0, 64);
@@ -101,15 +107,20 @@ assert.deepEqual(Object.keys(manifest.lite.platforms).sort(), ["darwin-aarch64",
 
 const mainWin = manifest.platforms["windows-x86_64"];
 assert.equal(mainWin.signature, "SIG-ai");
-assert.equal(mainWin.sources.length, 2);
-assert.deepEqual(mainWin.sources.map((s: { host: string }) => s.host), ["github", "oss"]);
+assert.equal(mainWin.sources.length, 3);
+assert.deepEqual(mainWin.sources.map((s: { host: string }) => s.host), ["github", "oss", "edgeone"]);
 assert.equal(mainWin.url, mainWin.sources[0].url, "官方 url 字段应指向免费源（GitHub）");
 assert.equal(mainWin.sources[1].objectKey, key);
+assert.equal(
+  mainWin.sources[2].url,
+  "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_x64-setup.exe",
+  "EdgeOne 源路径须与 GitHub 逐字节对应（回源 HOST=github.com）",
+);
 assert.equal(mainWin.sources.every((s: { sha256: string }) => s.sha256 === mainWin.sha256), true);
 
 // macOS 只给链接：带 signature 会让人误以为能自动更新
 assert.equal("signature" in manifest.platforms["darwin-aarch64"], false);
-assert.equal(manifest.platforms["darwin-aarch64"].sources.length, 2);
+assert.equal(manifest.platforms["darwin-aarch64"].sources.length, 3);
 
 // 精简版身份独立：同一 target 下指向 -lite 包
 assert.equal(manifest.lite.platforms["windows-x86_64"].signature, "SIG-core");
