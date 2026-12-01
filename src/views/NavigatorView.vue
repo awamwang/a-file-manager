@@ -54,6 +54,7 @@ import {
   cancelShellIconRequests,
   clearShellIconQueue,
   hasShellIconCached,
+  isShellIconKnownThumbless,
   requestShellIcons,
   setShellIconPinnedPaths,
   shellIconCacheStatsForTests,
@@ -1473,7 +1474,10 @@ function contentThumbScreenCached(
     const entry = entries[i];
     if (!entry?.path || isProviderPath(entry.path)) continue;
     if (!entryWantsContentThumbnail(entry.kind, entry.path)) continue;
-    if (!hasShellIconCached(entry.path, size)) return false;
+    // G：已知无内容缩略图的项算「已结算」，否则一个永远取不到图的文件会把 cold 永久卡住。
+    if (!hasShellIconCached(entry.path, size) && !isShellIconKnownThumbless(entry.path, size)) {
+      return false;
+    }
   }
   return true;
 }

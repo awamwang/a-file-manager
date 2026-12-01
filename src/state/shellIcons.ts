@@ -74,6 +74,45 @@ const pendingApplies: Array<{ key: string; dataUrl: string }> = [];
 /** 诊断（仅 afm.perfProbe=1 时写）：连续拿不到 dataUrl 的路径计数，定位坏图 / 慢缩略图 handler（常见于视频）。 */
 const diagThumbFailCounts = new Map<string, number>();
 
+/**
+ * G：内容缩略图负缓存——`size|path` → 拉黑截止时间(ms)。
+ *
+ * 后端明确回答「该路径没有内容缩略图」（结果里有该项但 dataUrl 为空）时记下，TTL 内不再
+ * 排队。否则取不到图的条目会在**每次视口同步**（滚动中每帧）重新入队、重新发 IPC：
+ * flushQueue 是严格串行的，这些注定失败的请求长期霸占队列名额，把可见行的补齐往后推，
+ * 表现为「停滞很久后突然出来一批」。
+ *
+ * 只缓存「明确无缩略图」这一确定结论；整批 IPC 异常 / 返回里缺该路径属瞬时失败，
+ * 不拉黑（下一次同步照常重试）。目录内容变化由 TTL 兜底。
+ */
+const THUMB_MISS_TTL_MS = 120_000;
+const THUMB_MISS_MAX_ENTRIES = 4096;
+const thumblessUntil = new Map<string, number>();
+
+function noteThumbless(key: string): void {
+  if (thumblessUntil.size >= THUMB_MISS_MAX_ENTRIES) {
+    const now = Date.now();
+    for (const [k, expiresAt] of thumblessUntil) {
+      if (expiresAt <= now) thumblessUntil.delete(k);
+    }
+    if (thumblessUntil.size >= THUMB_MISS_MAX_ENTRIES) {
+      const oldest = thumblessUntil.keys().next();
+      if (!oldest.done) thumblessUntil.delete(oldest.value);
+    }
+  }
+  thumblessUntil.set(key, Date.now() + THUMB_MISS_TTL_MS);
+}
+
+function isThumblessCached(key: string): boolean {
+  const expiresAt = thumblessUntil.get(key);
+  if (expiresAt === undefined) return false;
+  if (expiresAt <= Date.now()) {
+    thumblessUntil.delete(key);
+    return false;
+  }
+  return true;
+}
+
 /** Thumbnail IPC is expensive (Shell handlers); keep batches small so cancel can bite. */
 const BATCH_ICON = 40;
 const BATCH_THUMB = 8;
@@ -342,6 +381,10 @@ async function flushQueue(): Promise<void> {
             const result = byPath.get(item.path);
             if (result?.dataUrl) {
               applyResult(item.path, size, result.dataUrl, gen, item.attempt);
+            } else if (preferThumbnail && result) {
+              // G：后端就该路径给了明确答复却没有缩略图 → 确定「无缩略图」，TTL 内不再重请。
+              // result 缺失（整批异常 / 返回缺项）属瞬时失败，故意不拉黑。
+              noteThumbless(key);
             }
             // 成功写入或空结果均结束本轮 attempt，允许离开后再进入时重新排队。
             if (attemptByKey.get(key) === item.attempt) settleKey(key);
@@ -469,6 +512,8 @@ export function requestShellIcon(
     touchKey(key);
     return;
   }
+  // G：TTL 内已知无内容缩略图，不再占用串行队列名额。
+  if (preferThumbnail && isThumblessCached(key)) return;
   const priority = options?.priority === true;
   if (pending.has(key)) {
     // 仍在排队/in-flight：保留 attempt。视口几何同步会重复请求同一窗，
@@ -524,6 +569,8 @@ export function requestShellIcons(
       touchKey(key);
       continue;
     }
+    // G：同 requestShellIcon——已知无内容缩略图的项不进优先窗，不抢串行 IPC 名额。
+    if (wantThumb && isThumblessCached(key)) continue;
     let attempt: number;
     if (pending.has(key)) {
       attempt = attemptByKey.get(key) ?? nextAttempt++;
@@ -558,6 +605,14 @@ export function iconUrlFor(path: string, size = 20): string | null {
  */
 export function hasShellIconCached(path: string, size = 20): boolean {
   return Boolean(iconByPath[cacheKey(path.trim(), size)]);
+}
+
+/**
+ * G：该路径是否已被判定「无内容缩略图」（TTL 内）。供视口同步把这类项视为已结算，
+ * 否则 C′ 的冷判定会被一个永远取不到图的文件永久卡在 cold，预取再也恢复不了。
+ */
+export function isShellIconKnownThumbless(path: string, size = 20): boolean {
+  return isThumblessCached(cacheKey(path.trim(), size));
 }
 
 /**
@@ -605,6 +660,16 @@ export function shellIconPutForTests(path: string, size: number, dataUrl: string
 /** Mark soft without queue cancel (unit tests). */
 export function shellIconMarkSoftForTests(path: string, size: number): void {
   markSoftKey(cacheKey(path, size));
+}
+
+/** Mark a path as known-thumbless without IPC (unit tests). */
+export function shellIconMarkThumblessForTests(path: string, size: number): void {
+  noteThumbless(cacheKey(path, size));
+}
+
+/** Clear the negative cache (unit tests). */
+export function shellIconResetThumblessForTests(): void {
+  thumblessUntil.clear();
 }
 
 /** Drop all cache entries (unit tests). */

@@ -9,6 +9,7 @@ import {
   SHELL_ICON_MAX_ENTRIES,
   SHELL_ICON_MAX_BYTES,
   iconUrlFor,
+  isShellIconKnownThumbless,
   requestShellIcons,
   cancelShellIconRequests,
   suspendQueuedContentThumbnails,
@@ -20,6 +21,8 @@ import {
   shellIconCacheStatsForTests,
   shellIconPutForTests,
   shellIconMarkSoftForTests,
+  shellIconMarkThumblessForTests,
+  shellIconResetThumblessForTests,
   shellIconClearCacheForTests,
 } from "../src/state/shellIcons.ts";
 
@@ -111,6 +114,32 @@ assert.ok(shellIconPendingHasForTests("/dir-1", 96));
 // Repeat pending request must not grow the queue (FIL-50 stable re-request).
 requestShellIcons([{ path: "/dir-1", preferThumbnail: false }], 96);
 assert.equal(shellIconQueueSizeForTests(), 1, "pending repeat does not duplicate queue entry");
+
+// --- G) Negative cache: a known-thumbless path must stop re-entering the queue ---
+// Without this, every viewport sync (one per animation frame while scrolling) re-queues
+// a file the shell cannot thumbnail and re-issues IPC, starving the strictly serial
+// flush pipeline — the "stall, then a burst" symptom.
+clearShellIconQueue();
+shellIconResetThumblessForTests();
+shellIconClearCacheForTests();
+
+shellIconMarkThumblessForTests("/no-thumb.mp4", 96);
+assert.ok(isShellIconKnownThumbless("/no-thumb.mp4", 96), "negative cache queryable");
+requestShellIcons([{ path: "/no-thumb.mp4", preferThumbnail: true }], 96);
+assert.equal(shellIconQueueSizeForTests(), 0, "known-thumbless content item not queued");
+assert.equal(shellIconPendingHasForTests("/no-thumb.mp4", 96), false, "no pending for it");
+
+// Fast channel (shell icon) is unaffected by a content-thumb negative mark…
+requestShellIcons([{ path: "/no-thumb.mp4", preferThumbnail: false }], 96);
+assert.equal(shellIconQueueSizeForTests(), 1, "fast channel still requested");
+// …and the negative cache is keyed per size.
+requestShellIcons([{ path: "/no-thumb.mp4", preferThumbnail: true }], 64);
+assert.equal(shellIconQueueSizeForTests(), 2, "negative cache is per size");
+
+// A cached (positive) path short-circuits before the negative cache: no queue growth.
+shellIconPutForTests("/warm.jpg", 96, "data:image/png;base64,AA");
+requestShellIcons([{ path: "/warm.jpg", preferThumbnail: true }], 96);
+assert.equal(shellIconQueueSizeForTests(), 2, "cache hit does not queue");
 
 // Clear timers so no stray flush fires invoke after the test exits.
 clearShellIconQueue();
