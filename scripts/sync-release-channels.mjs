@@ -39,20 +39,48 @@ function isPrerelease(version) {
   return /[-+]/.test(version);
 }
 
+/**
+ * 把模板里的下载源重写到新版本。
+ *
+ * 模板中不同源的 url 语义不同，不能一律替换成 tagUrl：
+ * - `github`：Release 页，指向新 tag；
+ * - `edgeone`：`dl.awam.wang` 回源直链，保留域名与文件名，只替换两处版本号；
+ * - `oss`：靠 `ossObjectKey` 定位，真实发布后由人工补充；模板里的旧 key 不能带到新版本。
+ */
+export function retargetDownloadSource(source, version, templateVersion, tagUrl) {
+  if (source.type === "edgeone" && source.url) {
+    return {
+      ...source,
+      url: source.url
+        .split(`/download/v${templateVersion}/`)
+        .join(`/download/v${version}/`)
+        .split(templateVersion)
+        .join(version),
+    };
+  }
+  if (source.type === "oss") {
+    const next = { ...source };
+    delete next.url;
+    delete next.ossObjectKey;
+    return next;
+  }
+  return { ...source, url: tagUrl };
+}
+
 function buildRelease(cfg, version, publishedAt) {
   const repoUrl = String(cfg.identity?.sourceRepoUrl || "https://github.com/awamwang/a-file-manager").replace(/\/$/, "");
   const tagUrl = `${repoUrl}/releases/tag/v${version}`;
   const template = cfg.releases?.find((r) => r.channel === "stable") ?? cfg.releases?.[0];
+  const templateVersion = template?.version ?? version;
   const assets = template?.assets ?? [
     { platform: "windows", downloadSources: [{ type: "github", url: tagUrl, primary: true }] },
     { platform: "macos", downloadSources: [{ type: "github", url: tagUrl, primary: true }] },
   ];
   const nextAssets = assets.map((asset) => ({
     ...asset,
-    downloadSources: (asset.downloadSources ?? []).map((source) => ({
-      ...source,
-      url: tagUrl,
-    })),
+    downloadSources: (asset.downloadSources ?? []).map((source) =>
+      retargetDownloadSource(source, version, templateVersion, tagUrl),
+    ),
   }));
   return {
     version,

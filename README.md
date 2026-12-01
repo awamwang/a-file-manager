@@ -45,7 +45,7 @@ AFM 是边写边讲做出来的：从第一个文件浏览器原型，到打包�
 
 ## 为什么选 AFM
 
-> 基于公开资料、截至 v0.4.0；如有出入欢迎 PR 修正。
+> 基于公开资料、截至 v0.5.0；如有出入欢迎 PR 修正。
 
 | 维度 | A File Manager | Windows 资源管理器 | Total Commander | Directory Opus |
 |---|---|---|---|---|

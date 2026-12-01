@@ -50,7 +50,7 @@ AFM is built in public. From the first file-browser prototype to packaging, sign
 
 ## Why AFM
 
-> Based on public information, as of v0.4.0; corrections via PR are welcome.
+> Based on public information, as of v0.5.0; corrections via PR are welcome.
 
 | Dimension | A File Manager | Windows Explorer | Total Commander | Directory Opus |
 |---|---|---|---|---|
