@@ -68,11 +68,9 @@ function installPerfDump(): void {
     const g = globalThis as unknown as Record<string, unknown>;
     g.__afmPerfDump = (): string => {
       const text = perfLines.join("\n");
-      try {
-        void navigator.clipboard?.writeText(text);
-      } catch {
-        // Clipboard may be unavailable in the webview; the console copy still works.
-      }
+      // 剪贴板可能不可用（webview 权限），失败只影响「顺手复制」；console 仍有全文。
+      // 必须接住 promise：writeText 的拒绝不走同步 try/catch。
+      void navigator.clipboard?.writeText(text)?.catch(() => {});
       console.info(
         `[AFM_perf] dump ${perfLines.length} lines (copied to clipboard):\n` + text,
       );
@@ -91,11 +89,6 @@ function recordPerfLine(line: string): void {
   perfLines.push(line);
   if (perfLines.length > MAX_PERF_LINES) perfLines.shift();
   installPerfDump();
-}
-
-/** Return the captured `[AFM_perf]` lines (also installed as `__afmPerfDump()`). */
-export function getPerfLines(): ReadonlyArray<string> {
-  return perfLines;
 }
 
 /** Instant mark (no duration). */

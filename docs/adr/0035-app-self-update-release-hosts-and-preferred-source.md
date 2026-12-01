@@ -2,7 +2,9 @@
 
 AFM 此前没有任何自更新能力：关于页只有一个指向 `releases/latest` 的外链，发版产物只有 GitHub Release 一处托管。本次决定给 AFM 本体加在线升级，并把"版本包放哪儿"一并定下来——因为升级能力一旦落地，Release Host 就从"给人点的下载页"变成了"程序每次启动都可能去取的依赖"，选错的代价从"点不动"升级成"升不了"。
 
-一句话结论：**清单与包体分离，包体双 Release Host（GitHub + 阿里云 OSS），客户端用实测优选源决定先取哪个；清单签名、包校验摘要；Windows 全自动，macOS 只提示。**
+一句话结论：**清单与包体分离，包体三 Release Host（GitHub + 阿里云 OSS + EdgeOne），客户端用实测优选源决定先取哪个；清单签名、包校验摘要；Windows 全自动，macOS 只提示。**
+
+> 2026-12-01 修订：新增第三个 Release Host（EdgeOne，`dl.awam.wang`）。原结论写的是"双 Release Host"，正文 §2 已同步；清单 `sources[]` 由此从两条变三条（见 §"清单结构"）。
 
 ## 1. 形态：复用 NSIS 全量包，不做差分
 
@@ -14,10 +16,15 @@ Windows 固有不提权的前提已经成立——NSIS 用默认 `currentUser` �
 
 **macOS 一期只做提示，不做应用内替换**：产物是 ad-hoc 签名（五个 `APPLE_*` secret 齐全才会真签名 + 公证），自动替换 `.app` 会立刻撞上 Gatekeeper 隔离。macOS 的升级路径仍是 Homebrew cask 与手动下载。
 
-## 2. 托管：两个 Release Host，清单与包体分离
+## 2. 托管：三个 Release Host，清单与包体分离
 
 - **GitHub Releases**：海外主源，0 成本，随发版自动就有。
 - **阿里云 OSS**（`awam-software` 桶，`releases/a-file-manager/{version}/`）：国内主源。包体保持私有，只经 `api.awam.wang` 的签名直链下发。
+- **EdgeOne**（`dl.awam.wang`，2026-12-01 加）：以 CNAME 接入 EdgeOne，**回源 GitHub Release 且回源 HOST=github.com**，包体与 GitHub 逐字节一致，因此 `sha256` 天然同源、不需要单独上传；作用是给 GitHub 直连不稳的网络一条全球可用区的备用路径。
+
+`dl.awam.wang` 这个域名**同时**出现在两个身份上：作为 Release Host 出现在清单 `sources[]`（`host: "edgeone"`），也作为站点上的**下载源**（`packaging/release-channels.json` 的 `downloadSources[]`）。两项身份指向同一回源，不代表"Release Host = 下载源"这条区分被取消（见 `docs/glossary-app-update.md`）——判据仍是"程序会不会直接去拉"。
+
+因为回源就是 GitHub Release，**历史版本也可以回填 EdgeOne 条目**：`release-channels.json` 里已发布的 `0.4.0` 也补了 `edgeone` 下载源，URL 照样解析（镜像按 GitHub 的 release 路径回源），不构成对已发布产物的改写。
 
 清单（update manifest）是新增物：由 **AFM 仓库**在发版时生成（只有它知道两个 flavor 的真实资产名与 SHA-256），同时挂两处——GitHub Release 资产 + OSS。
 
@@ -28,6 +35,8 @@ Windows 固有不提权的前提已经成立——NSIS 用默认 `currentUser` �
 ## 3. 选源：实测优先，判据是"免费的够快就用免费的"
 
 客户端拿两个清单地址，先试 GitHub（免费），**RTT ≤ ~1.2s 且 200** 就用它；超时或过慢才落 OSS。结果缓存 24h。这个判据同时满足两件事：海外用户天然落到 GitHub，国内用户天然落到 OSS；且有成本意识——能白嫖就不烧流量费。
+
+清单地址仍只有**两处**（GitHub + `api.awam.wang` 端点），第三 Host 不进清单源。择优逻辑对**包体源**一视同仁（`choose_host`：GitHub 够快就 GitHub，否则取可达源里最快的一条），`download_plan` 把优选源排首位、其余按清单顺序回落；因此 EdgeOne 的定位是"GitHub/OSS 都不理想时的兜底"，不是新增一个必须探测的入口。
 
 判据用**实测可达性**而不是用户地理位置标签：按 IP 归属猜"该用哪个源"猜不准（企业代理、跨境线路、移动网络都会失真），而"清单谁先回来"是真实可用的信号，不引入独立测速服务。
 
