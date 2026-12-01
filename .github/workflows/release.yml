@@ -1087,19 +1087,19 @@ jobs:
         run: |
           set -euo pipefail
           API="repos/awamwang/scoop-bucket/contents/bucket/a-file-manager.json"
-          SHA="$(gh api "${API}?ref=master" --jq .sha 2>/dev/null || true)"
+          SHA="$(gh api "${API}?ref=main" --jq .sha 2>/dev/null || true)"
           CONTENT="$(base64 < dist/release/scoop/a-file-manager.json | tr -d '\n')"
           if [ -n "$SHA" ]; then
             gh api --method PUT "$API" \
               -f message="chore(scoop): update a-file-manager to ${VERSION}" \
               -f content="$CONTENT" \
               -f sha="$SHA" \
-              -f branch=master
+              -f branch=main
           else
             gh api --method PUT "$API" \
               -f message="chore(scoop): add a-file-manager ${VERSION}" \
               -f content="$CONTENT" \
-              -f branch=master
+              -f branch=main
           fi
           echo "Scoop bucket 已更新到 ${VERSION}"
 

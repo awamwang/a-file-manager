@@ -58,8 +58,8 @@ assert.equal(
 );
 assert.equal(
   manifestRelativeDir(WINGET_PACKAGE_IDENTIFIER),
-  "a/Awam/AFileManager",
-  "winget-pkgs 目录布局：首字母小写独立成级",
+  "a/Awam/Awam.AFileManager",
+  "winget-pkgs 目录布局：manifests/<首字母>/<Publisher>/<完整 PackageIdentifier>",
 );
 assert.throws(() => assertPlainVersion("0.3.1-rc.6"), /预发布/, "winget 社区源拒绝预发布版本");
 assert.doesNotThrow(() => assertPlainVersion("0.4.0"));

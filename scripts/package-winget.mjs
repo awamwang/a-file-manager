@@ -13,7 +13,7 @@
  *   - 站点展示走 installMethods 命令卡而非 downloadSources（下载源专指文件直链）。
  *   - winget 社区源不接受预发布版本，version 必须是纯 x.y.z。
  *
- * 产出：dist/winget/manifests/a/Awam/AFileManager/${version}/ 下 4 个清单文件
+ * 产出：dist/winget/manifests/a/Awam/Awam.AFileManager/${version}/ 下 4 个清单文件
  * （version / installer / locale.en-US / locale.zh-CN）。提交 PR 到 winget-pkgs 由人工
  * 确认执行（不引入 bot / secret），步骤见脚本输出。
  */
@@ -45,13 +45,16 @@ export function installerUrl(version) {
   return `https://github.com/${AFM_REPO}/releases/download/v${version}/${wingetInstallerAssetName(version)}`;
 }
 
-/** winget-pkgs 仓库内清单目录（首字母小写独立成级）：Awam.AFileManager → a/Awam/AFileManager */
+/**
+ * winget-pkgs 仓库内清单目录：`manifests/<首字母小写>/<Publisher>/<完整 PackageIdentifier>`。
+ * Awam.AFileManager → a/Awam/Awam.AFileManager（Publisher 段不带命名空间，包目录带完整标识）。
+ */
 export function manifestRelativeDir(identifier) {
   const parts = String(identifier).split(".");
   if (parts.length < 2 || parts.some((p) => !p)) {
     throw new Error(`非法 PackageIdentifier: ${identifier}`);
   }
-  return [parts[0][0].toLowerCase(), ...parts].join("/");
+  return [parts[0][0].toLowerCase(), parts[0], identifier].join("/");
 }
 
 /** winget PackageVersion 只接受 x.y.z[.w]，不接受预发布后缀。 */
