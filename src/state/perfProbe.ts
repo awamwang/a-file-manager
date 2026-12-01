@@ -54,10 +54,56 @@ function resolveDetail(
   return detail;
 }
 
+// Dev capture ring buffer: mirrors `[AFM_perf]` console lines so a manual
+// reproduction can be dumped in one call. Bounded, and only ever written when
+// the switch is on, so release runs pay nothing.
+const MAX_PERF_LINES = 3000;
+const perfLines: string[] = [];
+let perfDumpInstalled = false;
+
+function installPerfDump(): void {
+  if (perfDumpInstalled) return;
+  perfDumpInstalled = true;
+  try {
+    const g = globalThis as unknown as Record<string, unknown>;
+    g.__afmPerfDump = (): string => {
+      const text = perfLines.join("\n");
+      try {
+        void navigator.clipboard?.writeText(text);
+      } catch {
+        // Clipboard may be unavailable in the webview; the console copy still works.
+      }
+      console.info(
+        `[AFM_perf] dump ${perfLines.length} lines (copied to clipboard):\n` + text,
+      );
+      return text;
+    };
+    g.__afmPerfClear = (): void => {
+      perfLines.length = 0;
+      console.info("[AFM_perf] cleared");
+    };
+  } catch {
+    // Non-browser host: skip the global, lines still accumulate for dump via import.
+  }
+}
+
+function recordPerfLine(line: string): void {
+  perfLines.push(line);
+  if (perfLines.length > MAX_PERF_LINES) perfLines.shift();
+  installPerfDump();
+}
+
+/** Return the captured `[AFM_perf]` lines (also installed as `__afmPerfDump()`). */
+export function getPerfLines(): ReadonlyArray<string> {
+  return perfLines;
+}
+
 /** Instant mark (no duration). */
 export function perfMark(name: string, detail?: PerfDetail): void {
   if (!enabled()) return;
-  console.info(`[AFM_perf] ${name}${formatDetail(detail)}`);
+  const line = `[AFM_perf] ${name}${formatDetail(detail)}`;
+  console.info(line);
+  recordPerfLine(line);
 }
 
 /**
@@ -94,7 +140,9 @@ export async function perfSpan<T>(
       });
     }
     if (enabled()) {
-      console.info(`[AFM_perf] ${name} ${ms}ms${formatDetail(resolveDetail(detail))}`);
+      const line = `[AFM_perf] ${name} ${ms}ms${formatDetail(resolveDetail(detail))}`;
+      console.info(line);
+      recordPerfLine(line);
     }
   }
 }
