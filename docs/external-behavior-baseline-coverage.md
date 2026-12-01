@@ -124,6 +124,7 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | 应用自更新更新清单（latest.json / latest-beta.json，ADR 0035） | STATIC · FE | `check-app-update.mjs` → `update-manifest-checks.ts` | 2026-11-30: 清单形状错了不会报错、只会让某些用户静默收不到升级，所以用假资产真执行钉住——flavor 命名反转（主线占素名 / 精简带 `-lite`）、`platforms` 与 `lite.platforms` 分层、每个包两条 `sources`（github 免费源在前，官方 `url` 取首个源）、macOS 条目不得带 `signature`、缺自装目标或缺签名必须显式失败。生成器与 OSS 上传器的 objectKey 与 `download-api` 的 key 前缀校验三处对齐由同一条断言串起来 |
 | 更新清单与安装包的 OSS 镜像上传 | FE + live rehearsal | `update-manifest-checks.ts`（V1 待签字符串与签名用独立公式复算）· 2026-11-30 对真实桶做过 PUT→HEAD(MD5/大小)→DELETE 闭环 | 自写 V1 签名而非调 ossutil：CI 里装一个版本会漂移的二进制更易坏。ETag 是大写 MD5，比较须大小写不敏感。`release.yml` 的 `publish-oss-mirror` 定义在 finalize 之前，且只在 `publish=true` 时推镜像（draft 资产对外 404，提前发清单等于告诉用户有新版本却给不出包） |
 
+| 发版版本号四源同步，`cargo --locked` 在干净 check-out 上不失败 | STATIC · FE | `check-version-sync.mjs` → `version-sync-checks.ts` | 2026-12-01：`sync-version.mjs` 现在同时写 package.json / tauri.conf.json / Cargo.toml / Cargo.lock 的根包条目（按 `[package] name` 定位、只改本包那行、保留 CRLF、幂等、lock 缺失跳过、结构不符显式抛错）；`prepare-release.mjs` 的 `git add` 把 lock 一起提交。Cargo.lock 漏同步时 `cargo build` 会自愈、本地看不出，只有 `--locked` 报 "cannot update the lock file"，症状与病因完全错开；实测修复前 `cargo metadata --locked --offline` exit=101，修复后 =0，`cargo check --locked --offline --lib` 通过。 |
 ## Navigation / shell places
 
 | Behavior | Layers | Gate / test | Notes |

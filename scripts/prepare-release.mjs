@@ -88,7 +88,15 @@ function main() {
   console.log(`已同步版本 → ${ver}（tag ${tag}${pre ? "，预发布" : ""}）`);
 
   if (doCommit) {
-    run("git", ["add", "package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml"]);
+    // Cargo.lock 必须一起进提交：它是 --locked 构建的比对基准，漏掉就等于把版本号漂移
+    // 藏进仓库，等某天带 --locked 构建时才炸。
+    run("git", [
+      "add",
+      "package.json",
+      "src-tauri/tauri.conf.json",
+      "src-tauri/Cargo.toml",
+      "src-tauri/Cargo.lock",
+    ]);
     // 允许空提交以外的 hook 失败直接抛错
     const staged = run("git", ["diff", "--cached", "--name-only"], { capture: true });
     if (!staged) {
