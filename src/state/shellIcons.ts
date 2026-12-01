@@ -31,8 +31,16 @@ export type ShellIconRequest = {
   preferThumbnail?: boolean;
 };
 
-/** Hard caps — extreme folders must not retain every decoded bitmap (AIA-279). */
-export const SHELL_ICON_MAX_ENTRIES = 512;
+/**
+ * Hard caps — extreme folders must not retain every decoded bitmap (AIA-279).
+ * `SHELL_ICON_MAX_BYTES` (below) is the real memory governor. At 96px a
+ * thumbnail is only ~17 KB, so the old 512-entry cap bound at ~8.5 MB — under
+ * 18% of the 48 MB byte budget — evicting ~3 screens in and forcing cold IPC
+ * re-requests when scrolling back (the "row-by-row reload" symptom). 2048
+ * lets the cache actually approach the 48 MB ceiling; the byte budget still
+ * caps worst-case memory regardless of image size.
+ */
+export const SHELL_ICON_MAX_ENTRIES = 2048;
 /** Approximate UTF-16 / string weight of cached data URLs. */
 export const SHELL_ICON_MAX_BYTES = 48 * 1024 * 1024;
 

@@ -23,7 +23,7 @@ import {
   shellIconClearCacheForTests,
 } from "../src/state/shellIcons.ts";
 
-assert.equal(SHELL_ICON_MAX_ENTRIES, 512);
+assert.equal(SHELL_ICON_MAX_ENTRIES, 2048);
 assert.equal(SHELL_ICON_MAX_BYTES, 48 * 1024 * 1024);
 
 // --- 1) Entry cap: oldest entries evicted, cap holds ---
