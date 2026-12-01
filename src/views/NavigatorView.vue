@@ -146,17 +146,21 @@ import {
 } from "../state/listPlaceholders";
 import {
   computeListVirtualWindow,
-  computeThumbRequestWindow,
   computeVariableListVirtualWindow,
   estimateListColumns,
   resolveListRowHeightPx,
   scrollTopForIndex,
   scrollTopForVirtIndex,
   THUMB_REQUEST_CANCEL_OVERSCAN_ROWS,
-  THUMB_REQUEST_COLD_OVERSCAN_ROWS,
   THUMB_REQUEST_OVERSCAN_ROWS,
   type ListVirtualWindow,
 } from "../state/listVirtualWindow";
+import {
+  pathsLeavingWindow,
+  planThumbRequestSync,
+  strictThumbWindow,
+  thumbScreenSettled,
+} from "../state/thumbRequestPlan";
 import {
   buildGroupedGridLayout,
   buildGridRows,
@@ -1448,40 +1452,6 @@ let secondaryThumbPaths = new Set<string>();
 let primaryThumbRetainedPaths = new Set<string>();
 let secondaryThumbRetainedPaths = new Set<string>();
 
-function pathsLeavingWindow(prev: Set<string>, next: Iterable<string>): string[] {
-  const nextSet = next instanceof Set ? next : new Set(next);
-  const leaving: string[] = [];
-  for (const path of prev) {
-    if (!nextSet.has(path)) leaving.push(path);
-  }
-  return leaving;
-}
-
-/**
- * C′：严格可见屏（overscan=0 的窗）内的「内容缩略图」是否已全部命中缓存。
- * 只统计走慢通道（preferThumbnail）的本地媒体条目；非图标视图 / 无媒体条目直接
- * 视为 warm。据此决定冷生成期是否把请求窗超扫收到 0，让串行 COM 全给可见行。
- */
-function contentThumbScreenCached(
-  entries: { path: string; kind?: string }[],
-  start: number,
-  end: number,
-  size: number,
-  iconView: boolean,
-): boolean {
-  if (!iconView) return true;
-  for (let i = start; i < end; i += 1) {
-    const entry = entries[i];
-    if (!entry?.path || isProviderPath(entry.path)) continue;
-    if (!entryWantsContentThumbnail(entry.kind, entry.path)) continue;
-    // G：已知无内容缩略图的项算「已结算」，否则一个永远取不到图的文件会把 cold 永久卡住。
-    if (!hasShellIconCached(entry.path, size) && !isShellIconKnownThumbless(entry.path, size)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 function resetThumbRequestWindows() {
   primaryThumbPaths = new Set();
   secondaryThumbPaths = new Set();
@@ -1522,73 +1492,46 @@ function syncThumbRequestsForPane(
     columns,
     mode,
   };
-  // 请求窗（窄，overscan=THUMB_REQUEST_OVERSCAN_ROWS）：只对它发内容缩略图，控住甩动期 IPC 量。
-  // C′：冷生成期（严格可见屏内容缩略图未下满）把超扫收到 0，把串行 COM 吞吐全留给
-  // 可见行、消除「屏外超扫行抢管线 → 逐行扫描」；可见屏下满转 warm 后恢复超扫做预取。
-  // 取消窗（宽）不受此影响，warm 回滚保护（§4.3 / Fix1）保持不变。
+  // 请求窗/取消窗、C′ 冷期收窗、H 中心优先下发都在纯模块里
+  // （src/state/thumbRequestPlan.ts，契约见 scripts/check-thumb-request-plan.mjs）；
+  // 这里只提供几何与「可见屏是否已结算」的现状。
+  //   C′：冷生成期把超扫收到 0，串行 COM 吞吐全留给可见行，消除「逐行扫描」；结算后恢复超扫预取。
+  //   H：串行管线被慢文件堵住时先补齐用户正盯着的中间行，视觉收敛成由中心向外扩张的带状。
+  //  取消窗（宽）不受冷期影响，warm 回滚保护（§4.3 / Fix1）保持不变。
   const iconView = isIconView.value;
-  const strictWin = computeThumbRequestWindow({
-    ...windowBase,
-    overscanRows: THUMB_REQUEST_COLD_OVERSCAN_ROWS,
-  });
-  const coldStart = !contentThumbScreenCached(
+  const strictWin = strictThumbWindow(windowBase);
+  const coldStart = !thumbScreenSettled({
+    enabled: iconView,
     entries,
-    strictWin.startIndex,
-    strictWin.endIndex,
-    size,
-    iconView,
-  );
-  const win = coldStart
-    ? strictWin
-    : computeThumbRequestWindow({ ...windowBase, overscanRows: THUMB_REQUEST_OVERSCAN_ROWS });
-  // H：内容缩略图串行管线（一次一批在途、BATCH_THUMB=8）会被个别慢文件堵住（队头阻塞），
-  // 表现为「停滞很久后突然出来一批」。按「行距视口中心的距离」而不是自上而下下发，慢行
-  // 卡住时先补齐的是用户正盯着的中间行，视觉上收敛成由中心向外扩张的带状填充。
-  // 行内保持左→右（同一 rowDistance 按 index 升序），不拆散整行。
-  const firstVisibleRow = Math.floor(strictWin.startIndex / columns);
-  const lastVisibleRow = Math.max(
-    firstVisibleRow,
-    Math.floor(Math.max(0, strictWin.endIndex - 1) / columns),
-  );
-  const centerRow = (firstVisibleRow + lastVisibleRow) / 2;
-  const orderedRequests: {
-    rowDistance: number;
-    index: number;
-    entry: { path: string; kind?: string };
-  }[] = [];
-  for (let i = win.startIndex; i < win.endIndex; i += 1) {
-    const entry = entries[i];
-    if (!entry?.path) continue;
-    orderedRequests.push({
-      rowDistance: Math.abs(Math.floor(i / columns) - centerRow),
-      index: i,
-      entry,
-    });
-  }
-  orderedRequests.sort(
-    (a, b) => a.rowDistance - b.rowDistance || a.index - b.index,
-  );
-  const nextEntries: { path: string; kind?: string }[] = orderedRequests.map(
-    (item) => item.entry,
-  );
-  const nextSet = new Set(nextEntries.map((entry) => entry.path));
-  // 取消窗（宽，overscan=THUMB_REQUEST_CANCEL_OVERSCAN_ROWS）：只有真正离开这个更宽带才 cancel。
-  // 静止落点贴近行边界时，边缘行会在窄请求窗上/下沿反复进出；若以请求窗做 cancel，
-  // 这些行被反复 markSoft→字节预算淘汰→重进即冷启动重新 IPC，表现为「停在屏幕仍逐行反复重载」。
-  const keepWin = computeThumbRequestWindow({
-    ...windowBase,
-    overscanRows: THUMB_REQUEST_CANCEL_OVERSCAN_ROWS,
+    requestWindow: strictWin,
+    wantsContent: (entry) =>
+      !isProviderPath(entry.path) && entryWantsContentThumbnail(entry.kind, entry.path),
+    isCached: (entry) => hasShellIconCached(entry.path, size),
+    isKnownThumbless: (entry) => isShellIconKnownThumbless(entry.path, size),
   });
-  const retained = new Set<string>();
-  for (let i = keepWin.startIndex; i < keepWin.endIndex; i += 1) {
-    const entry = entries[i];
-    if (entry?.path) retained.add(entry.path);
-  }
-  const left = pathsLeavingWindow(previousRetained, retained);
+  const plan = planThumbRequestSync({
+    entries,
+    base: windowBase,
+    coldStart,
+    order: "center-first",
+    previousRetained,
+  });
   // 仅取消离开宽窗的排队/in-flight；请求窗 ⊂ 宽窗，边缘抖动不再触发 cancel。
-  if (left.length) cancelShellIconRequests(left, size);
-  probeThumbSync(pane, scrollTop, win, keepWin, left.length, entries.length, coldStart);
-  return { paths: nextSet, retained, entries: nextEntries };
+  if (plan.leavingPaths.length) cancelShellIconRequests(plan.leavingPaths, size);
+  probeThumbSync(
+    pane,
+    scrollTop,
+    plan.requestWindow,
+    plan.cancelWindow,
+    plan.leavingPaths.length,
+    entries.length,
+    coldStart,
+  );
+  return {
+    paths: plan.requestPaths,
+    retained: plan.retainedPaths,
+    entries: plan.orderedEntries,
+  };
 }
 
 let lastThumbSyncProbeKey = "";
