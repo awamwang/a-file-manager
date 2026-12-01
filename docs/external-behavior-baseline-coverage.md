@@ -162,6 +162,12 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | --- | --- | --- | --- |
 | 穿透视图：把当前目录的子文件夹摊平进同一列表，深度可调（ADR 0031） | STATIC · FE · CARGO | `check-navigator-drill.mjs` → `navigator-drill-checks.ts`（深度档位收敛、每窗格生效深度隔离、行数上限翻倍曲线、树内判定、排序键=根相对路径、写入落点=穿透根 真执行 + 六语言 i18n 针）；`navigator/drill.rs` 10 tests（深度 1/2 语义、深度 0 不遍历、相对层级、隐藏项、拒 awam://、limit 截断/回退/硬顶）；`migrate.rs` v17→v18 2 tests | 资源管理器的显示模式（左侧导航不变）；入口＝工具条「图标 + chevron」弹层（关闭 / 1…5 层），关闭语义与排序/视图/分组一致（外部点击 / Esc / 互斥）；穿透根与当前位置是两个概念，树内双击＝树内定位，走出树则自动关闭；生效深度按窗格隔离，徽标/勾选读本窗格实际深度；名称按根相对路径排，普通视图等价；新建/粘贴落点=穿透根；行数上限按请求可调（默认 2000 / 硬顶 20000），「加载更多」翻倍递增而非分页（排序在前端），访问预算随上限缩放（20000×2，硬顶 100000），超限时横幅区分「可加载更多」与「目录过大」并提供加载更多/重试；档位持久化（`core.navigatorDrillDepth`，v18），开关会话级 |
 
+## Navigator view (row hover tip)
+
+| Behavior | Layers | Gate / test | Notes |
+| --- | --- | --- | --- |
+| 浮动悬停提示首行必须是条目全名（含扩展名），其后保留 类型/大小/修改时间 行；Discovery / Providers 列表行的悬停提示同样首行全名 | STATIC | `check-entry-hover-title.mjs`（NavigatorView `entryHoverTitle`：首行 `entry.name` 必须排在 kind 行之前 + 原 AIA-167 大小/时间/目录省略大小针；DiscoveryView `hitHoverTitle`、ProvidersView `entryHoverTitle`：全名针 + `:title` 绑定针 + 负针禁止 kind-only `:title` 绑定回归） | 2026-12-01：AIA-167 原行为首行只有「文件夹/文件」类型词，长名截断时悬停看不出全名；现对齐资源管理器——名称打头。目录条目同样首行全名；Discovery/Providers 无大小/时间字段，提示为「全名 + 类型」两行 |
+
 ## Navigator view (type filter)
 
 | Behavior | Layers | Gate / test | Notes |

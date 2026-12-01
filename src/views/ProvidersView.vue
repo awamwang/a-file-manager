@@ -196,6 +196,11 @@ function entrySecondary(entry: ProviderEntry): string {
   return entry.uri;
 }
 
+/** 浮动悬停提示首行必须是条目全名，不能只显示文件类型。 */
+function entryHoverTitle(entry: ProviderEntry): string {
+  return `${entry.name}\n${entry.isDir ? t("providers.folder") : t("providers.file")}`;
+}
+
 async function openEntry(entry: ProviderEntry) {
   if (entry.isDir) {
     void openInExplorer(entry.uri);
@@ -452,7 +457,7 @@ onUnmounted(() => {
         <span
           class="kind"
           :data-kind="entry.isDir ? 'dir' : 'file'"
-          :title="entry.isDir ? t('providers.folder') : t('providers.file')"
+          :title="entryHoverTitle(entry)"
         >
           <FluentIcon :name="entryKindIcon(entry.isDir)" size="md" />
         </span>

@@ -1855,9 +1855,10 @@ function formatModified(entry: NavigatorEntry): string {
   }
 }
 
-/** Native hover tip (Win Explorer–like): kind + size (files) + locale modified time. */
+/** Native hover tip (Win Explorer–like): full name first, then kind + size (files) + locale modified time. */
 function entryHoverTitle(entry: NavigatorEntry): string {
   const lines: string[] = [
+    entry.name,
     entry.kind === "dir" ? t("navigator.folder") : t("navigator.file"),
   ];
   // Folders: omit size (no listing child-count field today). Files: human size.

@@ -142,6 +142,11 @@ function hitIcon(hit: DiscoveryHit): string | null {
   return iconUrlFor(normalizeHitPath(hit.path));
 }
 
+/** 浮动悬停提示首行必须是条目全名，不能只显示文件类型。 */
+function hitHoverTitle(hit: DiscoveryHit): string {
+  return `${hit.name}\n${hit.isDir ? t("discovery.folder") : t("discovery.file")}`;
+}
+
 function onHitClick(hit: DiscoveryHit) {
   selectedPath.value = hit.path;
 }
@@ -442,7 +447,7 @@ onMounted(() => {
         <span
           class="kind"
           :data-kind="hit.isDir ? 'dir' : 'file'"
-          :title="hit.isDir ? t('discovery.folder') : t('discovery.file')"
+          :title="hitHoverTitle(hit)"
         >
           <img
             v-if="hitIcon(hit)"
