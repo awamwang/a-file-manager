@@ -17,9 +17,17 @@ export const LIST_VIRTUALIZE_MIN_ENTRIES = 80;
 export const LIST_VIRTUAL_OVERSCAN_ROWS = 8;
 /**
  * 缩略图请求相对可视行的额外行数（按行高换算，而非固定 px）。
- * 过小会导致滚动手感冷；过大则慢速外部缩略图器时取消粒度变差。
+ * 过小时滚动手感冷、过大则慢速外部缩略图器时取消粒度变差。
  */
 export const THUMB_REQUEST_OVERSCAN_ROWS = 1;
+/**
+ * 冷生成期（当前严格可见屏的内容缩略图尚未全部命中缓存）的内容缩略图请求窗超扫。
+ * 前端 flushQueue 串行 + 后端批内串行（AIA-278 防 COM 争用），冷首次生成时若仍按
+ * 正常超扫请求，屏外那 1 行会和可见行抢同一条串行管线、把可见行的补齐往后推，放大
+ * 「逐行扫描」感。冷期收到 0（只请求可见屏），可见屏补满（转 warm）后再恢复
+ * `THUMB_REQUEST_OVERSCAN_ROWS` 做预取。取消窗（宽）不受影响，warm 回滚保护不变。
+ */
+export const THUMB_REQUEST_COLD_OVERSCAN_ROWS = 0;
 /**
  * 「取消（离开视口）」判定相对可视行的额外行数——必须 ≥ `THUMB_REQUEST_OVERSCAN_ROWS`。
  * 请求窗窄（进得快、控住甩动期 IPC 量），取消窗宽（边缘行在请求窗上/下沿反复

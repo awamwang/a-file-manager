@@ -552,6 +552,15 @@ export function iconUrlFor(path: string, size = 20): string | null {
 }
 
 /**
+ * 无副作用的缓存命中查询（不像 iconUrlFor 那样 touch LRU 顺序）。
+ * 供视口同步判断「当前屏内容缩略图是否已缓存」以决定冷/warm 请求超扫，
+ * 探针本身不得改变淘汰顺序。
+ */
+export function hasShellIconCached(path: string, size = 20): boolean {
+  return Boolean(iconByPath[cacheKey(path.trim(), size)]);
+}
+
+/**
  * 整体替换「当前视口」固定路径集合（FIL-68）。固定路径的缓存条目在
  * LRU / 字节预算淘汰时最后考虑，避免可见缩略图被挤掉后回落成占位图。
  */

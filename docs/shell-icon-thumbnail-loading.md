@@ -69,6 +69,7 @@ NavigatorView
 | 普通慢速滚动（< 1.25 px/ms） | 照常加载 |
 | 滚动停稳（`CONTENT_THUMB_SETTLE_MS`=140ms） | 恢复：对当前窗完整请求（含内容缩略图） |
 | 路径离开**取消窗**（宽） | `cancelShellIconRequests`（FIL-33）。cancel 判定用宽窗而非窄请求窗：边缘行在请求窗上/下沿反复进出时不被 cancel/soft，否则会被字节预算淘汰→重进即冷重请，表现为「停在屏幕仍逐行反复重载」 |
+| **冷生成期**（严格可见屏内容缩略图未下满，仅扁平图标/平铺视图） | 请求窗超扫收到 `THUMB_REQUEST_COLD_OVERSCAN_ROWS`（0）：只请求可见屏，把串行 COM 吞吐（前端 flushQueue 串行 + 后端批内串行 AIA-278）全留给可见行，消除「屏外超扫行抢管线→逐行扫描」；可见屏下满后恢复 `THUMB_REQUEST_OVERSCAN_ROWS`（1）做预取。取消窗（宽）不受影响，warm 回滚保护不变 |
 | 分组视图（任意视图模式） | 请求/取消窗按分组渲染序（桶序 + 组头高度）计算，不用扁平排序序几何——否则桶序 ≠ 排序序时请求打到屏幕外（首屏不加载），组头累计高度让深滚映射超前（请求清零 + 全量 cancel） |
 | 换目录 / 换图标尺寸 | `clearShellIconQueue` |
 
@@ -130,7 +131,8 @@ padding、滚动条）存在系统性偏差，因此以实测为准：
 5. 大目录滚动停止后，可见缩略图不回落成占位图，也不在占位/缩略图间反复震荡（FIL-68 视口固定）。
 6. 静止停在任意一屏（含大目录末屏）时，屏幕上下边缘行不因贴近行边界而反复「重载」——由请求窗(窄)/取消窗(宽)分离保证，见 §4.3。
 7. 深目录（>512 项、96px 档）连续滚动到第 4 屏后回滚，前几屏仍命中缓存秒显、不冷重请；`thumb_sync` 中 `cache` 触顶时 `kb` 应逼近 48MB 量级而非 ~8.5MB（条目上限 2048 让字节闸成为主控）。
-8. 契约脚本：`scripts/check-shell-icons.mjs`、`check-shell-icon-queue.mjs`、`check-shell-icon-budget.mjs`、`check-list-virtual.mjs` 通过。
+8. 冷首次生成（新目录、当前屏内容缩略图未下满）时 `thumb_sync` 出现 `cold=1`、请求窗等于严格可见屏（无上/下超扫行），串行补齐只服务可见行；当前屏下满后转 `cold=0` 恢复 1 行超扫预取——表现为可见区自上而下一次性补满，而非超扫行与可见行交错「扫描」。见 §4.3。
+9. 契约脚本：`scripts/check-shell-icons.mjs`、`check-shell-icon-queue.mjs`、`check-shell-icon-budget.mjs`、`check-list-virtual.mjs` 通过。
 
 ## 9. 参考
 

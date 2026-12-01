@@ -53,6 +53,7 @@ import { hydrateSettings } from "../state/settingsHydrate";
 import {
   cancelShellIconRequests,
   clearShellIconQueue,
+  hasShellIconCached,
   requestShellIcons,
   setShellIconPinnedPaths,
   shellIconCacheStatsForTests,
@@ -151,6 +152,7 @@ import {
   scrollTopForIndex,
   scrollTopForVirtIndex,
   THUMB_REQUEST_CANCEL_OVERSCAN_ROWS,
+  THUMB_REQUEST_COLD_OVERSCAN_ROWS,
   THUMB_REQUEST_OVERSCAN_ROWS,
   type ListVirtualWindow,
 } from "../state/listVirtualWindow";
@@ -1454,6 +1456,28 @@ function pathsLeavingWindow(prev: Set<string>, next: Iterable<string>): string[]
   return leaving;
 }
 
+/**
+ * C′：严格可见屏（overscan=0 的窗）内的「内容缩略图」是否已全部命中缓存。
+ * 只统计走慢通道（preferThumbnail）的本地媒体条目；非图标视图 / 无媒体条目直接
+ * 视为 warm。据此决定冷生成期是否把请求窗超扫收到 0，让串行 COM 全给可见行。
+ */
+function contentThumbScreenCached(
+  entries: { path: string; kind?: string }[],
+  start: number,
+  end: number,
+  size: number,
+  iconView: boolean,
+): boolean {
+  if (!iconView) return true;
+  for (let i = start; i < end; i += 1) {
+    const entry = entries[i];
+    if (!entry?.path || isProviderPath(entry.path)) continue;
+    if (!entryWantsContentThumbnail(entry.kind, entry.path)) continue;
+    if (!hasShellIconCached(entry.path, size)) return false;
+  }
+  return true;
+}
+
 function resetThumbRequestWindows() {
   primaryThumbPaths = new Set();
   secondaryThumbPaths = new Set();
@@ -1495,7 +1519,24 @@ function syncThumbRequestsForPane(
     mode,
   };
   // 请求窗（窄，overscan=THUMB_REQUEST_OVERSCAN_ROWS）：只对它发内容缩略图，控住甩动期 IPC 量。
-  const win = computeThumbRequestWindow(windowBase);
+  // C′：冷生成期（严格可见屏内容缩略图未下满）把超扫收到 0，把串行 COM 吞吐全留给
+  // 可见行、消除「屏外超扫行抢管线 → 逐行扫描」；可见屏下满转 warm 后恢复超扫做预取。
+  // 取消窗（宽）不受此影响，warm 回滚保护（§4.3 / Fix1）保持不变。
+  const iconView = isIconView.value;
+  const strictWin = computeThumbRequestWindow({
+    ...windowBase,
+    overscanRows: THUMB_REQUEST_COLD_OVERSCAN_ROWS,
+  });
+  const coldStart = !contentThumbScreenCached(
+    entries,
+    strictWin.startIndex,
+    strictWin.endIndex,
+    size,
+    iconView,
+  );
+  const win = coldStart
+    ? strictWin
+    : computeThumbRequestWindow({ ...windowBase, overscanRows: THUMB_REQUEST_OVERSCAN_ROWS });
   const nextEntries: { path: string; kind?: string }[] = [];
   for (let i = win.startIndex; i < win.endIndex; i += 1) {
     const entry = entries[i];
@@ -1517,7 +1558,7 @@ function syncThumbRequestsForPane(
   const left = pathsLeavingWindow(previousRetained, retained);
   // 仅取消离开宽窗的排队/in-flight；请求窗 ⊂ 宽窗，边缘抖动不再触发 cancel。
   if (left.length) cancelShellIconRequests(left, size);
-  probeThumbSync(pane, scrollTop, win, keepWin, left.length, entries.length);
+  probeThumbSync(pane, scrollTop, win, keepWin, left.length, entries.length, coldStart);
   return { paths: nextSet, retained, entries: nextEntries };
 }
 
@@ -1530,13 +1571,14 @@ function probeThumbSync(
   keepWin: { startIndex: number; endIndex: number },
   leftCount: number,
   total: number,
+  cold: boolean,
 ): void {
   if (!perfEnabled()) return;
   const stats = shellIconCacheStatsForTests();
   const roundedTop = Math.round(scrollTop);
   const key =
     `${pane}:${roundedTop}:${win.startIndex}-${win.endIndex}:` +
-    `${keepWin.startIndex}-${keepWin.endIndex}:${leftCount}:${stats.entries}:${contentThumbnailsAllowed ? 1 : 0}`;
+    `${keepWin.startIndex}-${keepWin.endIndex}:${leftCount}:${stats.entries}:${contentThumbnailsAllowed ? 1 : 0}:${cold ? 1 : 0}`;
   if (key === lastThumbSyncProbeKey) return;
   lastThumbSyncProbeKey = key;
   perfMark("thumb_sync", {
@@ -1545,6 +1587,7 @@ function probeThumbSync(
     win: `${win.startIndex}-${win.endIndex}`,
     keep: `${keepWin.startIndex}-${keepWin.endIndex}`,
     cancelled: leftCount,
+    cold: cold ? 1 : 0,
     total,
     allowed: contentThumbnailsAllowed ? 1 : 0,
     cache: stats.entries,
@@ -1615,7 +1658,7 @@ function syncGroupedThumbRequests(
   const left = pathsLeavingWindow(previousRetained, retained);
   const size = effectiveIconSize.value;
   if (left.length) cancelShellIconRequests(left, size);
-  probeThumbSync("primary", primaryScrollTop.value, win, keepWin, left.length, items.length);
+  probeThumbSync("primary", primaryScrollTop.value, win, keepWin, left.length, items.length, false);
   return {
     paths: new Set(nextEntries.map((entry) => entry.path)),
     retained,
