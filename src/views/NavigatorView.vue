@@ -1541,11 +1541,36 @@ function syncThumbRequestsForPane(
   const win = coldStart
     ? strictWin
     : computeThumbRequestWindow({ ...windowBase, overscanRows: THUMB_REQUEST_OVERSCAN_ROWS });
-  const nextEntries: { path: string; kind?: string }[] = [];
+  // H：内容缩略图串行管线（一次一批在途、BATCH_THUMB=8）会被个别慢文件堵住（队头阻塞），
+  // 表现为「停滞很久后突然出来一批」。按「行距视口中心的距离」而不是自上而下下发，慢行
+  // 卡住时先补齐的是用户正盯着的中间行，视觉上收敛成由中心向外扩张的带状填充。
+  // 行内保持左→右（同一 rowDistance 按 index 升序），不拆散整行。
+  const firstVisibleRow = Math.floor(strictWin.startIndex / columns);
+  const lastVisibleRow = Math.max(
+    firstVisibleRow,
+    Math.floor(Math.max(0, strictWin.endIndex - 1) / columns),
+  );
+  const centerRow = (firstVisibleRow + lastVisibleRow) / 2;
+  const orderedRequests: {
+    rowDistance: number;
+    index: number;
+    entry: { path: string; kind?: string };
+  }[] = [];
   for (let i = win.startIndex; i < win.endIndex; i += 1) {
     const entry = entries[i];
-    if (entry?.path) nextEntries.push(entry);
+    if (!entry?.path) continue;
+    orderedRequests.push({
+      rowDistance: Math.abs(Math.floor(i / columns) - centerRow),
+      index: i,
+      entry,
+    });
   }
+  orderedRequests.sort(
+    (a, b) => a.rowDistance - b.rowDistance || a.index - b.index,
+  );
+  const nextEntries: { path: string; kind?: string }[] = orderedRequests.map(
+    (item) => item.entry,
+  );
   const nextSet = new Set(nextEntries.map((entry) => entry.path));
   // 取消窗（宽，overscan=THUMB_REQUEST_CANCEL_OVERSCAN_ROWS）：只有真正离开这个更宽带才 cancel。
   // 静止落点贴近行边界时，边缘行会在窄请求窗上/下沿反复进出；若以请求窗做 cancel，
