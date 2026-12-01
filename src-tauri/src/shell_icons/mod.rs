@@ -70,12 +70,32 @@ impl BoundedIconCache {
 static ICON_CACHE: Lazy<Mutex<BoundedIconCache>> =
     Lazy::new(|| Mutex::new(BoundedIconCache::new()));
 
+/// 「快失败」上限：缩略图 handler 明确表示没有内容缩略图时会在毫秒级返回；超时 / 文件
+/// 被占用 / 网络盘慢则要等 COM 超时或 IO 排队，耗时远大于此。用它把「确定无缩略图」与
+/// 「这次取不到」分开——前端只对前者写 120s 负缓存（`thumbMissPolicy.ts`），否则一次
+/// 抖动会让一批可见图黑满整个 TTL。
+const THUMB_MISS_FAST_MS: u64 = 50;
+
+/// 空 `data_url` 的归因。有图 → `None`；空且快失败 → `"none"`；空但慢 → `"unavailable"`。
+pub fn classify_thumb_miss(has_data: bool, elapsed_ms: u64) -> Option<&'static str> {
+    if has_data {
+        return None;
+    }
+    if elapsed_ms < THUMB_MISS_FAST_MS {
+        Some("none")
+    } else {
+        Some("unavailable")
+    }
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ShellIconResult {
     pub path: String,
     pub data_url: Option<String>,
     pub kind: String,
+    /// 空 `data_url` 的归因（前端只在 `Some("none")` 时写负缓存）。
+    pub thumb_miss: Option<&'static str>,
 }
 
 fn encode_rgba_png_data_url(width: u32, height: u32, pixels: &[u8]) -> Result<String, String> {
@@ -205,6 +225,7 @@ pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconR
                 path: trimmed.to_string(),
                 data_url: Some(hit.clone()),
                 kind: kind.to_string(),
+                thumb_miss: None,
             };
         }
         // Shell icons (and thumb→icon fallbacks) share one glyph per file type,
@@ -216,12 +237,16 @@ pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconR
                         path: trimmed.to_string(),
                         data_url: Some(hit.clone()),
                         kind: "icon".to_string(),
+                        thumb_miss: None,
                     };
                 }
             }
         }
     }
 
+    // 归因用耗时：缩略图与兜底图标都失败时，快失败＝明确没有内容缩略图，
+    // 慢失败＝超时 / 占用 / 慢盘（瞬时），见 classify_thumb_miss。
+    let thumb_started = std::time::Instant::now();
     let data_url = if want_thumb {
         // AIA-143：系统缩略图（含 SageThumbs 等）优先；批内必须串行 COM。
         system_thumbnail_data_url(&source, size)
@@ -229,6 +254,14 @@ pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconR
             .ok()
     } else if source.exists() {
         shell_icon_data_url(&source, size).ok()
+    } else {
+        None
+    };
+    let thumb_miss = if want_thumb {
+        classify_thumb_miss(
+            data_url.is_some(),
+            thumb_started.elapsed().as_millis() as u64,
+        )
     } else {
         None
     };
@@ -257,6 +290,7 @@ pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconR
         path: trimmed.to_string(),
         data_url,
         kind,
+        thumb_miss,
     }
 }
 
@@ -276,6 +310,8 @@ pub async fn shell_icon_get(
             path: fallback_path,
             data_url: None,
             kind: "icon".into(),
+            // 任务本身失败（panic / 取消）属瞬时故障，不得让前端写负缓存。
+            thumb_miss: Some("unavailable"),
         })
 }
 
@@ -313,6 +349,26 @@ mod tests {
     use super::*;
     use std::fs;
     use std::io::Write;
+
+    /// 负缓存只认「明确无缩略图」：空结果必须能区分快失败（无 handler）与慢失败
+    /// （COM 超时 / 占用 / 慢盘），否则一次抖动会让可见图黑满 120s。
+    #[test]
+    fn thumb_miss_classifies_none_vs_transient_failure() {
+        assert_eq!(classify_thumb_miss(true, 0), None, "有图不归因");
+        assert_eq!(classify_thumb_miss(true, 5_000), None, "有图即使慢也不归因");
+        assert_eq!(
+            classify_thumb_miss(false, THUMB_MISS_FAST_MS - 1),
+            Some("none"),
+            "快失败＝明确没有内容缩略图"
+        );
+        assert_eq!(classify_thumb_miss(false, 0), Some("none"));
+        assert_eq!(
+            classify_thumb_miss(false, 2_000),
+            Some("unavailable"),
+            "慢失败属瞬时，前端不得写负缓存"
+        );
+        assert_eq!(classify_thumb_miss(false, THUMB_MISS_FAST_MS), Some("unavailable"));
+    }
 
     #[test]
     fn bounded_icon_cache_evicts_oldest() {

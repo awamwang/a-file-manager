@@ -11,6 +11,12 @@ export type ShellIconResult = {
   path: string;
   dataUrl: string | null;
   kind: string;
+  /**
+   * 空 dataUrl 的归因（后端 `shell_icons/mod.rs::classify_thumb_miss`）：
+   * `"none"` = 明确没有内容缩略图；`"unavailable"` = 这次取不到（COM 超时 / 占用 / 慢盘）。
+   * 有图或快通道为 null/缺失。
+   */
+  thumbMiss?: "none" | "unavailable" | null;
 };
 
 type QueueItem = {
@@ -37,11 +43,13 @@ export type ShellIconRequest = {
  * `SHELL_ICON_MAX_BYTES` (below) is the real memory governor. At 96px a
  * thumbnail is only ~17 KB, so the old 512-entry cap bound at ~8.5 MB — under
  * 18% of the 48 MB byte budget — evicting ~3 screens in and forcing cold IPC
- * re-requests when scrolling back (the "row-by-row reload" symptom). 2048
- * lets the cache actually approach the 48 MB ceiling; the byte budget still
- * caps worst-case memory regardless of image size.
+ * re-requests when scrolling back (the "row-by-row reload" symptom).
+ *
+ * 4096 而不是 2048：2048 × ~17 KB ≈ 34.8 MB，仍是条目闸先触顶（约 48 MB 预算的
+ * 72%），字节闸只是名义上限；4096 × 17 KB ≈ 68 MB > 48 MB，字节预算才真正成为
+ * 主控（约 2890 条时开始淘汰），任何图尺寸的最坏内存仍由字节闸封顶。
  */
-export const SHELL_ICON_MAX_ENTRIES = 2048;
+export const SHELL_ICON_MAX_ENTRIES = 4096;
 /** Approximate UTF-16 / string weight of cached data URLs. */
 export const SHELL_ICON_MAX_BYTES = 48 * 1024 * 1024;
 

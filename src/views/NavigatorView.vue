@@ -1513,7 +1513,11 @@ function syncThumbRequestsForPane(
     entries,
     base: windowBase,
     coldStart,
-    order: "center-first",
+    // H 只对「扁平图标/平铺」生效：这两种视图一行有多个条目，慢行会堵住其后的整行；
+    // 列表/详情的视觉契约是自上而下的渲染序（§2.5「优先窗整块上→下入队」），
+    // 中途先出中间行会变成一眼可见的跳序。
+    order:
+      isIconView.value || isTilesView.value ? "center-first" : "top-down",
     previousRetained,
   });
   // 仅取消离开宽窗的排队/in-flight；请求窗 ⊂ 宽窗，边缘抖动不再触发 cancel。

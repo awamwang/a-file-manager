@@ -31,7 +31,17 @@ assert.ok(plan.includes("export function pathsLeavingWindow"), "取消窗 diff")
 assert.ok(view.includes("planThumbRequestSync"), "NavigatorView 必须走计划模块");
 assert.ok(view.includes("thumbScreenSettled"), "冷期判定必须走纯模块");
 assert.ok(view.includes("strictThumbWindow"), "严格可见屏窗必须走纯模块");
-assert.ok(view.includes('order: "center-first"'), "图标视图必须声明中心优先下发");
+assert.ok(view.includes('order: "center-first"') || view.includes('"center-first" : "top-down"'),
+  "下发顺序必须显式声明（中心优先或按视图回退自上而下）",
+);
+// H 的适用面：只有图标/平铺一行多条才有「慢行堵住其后整行」的问题；
+// 列表/详情的契约是自上而下，中心序越界会让列表出现明显跳序。
+assert.ok(
+  /order:\s*\n?\s*isIconView\.value\s*\|\|\s*isTilesView\.value\s*\?\s*"center-first"\s*:\s*"top-down"/.test(
+    view,
+  ),
+  "H: 中心优先只对图标/平铺生效，列表/详情必须自上而下",
+);
 assert.ok(
   view.includes("if (plan.leavingPaths.length) cancelShellIconRequests(plan.leavingPaths, size)"),
   "cancel 必须取计划里的 leavingPaths（离开宽窗才 cancel）",

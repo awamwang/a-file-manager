@@ -27,8 +27,15 @@ import {
 } from "../src/state/shellIcons.ts";
 import { shouldCacheThumbMiss } from "../src/state/thumbMissPolicy.ts";
 
-assert.equal(SHELL_ICON_MAX_ENTRIES, 2048);
+assert.equal(SHELL_ICON_MAX_ENTRIES, 4096);
 assert.equal(SHELL_ICON_MAX_BYTES, 48 * 1024 * 1024);
+// 条目闸不得先于字节闸触顶，否则 48MB 预算形同虚设（96px 单张实测 ~17KB）：
+// 2048 × 17KB ≈ 34.8MB 只有预算的 72%，2026-12-01 起提到 4096（≈68MB > 48MB），
+// 让字节闸成为主控，约 2890 条时才开始淘汰。
+assert.ok(
+  SHELL_ICON_MAX_ENTRIES * 17 * 1024 > SHELL_ICON_MAX_BYTES,
+  "条目上限 × 96px 单张实测大小必须超过字节预算（否则字节闸不是主控）",
+);
 
 // --- 1) Entry cap: oldest entries evicted, cap holds ---
 shellIconClearCacheForTests();
@@ -142,24 +149,37 @@ shellIconPutForTests("/warm.jpg", 96, "data:image/png;base64,AA");
 requestShellIcons([{ path: "/warm.jpg", preferThumbnail: true }], 96);
 assert.equal(shellIconQueueSizeForTests(), 2, "cache hit does not queue");
 
-// --- G′) 真实触发规则：只有「后端明确答了空结果」才拉黑 ---
+// --- G′) 真实触发规则：只有「后端明确归因为无缩略图」才拉黑 ---
 // 上面的用例走测试注入口（shellIconMarkThumblessForTests），只证明「拉黑后不再排队」；
-// 真正决定要不要拉黑的是批量 flush 里的判定，这里直接钉它——否则一次 IPC 抖动就会让
-// 整批可见图黑满 TTL，而门禁全绿。
+// 真正决定要不要拉黑的是批量 flush 里的判定，这里直接钉它——否则一次 IPC 抖动 / 一次
+// COM 超时就会让整批可见图黑满 TTL，而门禁全绿。
 assert.equal(
   shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: "data:image/png;base64,AA" } }),
   false,
   "有图的答复不得进负缓存",
 );
 assert.equal(
-  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: null } }),
+  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: null, thumbMiss: "none" } }),
   true,
-  "答复存在但为空 → 确定无缩略图，可拉黑",
+  "后端明确归因「没有内容缩略图」→ 可拉黑",
 );
 assert.equal(
-  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: undefined } }),
+  shouldCacheThumbMiss({
+    preferThumbnail: true,
+    result: { dataUrl: null, thumbMiss: "unavailable" },
+  }),
+  false,
+  "超时 / 占用 / 慢盘属瞬时失败，不得拉黑（否则可见图黑满 120s）",
+);
+assert.equal(
+  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: null } }),
+  false,
+  "未归因的空结果不拉黑（旧后端 / 快通道）",
+);
+assert.equal(
+  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: undefined, thumbMiss: "none" } }),
   true,
-  "答复对象存在、dataUrl 缺失同样按「明确无图」处理",
+  "dataUrl 缺失但归因为 none 同样可拉黑",
 );
 assert.equal(
   shouldCacheThumbMiss({ preferThumbnail: true, result: undefined }),
@@ -167,7 +187,7 @@ assert.equal(
   "结果缺失（整批 IPC 异常 / 返回缺项）属瞬时失败，不得拉黑",
 );
 assert.equal(
-  shouldCacheThumbMiss({ preferThumbnail: false, result: { dataUrl: null } }),
+  shouldCacheThumbMiss({ preferThumbnail: false, result: { dataUrl: null, thumbMiss: "none" } }),
   false,
   "快通道（壳图标）不吃内容缩略图负缓存",
 );
