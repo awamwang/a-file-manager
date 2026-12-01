@@ -5,6 +5,7 @@
 import { reactive } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { perfSpan, perfMark, perfEnabled } from "./perfProbe.ts";
+import { shouldCacheThumbMiss } from "./thumbMissPolicy.ts";
 
 export type ShellIconResult = {
   path: string;
@@ -381,9 +382,9 @@ async function flushQueue(): Promise<void> {
             const result = byPath.get(item.path);
             if (result?.dataUrl) {
               applyResult(item.path, size, result.dataUrl, gen, item.attempt);
-            } else if (preferThumbnail && result) {
+            } else if (shouldCacheThumbMiss({ preferThumbnail, result })) {
               // G：后端就该路径给了明确答复却没有缩略图 → 确定「无缩略图」，TTL 内不再重请。
-              // result 缺失（整批异常 / 返回缺项）属瞬时失败，故意不拉黑。
+              // 判定（快通道/瞬时失败/有图 各自不拉黑）见 thumbMissPolicy.ts。
               noteThumbless(key);
             }
             // 成功写入或空结果均结束本轮 attempt，允许离开后再进入时重新排队。

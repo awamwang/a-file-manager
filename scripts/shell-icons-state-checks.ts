@@ -25,6 +25,7 @@ import {
   shellIconResetThumblessForTests,
   shellIconClearCacheForTests,
 } from "../src/state/shellIcons.ts";
+import { shouldCacheThumbMiss } from "../src/state/thumbMissPolicy.ts";
 
 assert.equal(SHELL_ICON_MAX_ENTRIES, 2048);
 assert.equal(SHELL_ICON_MAX_BYTES, 48 * 1024 * 1024);
@@ -140,6 +141,36 @@ assert.equal(shellIconQueueSizeForTests(), 2, "negative cache is per size");
 shellIconPutForTests("/warm.jpg", 96, "data:image/png;base64,AA");
 requestShellIcons([{ path: "/warm.jpg", preferThumbnail: true }], 96);
 assert.equal(shellIconQueueSizeForTests(), 2, "cache hit does not queue");
+
+// --- G′) 真实触发规则：只有「后端明确答了空结果」才拉黑 ---
+// 上面的用例走测试注入口（shellIconMarkThumblessForTests），只证明「拉黑后不再排队」；
+// 真正决定要不要拉黑的是批量 flush 里的判定，这里直接钉它——否则一次 IPC 抖动就会让
+// 整批可见图黑满 TTL，而门禁全绿。
+assert.equal(
+  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: "data:image/png;base64,AA" } }),
+  false,
+  "有图的答复不得进负缓存",
+);
+assert.equal(
+  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: null } }),
+  true,
+  "答复存在但为空 → 确定无缩略图，可拉黑",
+);
+assert.equal(
+  shouldCacheThumbMiss({ preferThumbnail: true, result: { dataUrl: undefined } }),
+  true,
+  "答复对象存在、dataUrl 缺失同样按「明确无图」处理",
+);
+assert.equal(
+  shouldCacheThumbMiss({ preferThumbnail: true, result: undefined }),
+  false,
+  "结果缺失（整批 IPC 异常 / 返回缺项）属瞬时失败，不得拉黑",
+);
+assert.equal(
+  shouldCacheThumbMiss({ preferThumbnail: false, result: { dataUrl: null } }),
+  false,
+  "快通道（壳图标）不吃内容缩略图负缓存",
+);
 
 // Clear timers so no stray flush fires invoke after the test exits.
 clearShellIconQueue();

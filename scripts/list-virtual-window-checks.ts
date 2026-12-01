@@ -10,6 +10,7 @@ import {
   resolveListRowHeightPx,
   standardDetailsRowHeight,
   THUMB_REQUEST_CANCEL_OVERSCAN_ROWS,
+  THUMB_REQUEST_COLD_OVERSCAN_ROWS,
   THUMB_REQUEST_FALLBACK_ROWS,
   THUMB_REQUEST_OVERSCAN_ROWS,
   TILES_COL_MIN_PX,
@@ -583,6 +584,54 @@ assertGridWindowCoversViewport(singleGroupRows, singleGroupPrefix, 900, 800, "�
 // 不变量：请求窗（窄，overscan=THUMB_REQUEST_OVERSCAN_ROWS）覆盖视口相交行上的
 // 全部条目；取消窗（宽，overscan=THUMB_REQUEST_CANCEL_OVERSCAN_ROWS）⊇ 请求窗。
 const THUMB_VH = 800;
+
+// C′（2026-12-01）：冷生成期请求窗超扫必须收到 0（只请求严格可见屏），把串行 COM
+// 吞吐全留给可见行；且窗口宽度序列必须满足 cold ≤ 请求窗 < 取消窗——冷期若比 warm 还
+// 宽就白锁，若宽过取消窗则一进来就把取消窗裁掉，边缘行反复 markSoft→淘汰→冷重请
+// （表现为「停在屏幕仍逐行反复重载」）。
+assert.equal(
+  THUMB_REQUEST_COLD_OVERSCAN_ROWS,
+  0,
+  "C′: 冷期超扫必须为 0（只请求严格可见屏）",
+);
+assert.ok(
+  THUMB_REQUEST_COLD_OVERSCAN_ROWS <= THUMB_REQUEST_OVERSCAN_ROWS &&
+    THUMB_REQUEST_OVERSCAN_ROWS < THUMB_REQUEST_CANCEL_OVERSCAN_ROWS,
+  "窗口宽度序必须是 cold ≤ 请求窗 < 取消窗",
+);
+{
+  // 行为面：冷期窗必须是 warm 窗的子集，差值恰为一行（列数）。
+  const probeBase = {
+    total: 200,
+    scrollTop: 900,
+    viewportHeight: THUMB_VH,
+    rowHeight: 96,
+    columns: 6,
+    mode: "iconsMedium",
+  };
+  const coldProbe = computeThumbRequestWindow({
+    ...probeBase,
+    overscanRows: THUMB_REQUEST_COLD_OVERSCAN_ROWS,
+  });
+  const warmProbe = computeThumbRequestWindow({
+    ...probeBase,
+    overscanRows: THUMB_REQUEST_OVERSCAN_ROWS,
+  });
+  assert.ok(
+    coldProbe.startIndex >= warmProbe.startIndex && coldProbe.endIndex <= warmProbe.endIndex,
+    "C′: 冷期请求窗必须是 warm 请求窗的子集（不得请求屏外超扫行）",
+  );
+  assert.equal(
+    warmProbe.endIndex - coldProbe.endIndex,
+    6,
+    "C′: 冷期与 warm 的下沿差值恰为一行（6 列）",
+  );
+  assert.equal(
+    coldProbe.startIndex - warmProbe.startIndex,
+    6,
+    "C′: 冷期与 warm 的上沿差值恰为一行（6 列）",
+  );
+}
 
 function visibleGridEntryPaths(
   rows: readonly ListVirtGridRow[],

@@ -26,6 +26,12 @@ assert.ok(/shellIconCacheStatsForTests/.test(state));
 assert.ok(/shellIconPutForTests/.test(state));
 assert.ok(/requestAnimationFrame/.test(state));
 assert.ok(/BATCH_THUMB\s*=\s*8/.test(state));
+// G：负缓存判定必须是纯模块（判定本身由 shell-icons-state-checks.ts 真执行钉住）。
+assert.ok(state.includes("shouldCacheThumbMiss"), "G: 负缓存判定走 thumbMissPolicy 纯模块");
+assert.ok(
+  !state.includes("else if (preferThumbnail && result)"),
+  "G: 负缓存判定不得内联回批量 flush（回归即绕过基线）",
+);
 
 // --- Contract: viewport pinning (FIL-68) ---
 assert.ok(
