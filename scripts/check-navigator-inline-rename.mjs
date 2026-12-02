@@ -55,6 +55,26 @@ assert.ok(view.includes("input.focus({ preventScroll: true })"));
   assert.ok(blurBody.includes("input.focus"), "blur must restore focus while renaming");
 }
 assert.ok(view.includes("if (renamingPath.value) return;"));
+// Dragging selected text out of the rename box must not start any drag: no
+// HTML5 text drag, and no bubbled row dragstart → OLE file drag-out that
+// steals focus and closes the editor (2026-12-02 fix).
+assert.ok(view.includes("@dragstart.prevent.stop"));
+{
+  const dsStart = view.indexOf("function onDragStart");
+  assert.ok(dsStart >= 0, "onDragStart required");
+  const dsEnd = view.indexOf("\n}", dsStart);
+  const dsBody = view.slice(dsStart, dsEnd > dsStart ? dsEnd : dsStart + 400);
+  assert.ok(
+    dsBody.includes("event.target instanceof HTMLTextAreaElement"),
+    "row drag-out ignores drags originating in the rename textarea",
+  );
+  assert.ok(
+    /event\.target instanceof HTMLTextAreaElement[^}]*preventDefault[^}]*return/.test(
+      view.slice(dsStart, dsEnd > dsStart ? dsEnd : dsStart + 600),
+    ),
+    "rename-textarea dragstart guard must cancel the drag and return",
+  );
+}
 // Drag-select must scroll through overflow — never clip with overflow:hidden.
 assert.ok(view.includes("overflow-x: auto"));
 assert.ok(view.includes("overflow-y: hidden"));

@@ -3072,6 +3072,12 @@ function hitTestRowsClient(clientLeft: number, clientTop: number, w: number, h: 
 
 /* —— Drag in (AFM + Explorer/external) · drag out (OLE / CF_HDROP + link) —— */
 function onDragStart(event: DragEvent, entry: NavigatorEntry) {
+  // 兜底（模板 .stop 之外）：改名框内拖选文字冒泡上来的 dragstart 不得
+  // 误启 OLE 文件拖出——否则拖拽会话抢走焦点，改名框失焦、被关闭。
+  if (event.target instanceof HTMLTextAreaElement) {
+    event.preventDefault();
+    return;
+  }
   if (!isSelected(entry.path)) {
     selectOnly(entry.path);
   }
@@ -3524,6 +3530,7 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             @mousedown.stop
             @click.stop
             @dblclick.stop
+            @dragstart.prevent.stop
             @input="onRenameDraftInput"
             @keydown.enter.prevent.stop="commitInlineRename"
             @keydown.escape.prevent.stop="cancelInlineRename"

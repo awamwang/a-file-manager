@@ -31,7 +31,7 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | delete → recycle bin | STATIC · FE · CARGO | `check-recycle-bin.mjs` → `recycle-bin-checks.ts`; `mod.rs` trash | |
 | delete confirm dialog (default-on) | STATIC · FE | `check-delete-confirm.mjs` → `confirm-before-delete-checks.ts` | `parseConfirmBeforeDelete` |
 | rename / prompt dialog | STATIC · FE | `check-prompt-dialog.mjs` → `prompt-dialog-checks.ts` | promise lifecycle, busy-cancel guard |
-| inline rename | STATIC · CARGO | `check-navigator-inline-rename.mjs`; `rename_path` | |
+| inline rename | STATIC · CARGO | `check-navigator-inline-rename.mjs`; `rename_path` | (2026-12-02) rename textarea isolates `dragstart` (`@dragstart.prevent.stop` + `onDragStart` textarea guard cancels-and-returns): dragging selected text out of the box starts neither an HTML5 text drag nor the bubbled row OLE file drag-out, so the editor keeps focus instead of closing |
 | undo / restore | STATIC · FE · CARGO | `check-file-undo.mjs` → `file-undo-checks.ts` | restore loopback has no temp exec test (see gaps) |
 | undo reverse-order multi-op (Ctrl+Z ×n) | FE | `check-file-undo.mjs` → `file-undo-checks.ts` (push copy/create/rename/move/delete, pop `delete→move→rename→create→copy`) | UN-006 (2026-11-23): stack is strict LIFO; each pop reveals the immediately-earlier record so the next Ctrl+Z keeps unwinding |
 | undo does not persist across restart | STATIC | `check-file-undo.mjs` (`fileUndo/index.ts` + `stack.ts` must contain no `localStorage`/`sessionStorage`) | UN-007 (2026-11-22): in-memory only, matches Explorer |
