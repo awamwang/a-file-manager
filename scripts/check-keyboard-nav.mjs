@@ -12,6 +12,13 @@ const registry = readFileSync(join(root, "src/shortcuts/registry.ts"), "utf8");
 
 assert.ok(view.includes("moveSelectionByArrow"));
 assert.ok(view.includes("onListKeyDown"));
+// 选中后回车打开：容器级 Enter 兜底（行内 @keydown.enter 之外，
+// 焦点在列表容器/画布上时也能激活主选中项），主/副栏同语义。
+assert.ok(view.includes("enterActivatePath"));
+assert.ok(view.includes("activateSelectionFromContainer"));
+assert.ok(view.includes('@keydown="onSecondaryListKeyDown"'));
+assert.ok(view.includes('@keydown.enter.prevent="onActivate(item.entry)"'));
+assert.ok(view.includes('@keydown.enter.prevent="onActivateSecondary(entry)"'));
 assert.ok(shell.includes("chrome.focusCycle"));
 assert.ok(shell.includes('data-focus-region="tabstrip"'));
 assert.ok(shell.includes('data-focus-region="sidenav"'));

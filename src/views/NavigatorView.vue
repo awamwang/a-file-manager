@@ -120,6 +120,7 @@ import {
 import { resolvePasteTarget } from "../state/pasteTarget";
 import {
   arrowDirectionFromKey,
+  enterActivatePath,
   moveSelectionByArrow,
   primarySelectionIndex,
   selectionRangePaths,
@@ -2353,6 +2354,10 @@ function onTypeAheadKey(event: KeyboardEvent): boolean {
 function onListKeyDown(event: KeyboardEvent) {
   if (event.altKey || event.metaKey || event.ctrlKey) return;
   if (isEditableTarget(event.target)) return;
+  if (event.key === "Enter") {
+    activateSelectionFromContainer(event, "primary");
+    return;
+  }
   // SEL-010: Esc 三层 — rename inline（重命名输入框自行拦截，优先级最高）
   // → 有选中清空选中（消费）→ 无选中不消费（交给全局）。键入缓冲始终重置。
   if (event.key === "Escape") {
@@ -2390,6 +2395,54 @@ function onListKeyDown(event: KeyboardEvent) {
   event.preventDefault();
   event.stopPropagation();
   void nextTick(() => focusEntryRow(moved.path));
+}
+
+/**
+ * 选中后回车打开：焦点不在行上（框选、任务中心/外部跳转定位后焦点仍在
+ * 列表容器或画布）时，列表容器兜底响应 Enter，激活当前主选中项——
+ * 与行内 `@keydown.enter` → onActivate 同语义。
+ * 行、组头、列头等自身已处理 Enter 的目标不在此兜底（closest 排除），
+ * 避免双激活；无选中不消费，交给全局快捷键层。
+ */
+function activateSelectionFromContainer(
+  event: KeyboardEvent,
+  pane: "primary" | "secondary",
+): void {
+  const target = event.target as Element | null;
+  if (
+    target?.closest(
+      "[data-entry-path], button, a, input, textarea, select, [contenteditable='true']",
+    )
+  ) {
+    return;
+  }
+  const path = enterActivatePath(
+    orderedPaths.value,
+    selectedPaths.value,
+    selectionAnchor.value,
+  );
+  if (!path) return;
+  const entry =
+    pane === "secondary"
+      ? (secondaryEntries.value.find((e) => e.path === path) ?? null)
+      : findVisibleEntry(path);
+  if (!entry) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (pane === "secondary") {
+    onActivateSecondary(entry);
+  } else {
+    onActivate(entry);
+  }
+}
+
+/** 副栏容器级 Enter：与主栏同语义，激活副栏内的主选中项。 */
+function onSecondaryListKeyDown(event: KeyboardEvent) {
+  if (event.altKey || event.metaKey || event.ctrlKey) return;
+  if (isEditableTarget(event.target)) return;
+  if (event.key === "Enter") {
+    activateSelectionFromContainer(event, "secondary");
+  }
 }
 
 /**
@@ -3581,6 +3634,7 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
         :aria-multiselectable="true"
         :aria-busy="secondaryLoading ? 'true' : undefined"
         :aria-label="secondaryPath || t('navigator.loading')"
+        @keydown="onSecondaryListKeyDown"
         @wheel="onListWheel"
         @scroll="onSecondaryListScroll"
         @contextmenu="onSecondaryListContextMenu"

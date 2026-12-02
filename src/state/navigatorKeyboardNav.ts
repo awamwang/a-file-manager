@@ -98,6 +98,21 @@ export function primarySelectionIndex(
   return -1;
 }
 
+/**
+ * 列表容器级 Enter 的激活目标：焦点不在行上（框选、外部跳转定位后焦点仍
+ * 留在列表容器/画布）时，回车应激活当前主选中项，与行内 Enter
+ * （`@keydown.enter` → onActivate）同语义。无选中返回 null（容器不消费）。
+ */
+export function enterActivatePath(
+  orderedPaths: string[],
+  selected: string[],
+  anchor: string | null,
+): string | null {
+  const index = primarySelectionIndex(orderedPaths, selected, anchor);
+  if (index < 0) return null;
+  return orderedPaths[index] ?? null;
+}
+
 export function rangePaths(
   orderedPaths: string[],
   fromPath: string,

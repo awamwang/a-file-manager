@@ -170,6 +170,12 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | --- | --- | --- | --- |
 | 浮动悬停提示首行必须是条目全名（含扩展名），其后保留 类型/大小/修改时间 行；Discovery / Providers 列表行的悬停提示同样首行全名 | STATIC | `check-entry-hover-title.mjs`（NavigatorView `entryHoverTitle`：首行 `entry.name` 必须排在 kind 行之前 + 原 AIA-167 大小/时间/目录省略大小针；DiscoveryView `hitHoverTitle`、ProvidersView `entryHoverTitle`：全名针 + `:title` 绑定针 + 负针禁止 kind-only `:title` 绑定回归） | 2026-12-01：AIA-167 原行为首行只有「文件夹/文件」类型词，长名截断时悬停看不出全名；现对齐资源管理器——名称打头。目录条目同样首行全名；Discovery/Providers 无大小/时间字段，提示为「全名 + 类型」两行 |
 
+## Navigator view (keyboard activation / Enter-to-open)
+
+| Behavior | Layers | Gate / test | Notes |
+| --- | --- | --- | --- |
+| 选中后回车打开：列表容器级 Enter 兜底激活当前主选中项（行内 `@keydown.enter` 之外，焦点在列表容器/画布上也能打开） | STATIC · FE | `check-keyboard-nav.mjs`（接线针：`enterActivatePath` / `activateSelectionFromContainer` / 副栏 `@keydown="onSecondaryListKeyDown"` 绑定 + 主/副栏行内 `@keydown.enter` 针保持）；`keyboard-nav-checks.ts`（`enterActivatePath` 真执行：anchor 优先、无 anchor 取选集最后命中、无选中/选中不在当前窗格返回 null） | 2026-12-01：原先 Enter 只挂在行元素上，框选、任务中心/知识库跳转定位后焦点留在容器时回车无响应。容器兜底用 `primarySelectionIndex` 语义取主选中项；行、组头、列头、重命名输入框等自身处理 Enter 的目标经 `closest` 排除避免双激活；副栏容器同语义（选中在副栏条目集内才激活，跨栏选中不误开） |
+
 ## Navigator view (type filter)
 
 | Behavior | Layers | Gate / test | Notes |

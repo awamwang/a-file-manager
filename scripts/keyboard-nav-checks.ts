@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   arrowDirectionFromKey,
+  enterActivatePath,
   estimateIconColumns,
   moveSelectionByArrow,
   nextIndexForArrow,
@@ -31,6 +32,16 @@ assert.equal(estimateIconColumns(400, "details"), 1);
 
 assert.equal(arrowDirectionFromKey("ArrowDown"), "down");
 assert.equal(arrowDirectionFromKey("a"), null);
+
+// 容器级 Enter 激活：选中后回车打开（焦点不在行上时列表容器兜底）。
+// 主选中项 = anchor（有效时），否则选集中最后命中有序列表的一个。
+assert.equal(enterActivatePath(["a", "b", "c"], ["b"], "b"), "b");
+assert.equal(enterActivatePath(["a", "b", "c"], ["a", "c"], "a"), "a");
+assert.equal(enterActivatePath(["a", "b", "c"], ["a", "c"], null), "c");
+assert.equal(enterActivatePath(["a", "b", "c"], ["a", "c"], "zzz"), "c");
+assert.equal(enterActivatePath(["a", "b", "c"], ["zzz"], null), null);
+assert.equal(enterActivatePath(["a", "b", "c"], [], null), null);
+assert.equal(enterActivatePath([], ["a"], "a"), null);
 
 const paths = ["a", "b", "c", "d"];
 const first = moveSelectionByArrow(paths, "down", 1, false, {
