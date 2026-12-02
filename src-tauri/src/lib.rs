@@ -596,6 +596,13 @@ pub fn run() {
             ) {
                 system_tray::destroy_system_tray(app_handle);
             }
+            // macOS close-to-tray: with the main window hidden, clicking the Dock icon
+            // (or reopening the app) fires `Reopen` instead of creating a new window.
+            // Reveal the hidden window, mirroring the Windows second-instance event.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = event {
+                system_tray::show_main_window(app_handle);
+            }
         });
 }
 
