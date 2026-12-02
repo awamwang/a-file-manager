@@ -7,7 +7,7 @@ import {
   activeWorkGroupId,
   hydrateWorkGroups,
   rememberHydratedWorkGroups,
-  snapshotLiveOpenState,
+  snapshotLeavingOpenState,
   type UserWorkGroupsDoc,
 } from "../openState/index.ts";
 import {
@@ -97,7 +97,8 @@ export async function saveActiveMembersFromTabsHard(): Promise<boolean> {
       "work_groups_save_members_from_open_state",
       {
         workGroupId: active.id,
-        liveOpenState: snapshotLiveOpenState(),
+        // AIA-245：固定标签属于会话而非工作组，成员表里不收编它。
+        liveOpenState: snapshotLeavingOpenState(),
       },
     );
     rememberHydratedWorkGroups(doc);
@@ -115,27 +116,32 @@ export async function saveActiveMembersFromTabsHard(): Promise<boolean> {
 /**
  * 新建工作组快捷方式：把当前打开的标签直接作为新组成员，建立并激活新工作组。
  * 返回新工作组 id；失败返回 null（busy/error 状态照常维护）。
+ *
+ * AIA-245：固定标签属于会话而非工作组，建组快照必须剥离 pin —— 否则 pin 的
+ * 路径会被写进新工作组的成员表，回到该组时按路径补成员就会多出一个同路径的
+ * 普通标签（固定标签看起来“漂移”了一份）。
  */
 export async function createWorkGroupFromLiveTabs(): Promise<string | null> {
   workGroupChromeBusy.value = true;
   workGroupChromeError.value = null;
   try {
-    const snapshot = snapshotLiveOpenState();
+    const snapshot = snapshotLeavingOpenState();
     const result = await invoke<SilentSwitchResult>("work_groups_create", {
       name: null,
       liveOpenState: snapshot,
     });
     if (result.requireSavePrompt) return null;
     const newId = result.document.activeWorkGroupId;
-    // 当前打开的标签写为新工作组的硬成员。
+    // 当前打开的标签写为新工作组的硬成员（固定标签不在其中）。
     const doc = await invoke<UserWorkGroupsDoc>(
       "work_groups_save_members_from_open_state",
       { workGroupId: newId, liveOpenState: snapshot },
     );
     rememberHydratedWorkGroups(doc);
     workGroupsDoc.value = doc;
-    // 保持当前标签带不丢：把快照刷回运行时 Open State。
-    await restoreWorkGroupOpenState(newId, snapshot);
+    // 保持当前标签带不丢：把快照刷回运行时 Open State；
+    // 焦点落到新工作组自己的第一个标签（固定标签只留在 strip 最左）。
+    await restoreWorkGroupOpenState(newId, snapshot, { focusFirstMember: true });
     return newId;
   } catch (err) {
     workGroupChromeError.value = err instanceof Error ? err.message : String(err);

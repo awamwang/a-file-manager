@@ -13,6 +13,7 @@ import {
   hydrateWorkGroups,
   liveOpenState,
   ensurePinnedAtStripStart,
+  firstUnpinnedGroupIndex,
   mergePinnedIntoOpenState,
   normalizeRestoredOpenState,
   openStateAfterCloseAllGroups,
@@ -902,19 +903,34 @@ export async function restoreWorkGroupOpenState(
      * paint when soft-sync did not change the active path). Default true.
      */
     reveal?: boolean;
+    /**
+     * 焦点落到目标工作组的第一个标签（跳过全局固定标签）。
+     * 固定标签属于会话而非工作组（AIA-245），新建工作组后由工作组自己的
+     * 第一个标签承接焦点，避免沿用上一个工作组的活动标签造成“漂移”。
+     */
+    focusFirstMember?: boolean;
   },
 ): Promise<void> {
   const reveal = options?.reveal !== false;
   const previousPath = currentPath.value;
   const preferredPin = activeStripTab(liveOpenState.value)?.id ?? null;
+  const pinnedIds = pinnedIdSet(preferredPin);
   const merged = mergePinnedIntoOpenState(
     normalizeRestoredOpenState(state),
     liveOpenState.value,
-    pinnedIdSet(preferredPin),
+    pinnedIds,
   );
+  // 焦点落到工作组的第一个标签（固定标签只留在 strip 最左，不承接工作组焦点）。
+  const focused = options?.focusFirstMember
+    ? {
+        ...merged,
+        currentTabGroupIndex: firstUnpinnedGroupIndex(merged, pinnedIds),
+        currentTabIndex: 0,
+      }
+    : merged;
   activeWorkGroupId.value = workGroupId;
   // Strip restores synchronously; directory listing must not block WG switch UI.
-  applyLiveOpenState(merged);
+  applyLiveOpenState(focused);
   // FIL-68 / FIL-79：切换/新建工作组后同步固定标签快照（路径；stripIndex 恒为 0）。
   commitPinnedPersistence(liveOpenState.value);
   clearSelection();

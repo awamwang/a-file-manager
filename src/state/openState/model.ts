@@ -516,6 +516,21 @@ export function mergePinnedIntoOpenState(
 }
 
 /**
+ * 第一个「非固定标签」的页组下标。固定标签是会话级的、永远占 strip index 0，
+ * 不属于任何工作组；工作组自己的第一个标签即本函数返回的下标。
+ * 没有固定标签时为 0；strip 里只剩固定标签时也回落到 0。
+ */
+export function firstUnpinnedGroupIndex(
+  state: WorkGroupOpenState,
+  pinnedIds: ReadonlySet<string>,
+): number {
+  const single = collapsePinnedIds(pinnedIds, activeTabId(state));
+  if (single.size === 0) return 0;
+  const index = state.tabGroups.findIndex((group) => !groupIsPinned(group, single));
+  return index >= 0 ? index : 0;
+}
+
+/**
  * AIA-260: empty / duplicate tab ids make one session pin light multiple strip
  * entries (`isTabPinned(tab.id)`). Keep first occurrence; reissue the rest.
  */

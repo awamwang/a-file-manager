@@ -334,7 +334,9 @@ async function saveMembersFromTabs() {
   if (!active.value) return;
   document.value = await invoke<UserWorkGroups>("work_groups_save_members_from_open_state", {
     workGroupId: active.value.id,
-    liveOpenState: snapshotLiveOpenState(),
+    // AIA-245：固定标签属于会话而非工作组，成员表里不收编它
+    // （收编后回到本组会多出一个同路径普通标签）。
+    liveOpenState: snapshotLeavingOpenState(),
   });
 }
 
