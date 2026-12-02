@@ -121,7 +121,10 @@ pub fn run() {
     // A perf-baseline diagnostic run is also allowed through (no tray, exits itself).
     let primary_instance = system_tray::try_acquire_single_instance_lock();
     if !primary_instance && add_favorite_path.is_none() && !perf_baseline {
-        eprintln!("A File Manager is already running (single-instance); exiting.");
+        // Close-to-tray keeps the process alive with its window hidden; a taskbar
+        // pinned launch or shell "reopen" lands here. Wake the primary instance
+        // so it reveals the window instead of exiting silently.
+        system_tray::signal_existing_instance();
         return;
     }
 
@@ -237,6 +240,7 @@ pub fn run() {
                 if let Err(err) = system_tray::setup_system_tray(app.handle()) {
                     eprintln!("system tray setup failed: {err}");
                 }
+                system_tray::spawn_second_instance_listener(app.handle().clone());
             }
 
             // AIA-272: window starts `visible: false`. Reveal after frontend paint unless

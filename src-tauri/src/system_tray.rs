@@ -277,6 +277,72 @@ pub fn hide_main_window(app: &AppHandle) {
     }
 }
 
+/// Named event used to wake the primary instance when a second process starts
+/// (taskbar pinned launch, "reopen file", …) while the main window is hidden.
+#[cfg(windows)]
+const INSTANCE_SHOW_EVENT: windows::core::PCWSTR =
+    windows::core::w!("Local\\com.a-file-manager.app.show");
+
+/// Called by a second process that failed to acquire the single-instance lock:
+/// signal the primary instance to reveal its (possibly hidden) main window.
+#[cfg(windows)]
+pub fn signal_existing_instance() -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenEventW, SetEvent, EVENT_MODIFY_STATE};
+
+    unsafe {
+        match OpenEventW(EVENT_MODIFY_STATE, false, INSTANCE_SHOW_EVENT) {
+            Ok(handle) => {
+                let signaled = SetEvent(handle).is_ok();
+                let _ = CloseHandle(handle);
+                signaled
+            }
+            Err(err) => {
+                eprintln!("signal existing instance failed ({err}); exiting");
+                false
+            }
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn signal_existing_instance() -> bool {
+    false
+}
+
+/// Primary instance: watch [`INSTANCE_SHOW_EVENT`] in the background and reveal
+/// the main window whenever a second process signals it. The event handle is
+/// intentionally kept open for the process lifetime (same as the mutex).
+#[cfg(windows)]
+pub fn spawn_second_instance_listener(app: AppHandle) {
+    use windows::Win32::Foundation::{WAIT_OBJECT_0, WAIT_EVENT};
+    use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject, INFINITE};
+
+    std::thread::Builder::new()
+        .name("afm-second-instance".into())
+        .spawn(move || {
+            // Create the event inside the thread: HANDLE is not `Send`, and the
+            // thread outlives everything else in the process anyway.
+            let Ok(handle) = (unsafe { CreateEventW(None, false, false, INSTANCE_SHOW_EVENT) })
+            else {
+                eprintln!("second-instance event create failed; taskbar relaunch will not reveal");
+                return;
+            };
+            loop {
+                let wait: WAIT_EVENT = unsafe { WaitForSingleObject(handle, INFINITE) };
+                if wait != WAIT_OBJECT_0 {
+                    break;
+                }
+                let main_app = app.clone();
+                let _ = app.run_on_main_thread(move || show_main_window(&main_app));
+            }
+        })
+        .ok();
+}
+
+#[cfg(not(windows))]
+pub fn spawn_second_instance_listener(_app: AppHandle) {}
+
 /// Named mutex so a second GUI process does not stack another tray icon.
 /// Returns false when another AFM instance already holds the lock.
 #[cfg(windows)]
