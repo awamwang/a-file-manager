@@ -69,6 +69,30 @@ for (const name of [
   );
   assert.ok(re.test(rust), `${name} must be async and use spawn_blocking`);
 }
+// ADR 0036 D6: 批量重命名一次后端调用、串行执行、逐条进度 + 取消，同样不得阻塞 UI 线程。
+assert.ok(lib.includes("file_ops::file_ops_rename_batch"), "rename_batch registered");
+assert.match(
+  rust,
+  /#\[tauri::command\][\s\S]*?pub async fn file_ops_rename_batch[\s\S]*?spawn_blocking/,
+  "file_ops_rename_batch must be async and use spawn_blocking",
+);
+assert.ok(rust.includes("fn rename_batch_plan"), "rename_batch has a testable pure core");
+assert.ok(rust.includes("RenameBatchResult"), "rename_batch returns per-item renamed pairs");
+assert.ok(
+  clip.includes("\"file_ops_rename_batch\"") && clip.includes("renameBatch"),
+  "frontend calls file_ops_rename_batch once via renameBatch()",
+);
+const navViewForRename = readFileSync(
+  join(root, "src/views/NavigatorView.vue"),
+  "utf8",
+);
+assert.ok(
+  navViewForRename.includes("renameBatch(") &&
+    !/for\s*\(const item of plan\)[\s\S]{0,200}renameEntry\(item\.path/.test(
+      navViewForRename,
+    ),
+  "multi-rename must use a single batch call, not the old per-file renameEntry loop",
+);
 const browse = readFileSync(join(root, "src/state/navigatorBrowse.ts"), "utf8");
 assert.ok(browse.includes("removePathsFromListings"));
 assert.ok(browse.includes("bumpFolderTreeRevision"));

@@ -874,7 +874,16 @@
     "maxRecordsHint": "Au-delà de la limite, les entrées terminées les plus anciennes sont supprimées en premier.",
     "empty": "Aucune entrée de tâche",
     "more": "+{count} autres",
-    "revealHint": "Cliquez pour afficher la destination dans l'explorateur"
+    "revealHint": "Cliquez pour afficher la destination dans l'explorateur",
+    "tabActive": "En cours",
+    "tabRecords": "Historique",
+    "kindCompress": "Compresser",
+    "kindExtract": "Extraire",
+    "kindRename": "Renommer",
+    "cancelTask": "Annuler",
+    "activeEmpty": "Aucune tâche en cours",
+    "autoExpandMin": "Ouverture auto au-delà (Mo)",
+    "autoExpandMinHint": "En dessous, les opérations ne mettent à jour que la pastille sans ouvrir le panneau (0 = toujours ouvrir en cas de progrès réel)."
   },
   "navigator": {
     "empty": "Ce dossier est vide.",

@@ -1187,6 +1187,197 @@ pub fn file_ops_rename(path: String, new_name: String, replace: Option<bool>) ->
     }
 }
 
+/// A single planned rename in a batch (ADR 0036 D6): original path + new name.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenamePlanItem {
+    pub path: String,
+    pub new_name: String,
+}
+
+/// A committed rename, paired with its origin so the frontend can push a
+/// precise undo record for every renamed item (not just the last).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenamedPair {
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenameBatchResult {
+    pub ok: bool,
+    /// User pressed Cancel; renames already committed stay committed.
+    pub cancelled: bool,
+    /// Committed renames in plan order.
+    pub renamed: Vec<RenamedPair>,
+    /// Index of the first failed item (fail-stop), if the batch stopped on error.
+    pub failed_index: Option<usize>,
+    pub error: Option<String>,
+}
+
+/// Batch rename in ONE round-trip (ADR 0036 D6): runs on a blocking worker,
+/// reports per-item progress under a `taskId`, honors the shared cancel token,
+/// and stops at the first failure. Already-renamed items are real moves and are
+/// kept (the frontend records undo for each); the result reports how many
+/// succeeded so the ledger can say "X renamed, failed on Y" (D10).
+#[tauri::command]
+pub async fn file_ops_rename_batch(
+    app: tauri::AppHandle,
+    renames: Vec<RenamePlanItem>,
+    task_id: Option<String>,
+) -> RenameBatchResult {
+    let tracked = task_id
+        .map(|id| id.trim().to_string())
+        .filter(|id| !id.is_empty());
+    match tauri::async_runtime::spawn_blocking(move || {
+        rename_batch_blocking(app, renames, tracked)
+    })
+    .await
+    {
+        Ok(result) => result,
+        Err(err) => RenameBatchResult {
+            ok: false,
+            cancelled: false,
+            renamed: vec![],
+            failed_index: None,
+            error: Some(format!("rename batch worker failed: {err}")),
+        },
+    }
+}
+
+fn rename_batch_blocking(
+    app: tauri::AppHandle,
+    renames: Vec<RenamePlanItem>,
+    task_id: Option<String>,
+) -> RenameBatchResult {
+    let items_total = renames.len() as u64;
+    let (emitter, token) = match &task_id {
+        Some(id) => {
+            let emitter =
+                progress::ProgressEmitter::with_totals(app.clone(), id.clone(), 0, items_total);
+            emitter.emit_start();
+            (Some(emitter), Some(cancel::register(id)))
+        }
+        None => (None, None),
+    };
+    let result = rename_batch_plan(&renames, emitter.as_ref(), token.as_ref());
+    if let Some(emitter) = emitter.as_ref() {
+        if result.cancelled {
+            emitter.emit_done(true, Some("Cancelled".into()));
+        } else {
+            emitter.emit_done(result.ok, result.error.clone());
+        }
+    }
+    result
+}
+
+/// Pure batch-rename loop: serial, per-item progress + cancel, fail-stop. Split
+/// out so the filesystem behavior is testable without a live Tauri handle
+/// (`emitter = token = None`). Already-renamed items are kept on failure.
+fn rename_batch_plan(
+    renames: &[RenamePlanItem],
+    emitter: Option<&progress::ProgressEmitter>,
+    token: Option<&cancel::CancelToken>,
+) -> RenameBatchResult {
+    let mut renamed: Vec<RenamedPair> = Vec::new();
+    let mut cancelled = false;
+    let mut failed_index: Option<usize> = None;
+    let mut error: Option<String> = None;
+
+    for (index, item) in renames.iter().enumerate() {
+        if let Some(token) = token {
+            if token.cancelled() {
+                cancelled = true;
+                break;
+            }
+        }
+        match rename_path(&item.path, &item.new_name, false) {
+            Ok(to) => {
+                renamed.push(RenamedPair {
+                    from: item.path.clone(),
+                    to,
+                });
+                if let Some(emitter) = emitter {
+                    emitter.on_item(1);
+                }
+            }
+            Err(err) => {
+                failed_index = Some(index);
+                error = Some(err);
+                break;
+            }
+        }
+    }
+
+    let ok = !cancelled && error.is_none();
+    RenameBatchResult {
+        ok,
+        cancelled,
+        renamed,
+        failed_index,
+        error,
+    }
+}
+
+#[cfg(test)]
+mod rename_batch_tests {
+    use super::*;
+
+    fn temp_root(label: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("afm-rename-{label}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("create temp root");
+        root
+    }
+
+    #[test]
+    fn rename_batch_renames_all_in_order() {
+        let root = temp_root("all");
+        let a = root.join("a.txt");
+        let b = root.join("b.txt");
+        fs::write(&a, b"a").unwrap();
+        fs::write(&b, b"b").unwrap();
+        // task_id None → untracked (no AppHandle needed): rename_batch_blocking
+        // builds no emitter. The command wrapper adds progress/cancel on top.
+        let plan = vec![
+            RenamePlanItem { path: a.to_string_lossy().into_owned(), new_name: "c.txt".into() },
+            RenamePlanItem { path: b.to_string_lossy().into_owned(), new_name: "d.txt".into() },
+        ];
+        let result = rename_batch_plan(&plan, None, None);
+        assert!(result.ok, "{:?}", result.error);
+        assert_eq!(result.renamed.len(), 2);
+        assert!(root.join("c.txt").exists() && root.join("d.txt").exists());
+        assert!(!a.exists() && !b.exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn rename_batch_stops_at_first_conflict_keeps_prior() {
+        let root = temp_root("stop");
+        let a = root.join("a.txt");
+        let b = root.join("b.txt");
+        let clash = root.join("c.txt");
+        fs::write(&a, b"a").unwrap();
+        fs::write(&b, b"b").unwrap();
+        fs::write(&clash, b"existing").unwrap();
+        let plan = vec![
+            RenamePlanItem { path: a.to_string_lossy().into_owned(), new_name: "z.txt".into() },
+            // c.txt already exists → this item must fail and stop the batch.
+            RenamePlanItem { path: b.to_string_lossy().into_owned(), new_name: "c.txt".into() },
+        ];
+        let result = rename_batch_plan(&plan, None, None);
+        assert!(!result.ok);
+        assert_eq!(result.failed_index, Some(1));
+        assert_eq!(result.renamed.len(), 1, "first rename stays committed");
+        assert!(root.join("z.txt").exists());
+        assert!(b.exists(), "failed item leaves its source untouched");
+        assert_eq!(fs::read(&clash).unwrap(), b"existing", "clash file not overwritten");
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
 #[tauri::command]
 pub fn file_ops_create_dir(parent: String, name: String) -> FileOpsResult {
     match create_directory(&parent, &name) {

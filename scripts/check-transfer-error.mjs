@@ -71,7 +71,7 @@ assert.ok(
 assert.ok(/choice === "retry"/.test(clip), "transferEntries must support Retry");
 assert.ok(/choice === "skip"/.test(clip), "transferEntries must support Skip");
 assert.ok(
-  /mode === "copy"[\s\S]*?deleteEntries\(transferred, true\)/.test(clip),
+  /mode === "copy"[\s\S]*?deleteEntries\(transferred, true[,)]/.test(clip),
   "Abort must roll back completed copies (LC-005) via permanent delete",
 );
 assert.ok(clip.includes("errorClass"), "FileOpsResult must carry the per-item errorClass");

@@ -874,7 +874,16 @@
     "maxRecordsHint": "上限を超えると古い完了記録から削除されます。",
     "empty": "タスク記録はありません",
     "more": "他 {count} 件",
-    "revealHint": "クリックでエクスプローラーに表示"
+    "revealHint": "クリックでエクスプローラーに表示",
+    "tabActive": "実行中",
+    "tabRecords": "記録",
+    "kindCompress": "圧縮",
+    "kindExtract": "展開",
+    "kindRename": "名前変更",
+    "cancelTask": "キャンセル",
+    "activeEmpty": "実行中のタスクはありません",
+    "autoExpandMin": "自動展開の閾値（MB）",
+    "autoExpandMinHint": "この値より小さい操作はパネルを開かずピルだけ更新します（0 = 実進度があれば常に展開）。"
   },
   "navigator": {
     "empty": "このフォルダーは空です。",

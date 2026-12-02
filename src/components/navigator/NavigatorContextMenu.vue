@@ -37,6 +37,7 @@ import {
   refreshClipboardFromSystem,
   setClipboard,
 } from "../../state/fileClipboard";
+import { beginLongTask, finishLongTask } from "../../state/taskCenter";
 import { localizeFileOpError } from "../../state/fileOpsError";
 import { clearSelection, selectOnly } from "../../state/navigatorSelection";
 import {
@@ -642,17 +643,36 @@ type ArchiveResult = {
   outputPath: string | null;
 };
 
+function parentDirOf(path: string): string {
+  const norm = path.replace(/[\\/]+$/, "");
+  const idx = Math.max(norm.lastIndexOf("\\"), norm.lastIndexOf("/"));
+  return idx > 0 ? norm.slice(0, idx) : norm;
+}
+
 async function runCompressZip(entry: NavigatorEntry) {
   const paths = pathsForClipboard(entry);
+  const destDir = parentDirOf(paths[0] ?? entry.path);
+  // 压缩纳入任务中心：带字节 + 条目真实进度、可取消（ADR 0036 D6/D7/D8）。
+  const taskId = beginLongTask("compress", paths, destDir);
   try {
     const result = await invoke<ArchiveResult>("archive_compress_zip", {
       paths,
       destZip: null,
+      taskId,
     });
     if (!result.ok) {
+      const cancelled = result.message === "Cancelled";
+      finishLongTask(taskId, false, cancelled ? null : result.message, 0);
       emit("notice", result.message || t("contextMenu.opFailed"));
       return;
     }
+    finishLongTask(
+      taskId,
+      true,
+      null,
+      1,
+      result.outputPath ? [result.outputPath] : undefined,
+    );
     emit(
       "notice",
       t("contextMenu.compressed", {
@@ -661,20 +681,33 @@ async function runCompressZip(entry: NavigatorEntry) {
     );
     await refreshListing();
   } catch (err) {
+    finishLongTask(taskId, false, err instanceof Error ? err.message : String(err), 0);
     emit("notice", err instanceof Error ? err.message : String(err));
   }
 }
 
 async function runExtractZip(entry: NavigatorEntry) {
+  const destDir = parentDirOf(entry.path);
+  const taskId = beginLongTask("extract", [entry.path], destDir);
   try {
     const result = await invoke<ArchiveResult>("archive_extract_zip", {
       zipPath: entry.path,
       destDir: null,
+      taskId,
     });
     if (!result.ok) {
+      const cancelled = result.message === "Cancelled";
+      finishLongTask(taskId, false, cancelled ? null : result.message, 0);
       emit("notice", result.message || t("contextMenu.opFailed"));
       return;
     }
+    finishLongTask(
+      taskId,
+      true,
+      null,
+      1,
+      result.outputPath ? [result.outputPath] : undefined,
+    );
     emit(
       "notice",
       t("contextMenu.extracted", {
@@ -683,6 +716,7 @@ async function runExtractZip(entry: NavigatorEntry) {
     );
     await refreshListing();
   } catch (err) {
+    finishLongTask(taskId, false, err instanceof Error ? err.message : String(err), 0);
     emit("notice", err instanceof Error ? err.message : String(err));
   }
 }

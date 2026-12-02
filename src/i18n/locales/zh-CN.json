@@ -642,7 +642,16 @@
     "maxRecordsHint": "超出上限时从最旧的完成记录开始移除。",
     "empty": "暂无任务记录",
     "more": "等 {count} 项",
-    "revealHint": "点击在资源管理器中显示目标位置"
+    "revealHint": "点击在资源管理器中显示目标位置",
+    "tabActive": "进行中",
+    "tabRecords": "记录",
+    "kindCompress": "压缩",
+    "kindExtract": "解压",
+    "kindRename": "重命名",
+    "cancelTask": "取消",
+    "activeEmpty": "没有进行中的任务",
+    "autoExpandMin": "自动展开阈值（MB）",
+    "autoExpandMinHint": "小于该值的操作只更新胶囊、不展开面板（0 = 只要有真实进度就展开）。"
   },
   "navigator": {
     "title": "资源管理器",

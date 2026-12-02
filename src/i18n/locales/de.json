@@ -874,7 +874,16 @@
     "maxRecordsHint": "Bei Überschreitung werden zuerst die ältesten abgeschlossenen Einträge entfernt.",
     "empty": "Keine Aufgabeneinträge",
     "more": "+{count} weitere",
-    "revealHint": "Klicken, um das Ziel im Explorer anzuzeigen"
+    "revealHint": "Klicken, um das Ziel im Explorer anzuzeigen",
+    "tabActive": "Aktiv",
+    "tabRecords": "Protokoll",
+    "kindCompress": "Komprimieren",
+    "kindExtract": "Extrahieren",
+    "kindRename": "Umbenennen",
+    "cancelTask": "Abbrechen",
+    "activeEmpty": "Keine aktiven Aufgaben",
+    "autoExpandMin": "Auto-Aufklappen ab (MB)",
+    "autoExpandMinHint": "Kleinere Vorgänge aktualisieren nur die Kapsel, statt das Panel zu öffnen (0 = immer bei echtem Fortschritt)."
   },
   "navigator": {
     "empty": "Dieser Ordner ist leer.",

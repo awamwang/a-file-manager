@@ -83,6 +83,7 @@ import {
   pathsWithoutRecycle,
   nameExists,
   refreshClipboardFromSystem,
+  renameBatch,
   renameEntry,
   setClipboard,
 } from "../state/fileClipboard";
@@ -742,22 +743,33 @@ async function commitInlineRename() {
       ? orderedPaths.value.filter((path) => selectedPaths.value.includes(path))
       : [entry.path];
     if (selected.length > 1) {
+      // 批量重命名走单次后端调用（任务中心 + 逐条进度 + 可取消，ADR 0036 D6），
+      // 不再 N 次 IPC 往返。失败即停、已改名的保留并逐条记录 undo（D10）。
       const plan = planMultiRename(selected, next);
+      const firstSep = Math.max(
+        (selected[0] ?? "").lastIndexOf("/"),
+        (selected[0] ?? "").lastIndexOf("\\"),
+      );
+      const renameDest = firstSep > 0 ? (selected[0] as string).slice(0, firstSep) : "";
+      const batch = await renameBatch(plan, renameDest);
       const renamedPaths: string[] = [];
-      for (const item of plan) {
-        if (item.newName === item.path.split(/[/\\]/).pop()) continue;
-        const result = await renameEntry(item.path, item.newName);
-        if (!result.ok) {
-          onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"), "error");
-          await refreshListing();
-          return;
-        }
-        if (result.paths[0]) {
-          recordRenameUndo(item.path, result.paths[0]);
-          renamedPaths.push(result.paths[0]);
-        }
+      for (const pair of batch.renamed) {
+        recordRenameUndo(pair.from, pair.to);
+        renamedPaths.push(pair.to);
       }
-      onNotice(t("contextMenu.renamedMulti", { count: renamedPaths.length || plan.length }));
+      if (batch.cancelled) {
+        onNotice(t("contextMenu.renamedMulti", { count: renamedPaths.length }));
+      } else if (!batch.ok) {
+        // 失败项保留原样；告知成功数量并展示错误。
+        onNotice(
+          `${t("contextMenu.renamedMulti", { count: renamedPaths.length })} · ${
+            batch.error ?? t("contextMenu.opFailed")
+          }`,
+          "error",
+        );
+      } else {
+        onNotice(t("contextMenu.renamedMulti", { count: renamedPaths.length || plan.length }));
+      }
       await refreshListing();
       if (renamedPaths.length) setSelection(renamedPaths);
       return;

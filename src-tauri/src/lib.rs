@@ -366,6 +366,7 @@ pub fn run() {
                     file_ops::file_ops_move,
                     file_ops::file_ops_cancel,
                     file_ops::file_ops_rename,
+                    file_ops::file_ops_rename_batch,
                     file_ops::file_ops_create_dir,
                     file_ops::file_ops_create_file,
                     file_ops::shortcut::file_ops_create_shortcuts,

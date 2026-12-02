@@ -30,15 +30,25 @@ assert.ok(cargo.includes('walkdir = "2"'), "walkdir dependency present");
 assert.ok(lib.includes("mod archive;"), "archive module declared");
 assert.ok(lib.includes("archive::archive_compress_zip"), "compress command registered");
 assert.ok(lib.includes("archive::archive_extract_zip"), "extract command registered");
-assert.match(
-  rust,
-  /#\[tauri::command\][\s\S]*?pub fn archive_compress_zip/,
-  "archive_compress_zip is a tauri command",
+// ADR 0036 D6: compress/extract are long tasks — async + spawn_blocking (never
+// the Tauri sync-command thread), with progress + cancel wiring on a taskId.
+for (const name of ["archive_compress_zip", "archive_extract_zip"]) {
+  const re = new RegExp(
+    String.raw`#\[tauri::command\][\s\S]*?pub async fn ${name}[\s\S]*?spawn_blocking`,
+  );
+  assert.ok(re.test(rust), `${name} must be async and use spawn_blocking`);
+}
+assert.ok(
+  rust.includes("cancel::register") && rust.includes('emitter.emit_done'),
+  "archive commands register a cancel token and report done via ProgressEmitter",
 );
-assert.match(
-  rust,
-  /#\[tauri::command\][\s\S]*?pub fn archive_extract_zip/,
-  "archive_extract_zip is a tauri command",
+assert.ok(
+  rust.includes("ProgressEmitter::with_totals"),
+  "archive commands report byte + item totals (ADR 0036 D7)",
+);
+assert.ok(
+  rust.includes("fn extract_failure_rolls_back_written_files"),
+  "extract-rollback regression test present",
 );
 
 // Backend behavior: deflate, reader/writer wired, camelCase result field.

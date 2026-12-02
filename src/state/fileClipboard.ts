@@ -11,7 +11,12 @@ import {
 } from "./transferError.ts";
 import { normalizePathKey } from "./pathKey.ts";
 import { dedupeDescendantSources } from "./transferDedup.ts";
-import { beginLongTask, finishLongTask, type LongTaskKind } from "./taskCenter.ts";
+import {
+  beginLongTask,
+  finishLongTask,
+  type BeginLongTaskOptions,
+  type LongTaskKind,
+} from "./taskCenter.ts";
 import { showToast } from "./toast.ts";
 import { i18n } from "../i18n/index.ts";
 import { isMacPlatform } from "../config/platform.ts";
@@ -140,6 +145,7 @@ export async function transferEntries(
   sources: string[],
   destDir: string,
   mode: "copy" | "move" | "link",
+  options: BeginLongTaskOptions = {},
 ): Promise<FileOpsResult> {
   // CF-003 / TR-014: a checked "Apply to all" choice lives only for this batch.
   // Reset at the top so the previous paste's remembered choice never leaks here.
@@ -156,13 +162,14 @@ export async function transferEntries(
   // 复制/移动属于长任务：进入右下角任务列表并上报进度（FIL-70）。
   const trackedKind: LongTaskKind | null = mode === "copy" || mode === "move" ? mode : null;
   const taskId =
-    trackedKind && sources.length ? beginLongTask(trackedKind, sources, destDir) : null;
+    trackedKind && sources.length ? beginLongTask(trackedKind, sources, destDir, options) : null;
   const finish = (
     ok: boolean,
     error: string | null,
     count: number,
+    cancelled = false,
   ): void => {
-    if (taskId) finishLongTask(taskId, ok, error, count, transferred);
+    if (taskId) finishLongTask(taskId, ok, error, count, transferred, cancelled);
   };
   const transferred: string[] = [];
   // CLIP-008 (已拍板 2026-11-22): cut/move sources removed externally while on the
@@ -189,8 +196,8 @@ export async function transferEntries(
         // the dialog; folder-into-folder merge is not a mismatch.
         const choice = await resolveNameConflictChoice(name, !selfPaste && info.typeMismatch);
         if (choice === "cancel") {
-          finish(false, "Cancelled", transferred.length);
-          return { ok: false, paths: transferred, error: "Cancelled" };
+          finish(true, null, transferred.length, true);
+          return { ok: false, paths: transferred, error: "Cancelled", cancelled: true };
         }
         conflict = choice;
       }
@@ -237,13 +244,15 @@ export async function transferEntries(
       // never pushed onto the undo stack (UN-009) — callers only record undo on a
       // successful return, which this path does not produce.
       if (mode === "copy" && transferred.length) {
-        await deleteEntries(transferred, true);
+        // 复制中止回滚是传输自身的收尾，属系统内部动作，不进台账（ADR 0036 D4）。
+        await deleteEntries(transferred, true, { ledger: false });
       }
       finish(false, outcome.error, transferred.length);
       return { ok: false, paths: [], error: outcome.error ?? "Aborted" };
     }
     if (!outcome.ok) {
-      finish(false, outcome.error, transferred.length);
+      // Backend cancel (LC-005): distinct from a failure — record as interrupted.
+      finish(true, null, transferred.length, outcome.cancelled === true);
       return outcome;
     }
     transferred.push(...outcome.paths);
@@ -264,6 +273,65 @@ export async function renameEntry(
   replace = false,
 ): Promise<FileOpsResult> {
   return invoke<FileOpsResult>("file_ops_rename", { path, newName, replace });
+}
+
+/** A committed rename paired with its origin (backend `RenamedPair`). */
+export type RenamedPair = { from: string; to: string };
+
+/** Backend `RenameBatchResult` (ADR 0036 D6/D10). */
+export type RenameBatchResult = {
+  ok: boolean;
+  cancelled: boolean;
+  renamed: RenamedPair[];
+  failedIndex: number | null;
+  error: string | null;
+};
+
+/**
+ * Batch rename in one IPC round-trip + one task-center entry (replaces the old
+ * per-file `file_ops_rename` loop). Runs as a tracked long task so it reports
+ * item progress and can be cancelled. Fail-stop: already-renamed items are kept
+ * and returned so the caller can record undo for each (D10).
+ */
+export async function renameBatch(
+  plan: { path: string; newName: string }[],
+  destDir: string,
+  options: BeginLongTaskOptions = {},
+): Promise<RenameBatchResult> {
+  const empty: RenameBatchResult = {
+    ok: true,
+    cancelled: false,
+    renamed: [],
+    failedIndex: null,
+    error: null,
+  };
+  if (!plan.length) return empty;
+  const taskId = beginLongTask(
+    "rename",
+    plan.map((item) => item.path),
+    destDir,
+    options,
+  );
+  try {
+    const result = await invoke<RenameBatchResult>("file_ops_rename_batch", {
+      renames: plan,
+      taskId,
+    });
+    const destinations = result.renamed.map((pair) => pair.to);
+    finishLongTask(
+      taskId,
+      result.ok,
+      result.cancelled ? null : result.error,
+      result.renamed.length,
+      destinations,
+      result.cancelled,
+    );
+    return result;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    finishLongTask(taskId, false, message, 0);
+    throw err;
+  }
 }
 
 /** Whether `name` already exists directly under `destDir` (case-insensitive on Windows). */
@@ -292,13 +360,15 @@ export async function createFile(
 export async function deleteEntries(
   paths: string[],
   permanent = false,
+  options: BeginLongTaskOptions = {},
 ): Promise<FileOpsResult> {
   const command = permanent ? "file_ops_delete_permanent" : "file_ops_delete";
   if (!paths.length) {
     return { ok: true, paths: [], error: null };
   }
   // 批量删除进入任务中心；Rust 侧已 async + spawn_blocking。
-  const taskId = beginLongTask("delete", paths, "");
+  // delete 后端不接收 taskId → 无真实进度 → 永不自动展开，只落台账（ADR 0036 D2）。
+  const taskId = beginLongTask("delete", paths, "", options);
   try {
     const result = await invoke<FileOpsResult>(command, { paths });
     finishLongTask(

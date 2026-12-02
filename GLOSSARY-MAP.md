@@ -10,6 +10,7 @@
 - [帮助与导引（Help & Guidance）](./docs/glossary-help-guidance.md)：应用内帮助体系：帮助文档 / 上手提示 / 引导教学三层；共用一份声明式导引定义，供新特性沿用。
 - [快捷键引导（Shortcut Guide）](./docs/glossary-shortcut-guide.md)：按住修饰键在已有可见目标上就地叠加数字徽标/键名提示；原地徽标形态、两个数字家族先行、settings 总开关。
 - [应用自更新（App Self-Update）](./docs/glossary-app-update.md)：AFM 自身安装包的在线替换；Release Host / 更新清单 / 优选源 / Flavor 与版本通道的口径。
+- [任务中心（Task Center）](./docs/glossary-task-center.md)：右下角文件操作状态区；「进行中 / 记录」两个列表与打断语义的权威定义。
 
 ## Relationships
 
@@ -26,3 +27,4 @@
 - **核心概念「项目」→ AI Add-on「Project Workspace」**：前者是使用者视角的概念升级（升级自工作组、创建工作目录并建立 AI 开发基础结构）；后者是 AI Add-on 上下文中承载 MCP/Skills 部署落点的工作区目录，两者不互相吞并。
 - **应用自更新 ↔ Feature Pack / 托管依赖**：三条升级线互不代劳；自更新只替换 AFM 本体，不动已装 Pack 与其 sidecar。
 - **应用自更新 → 版本通道**：通道决定「哪些版本算升级」；Flavor 决定「朝哪个包升」，两者不得互相替代。
+- **任务中心 ↔ 核心概念「项目」**：任务中心管文件操作（进行中 / 记录），项目任务只存在于项目目录的 `tasks.json`；两者是不同概念，不得混称「任务列表」。

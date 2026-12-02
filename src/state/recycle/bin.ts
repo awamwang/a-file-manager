@@ -3,7 +3,11 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { FileOpsResult } from "../fileClipboard.ts";
-import { beginLongTask, finishLongTask } from "../taskCenter.ts";
+import {
+  beginLongTask,
+  finishLongTask,
+  type BeginLongTaskOptions,
+} from "../taskCenter.ts";
 import {
   recycleListingFromItems,
   type RecycleBinItem,
@@ -24,11 +28,15 @@ export async function listRecycleBinItems(): Promise<RecycleBinItem[]> {
 }
 
 /** 批量还原走长任务中心；Rust 侧 async + spawn_blocking，避免阻塞 UI。 */
-export async function restoreRecyclePaths(paths: string[]): Promise<FileOpsResult> {
+export async function restoreRecyclePaths(
+  paths: string[],
+  options: BeginLongTaskOptions = {},
+): Promise<FileOpsResult> {
   if (!paths.length) {
     return { ok: true, paths: [], error: null };
   }
-  const taskId = beginLongTask("restore", paths, parentDir(paths[0] ?? ""));
+  // restore 无真实进度 → 不自动展开，仅落台账（撤销的还原 ledger=false）。
+  const taskId = beginLongTask("restore", paths, parentDir(paths[0] ?? ""), options);
   try {
     const result = await invoke<FileOpsResult>("file_ops_restore", { paths });
     finishLongTask(

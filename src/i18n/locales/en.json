@@ -642,7 +642,16 @@
     "maxRecordsHint": "Oldest finished records are removed first when the limit is exceeded.",
     "empty": "No task records",
     "more": "+{count} more",
-    "revealHint": "Click to show the destination in Explorer"
+    "revealHint": "Click to show the destination in Explorer",
+    "tabActive": "Active",
+    "tabRecords": "Records",
+    "kindCompress": "Compress",
+    "kindExtract": "Extract",
+    "kindRename": "Rename",
+    "cancelTask": "Cancel",
+    "activeEmpty": "No active tasks",
+    "autoExpandMin": "Auto-expand above (MB)",
+    "autoExpandMinHint": "Operations smaller than this only update the pill instead of expanding the panel (0 = always expand when there is real progress)."
   },
   "navigator": {
     "title": "Explorer",

@@ -89,10 +89,12 @@ export async function undoLast(): Promise<FileOpsResult & { undone: UndoRecord |
     case "move": {
       const moved: string[] = [];
       for (const item of record.items) {
+        // 撤销是一次性内部动作，不进台账（ADR 0036 D4）。
         const one = await transferEntries(
           [item.currentPath],
           item.originalDir,
           "move",
+          { ledger: false },
         );
         if (!one.ok) {
           return { ...one, undone: null };
@@ -109,7 +111,7 @@ export async function undoLast(): Promise<FileOpsResult & { undone: UndoRecord |
         stack.value = popRecord(stack.value).stack;
         return contaminatedRefusal();
       }
-      result = await deleteEntries(record.createdPaths, false);
+      result = await deleteEntries(record.createdPaths, false, { ledger: false });
       break;
     case "create":
       // UN-008: same guard for created files/folders.
@@ -117,11 +119,12 @@ export async function undoLast(): Promise<FileOpsResult & { undone: UndoRecord |
         stack.value = popRecord(stack.value).stack;
         return contaminatedRefusal();
       }
-      result = await deleteEntries([record.path], true);
+      result = await deleteEntries([record.path], true, { ledger: false });
       break;
     case "delete":
-      // 批量还原走 restoreRecyclePaths（任务中心 + Rust async worker）。
-      result = await restoreRecyclePaths(record.originalPaths);
+      // 批量还原走 restoreRecyclePaths（任务中心 + Rust async worker）；
+      // 撤销的还原属内部动作，不进台账（ADR 0036 D4）。
+      result = await restoreRecyclePaths(record.originalPaths, { ledger: false });
       // 回收站里已无对应条目（已被还原/清空）：该记录失效，
       // 静默弹出并按“无可撤销”处理，避免报错且不阻塞更早的撤销。
       if (result.ok && !result.paths.length) {

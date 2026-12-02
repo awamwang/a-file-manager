@@ -22,6 +22,10 @@ pub struct FileOpsProgressPayload {
     pub phase: &'static str,
     pub bytes_done: u64,
     pub bytes_total: u64,
+    /// Number of finished items (files / entries). 0 when the operation does
+    /// not count items; the frontend then shows the byte counters only.
+    pub items_done: u64,
+    pub items_total: u64,
     pub ok: bool,
     pub error: Option<String>,
 }
@@ -32,16 +36,32 @@ pub struct ProgressEmitter {
     task_id: String,
     bytes_total: u64,
     bytes_done: AtomicU64,
+    items_total: u64,
+    items_done: AtomicU64,
     last_progress_emit: Mutex<Option<Instant>>,
 }
 
 impl ProgressEmitter {
     pub fn new(app: AppHandle, task_id: String, bytes_total: u64) -> Self {
+        Self::with_totals(app, task_id, bytes_total, 0)
+    }
+
+    /// Same emitter, but also tracks a finished-item count (files / entries).
+    /// `items_total = 0` means the operation does not count items and the
+    /// frontend shows byte counters only.
+    pub fn with_totals(
+        app: AppHandle,
+        task_id: String,
+        bytes_total: u64,
+        items_total: u64,
+    ) -> Self {
         Self {
             app,
             task_id,
             bytes_total,
             bytes_done: AtomicU64::new(0),
+            items_total,
+            items_done: AtomicU64::new(0),
             last_progress_emit: Mutex::new(None),
         }
     }
@@ -57,6 +77,8 @@ impl ProgressEmitter {
             phase: "start",
             bytes_done: 0,
             bytes_total: self.bytes_total,
+            items_done: 0,
+            items_total: self.items_total,
             ok: true,
             error: None,
         });
@@ -64,7 +86,18 @@ impl ProgressEmitter {
 
     /// 复制线程回调：累计字节并按 EMIT_INTERVAL_MS 节流上报。
     pub fn on_bytes(&self, count: u64) {
-        let done = self.bytes_done.fetch_add(count, Ordering::Relaxed) + count;
+        self.bytes_done.fetch_add(count, Ordering::Relaxed);
+        self.emit_progress();
+    }
+
+    /// Item boundary callback: count one finished file / entry.
+    pub fn on_item(&self, count: u64) {
+        self.items_done.fetch_add(count, Ordering::Relaxed);
+        self.emit_progress();
+    }
+
+    /// Throttled progress emit carrying both counters.
+    fn emit_progress(&self) {
         let mut last = self.last_progress_emit.lock().expect("progress emitter lock");
         let now = Instant::now();
         if let Some(previous) = *last {
@@ -77,8 +110,10 @@ impl ProgressEmitter {
         self.emit(FileOpsProgressPayload {
             task_id: self.task_id.clone(),
             phase: "progress",
-            bytes_done: done,
+            bytes_done: self.bytes_done.load(Ordering::Relaxed),
             bytes_total: self.bytes_total,
+            items_done: self.items_done.load(Ordering::Relaxed),
+            items_total: self.items_total,
             ok: true,
             error: None,
         });
@@ -91,6 +126,8 @@ impl ProgressEmitter {
             phase: "done",
             bytes_done: done,
             bytes_total: self.bytes_total,
+            items_done: self.items_done.load(Ordering::Relaxed),
+            items_total: self.items_total,
             ok,
             error,
         });
@@ -108,6 +145,8 @@ mod tests {
             phase: "start",
             bytes_done: 0,
             bytes_total: 128,
+            items_done: 0,
+            items_total: 4,
             ok: true,
             error: None,
         };
@@ -115,5 +154,7 @@ mod tests {
         assert!(json.contains("\"taskId\":\"t-1\""));
         assert!(json.contains("\"bytesTotal\":128"));
         assert!(json.contains("\"phase\":\"start\""));
+        assert!(json.contains("\"itemsTotal\":4"));
+        assert!(json.contains("\"itemsDone\":0"));
     }
 }

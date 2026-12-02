@@ -1,9 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!--
-  FIL-70：右下角长任务状态列表条。
-  - 任务开始：右下角弹窗展示进度，3 秒后自动折叠为状态条（悬停可暂停折叠）；
-  - 折叠条/弹窗承载任务列表：复制/移动进度、完成/失败状态；
-  - 完成记录七日一清，保留天数与条数上限可在设置区调整。
+  ADR 0036：右下角任务中心拆成「进行中 / 记录」两个列表。
+  - 进行中：只装正在执行、且有真实进度的操作；跑完即移出。
+  - 记录：已完成操作的只读台账（七日一清），默认不自动出现。
+  - 只有带真实进度、且总字节 ≥ 体量门槛的操作才自动展开（delete/restore 不打断）。
+  - 进行中任务支持取消（后端 cancel token）；删除行不可跳转。
 -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
@@ -15,20 +16,26 @@ import {
   revealItemsInNavigator,
 } from "../../state/revealInNavigator";
 import {
+  activeTasks,
+  cancelLongTask,
+  clampAutoExpandMinBytes,
   clampMaxRecords,
   clampRetentionDays,
   clearFinishedTasks,
-  finishedTasks,
+  kindCancellable,
+  MAX_AUTO_EXPAND_MIN_BYTES,
   MAX_MAX_RECORDS,
   MAX_RETENTION_DAYS,
+  MIN_AUTO_EXPAND_MIN_BYTES,
   MIN_MAX_RECORDS,
   MIN_RETENTION_DAYS,
-  onTaskStarted,
-  orderedTasks,
+  progressUnit,
+  recordTasks,
   removeTask,
-  runningTasks,
+  shouldAutoExpand,
   taskCenterConfig,
-  tasks,
+  taskPercent,
+  taskRevealable,
   updateTaskCenterConfig,
   type LongTask,
   type LongTaskStatus,
@@ -38,36 +45,47 @@ const { t } = useI18n();
 
 /** 弹窗自动折叠延时（毫秒）。 */
 const AUTO_COLLAPSE_MS = 3000;
+/** 体量门槛以 MB 为单位编辑，落库换算成字节。 */
+const MB = 1024 * 1024;
 
 const expanded = ref(false);
 const configOpen = ref(false);
 const hovered = ref(false);
 /** 用户手动展开时不自动折叠。 */
 const manualExpanded = ref(false);
+type TaskTab = "active" | "records";
+const activeTab = ref<TaskTab>("active");
 
 const retentionDraft = ref(taskCenterConfig.value.retentionDays);
 const maxRecordsDraft = ref(taskCenterConfig.value.maxRecords);
+const autoExpandMbDraft = ref(
+  Math.round(taskCenterConfig.value.autoExpandMinBytes / MB),
+);
 
-const runningCount = computed(() => runningTasks.value.length);
-const finishedCount = computed(() => finishedTasks.value.length);
+const runningCount = computed(() => activeTasks.value.length);
+const recordCount = computed(() => recordTasks.value.length);
+const hasContent = computed(() => runningCount.value > 0 || recordCount.value > 0);
+const showPill = computed(() => hasContent.value && !expanded.value);
+/** 胶囊形态：有进行中 → 圆环进度；仅记录 → 极简图标。 */
+const pillMode = computed<"active" | "records">(() =>
+  runningCount.value > 0 ? "active" : "records",
+);
 
-const hasTasks = computed(() => tasks.value.length > 0);
+const listTasks = computed<LongTask[]>(() =>
+  activeTab.value === "active" ? activeTasks.value : recordTasks.value,
+);
 
-const showPill = computed(() => hasTasks.value && !expanded.value);
-
-/** 折叠条聚合摘要：进行中优先，否则展示最近记录数。 */
-const pillSummary = computed(() => {
-  if (runningCount.value > 0) {
-    return t("taskCenter.runningSummary", { count: runningCount.value });
-  }
-  return t("taskCenter.recentSummary", { count: finishedCount.value });
+/** 圆环胶囊：取进行中最靠前任务的进度。 */
+const pillPercent = computed<number | null>(() => {
+  if (runningCount.value === 0) return null;
+  return taskPercent(activeTasks.value[0] as LongTask);
 });
 
-const pillPercent = computed(() => {
-  if (runningCount.value === 0) return null;
-  const task = orderedTasks.value.find((item) => item.status === "running");
-  if (!task) return null;
-  return taskPercent(task);
+const RING_RADIUS = 8;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const ringDashOffset = computed(() => {
+  const pct = pillPercent.value ?? 0;
+  return RING_CIRCUMFERENCE * (1 - pct / 100);
 });
 
 type CollapseTimer = {
@@ -126,28 +144,36 @@ function resumeAutoCollapse(): void {
   }, remaining);
 }
 
-/** 任务开始 → 右下角弹窗展示；3 秒后折叠（手动展开时保持不动）。 */
-function handleTaskStarted(): void {
-  if (manualExpanded.value || (expanded.value && collapseTimer)) {
-    if (collapseTimer && !manualExpanded.value) {
-      // 既有弹窗倒计时进行中：刷新折叠倒计时。
-      armAutoCollapse();
-    }
-    return;
-  }
-  expanded.value = true;
-  armAutoCollapse();
-}
-
 function expandManually(): void {
+  activeTab.value = runningCount.value > 0 ? "active" : "records";
   expanded.value = true;
   manualExpanded.value = true;
   clearCollapseTimer();
 }
 
+/** 有真实进度且达门槛的新任务 → 自动展开 3 秒；其余只更新胶囊。 */
+const expandedTaskIds = new Set<string>();
+watch(
+  activeTasks,
+  (list) => {
+    const alive = new Set(list.map((task) => task.id));
+    for (const id of expandedTaskIds) if (!alive.has(id)) expandedTaskIds.delete(id);
+    for (const task of list) {
+      if (expandedTaskIds.has(task.id)) continue;
+      expandedTaskIds.add(task.id);
+      if (!shouldAutoExpand(task, taskCenterConfig.value)) continue;
+      activeTab.value = "active";
+      if (manualExpanded.value) continue;
+      expanded.value = true;
+      armAutoCollapse();
+    }
+  },
+);
+
 function toggleConfig(): void {
   retentionDraft.value = taskCenterConfig.value.retentionDays;
   maxRecordsDraft.value = taskCenterConfig.value.maxRecords;
+  autoExpandMbDraft.value = Math.round(taskCenterConfig.value.autoExpandMinBytes / MB);
   configOpen.value = !configOpen.value;
 }
 
@@ -155,14 +181,11 @@ function applyConfig(): void {
   updateTaskCenterConfig({
     retentionDays: clampRetentionDays(retentionDraft.value),
     maxRecords: clampMaxRecords(maxRecordsDraft.value),
+    autoExpandMinBytes: clampAutoExpandMinBytes(autoExpandMbDraft.value * MB),
   });
   retentionDraft.value = taskCenterConfig.value.retentionDays;
   maxRecordsDraft.value = taskCenterConfig.value.maxRecords;
-}
-
-function taskPercent(task: LongTask): number | null {
-  if (task.bytesTotal <= 0) return null;
-  return Math.min(100, Math.floor((task.bytesDone / task.bytesTotal) * 100));
+  autoExpandMbDraft.value = Math.round(taskCenterConfig.value.autoExpandMinBytes / MB);
 }
 
 function kindLabel(task: LongTask): string {
@@ -173,8 +196,33 @@ function kindLabel(task: LongTask): string {
       return t("taskCenter.kindRestore");
     case "delete":
       return t("taskCenter.kindDelete");
+    case "compress":
+      return t("taskCenter.kindCompress");
+    case "extract":
+      return t("taskCenter.kindExtract");
+    case "rename":
+      return t("taskCenter.kindRename");
     default:
       return t("taskCenter.kindCopy");
+  }
+}
+
+function kindIcon(task: LongTask): "copy" | "arrowSwap" | "download" | "recycle" | "save" | "folderOpen" | "rename" {
+  switch (task.kind) {
+    case "move":
+      return "arrowSwap";
+    case "restore":
+      return "download";
+    case "delete":
+      return "recycle";
+    case "compress":
+      return "save";
+    case "extract":
+      return "folderOpen";
+    case "rename":
+      return "rename";
+    default:
+      return "copy";
   }
 }
 
@@ -219,8 +267,12 @@ function taskTimeText(task: LongTask): string {
   }
 }
 
-function taskProgressText(task: LongTask): string {
+function progressText(task: LongTask): string {
   const percent = taskPercent(task);
+  if (progressUnit(task.kind) === "items") {
+    const count = `${task.itemsDone} / ${task.itemsTotal}`;
+    return percent === null ? count : `${percent}% · ${count}`;
+  }
   if (percent === null) {
     return task.bytesTotal > 0
       ? `${formatBytes(task.bytesDone)} / ${formatBytes(task.bytesTotal)}`
@@ -229,8 +281,17 @@ function taskProgressText(task: LongTask): string {
   return `${percent}% · ${formatBytes(task.bytesDone)} / ${formatBytes(task.bytesTotal)}`;
 }
 
-/** 点击任务行：跳到目标位置并选中结果条目（历史记录已在 loadTaskCenter 迁移回填）。 */
+function showCancel(task: LongTask): boolean {
+  return task.status === "running" && kindCancellable(task.kind);
+}
+
+function canReveal(task: LongTask): boolean {
+  return taskRevealable(task);
+}
+
+/** 点击任务行：跳到目标位置并选中结果条目（删除行不可跳转，D9）。 */
 async function revealTaskLocation(task: LongTask): Promise<void> {
+  if (!canReveal(task)) return;
   if (task.resultPaths.length) {
     await revealItemsInNavigator(task.resultPaths);
   } else if (task.destDir.trim()) {
@@ -241,6 +302,10 @@ async function revealTaskLocation(task: LongTask): Promise<void> {
   collapseNow();
 }
 
+async function cancelTask(task: LongTask): Promise<void> {
+  await cancelLongTask(task.id);
+}
+
 /** Toast 在任务条可见时整体上移，避免右下角互相遮挡。 */
 function syncToastInset(): void {
   const inset = showPill.value
@@ -249,16 +314,12 @@ function syncToastInset(): void {
   document.documentElement.style.setProperty("--fluent-taskbar-inset", inset);
 }
 
-let offTaskStarted: (() => void) | null = null;
-
 onMounted(() => {
-  offTaskStarted = onTaskStarted(handleTaskStarted);
   syncToastInset();
 });
 
 onBeforeUnmount(() => {
   clearCollapseTimer();
-  offTaskStarted?.();
   document.documentElement.style.setProperty("--fluent-taskbar-inset", "0px");
 });
 
@@ -268,37 +329,88 @@ watch(hovered, (value) => {
   if (value) pauseAutoCollapse();
   else resumeAutoCollapse();
 });
+
+function onTab(tab: TaskTab): void {
+  activeTab.value = tab;
+  // 用户主动切 Tab 视作手动展开，保持面板不自动折叠。
+  manualExpanded.value = true;
+  clearCollapseTimer();
+}
 </script>
 
 <template>
   <div
-    v-if="hasTasks"
+    v-if="hasContent"
     id="afm-task-center-host"
     class="task-center-host"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
   >
-    <!-- 折叠状态条：点击展开任务列表 -->
+    <!-- 折叠胶囊 -->
     <button
       v-if="showPill"
       type="button"
       class="task-pill"
+      :class="`task-pill--${pillMode}`"
       :aria-label="t('taskCenter.expandTitle')"
       :title="t('taskCenter.expandTitle')"
       @click="expandManually"
     >
-      <span v-if="runningCount > 0" class="task-pill-spinner" aria-hidden="true"></span>
-      <FluentIcon v-else name="check" size="sm" />
-      <span class="task-pill-summary">{{ pillSummary }}</span>
+      <!-- 进行中：圆环进度 -->
+      <svg
+        v-if="pillMode === 'active'"
+        class="task-pill-ring"
+        viewBox="0 0 20 20"
+        aria-hidden="true"
+      >
+        <circle class="task-pill-ring-track" cx="10" cy="10" :r="RING_RADIUS" />
+        <circle
+          class="task-pill-ring-fill"
+          cx="10"
+          cy="10"
+          :r="RING_RADIUS"
+          :stroke-dasharray="RING_CIRCUMFERENCE"
+          :stroke-dashoffset="ringDashOffset"
+        />
+      </svg>
+      <!-- 仅记录：极简图标，无动画、无数字 -->
+      <FluentIcon v-else name="list" size="sm" />
+      <span v-if="pillMode === 'active'" class="task-pill-summary">
+        {{ t("taskCenter.runningSummary", { count: runningCount }) }}
+      </span>
       <span v-if="pillPercent !== null" class="task-pill-percent">{{ pillPercent }}%</span>
     </button>
 
-    <!-- 展开弹窗：任务列表 -->
+    <!-- 展开面板：进行中 / 记录 -->
     <div v-else class="task-panel" role="dialog" :aria-label="t('taskCenter.title')">
       <header class="task-panel-header">
-        <span class="task-panel-title">{{ t("taskCenter.title") }}</span>
+        <span class="task-panel-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="task-tab"
+            :class="{ 'task-tab--active': activeTab === 'active' }"
+            :aria-selected="activeTab === 'active'"
+            @click="onTab('active')"
+          >
+            {{ t("taskCenter.tabActive") }}
+            <span v-if="runningCount" class="task-tab-badge">{{ runningCount }}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="task-tab"
+            :class="{ 'task-tab--active': activeTab === 'records' }"
+            :aria-selected="activeTab === 'records'"
+            @click="onTab('records')"
+          >
+            {{ t("taskCenter.tabRecords") }}
+            <span v-if="recordCount" class="task-tab-badge">{{ recordCount }}</span>
+          </button>
+        </span>
         <span class="task-panel-header-actions">
           <button
+            v-if="activeTab === 'records'"
             type="button"
             class="task-icon-button"
             :title="t('taskCenter.clearFinished')"
@@ -354,10 +466,22 @@ watch(hovered, (value) => {
           />
         </label>
         <p class="task-config-hint">{{ t("taskCenter.maxRecordsHint") }}</p>
+        <label class="task-config-row">
+          <span class="task-config-label">{{ t("taskCenter.autoExpandMin") }}</span>
+          <input
+            v-model.number="autoExpandMbDraft"
+            class="fluent-control task-config-input"
+            type="number"
+            :min="MIN_AUTO_EXPAND_MIN_BYTES / MB"
+            :max="MAX_AUTO_EXPAND_MIN_BYTES / MB"
+            @change="applyConfig"
+          />
+        </label>
+        <p class="task-config-hint">{{ t("taskCenter.autoExpandMinHint") }}</p>
       </section>
 
-      <ul v-if="orderedTasks.length" class="task-list">
-        <li v-for="task in orderedTasks" :key="task.id" class="task-row">
+      <ul v-if="listTasks.length" class="task-list">
+        <li v-for="task in listTasks" :key="task.id" class="task-row">
           <span class="task-row-icon" :class="`task-row-icon--${task.status}`">
             <span
               v-if="task.status === 'running'"
@@ -367,31 +491,33 @@ watch(hovered, (value) => {
             <FluentIcon v-else :name="statusIcon(task.status)" size="sm" />
           </span>
           <div class="task-row-main">
-            <button
-              type="button"
+            <component
+              :is="canReveal(task) ? 'button' : 'div'"
               class="task-row-reveal"
-              :title="t('taskCenter.revealHint')"
-              @click="revealTaskLocation(task)"
+              :class="{ 'task-row-reveal--static': !canReveal(task) }"
+              :title="canReveal(task) ? t('taskCenter.revealHint') : undefined"
+              :type="canReveal(task) ? 'button' : undefined"
+              @click="canReveal(task) && revealTaskLocation(task)"
             >
               <span class="task-row-line">
-                <span class="task-row-title" :title="taskTitleText(task)">
-                  {{ taskTitleText(task) }}
+                <span class="task-row-kind" :title="taskTitleText(task)">
+                  <FluentIcon :name="kindIcon(task)" size="sm" />
+                  <span class="task-row-title">{{ taskTitleText(task) }}</span>
                 </span>
                 <span class="task-row-time">{{ taskTimeText(task) }}</span>
               </span>
               <span class="task-row-detail" :title="task.error ?? task.destDir">
-                {{ task.error ? task.error : `→ ${task.destDir}` }}
+                {{ task.error ? task.error : task.destDir ? `→ ${task.destDir}` : "" }}
               </span>
-            </button>
+            </component>
             <div v-if="task.status === 'running'" class="task-row-progress">
               <span class="task-progress-track" aria-hidden="true">
                 <span
                   class="task-progress-fill"
-                  :class="{ 'task-progress-fill--indeterminate': taskPercent(task) === null }"
-                  :style="{ width: taskPercent(task) === null ? '100%' : `${taskPercent(task)}%` }"
+                  :style="{ width: `${taskPercent(task) ?? 0}%` }"
                 ></span>
               </span>
-              <span class="task-progress-text">{{ taskProgressText(task) }}</span>
+              <span class="task-progress-text">{{ progressText(task) }}</span>
             </div>
             <div v-else class="task-row-status">
               <span
@@ -403,6 +529,17 @@ watch(hovered, (value) => {
             </div>
           </div>
           <button
+            v-if="showCancel(task)"
+            type="button"
+            class="task-icon-button task-row-cancel"
+            :title="t('taskCenter.cancelTask')"
+            :aria-label="t('taskCenter.cancelTask')"
+            @click="cancelTask(task)"
+          >
+            <FluentIcon name="close" size="sm" />
+          </button>
+          <button
+            v-else
             type="button"
             class="task-icon-button task-row-remove"
             :title="t('common.remove')"
@@ -413,7 +550,9 @@ watch(hovered, (value) => {
           </button>
         </li>
       </ul>
-      <p v-else class="task-empty">{{ t("taskCenter.empty") }}</p>
+      <p v-else class="task-empty">
+        {{ activeTab === "active" ? t("taskCenter.activeEmpty") : t("taskCenter.empty") }}
+      </p>
     </div>
   </div>
 </template>
@@ -456,6 +595,12 @@ watch(hovered, (value) => {
   background: var(--fluent-color-fill-control-secondary, var(--fluent-color-fill-control));
 }
 
+/* 仅记录：极简图标胶囊，无动画、无数字 */
+.task-pill--records {
+  padding: 0.35rem;
+  color: var(--fluent-color-text-secondary);
+}
+
 .task-pill-summary {
   white-space: nowrap;
   overflow: hidden;
@@ -468,7 +613,27 @@ watch(hovered, (value) => {
   font-variant-numeric: tabular-nums;
 }
 
-.task-pill-spinner,
+.task-pill-ring {
+  flex-shrink: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+  transform: rotate(-90deg);
+}
+
+.task-pill-ring-track {
+  fill: none;
+  stroke: var(--fluent-color-stroke-divider);
+  stroke-width: 2.5;
+}
+
+.task-pill-ring-fill {
+  fill: none;
+  stroke: var(--fluent-color-fill-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 120ms ease-out;
+}
+
 .task-row-spinner {
   flex-shrink: 0;
   width: 0.85rem;
@@ -507,9 +672,43 @@ watch(hovered, (value) => {
   border-bottom: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
 }
 
-.task-panel-title {
-  font-weight: 600;
+.task-panel-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.task-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border: 0;
+  border-radius: var(--fluent-radius-sm, 4px);
+  background: transparent;
+  color: var(--fluent-color-text-secondary);
   font-size: var(--fluent-font-size-body);
+  cursor: pointer;
+}
+
+.task-tab:hover {
+  background: var(--fluent-color-fill-subtle);
+}
+
+.task-tab--active {
+  background: var(--fluent-color-fill-subtle);
+  color: var(--fluent-color-text-primary);
+  font-weight: 600;
+}
+
+.task-tab-badge {
+  min-width: 1rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--fluent-color-fill-accent);
+  color: var(--fluent-color-text-on-accent, #fff);
+  font-size: var(--fluent-font-size-caption, 0.72rem);
+  text-align: center;
 }
 
 .task-panel-header-actions {
@@ -627,8 +826,12 @@ watch(hovered, (value) => {
   cursor: pointer;
 }
 
-.task-row-reveal:hover .task-row-title,
-.task-row-reveal:focus-visible .task-row-title {
+.task-row-reveal--static {
+  cursor: default;
+}
+
+.task-row-reveal:not(.task-row-reveal--static):hover .task-row-title,
+.task-row-reveal:not(.task-row-reveal--static):focus-visible .task-row-title {
   text-decoration: underline;
 }
 
@@ -637,6 +840,14 @@ watch(hovered, (value) => {
   align-items: baseline;
   justify-content: space-between;
   gap: var(--fluent-space-sm);
+}
+
+.task-row-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  color: var(--fluent-color-text-secondary);
 }
 
 .task-row-title {
@@ -686,25 +897,6 @@ watch(hovered, (value) => {
   transition: width 120ms ease-out;
 }
 
-.task-progress-fill--indeterminate {
-  animation: task-indeterminate 1.1s ease-in-out infinite;
-}
-
-@keyframes task-indeterminate {
-  0% {
-    transform: translateX(-60%);
-    opacity: 0.4;
-  }
-  50% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-  100% {
-    transform: translateX(60%);
-    opacity: 0.4;
-  }
-}
-
 .task-progress-text {
   flex-shrink: 0;
   font-size: var(--fluent-font-size-caption, 0.75rem);
@@ -732,6 +924,16 @@ watch(hovered, (value) => {
 
 .task-status-chip--failed {
   border-color: var(--fluent-color-status-danger);
+  color: var(--fluent-color-status-danger);
+}
+
+.task-status-chip--interrupted {
+  border-color: var(--fluent-color-text-secondary);
+  color: var(--fluent-color-text-secondary);
+}
+
+.task-row-cancel {
+  flex-shrink: 0;
   color: var(--fluent-color-status-danger);
 }
 
