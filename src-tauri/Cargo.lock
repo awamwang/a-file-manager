@@ -10,6 +10,7 @@ dependencies = [
  "cpal",
  "directories",
  "drag",
+ "embed-resource",
  "file_icon_provider",
  "hex",
  "image",
