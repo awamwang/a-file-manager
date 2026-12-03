@@ -104,7 +104,7 @@ winget install --id Awam.AFileManager -e
 - **精简版 Lite**（不含 AI 附加组件，`-lite` 后缀，可选次级）；
 - **Feature Pack**（虚拟文件系统等扩展玩法，按需取用）。
 
-macOS 也可下载对应的 `.dmg` / `.app.zip`（Apple Silicon / Intel），或 Release 里的 `macos-install.sh` 一键安装脚本。签名相关说明见文末 FAQ。若你的电脑还没有 WebView2 运行环境，安装过程会自动为你补齐，无需手动处理。
+macOS 也可下载对应的 `.dmg` / `.app.zip`（Apple Silicon / Intel），或 Release 里的 `macos-install.sh` 安装脚本（需先清掉脚本自身的下载隔离再执行，见文末 FAQ）。签名相关说明见文末 FAQ。若你的电脑还没有 WebView2 运行环境，安装过程会自动为你补齐，无需手动处理。
 
 ## 运行环境
 
@@ -126,7 +126,7 @@ macOS 也可下载对应的 `.dmg` / `.app.zip`（Apple Silicon / Intel），或
 
 **Q：macOS 提示「无法打开，因为来自身份不明的开发者」？**
 
-当前 macOS 包为 ad-hoc 签名（无 Developer ID / 公证）。用上面的 Homebrew 命令安装会自动清除隔离属性，装完可直接双击打开；若手动下载 `.dmg`，请按包内《打开帮助.txt》操作。
+当前 macOS 包为 ad-hoc 签名（无 Developer ID / 公证）。用上面的 Homebrew 命令安装会自动清除隔离属性，装完可直接双击打开；若手动下载 `.dmg`，请按包内《打开帮助.txt》操作：先把 App 和脚本从挂载卷拷到本地（例如 `~/Downloads/afm-install`），对该目录执行 `xattr -dr`，再用 `bash` 运行脚本。macOS 15+ 会强杀从带隔离的 DMG 里直接运行的脚本，那是 Gatekeeper 拦截，不是文件损坏。
 
 ## 支持项目
 

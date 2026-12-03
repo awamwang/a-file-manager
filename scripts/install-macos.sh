@@ -7,9 +7,18 @@
 # 又移除了 Finder 右键 →「打开」的单次放行入口。这个脚本在 App 落盘后
 # 主动清掉隔离属性，因此安装完成后双击即可使用，不需要 Developer ID。
 #
-# 脚本本身没有可执行签名，请用终端执行（不要双击）：
-#   bash /path/to/安装-A-File-Manager.sh
-# 从终端用 bash 读取脚本文本不会触发 Gatekeeper 的脚本签名校验。
+# 重要：脚本自身也会从下载的 DMG 继承隔离属性。macOS 15+ 对隔离的 shell
+# 脚本同样做 Gatekeeper 评估，直接从 /Volumes 挂载卷用 bash 执行会被强杀
+# （SIGKILL + “Apple 无法验证…”弹窗），并不是脚本内容有问题。
+# 请先复制到本地并清除隔离，再用 bash 执行：
+#   mkdir -p ~/Downloads/afm-install
+#   cp -R "/Volumes/A File Manager/A File Manager.app" ~/Downloads/afm-install/
+#   cp "/Volumes/A File Manager/安装-A-File-Manager.sh" ~/Downloads/afm-install/
+#   xattr -dr ~/Downloads/afm-install
+#   bash ~/Downloads/afm-install/安装-A-File-Manager.sh
+#
+# 独立 Release 资产（A.File.Manager_<版本>_macos-install.sh）同理：先清掉
+# 自身隔离，再和解压出的 App 放同一目录执行。
 #
 # Usage:
 #   bash scripts/install-macos.sh [--app "/path/to/A File Manager.app"] \
@@ -24,13 +33,37 @@ SOURCE_APP=""
 NO_OPEN=0
 
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  # 打印文件顶部的连续注释块，避免硬编码行号。
+  awk 'NR == 1 { next } /^#/ { sub(/^# ?/, ""); print; next } { exit }' "$0"
 }
 
 die() {
   printf '错误: %s\n' "$*" >&2
   exit 1
 }
+
+# macOS 15+ 在读取阶段就会拦截带 com.apple.quarantine 的脚本；能执行到这里的
+# 隔离脚本（例如独立 Release 资产下载后未被即时拦截）给出可复制的修复指引。
+if command -v xattr >/dev/null 2>&1; then
+  if [ -n "$(xattr -p com.apple.quarantine "$0" 2>/dev/null || true)" ]; then
+    cat >&2 <<EOF
+错误：安装脚本自身带有下载隔离属性（com.apple.quarantine）。
+macOS 15+ 会因此拦截脚本并强杀进程，请先清掉隔离再运行：
+
+    xattr -d com.apple.quarantine "$0"
+    bash "$0"
+
+如果脚本位于只读的 DMG 挂载卷里，先把它和 App 拷到本地：
+
+    mkdir -p ~/Downloads/afm-install
+    cp -R "/Volumes/A File Manager/A File Manager.app" ~/Downloads/afm-install/
+    cp "$0" ~/Downloads/afm-install/
+    xattr -dr ~/Downloads/afm-install
+    bash ~/Downloads/afm-install/"$(basename "$0")"
+EOF
+    exit 1
+  fi
+fi
 
 while [ "$#" -gt 0 ]; do
   case "$1" in

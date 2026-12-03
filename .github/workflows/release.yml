@@ -221,7 +221,7 @@ jobs:
             echo "| \`A.File.Manager_${VERSION}_x64-lite-setup.exe\` | **精简版 Lite**（无 AI Add-on） |"
             echo "| \`A.File.Manager_${VERSION}_{aarch64|x64}[-lite].dmg\` | **macOS**（Apple Silicon / Intel；主线版无后缀 / 精简版带 \`-lite\`） |"
             echo "| \`A.File.Manager_${VERSION}_{aarch64|x64}[-lite].app.zip\` | **macOS 应用包**（与对应 DMG 同源） |"
-            echo "| \`A.File.Manager_${VERSION}_macos-install.sh\` | **macOS 一键安装脚本**（无 Developer ID 版本，清除下载隔离） |"
+            echo "| \`A.File.Manager_${VERSION}_macos-install.sh\` | **macOS 安装脚本**（无 Developer ID 版本；需先清除脚本自身隔离再执行，见下方说明） |"
             echo "| \`A.File.Manager_${VERSION}_feature-pack-*.zip\` | **Feature Pack**（与版本无关，本机 zip 安装） |"
             echo
             echo
@@ -230,7 +230,16 @@ jobs:
             else
               echo "macOS 包为 ad-hoc 签名（未配置 Developer ID / 公证）。macOS 15+ 已移除 Finder 右键 →「打开」的单次放行入口。推荐 Homebrew 安装（自建 tap，装完自动清隔离）："
               echo '先 `brew tap awamwang/tap`，再 `brew install --cask awamwang/tap/a-file-manager`；之后 `brew upgrade --cask a-file-manager` 即可升级。'
-              echo '或下载本 Release 用安装脚本：从 DMG 根目录在终端执行 `bash 安装-A-File-Manager.sh`；独立资产 `A.File.Manager_'"${VERSION}"'_macos-install.sh` 需先与 `.app.zip` 解压出的 App 放同一目录再执行。脚本会把 App 装到 /Applications、清除下载隔离属性并直接启动。'
+              echo '或下载本 Release 用安装脚本：macOS 15+ 会拦截从 DMG 挂载卷直接运行的脚本，请先把 App 与脚本拷到本地、清除隔离后再执行（完整命令见包内《打开帮助.txt》）：'
+              echo '```bash'
+              echo 'mkdir -p ~/Downloads/afm-install'
+              echo 'cp -R "/Volumes/A File Manager/A File Manager.app" ~/Downloads/afm-install/'
+              echo 'cp "/Volumes/A File Manager/安装-A-File-Manager.sh" ~/Downloads/afm-install/'
+              echo 'xattr -dr ~/Downloads/afm-install'
+              echo 'bash ~/Downloads/afm-install/安装-A-File-Manager.sh'
+              echo '```'
+              echo ''
+              echo '独立资产 `A.File.Manager_'"${VERSION}"'_macos-install.sh` 同样带隔离：先 `xattr -d com.apple.quarantine` 清自身，再与 `.app.zip` 解压出的 App 放同一目录执行。脚本会把 App 装到 /Applications、清除下载隔离属性并直接启动。'
               echo '安装后双击即可打开，不需要系统设置或右键放行。若不想用脚本，手工方式见包内《打开帮助.txt》：'
               echo '1) 双击 App 一次 → 系统设置 → 隐私与安全性 → 安全性 → 仍要打开 → 打开；'
               echo '2) 或终端执行 `xattr -dr com.apple.quarantine "/Applications/A File Manager.app"`。'

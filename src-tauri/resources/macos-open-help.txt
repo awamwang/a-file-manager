@@ -13,15 +13,21 @@ https://github.com/awamwang/a-file-manager/releases
 Cask 会在装入“应用程序”后自动清掉隔离属性，之后双击即可打开；升级用 `brew upgrade --cask a-file-manager`。首次必须先 tap，全名安装不会自动添加 tap，也不需要额外 `brew trust` 整个 tap。
 
 【推荐 2：用安装脚本（无需 Homebrew）】
-macOS 15（Sequoia）及以后，Apple 已移除 Finder 的“右键 → 打开”单次放行入口；双击未公证 App 只会看到“完成 / 移到废纸篓”。所以请用脚本安装一次：
+macOS 15（Sequoia）及以后，Apple 已移除 Finder 的“右键 → 打开”单次放行入口；双击未公证 App 只会看到“完成 / 移到废纸篓”。而且系统现在会连从 DMG 里直接运行的脚本一起拦截：把挂载卷里的脚本拖进终端会得到“Apple 无法验证…”弹窗和 SIGKILL，这不是脚本坏了。所以要先拷到本地、清掉隔离，再运行：
 
-1. 打开“终端”(Terminal)。
-2. 输入 `bash `（注意末尾有空格），然后把 DMG 根目录的“安装-A-File-Manager.sh”拖进终端窗口，按回车。
-   完整形式类似：
-       bash "/Volumes/A File Manager/安装-A-File-Manager.sh"
-   如果下载的是独立 Release 资产，请先把 `.app.zip` 解压出的 `A File Manager.app` 与脚本放在同一目录，再拖进终端。
-3. 脚本会把 App 装到“应用程序”(Applications)，清掉下载隔离属性并直接启动。
-4. 之后双击 App 即可正常打开，不需要系统设置，也不需要右键放行。
+1. 打开“终端”(Terminal)，逐行执行：
+
+       mkdir -p ~/Downloads/afm-install
+       cp -R "/Volumes/A File Manager/A File Manager.app" ~/Downloads/afm-install/
+       cp "/Volumes/A File Manager/安装-A-File-Manager.sh" ~/Downloads/afm-install/
+       xattr -dr ~/Downloads/afm-install
+       bash ~/Downloads/afm-install/安装-A-File-Manager.sh
+
+   卷名若不同（例如精简版带 -lite），把 "/Volumes/A File Manager" 换成实际挂载路径；也可以先把 App 从 DMG 拖到“下载”文件夹，再对那个文件夹执行 `xattr -dr`。
+2. 脚本会把 App 装到“应用程序”(Applications)，清掉下载隔离属性并直接启动。
+3. 之后双击 App 即可正常打开，不需要系统设置，也不需要右键放行。
+
+如果下载的是独立 Release 资产 `A.File.Manager_<版本>_macos-install.sh`，它同样带隔离：先执行 `xattr -d com.apple.quarantine ~/Downloads/A.File.Manager_<版本>_macos-install.sh`，再把 `.app.zip` 解压出的 App 与脚本放在同一目录，用 `bash` 执行脚本。
 
 脚本会先把旧版本移到废纸篓再安装新版本，不会静默删除你的数据。若看到拦截提示，不要点“移到废纸篓”，直接关掉提示即可。
 
@@ -32,6 +38,8 @@ macOS 15（Sequoia）及以后，Apple 已移除 Finder 的“右键 → 打开�
 3. 打开“系统设置” → “隐私与安全性” → 向下滚动到“安全性”。
 4. 找到 A File Manager 被阻止的提示，点“仍要打开”，再在弹窗里点“打开”。
 5. 之后这个版本就可以正常双击打开。
+
+若“安全性”里没有出现 A File Manager 的提示，说明当前 macOS 版本不提供该入口，请改用下面的终端命令。
 
 【手工兜底：终端命令】
 打开“终端”，执行下面命令，然后把 Finder 里的 A File Manager.app 直接拖到终端窗口末尾，按回车：
@@ -47,7 +55,7 @@ macOS 15（Sequoia）及以后，Apple 已移除 Finder 的“右键 → 打开�
 【为什么会这样】
 macOS 对 Mac App Store 之外分发的软件会检查 Developer ID 签名和 Apple 公证。
 只有签名 + 公证的版本才能双击直接打开，不弹这个警告。
-当前无证书版本只能做 ad-hoc 签名：它能证明包内文件在构建后没有被改动，但不能替代 Apple 的开发者身份验证。macOS 15+ 不再提供 Finder 右键单次放行，因此用安装脚本在落盘后清除隔离属性。
+当前无证书版本只能做 ad-hoc 签名：它能证明包内文件在构建后没有被改动，但不能替代 Apple 的开发者身份验证。macOS 15+ 不再提供 Finder 右键单次放行，而且对带隔离属性的 shell 脚本同样做 Gatekeeper 评估，直接运行 DMG 里的脚本会被强杀；所以要先清掉脚本自身的隔离，再由脚本在落盘后清除 App 的隔离属性。
 
 【本文件在哪里】
 - DMG 根目录：打开帮助.txt、安装-A-File-Manager.sh

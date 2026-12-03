@@ -1135,6 +1135,8 @@ spctl -a -vvv 'A File Manager.app'
 
 **本机验证**：对已安装的 `/Applications/A File Manager.app` 执行 `xattr -dr com.apple.quarantine`（`com.apple.provenance` 是受保护属性，删不掉但不触发拦截），随后 `open` 成功拉起进程；安装脚本的语法、帮助、`--apps-dir` 演练与 gate 结果见本轮工具记录。**边界**：ad-hoc 仍不是 Developer ID + 公证，直接双击未经脚本/手工清隔离的下载包依然会被拦；签名/公证路径仍未在本机验证。
 
+**7.28 后续修正（2026-12-03，macOS 15.8.1 实测）**：上表第 1 行括号里「终端 `bash` 读取文件不触发 Gatekeeper 的脚本校验」**已失效**。实测从已下载的 DMG 挂载卷执行 `bash "/Volumes/A File Manager/安装-A-File-Manager.sh"` 会被 Gatekeeper 识别为隔离脚本并 SIGKILL，弹「Apple 无法验证…」，进程根本进入不了脚本；这不是签名校验错误，而是 macOS 15+ 把隔离脚本本身纳入评估。于是出现「清隔离的脚本自身带隔离」的鸡生蛋问题，7.27 的「从 DMG 根目录拖进终端」引导必须改：先把 App 与脚本拷到本地文件夹、`xattr -dr` 清隔离，再 `bash` 执行；独立 `.sh` 资产同理先 `xattr -d com.apple.quarantine`。已同步到 `scripts/install-macos.sh`（含自检提示）、`src-tauri/resources/macos-open-help.txt`、README（中英）与 Release notes。结论不变：脚本仍承担清 App 隔离的核心职责，删掉它又不用 Homebrew 时用户无法双击打开未公证 App。
+
 ## 7.29 自建 Homebrew tap：无证书版本的包管理器安装路径（第 24 轮）
 
 **触发**：用户在「安装脚本清隔离」之外询问包管理器分发（例如 Homebrew Cask），希望 `brew install` 一步装好。

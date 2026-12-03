@@ -278,6 +278,47 @@ for (const phrase of [
   assert.ok(helpText.includes(phrase), `macOS help text must explain the installer path: ${phrase}`);
 }
 
+// 2e-2. 2026-12-03: macOS 15+ evaluates quarantined shell scripts too, so a
+// .sh run straight from the mounted DMG is SIGKILLed before line 1. Every
+// user-facing entry point must teach copy-to-local + xattr -dr + bash, and
+// must not revive the old drag-script-from-DMG instruction.
+const localInstallSteps = [
+  "mkdir -p ~/Downloads/afm-install",
+  "xattr -dr ~/Downloads/afm-install",
+  "bash ~/Downloads/afm-install/安装-A-File-Manager.sh",
+];
+for (const step of localInstallSteps) {
+  assert.ok(helpText.includes(step), `help must give the local installer step: ${step}`);
+  assert.ok(release.includes(step), `Release notes must give the local installer step: ${step}`);
+}
+assert.ok(
+  helpText.includes("SIGKILL") &&
+    helpText.includes("xattr -d com.apple.quarantine ~/Downloads/A.File.Manager_"),
+  "help must explain why a DMG-root script dies and how to clean a standalone .sh",
+);
+assert.ok(
+  release.includes("macOS 15+ 会拦截从 DMG 挂载卷直接运行的脚本"),
+  "Release notes must warn that scripts run from the DMG are blocked",
+);
+assert.ok(
+  !release.includes("从 DMG 根目录在终端执行"),
+  "Release notes must not revive the dead drag-script-from-DMG instruction",
+);
+assert.ok(
+  installer.includes('xattr -p com.apple.quarantine "$0"') &&
+    installer.includes("macOS 15+ 会因此拦截脚本并强杀进程"),
+  "installer must self-check its own quarantine and explain the SIGKILL",
+);
+assert.ok(
+  !installer.includes("从终端用 bash 读取脚本文本不会触发 Gatekeeper 的脚本签名校验"),
+  "installer must not repeat the disproved no-script-check claim",
+);
+assert.ok(
+  readmeText.includes("~/Downloads/afm-install") &&
+    read("README_EN.md").includes("~/Downloads/afm-install"),
+  "both READMEs must document the copy-to-local install folder",
+);
+
   // 2h. Self-hosted Homebrew tap: official homebrew/cask rejects ad-hoc builds,
   // so the release publishes a checksummed cask to awamwang/homebrew-tap.
   assert.ok(caskTemplate.includes('cask "a-file-manager" do'), "cask token must stay a-file-manager");
@@ -359,4 +400,4 @@ assert.equal(conf.bundle.macOS.signingIdentity, undefined, "signing stays opt-in
 assert.ok(pkg.scripts.test.includes("npm run test:macos-bundle"));
 assert.ok(pkg.scripts.test.includes("npm run test:ci-macos"));
 
-console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + 7.29 Homebrew tap + 3-host feed).");
+console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + macOS 15 script guidance + 7.29 Homebrew tap + 3-host feed).");

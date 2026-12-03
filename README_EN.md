@@ -119,9 +119,9 @@ Download the `*-setup.exe` from the Release page and run it. Each version typica
 - **Feature Packs** (extra capabilities such as virtual file systems, take as needed).
 
 macOS users can also download the matching `.dmg` / `.app.zip` (Apple Silicon / Intel), or use the
-`macos-install.sh` one-line installer script from the Release. See the FAQ at the end for signing
-notes. If your machine does not have the WebView2 runtime yet, the installer provisions it
-automatically — no manual steps needed.
+`macos-install.sh` installer script from the Release (clear the script's own quarantine first; see
+the FAQ). See the FAQ at the end for signing notes. If your machine does not have the WebView2
+runtime yet, the installer provisions it automatically — no manual steps needed.
 
 ## Requirements
 
@@ -149,7 +149,10 @@ commercial use must comply with the GPL (including providing the corresponding s
 The current macOS build is ad-hoc signed (no Developer ID / notarization). Installing with the
 Homebrew command above clears the quarantine attribute automatically, and the app opens with a
 double-click afterwards. If you downloaded the `.dmg` manually, follow the "Open Help.txt"
-included in the package.
+included in the package: copy the App and the installer script out of the mounted volume into a
+local folder (for example `~/Downloads/afm-install`), run `xattr -dr` on that folder, then `bash`
+the script. macOS 15+ kills scripts run directly from a quarantined DMG — that is Gatekeeper, not a
+corrupted download.
 
 ## Support the Project
 
