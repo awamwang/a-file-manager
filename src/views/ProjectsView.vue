@@ -1167,7 +1167,7 @@ onUnmounted(() => {
               :title="t('contextMenu.copyPath')"
               @click="copyLinkPath(selected.path)"
             >
-              <FluentIcon name="link" size="sm" />
+              <FluentIcon name="copy" size="sm" />
             </button>
             <div v-if="selected.path" class="more-menu">
               <button
