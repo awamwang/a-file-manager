@@ -1167,7 +1167,7 @@ onUnmounted(() => {
               :title="t('contextMenu.copyPath')"
               @click="copyLinkPath(selected.path)"
             >
-              <FluentIcon name="copy" size="sm" />
+              <FluentIcon name="copyPath" size="sm" />
             </button>
             <div v-if="selected.path" class="more-menu">
               <button
@@ -1303,7 +1303,7 @@ onUnmounted(() => {
                     :aria-label="t('contextMenu.copyPath')"
                     @click.stop="copyLinkPath(link.path)"
                   >
-                    <FluentIcon name="copy" size="sm" />
+                    <FluentIcon name="copyPath" size="sm" />
                   </button>
                   <button
                     type="button"

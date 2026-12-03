@@ -908,7 +908,7 @@ onUnmounted(() => {
                 :aria-label="t('contextMenu.copyPath')"
                 @click.stop="copyMemberPath(path)"
               >
-                <FluentIcon name="copy" size="sm" />
+                <FluentIcon name="copyPath" size="sm" />
               </button>
               <button
                 type="button"
@@ -976,7 +976,7 @@ onUnmounted(() => {
                 :aria-label="t('contextMenu.copyPath')"
                 @click.stop="copyMemberPath(tab.path)"
               >
-                <FluentIcon name="copy" size="sm" />
+                <FluentIcon name="copyPath" size="sm" />
               </button>
             </div>
           </div>

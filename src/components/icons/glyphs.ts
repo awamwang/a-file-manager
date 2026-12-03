@@ -50,6 +50,7 @@ export type FluentGlyphId =
   | "paste"
   | "rename"
   | "link"
+  | "copyPath"
   | "refresh"
   | "hardDrive"
   | "usbDrive"
@@ -442,6 +443,21 @@ export const FLUENT_GLYPHS: Record<FluentGlyphId, FluentGlyph> = {
     codepoint: "\uE8C8",
     paths: [
       "M5.5 2.5h6.5v9H5.5v-9zm1.2 1.2v6.6h4.1V3.7H6.7zM3.5 4.8h1.2v8.2H10v1.2H3.5V4.8z",
+    ],
+  },
+  /**
+   * Copy path — the Segoe `copy` silhouette with a forward-slash path separator
+   * drawn inside the front page. AFM-specific composite, so it is `svgOnly`:
+   * reusing copy's E8C8 would render the plain Segoe copy glyph on Windows.
+   */
+  copyPath: {
+    // AFM-internal ID (never rendered through Segoe because of svgOnly).
+    codepoint: "\uF007",
+    svgOnly: true,
+    paths: [
+      "M5.5 2.5h6.5v9H5.5v-9zm1.2 1.2v6.6h4.1V3.7H6.7z",
+      "M3.5 4.8h1.2v8.2H10v1.2H3.5V4.8z",
+      "M6.9 9.8 9.4 4h1.0L7.9 9.8z",
     ],
   },
   /** Segoe Cut — scissors. */

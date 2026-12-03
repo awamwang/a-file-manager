@@ -450,7 +450,7 @@ export function buildSortGroupMenuItems(
       id: "copyPath",
       labelKey: "contextMenu.copyPath",
       enabled: entryMode,
-      icon: "link",
+      icon: "copyPath",
     },
   ];
 }

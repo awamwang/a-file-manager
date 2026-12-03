@@ -93,7 +93,7 @@ assert.ok(projects.includes("@click.stop=\"removeLink"));
 // AIA-274: paths are copyable (button + Teleport context menu).
 assert.ok(wg.includes("copyMemberPath"));
 assert.ok(wg.includes("openPathMenu"));
-assert.ok(wg.includes('name="copy"') || wg.includes("name='copy'"));
+assert.ok(wg.includes('name="copyPath"') || wg.includes("name='copyPath'"));
 assert.ok(wg.includes("contextMenu.copyPath"));
 assert.ok(wg.includes("pathMenuPath"));
 assert.ok(projects.includes("copyLinkPath"));
