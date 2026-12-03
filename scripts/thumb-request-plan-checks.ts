@@ -8,6 +8,7 @@
  */
 import assert from "node:assert/strict";
 import {
+  isCancelStorm,
   planThumbRequestSync,
   strictThumbWindow,
   thumbCancelWindow,
@@ -16,6 +17,7 @@ import {
   thumbScreenSettled,
   orderThumbIndices,
   pathsLeavingWindow,
+  THUMB_REQUEST_WINDOW_MAX_ITEMS,
   type ThumbPlanEntry,
   type ThumbWindowBase,
 } from "../src/state/thumbRequestPlan.ts";
@@ -230,6 +232,59 @@ assert.ok(
   assert.deepEqual(leaving, ["/e/999"], "仍在取消窗内的路径不得被 cancel");
   // 视口固定集 = 请求窗内路径
   assert.equal(first.requestPaths.size, 5 * COLS);
+}
+
+// --- 退化窗护栏：几何失真帧不请求、不扩窗、不 cancel（2026-12-03 实测回归） ---
+{
+  const total = 2591;
+  const entries = entriesOf(total);
+  // 实测失真帧：win=0-2591（覆盖整目录）——用可复现的最小几何构造超阈值窗。
+  const geometry = base(total, 0, COLS);
+  const previous = new Set(entries.map((entry) => entry.path)); // 模拟退化帧已扩到整目录
+  const degenerate = planThumbRequestSync({
+    entries,
+    base: { ...geometry, viewportHeight: 0, rowHeight: 1, columns: 9999 },
+    coldStart: false,
+    previousRetained: previous,
+  });
+  assert.ok(
+    degenerate.requestWindow.visibleCount > THUMB_REQUEST_WINDOW_MAX_ITEMS,
+    "构造的失真几何必须产生超阈值窗（护栏触发前提）",
+  );
+  assert.deepEqual(degenerate.orderedEntries, [], "退化帧不得下发请求（等下一帧几何恢复）");
+  assert.equal(degenerate.requestPaths.size, 0, "退化帧不得扩 pinned");
+  assert.deepEqual(
+    [...degenerate.retainedPaths].sort(),
+    [...previous].sort(),
+    "退化帧 retained 冻结为上一轮，不得扩窗",
+  );
+  assert.deepEqual(degenerate.leavingPaths, [], "退化帧不得 cancel");
+}
+
+// --- cancel 风暴护栏：单帧 leaving 超过总量一半时跳过 cancel ---
+{
+  assert.equal(isCancelStorm(0, 2591), false);
+  assert.equal(isCancelStorm(63, 100), false, "绝对下限内正常导航不触发");
+  assert.equal(isCancelStorm(200, 2591), false, "整屏翻页量级（远小于总量一半）不触发");
+  assert.equal(isCancelStorm(2321, 2591), true, "实测风暴量级必须触发");
+  assert.equal(isCancelStorm(100, 120), true, "小目录里半数以上离开也触发");
+
+  // 端到端：上一轮 retained 是整目录（退化帧遗留），本轮窗口恢复正常，
+  // leaving 必然巨大 → 护栏跳过 cancel，pinned 保持上一轮不回缩。
+  const total = 400;
+  const entries = entriesOf(total);
+  const previous = new Set(entries.map((entry) => entry.path));
+  const plan = planThumbRequestSync({
+    entries,
+    base: base(total, 0),
+    coldStart: false,
+    previousRetained: previous,
+  });
+  assert.ok(plan.leavingPaths.length === 0, "风暴量级 leaving 必须被护栏吞掉");
+  assert.ok(
+    plan.retainedPaths.size > 0 && plan.retainedPaths.size < previous.size,
+    "风暴帧 retained 正常更新为新取消窗；下一帧 diff 自然归零（cancel 仅延迟一帧）",
+  );
 }
 
 console.log("thumb-request-plan checks OK");

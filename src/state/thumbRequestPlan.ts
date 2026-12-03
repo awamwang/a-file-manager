@@ -174,6 +174,25 @@ export function pathsLeavingWindow(
 }
 
 /**
+ * 退化窗护栏（2026-12-03 实测）：排序/重挂载瞬间几何可能失真一帧，请求窗退化成
+ * 覆盖整个目录（实测 win=0-2591）。正常视口即使 8K + 最小图标也远不到 512 项，
+ * 超过即视为几何抖动：该帧不请求、不扩 retained/pinned、不 cancel，等下一帧恢复。
+ * 否则整目录进 pinned，下一帧恢复后整目录被 cancel+soft（实测 2321 项），
+ * 在 48MB 字节预算压力下把缓存成批冲掉（实测 cache 474→52），第一屏反复逐行重载。
+ */
+export const THUMB_REQUEST_WINDOW_MAX_ITEMS = 512;
+
+/** cancel 风暴护栏：单帧 leaving 同时超过绝对下限与总量一半时视为重渲染抖动。 */
+export const THUMB_CANCEL_STORM_MIN_LEAVING = 64;
+
+export function isCancelStorm(leavingCount: number, total: number): boolean {
+  return (
+    leavingCount > THUMB_CANCEL_STORM_MIN_LEAVING &&
+    leavingCount * 2 > Math.max(1, total)
+  );
+}
+
+/**
  * 一次视口同步的完整计划：算两窗 → 切片 → 排序 → diff 出要 cancel 的路径。
  * 视图只负责「拿几何 / 判冷期 / 发 IPC」，几何与顺序全在这里，便于 headless 断言。
  */
@@ -188,7 +207,12 @@ export function planThumbRequestSync(args: {
   const columns = Math.max(1, Math.floor(args.base.columns) || 1);
   const requestWindow = thumbRequestWindow(args.base, args.coldStart);
   const cancelWindow = thumbCancelWindow(args.base);
-  const indices = thumbWindowIndices(args.entries, requestWindow);
+  // 退化窗护栏：几何失真帧请求空窗（不请求、不扩窗、不 cancel），下一帧自愈。
+  const degenerate =
+    requestWindow.visibleCount > THUMB_REQUEST_WINDOW_MAX_ITEMS;
+  const indices = degenerate
+    ? []
+    : thumbWindowIndices(args.entries, requestWindow);
   const orderedIndices =
     (args.order ?? "top-down") === "center-first"
       ? orderThumbIndices(
@@ -202,20 +226,39 @@ export function planThumbRequestSync(args: {
     const entry = args.entries[index];
     if (entry?.path) orderedEntries.push(entry);
   }
-  const retainedIndices = thumbWindowIndices(args.entries, cancelWindow);
-  const retainedPaths = new Set<string>();
-  for (const index of retainedIndices) {
-    const entry = args.entries[index];
-    if (entry?.path) retainedPaths.add(entry.path);
+  const retainedIndices = degenerate
+    ? []
+    : thumbWindowIndices(args.entries, cancelWindow);
+  // 退化帧 retained 冻结为上一轮（不扩窗），pinned 不被整目录污染。
+  const retainedPaths = degenerate
+    ? new Set<string>(args.previousRetained ?? [])
+    : new Set<string>();
+  if (!degenerate) {
+    for (const index of retainedIndices) {
+      const entry = args.entries[index];
+      if (entry?.path) retainedPaths.add(entry.path);
+    }
   }
   const requestPaths = new Set<string>();
   for (const entry of orderedEntries) requestPaths.add(entry.path);
+  const leavingPaths = degenerate
+    ? []
+    : (() => {
+        const leaving = pathsLeavingWindow(
+          args.previousRetained ?? new Set(),
+          retainedPaths,
+        );
+        // cancel 风暴护栏：单帧 leaving 异常巨大（重排序/重挂载残留）时跳过本轮
+        // cancel，只保留 pin，下一帧 retained 自然对齐（leaving 归零）。整目录被
+        // cancel+soft 会在字节预算压力下引发成批淘汰 → 可见缩略图反复冷重请。
+        return isCancelStorm(leaving.length, args.base.total) ? [] : leaving;
+      })();
   return {
     requestWindow,
     cancelWindow,
     orderedEntries,
     requestPaths,
     retainedPaths,
-    leavingPaths: pathsLeavingWindow(args.previousRetained ?? new Set(), retainedPaths),
+    leavingPaths,
   };
 }

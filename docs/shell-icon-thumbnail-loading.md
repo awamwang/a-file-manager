@@ -136,7 +136,8 @@ padding、滚动条）存在系统性偏差，因此以实测为准：
 8. 冷首次生成（新目录、当前屏内容缩略图未结算）时 `thumb_sync` 出现 `cold=1`、请求窗等于严格可见屏（无上/下超扫行），串行补齐只服务可见行；当前屏结算后转 `cold=0` 恢复 1 行超扫预取——表现为可见区一次性补满，而非超扫行与可见行交错「扫描」。见 §4.3。
 9. 目录内含取不到缩略图的文件（损坏 / 无 handler / 视频）时，该文件**不会**每次视口同步被反复重请：`shell_thumb_suspect` 不再持续刷屏，且 `cold` 不会因它永久停在 1。见 §4.3 G 负缓存。
 10. 串行队列被慢文件堵住时，先补齐的是**视口中部行**而非最上行（H 中心优先）；不应出现「上面几行好了、中间整片空白等很久」。填充形态为中心向外扩张的带状，而非自上而下的扫描带。
-11. 契约脚本：`scripts/check-shell-icons.mjs`、`check-shell-icon-queue.mjs`、`check-thumb-request-plan.mjs`、`check-shell-icon-budget.mjs`、`check-list-virtual.mjs` 通过。
+11. 排序 / 重排 / 视图重挂载不引发缩略图风暴：几何失真帧（请求窗覆盖超过 `THUMB_REQUEST_WINDOW_MAX_ITEMS`=512 项）不请求、不扩窗、不 cancel；单帧 leaving 同时超过 64 与总量一半时跳过该帧 cancel（下一帧 retained 对齐后自然归零）。不得出现「退化窗 → 整目录 cancel+soft → 字节预算成批淘汰缓存 → 第一屏反复逐行重载」（2026-12-03 实测：win=0-2591 → cancelled=2321 → cache 474→52）。见 §4.3。
+12. 契约脚本：`scripts/check-shell-icons.mjs`、`check-shell-icon-queue.mjs`、`check-thumb-request-plan.mjs`、`check-shell-icon-budget.mjs`、`check-list-virtual.mjs` 通过。
 
 ## 9. 参考
 
