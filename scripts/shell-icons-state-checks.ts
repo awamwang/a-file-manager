@@ -27,11 +27,11 @@ import {
 } from "../src/state/shellIcons.ts";
 import { shouldCacheThumbMiss } from "../src/state/thumbMissPolicy.ts";
 
-assert.equal(SHELL_ICON_MAX_ENTRIES, 4096);
-assert.equal(SHELL_ICON_MAX_BYTES, 48 * 1024 * 1024);
-// 条目闸不得先于字节闸触顶，否则 48MB 预算形同虚设（96px 单张实测 ~17KB）：
-// 2048 × 17KB ≈ 34.8MB 只有预算的 72%，2026-12-01 起提到 4096（≈68MB > 48MB），
-// 让字节闸成为主控，约 2890 条时才开始淘汰。
+assert.equal(SHELL_ICON_MAX_ENTRIES, 8192);
+assert.equal(SHELL_ICON_MAX_BYTES, 128 * 1024 * 1024);
+// 条目闸不得先于字节闸触顶，否则字节预算形同虚设（96px 单张实测 ~17KB）：
+// 4096 × 17KB ≈ 68MB 在 48MB 时代是主控；2026-12-03 预算提到 128MB 后条目闸
+// 提到 8192（≈139MB > 128MB），字节闸继续作为主控，~7490 条才触顶。
 assert.ok(
   SHELL_ICON_MAX_ENTRIES * 17 * 1024 > SHELL_ICON_MAX_BYTES,
   "条目上限 × 96px 单张实测大小必须超过字节预算（否则字节闸不是主控）",

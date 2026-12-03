@@ -16,8 +16,8 @@ const rust = readFileSync(join(root, "src-tauri/src/shell_icons/mod.rs"), "utf8"
 const pkg = readFileSync(join(root, "package.json"), "utf8");
 
 // --- Contract: hard caps + eviction API ---
-assert.ok(/SHELL_ICON_MAX_ENTRIES\s*=\s*4096/.test(state));
-assert.ok(/SHELL_ICON_MAX_BYTES\s*=\s*48\s*\*\s*1024\s*\*\s*1024/.test(state));
+assert.ok(/SHELL_ICON_MAX_ENTRIES\s*=\s*8192/.test(state));
+assert.ok(/SHELL_ICON_MAX_BYTES\s*=\s*128\s*\*\s*1024\s*\*\s*1024/.test(state));
 assert.ok(/function trimToBudget/.test(state));
 assert.ok(/function pickVictim/.test(state));
 assert.ok(/meta\.soft/.test(state) || /soft: true/.test(state));
@@ -57,8 +57,8 @@ assert.ok(/bounded_icon_cache_evicts_oldest/.test(rust));
 assert.ok(pkg.includes("test:shell-icon-budget"));
 
 // --- Behavior model (same rules as shellIcons.ts) ---
-const MAX_ENTRIES = 4096;
-const MAX_BYTES = 48 * 1024 * 1024;
+const MAX_ENTRIES = 8192;
+const MAX_BYTES = 128 * 1024 * 1024;
 
   function simulate() {
     /** @type {Map<string, true>} */

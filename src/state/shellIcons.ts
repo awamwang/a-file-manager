@@ -45,13 +45,13 @@ export type ShellIconRequest = {
  * 18% of the 48 MB byte budget — evicting ~3 screens in and forcing cold IPC
  * re-requests when scrolling back (the "row-by-row reload" symptom).
  *
- * 4096 而不是 2048：2048 × ~17 KB ≈ 34.8 MB，仍是条目闸先触顶（约 48 MB 预算的
- * 72%），字节闸只是名义上限；4096 × 17 KB ≈ 68 MB > 48 MB，字节预算才真正成为
- * 主控（约 2890 条时开始淘汰），任何图尺寸的最坏内存仍由字节闸封顶。
+ * 8196 条配 128 MB（2026-12-03）：8192 × ~17 KB ≈ 139 MB > 128 MB，字节闸仍是
+ * 主控（约 7490 条 96px 小图时开始淘汰）；照片目录单张 ~60 KB 时字节闸在
+ * ~2200 条触顶——任何图尺寸的最坏内存都由字节闸封顶，与条目数无关。
  */
-export const SHELL_ICON_MAX_ENTRIES = 4096;
+export const SHELL_ICON_MAX_ENTRIES = 8192;
 /** Approximate UTF-16 / string weight of cached data URLs. */
-export const SHELL_ICON_MAX_BYTES = 48 * 1024 * 1024;
+export const SHELL_ICON_MAX_BYTES = 128 * 1024 * 1024;
 
 /** `${size}|${path}` → data URL (or blob: URL). */
 export const iconByPath = reactive<Record<string, string>>({});
