@@ -1,0 +1,349 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Persistent on-disk thumbnail cache (2026-12-03).
+//!
+//! Root cause addressed: thumbnails were memory-only — every app restart and
+//! every re-entry into a large directory (after the LRU had rotated) replayed
+//! the full COM → base64 → IPC chain (~600 ms/photo measured). Explorer feels
+//! instant because its `thumbcache_*.db` is an out-of-process persistent store.
+//!
+//! Design:
+//! - Key = SHA-256(normalized path + size + source mtime) → `thumbs/{size}/{hash}.png`.
+//!   Source mtime inside the key gives automatic invalidation on file change;
+//!   the superseded file becomes an orphan reclaimed by size-cap pruning.
+//! - Only content thumbnails (`want_thumb`, size ≥ `MIN_DISK_CACHED_SIZE`) are
+//!   persisted; small shell icons stay in the in-memory type-icon cache.
+//! - `resolve_icon` consults the disk cache after the in-memory cache misses
+//!   and before the serial COM extraction; a hit reads the PNG + base64
+//!   encodes it (sub-ms) instead of the ~600 ms shell handler round trip.
+//! - Cleanup: total size cap (`DEFAULT_MAX_BYTES`). `prune` deletes files with
+//!   the oldest cache-file mtime (≈ insertion time, FIFO) until under the cap.
+//!   It runs once on startup and lazily after stores (debounced via an atomic
+//!   flag on a background thread). A dedicated LRU stamp would need the
+//!   `filetime` crate — deliberately not added to avoid re-vendoring.
+//! - `shell_thumbnail_cache_stats` / `shell_thumbnail_cache_clear` commands
+//!   expose manual inspection / cleanup for settings.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::SystemTime;
+
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+use sha2::{Digest, Sha256};
+
+use crate::paths::to_native_fs_path;
+
+/// Total size cap for the persisted thumbnail store. 512 MB ≈ 96px photos
+/// (~60 KB/file) at ~8,500 files — several large directories before the
+/// oldest entries rotate out.
+pub const DEFAULT_MAX_BYTES: u64 = 512 * 1024 * 1024;
+
+/// Thumbnails below this size stay memory-only (small shell icons rotate far
+/// too fast to be worth persisting, and they share one glyph per file type).
+pub const MIN_DISK_CACHED_SIZE: u16 = 64;
+
+static CACHE_DIR: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+static LIVE_BYTES: AtomicU64 = AtomicU64::new(0);
+static PRUNE_QUEUED: AtomicBool = AtomicBool::new(false);
+
+const DATA_URL_PREFIX: &str = "data:image/png;base64,";
+
+fn dir_slot() -> &'static Mutex<Option<PathBuf>> {
+    CACHE_DIR.get_or_init(|| Mutex::new(None))
+}
+
+fn cache_dir() -> Option<PathBuf> {
+    dir_slot().lock().ok()?.clone()
+}
+
+/// Wire the cache to the app cache dir. Called once from lib.rs setup.
+/// If unset (tests / early calls), every operation is a no-op.
+pub fn init(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    let Ok(base) = app.path().cache_dir() else {
+        return;
+    };
+    let dir = base.join("thumbnails");
+    if fs::create_dir_all(&dir).is_ok() {
+        if let Ok(mut slot) = dir_slot().lock() {
+            if slot.is_none() {
+                *slot = Some(dir);
+            }
+        }
+        recount_live_bytes();
+        spawn_prune_if_needed(DEFAULT_MAX_BYTES);
+    }
+}
+
+/// Stable disk key for a source path at a thumbnail size.
+/// Source mtime (secs + nanos) participates in the hash: file content changes
+/// rotate the key automatically without a separate invalidation pass.
+pub fn disk_key(source: &Path, size: u16) -> Option<String> {
+    let meta = fs::metadata(source).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()?
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()?;
+    let normalized = to_native_fs_path(&source.to_string_lossy());
+    let mut hasher = Sha256::new();
+    hasher.update(normalized.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(size.to_le_bytes());
+    hasher.update(mtime.as_secs().to_le_bytes());
+    hasher.update(mtime.subsec_nanos().to_le_bytes());
+    Some(format!("{:x}", hasher.finalize()))
+}
+
+/// Look up a persisted thumbnail; returns the data URL on hit.
+pub fn lookup(source: &Path, size: u16) -> Option<String> {
+    let dir = cache_dir()?;
+    if size < MIN_DISK_CACHED_SIZE {
+        return None;
+    }
+    let hash = disk_key(source, size)?;
+    let file = dir.join(size.to_string()).join(format!("{hash}.png"));
+    let bytes = fs::read(&file).ok()?;
+    Some(format!("{DATA_URL_PREFIX}{}", BASE64.encode(&bytes)))
+}
+
+/// Persist a thumbnail data URL. Best effort: failures never affect callers.
+pub fn store(source: &Path, size: u16, data_url: &str) {
+    let Some(dir) = cache_dir() else { return };
+    if size < MIN_DISK_CACHED_SIZE || !data_url.starts_with(DATA_URL_PREFIX) {
+        return;
+    }
+    let Some(hash) = disk_key(source, size) else { return };
+    let Ok(bytes) = BASE64.decode(&data_url[DATA_URL_PREFIX.len()..]) else {
+        return;
+    };
+    let sdir = dir.join(size.to_string());
+    if fs::create_dir_all(&sdir).is_err() {
+        return;
+    }
+    let file = sdir.join(format!("{hash}.png"));
+    if file.exists() {
+        return; // already persisted for this path/mtime/size
+    }
+    let Ok(mut f) = fs::File::create(&file) else { return };
+    if f.write_all(&bytes).is_err() {
+        let _ = fs::remove_file(&file);
+        return;
+    }
+    LIVE_BYTES.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+    spawn_prune_if_needed(DEFAULT_MAX_BYTES);
+}
+
+fn recount_live_bytes() {
+    let Some(dir) = cache_dir() else { return };
+    let mut total = 0u64;
+    for entry in walkdir::WalkDir::new(dir).into_iter().filter_map(Result::ok) {
+        if entry.file_type().is_file() {
+            if let Ok(meta) = entry.metadata() {
+                total += meta.len();
+            }
+        }
+    }
+    LIVE_BYTES.store(total, Ordering::Relaxed);
+}
+
+fn spawn_prune_if_needed(max_bytes: u64) {
+    if LIVE_BYTES.load(Ordering::Relaxed) <= max_bytes {
+        return;
+    }
+    if PRUNE_QUEUED.swap(true, Ordering::AcqRel) {
+        return; // a prune pass is already scheduled
+    }
+    std::thread::spawn(move || {
+        prune(max_bytes);
+        PRUNE_QUEUED.store(false, Ordering::Release);
+    });
+}
+
+/// Delete files with the oldest cache-file mtime (≈ insertion time) until the
+/// store is back under `max_bytes`. Orphans (superseded mtime keys) age out
+/// through the same pass.
+pub fn prune(max_bytes: u64) {
+    let Some(dir) = cache_dir() else { return };
+    let mut files: Vec<(PathBuf, u64, SystemTime)> = Vec::new();
+    for entry in walkdir::WalkDir::new(dir).into_iter().filter_map(Result::ok) {
+        let Ok(meta) = entry.metadata() else { continue };
+        if !meta.is_file() {
+            continue;
+        }
+        let stamp = meta
+            .modified()
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        files.push((entry.into_path(), meta.len(), stamp));
+    }
+    let total: u64 = files.iter().map(|(_, len, _)| *len).sum();
+    if total <= max_bytes {
+        LIVE_BYTES.store(total, Ordering::Relaxed);
+        return;
+    }
+    files.sort_by_key(|(_, _, stamp)| *stamp);
+    let mut live = total;
+    for (path, len, _) in &files {
+        if live <= max_bytes {
+            break;
+        }
+        if fs::remove_file(path).is_ok() {
+            live = live.saturating_sub(*len);
+        }
+    }
+    LIVE_BYTES.store(live, Ordering::Relaxed);
+}
+
+/// Aggregate stats for the settings surface.
+#[derive(serde::Serialize)]
+pub struct ThumbnailCacheStats {
+    pub files: u64,
+    pub bytes: u64,
+    pub dir: String,
+    pub max_bytes: u64,
+}
+
+#[tauri::command]
+pub fn shell_thumbnail_cache_stats() -> ThumbnailCacheStats {
+    let Some(dir) = cache_dir() else {
+        return ThumbnailCacheStats {
+            files: 0,
+            bytes: 0,
+            dir: String::new(),
+            max_bytes: DEFAULT_MAX_BYTES,
+        };
+    };
+    let mut files = 0u64;
+    let mut bytes = 0u64;
+    for entry in walkdir::WalkDir::new(&dir).into_iter().filter_map(Result::ok) {
+        if entry.file_type().is_file() {
+            files += 1;
+            if let Ok(meta) = entry.metadata() {
+                bytes += meta.len();
+            }
+        }
+    }
+    ThumbnailCacheStats {
+        files,
+        bytes,
+        dir: dir.to_string_lossy().into_owned(),
+        max_bytes: DEFAULT_MAX_BYTES,
+    }
+}
+
+/// Delete every persisted thumbnail (manual cleanup entry point).
+#[tauri::command]
+pub fn shell_thumbnail_cache_clear() -> u64 {
+    let Some(dir) = cache_dir() else { return 0 };
+    let mut removed = 0u64;
+    for entry in walkdir::WalkDir::new(dir).min_depth(1).into_iter().filter_map(Result::ok) {
+        if entry.file_type().is_file() && fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    LIVE_BYTES.store(0, Ordering::Relaxed);
+    removed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "afm-thumbdisk-{}-{}",
+            tag,
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Tests share one process-wide dir slot; hold this guard for the whole
+    /// test body so parallel threads cannot swap the cache dir mid-flight.
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    fn set_dir(dir: &Path) {
+        *dir_slot().lock().unwrap() = Some(dir.to_path_buf());
+        LIVE_BYTES.store(0, Ordering::Relaxed);
+    }
+
+    #[test]
+    fn lookup_store_roundtrip_and_size_floor() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("roundtrip");
+        set_dir(&dir);
+        let img = dir.join("img.png");
+        fs::write(&img, b"pixels").unwrap();
+        let url = format!("{DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
+
+        // Below the size floor: no persistence, no lookup.
+        store(&img, 20, &url);
+        assert!(lookup(&img, 20).is_none());
+        assert!(dir.join("20").join("anything").exists() == false);
+
+        store(&img, 96, &url);
+        assert_eq!(lookup(&img, 96).as_deref(), Some(url.as_str()));
+        assert!(lookup(&img, 256).is_none(), "size participates in the key");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn disk_key_stable_and_size_dependent() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("key");
+        set_dir(&dir);
+        let img = dir.join("img.png");
+        fs::write(&img, b"v1").unwrap();
+        let k1 = disk_key(&img, 96).unwrap();
+        let k2 = disk_key(&img, 96).unwrap();
+        assert_eq!(k1, k2, "same mtime must be stable within a run");
+        assert_ne!(disk_key(&img, 128).unwrap(), k1, "size participates in key");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prune_drops_oldest_first() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("prune");
+        set_dir(&dir);
+        let payload = vec![b'x'; 100];
+        // Create files sequentially; NTFS mtime resolution suffices to order
+        // them deterministically for the FIFO prune stamp.
+        for i in 0..3u32 {
+            fs::write(dir.join(format!("{i}.png")), &payload).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        LIVE_BYTES.store(300, Ordering::Relaxed);
+        prune(200); // cap 200 → 删掉最旧的 0.png 后恰好回到线下，只删一张
+        assert!(!dir.join("0.png").exists(), "oldest file pruned");
+        assert!(dir.join("1.png").exists());
+        assert!(dir.join("2.png").exists());
+        assert_eq!(LIVE_BYTES.load(Ordering::Relaxed), 200);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stats_and_clear() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("stats");
+        set_dir(&dir);
+        // Fixture lives OUTSIDE the cache root: stats() walks the whole tree.
+        let fdir = temp_dir("stats-src");
+        let img = fdir.join("img.png");
+        fs::write(&img, b"pixels").unwrap();
+        let url = format!("{DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
+        store(&img, 96, &url);
+        let st = shell_thumbnail_cache_stats();
+        assert_eq!(st.files, 1);
+        assert_eq!(st.bytes, 6);
+        assert_eq!(shell_thumbnail_cache_clear(), 1);
+        assert_eq!(shell_thumbnail_cache_stats().files, 0);
+        assert!(lookup(&img, 96).is_none(), "cleared entries must not resolve");
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

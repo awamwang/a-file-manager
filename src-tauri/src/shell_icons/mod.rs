@@ -15,6 +15,8 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+pub mod disk_cache;
+
 /// Bound process-side Shell results so extreme folders cannot retain every PNG data URL (AIA-279).
 const MAX_ICON_CACHE_ENTRIES: usize = 384;
 
@@ -248,10 +250,20 @@ pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconR
     // 慢失败＝超时 / 占用 / 慢盘（瞬时），见 classify_thumb_miss。
     let thumb_started = std::time::Instant::now();
     let data_url = if want_thumb {
-        // AIA-143：系统缩略图（含 SageThumbs 等）优先；批内必须串行 COM。
-        system_thumbnail_data_url(&source, size)
-            .or_else(|_| shell_icon_data_url(&source, size))
-            .ok()
+        // 磁盘持久缓存（2026-12-03）：内存未命中后先查盘，命中即免掉
+        // ~600ms/张 的串行 COM 提取；应用重启 / 缓存轮换后二次进入秒开。
+        if let Some(hit) = disk_cache::lookup(&source, size) {
+            Some(hit)
+        } else {
+            // AIA-143：系统缩略图（含 SageThumbs 等）优先；批内必须串行 COM。
+            let resolved = system_thumbnail_data_url(&source, size)
+                .or_else(|_| shell_icon_data_url(&source, size))
+                .ok();
+            if let Some(ref url) = resolved {
+                disk_cache::store(&source, size, url);
+            }
+            resolved
+        }
     } else if source.exists() {
         shell_icon_data_url(&source, size).ok()
     } else {
