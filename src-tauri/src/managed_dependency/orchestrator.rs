@@ -6,7 +6,7 @@
 //!
 //! probe / spawn / kill 均以闭包注入，纯逻辑可单测。
 
-use crate::extension_host::pack_fs::read_pack_json;
+use crate::extension_host::pack_fs::read_sidecars;
 use crate::extension_host::types::{InstalledPackRecord, SidecarContribution};
 use std::path::Path;
 
@@ -74,9 +74,12 @@ pub fn find_pack_by_id(pack_id: &str) -> Option<InstalledPackRecord> {
 }
 
 /// 从 pack 安装目录的 `pack.json` 取第一条 sidecar 贡献（不硬编码 sidecar id）。
+/// 用两代通吃的 `read_sidecars`：v2 包若只认旧清单会静默变成「没有 sidecar」。
 pub fn pick_sidecar_for_pack(pack: &InstalledPackRecord) -> Option<SidecarContribution> {
-    let manifest = read_pack_json(Path::new(&pack.install_path)).ok()?;
-    manifest.contributions.sidecars.into_iter().next()
+    read_sidecars(Path::new(&pack.install_path))
+        .ok()?
+        .into_iter()
+        .next()
 }
 
 #[cfg(test)]

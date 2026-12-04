@@ -3,7 +3,7 @@
 use super::config::{config_file_path, load_from_path, ToolRuntimeConfig};
 use super::gateway::{health_check, HealthOk};
 use super::TOOL_RUNTIME_PACK_ID;
-use crate::extension_host::pack_fs::{pack_dir, packs_root, read_pack_json};
+use crate::extension_host::pack_fs::{pack_dir, packs_root, read_sidecars};
 use crate::extension_host::types::{
     ExtensionPermission, ExtensionRuntimeState, InstalledPackRecord, SharedRuntime,
     SidecarContribution, SidecarRuntime,
@@ -214,8 +214,8 @@ pub(crate) fn find_tool_runtime_pack() -> Option<InstalledPackRecord> {
 
 fn load_sidecar_contribution(pack: Option<&InstalledPackRecord>) -> SidecarContribution {
     if let Some(pack) = pack {
-        if let Ok(manifest) = read_pack_json(Path::new(&pack.install_path)) {
-            if let Some(sidecar) = pick_sidecar(manifest.contributions.sidecars) {
+        if let Ok(sidecars) = read_sidecars(Path::new(&pack.install_path)) {
+            if let Some(sidecar) = pick_sidecar(sidecars) {
                 return sidecar;
             }
         }

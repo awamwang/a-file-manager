@@ -82,3 +82,189 @@ pub fn extension_host_list_contributions() -> Result<AggregatedContributions, St
 pub fn pack_config_contributions(id: &str) -> Vec<super::types::ConfigContribution> {
     host().pack_config_contributions(id)
 }
+
+/// 触发某扩展声明的钩子：临时拉起插件进程 → activate → invokeHook → deactivate。
+/// 第一期每次调用一个短生命周期会话（不做常驻会话缓存）。
+#[tauri::command]
+pub async fn extension_host_invoke_hook(
+    pack_id: String,
+    event: String,
+    payload: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        invoke_hook_inner(
+            host(),
+            &pack_id,
+            &event,
+            payload.unwrap_or(serde_json::Value::Null),
+        )
+    })
+    .await
+    .map_err(|err| format!("extension_host_invoke_hook worker failed: {err}"))?
+}
+
+/// 命令与测试共用的钩子调用实现。
+pub(crate) fn invoke_hook_inner(
+    host: &ExtensionHost,
+    pack_id: &str,
+    event: &str,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let install_path = host
+        .install_path(pack_id)
+        .ok_or_else(|| format!("unknown extension: {pack_id}"))?;
+    let meta = host
+        .pack_runtime_meta(pack_id)
+        .ok_or_else(|| format!("no runtime metadata for extension: {pack_id}"))?;
+    if meta.kind == super::types_v2::ExtensionKind::UiOnly {
+        return Err(format!(
+            "extension '{pack_id}' is ui-only and has no executable code"
+        ));
+    }
+    // service 扩展的 main 是常驻 HTTP 服务：按 stdio RPC 拉起会读不到任何一行而卡死，
+    // 因此第一期只支持 script 扩展的钩子（service 钩子待接入其自身 HTTP 接口）。
+    if meta.kind == super::types_v2::ExtensionKind::Service {
+        return Err(format!(
+            "extension '{pack_id}' is a service extension: hooks are only wired for script \
+             extensions in this release"
+        ));
+    }
+    let main = meta
+        .main
+        .ok_or_else(|| format!("extension '{pack_id}' declares no main entry"))?;
+    let python = super::engines::resolve_python(&meta.engines)?;
+    let root = Path::new(&install_path);
+    let entry = root.join(&main);
+    if !entry.is_file() {
+        return Err(format!("extension entry not found: {}", entry.display()));
+    }
+    let mut session = super::runtime::PluginSession::spawn(&python, &entry, root)?;
+    session.activate(pack_id, &install_path)?;
+    let result = session.invoke_hook(event, payload);
+    session.deactivate();
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCRIPT: &str = r#"
+import sys, json
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    req = json.loads(line)
+    mid = req.get("id")
+    method = req.get("method")
+    params = req.get("params") or {}
+    if method == "activate":
+        result = {"hooks": ["hello"]}
+    elif method == "invokeHook":
+        result = {"event": params.get("event"), "echo": params.get("payload")}
+    elif method == "deactivate":
+        result = None
+    else:
+        print(json.dumps({"jsonrpc": "2.0", "id": mid,
+                          "error": {"code": -32601, "message": "unknown"}}), flush=True)
+        continue
+    print(json.dumps({"jsonrpc": "2.0", "id": mid, "result": result}), flush=True)
+    if method == "deactivate":
+        break
+"#;
+
+    #[test]
+    fn invoke_hook_runs_plugin_and_returns_result() {
+        // 无 Python 的环境跳过（不制造 flaky test）。
+        if super::super::engines::probe_python_version(crate::platform::python_command()).is_none() {
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("pack-src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("main.py"), SCRIPT).unwrap();
+        std::fs::write(
+            src.join("pack.json"),
+            r#"{
+                "id":"awam.hookdemo","name":"Hook Demo","version":"0.1.0",
+                "apiVersion":"afm-extension.1","extensionKind":"script",
+                "engines":{"afm":"afm-extension.1"},
+                "main":"main.py",
+                "contributions":{"hooks":[{"event":"hello","handler":"hello"}]}
+            }"#,
+        )
+        .unwrap();
+
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        let installed = host.install_pack(&src);
+        assert!(installed.success, "{:?}", installed.error);
+        host.set_pack_enabled("awam.hookdemo", true).unwrap();
+
+        let out = invoke_hook_inner(
+            &host,
+            "awam.hookdemo",
+            "hello",
+            serde_json::json!({ "n": 2 }),
+        )
+        .unwrap();
+        assert_eq!(out["event"], "hello");
+        assert_eq!(out["echo"]["n"], 2);
+    }
+
+    #[test]
+    fn invoke_hook_rejects_service_extension() {
+        // service 扩展的 main 是常驻服务；按 stdio RPC 拉起会阻塞在读取上，必须先拒绝。
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("pack-src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("server.py"), "print('service')\n").unwrap();
+        std::fs::write(
+            src.join("pack.json"),
+            r#"{
+                "id":"awam.svc","name":"Svc","version":"0.1.0",
+                "apiVersion":"afm-extension.1","extensionKind":"service",
+                "engines":{"afm":"afm-extension.1"},
+                "main":"server.py",
+                "contributions":{"hooks":[{"event":"hello","handler":"hello"}]}
+            }"#,
+        )
+        .unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        assert!(host.install_pack(&src).success);
+        host.set_pack_enabled("awam.svc", true).unwrap();
+
+        let err = invoke_hook_inner(&host, "awam.svc", "hello", serde_json::Value::Null)
+            .unwrap_err();
+        assert!(err.contains("service extension"), "{err}");
+    }
+
+    #[test]
+    fn invoke_hook_rejects_ui_only_extension() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("pack-src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            src.join("pack.json"),
+            r#"{
+                "id":"awam.ui","name":"UI Only","version":"0.1.0",
+                "apiVersion":"afm-extension.1","extensionKind":"uiOnly",
+                "contributions":{}
+            }"#,
+        )
+        .unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        assert!(host.install_pack(&src).success);
+        host.set_pack_enabled("awam.ui", true).unwrap();
+
+        let err = invoke_hook_inner(&host, "awam.ui", "x", serde_json::Value::Null).unwrap_err();
+        assert!(err.contains("ui-only"), "{err}");
+    }
+}

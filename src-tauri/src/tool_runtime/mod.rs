@@ -187,9 +187,7 @@ where
 
 fn check_gateway_compat(version: Option<&str>) -> Result<(), String> {
     let compat = sidecar::find_tool_runtime_pack().and_then(|pack| {
-        crate::extension_host::pack_fs::read_pack_json(Path::new(&pack.install_path))
-            .ok()
-            .and_then(|manifest| manifest.gateway_compat)
+        crate::extension_host::pack_fs::read_gateway_compat(Path::new(&pack.install_path)).ok()?
     });
     assert_gateway_compat(version, compat.as_ref())
 }

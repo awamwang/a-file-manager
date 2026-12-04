@@ -4,13 +4,35 @@ use super::pack_fs;
 use super::permissions::{parse_permissions, requires};
 use super::types::{
     AggregatedContributions, ConfigContribution, ExtensionHostStatus, ExtensionPermission,
-    ExtensionRuntimeState, FeaturePackContributions, FeaturePackManifest, InstallablePack,
-    InstalledPackRecord, PackInstallResult, FEATURE_PACK_API_VERSION,
+    ExtensionRuntimeState, FeaturePackManifest, HookContributionView,
+    InstallablePack, InstalledPackRecord, PackInstallResult, FEATURE_PACK_API_VERSION,
+};
+use super::types_v2::{
+    AfmExtensionManifest, Engines, ExtensionContributionsV2, ExtensionKind, ManifestGeneration,
 };
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+
+/// 旧清单标记为不兼容时写入 `last_error` 的前缀，前端据此提示「需重装」。
+pub const LEGACY_MANIFEST_MARKER: &str = "legacy-manifest:";
+
+/// 宿主内部统一表示：把两代清单归一化，后续聚合与运行时只看这一层。
+#[derive(Debug, Clone)]
+struct NormalizedExtension {
+    id: String,
+    name: String,
+    version: String,
+    generation: ManifestGeneration,
+    kind: ExtensionKind,
+    /// 旧枚举权限 + v2 字符串映射；v2 service 档自动补 SpawnSidecar。
+    permissions: Vec<ExtensionPermission>,
+    contributions: ExtensionContributionsV2,
+    main: Option<String>,
+    engines: Engines,
+    activation_events: Vec<String>,
+}
 
 /// In-process Feature Pack host.
 #[derive(Default)]
@@ -18,7 +40,9 @@ pub struct ExtensionHost {
     /// 本机 Feature Pack 安装根对应的 APPDATA 目录。
     app_data_dir: Mutex<Option<PathBuf>>,
     packs: Mutex<BTreeMap<String, InstalledPackRecord>>,
-    pack_contributions: Mutex<BTreeMap<String, FeaturePackContributions>>,
+    pack_contributions: Mutex<BTreeMap<String, ExtensionContributionsV2>>,
+    /// 运行时所需的 v2 元数据（main / engines / kind / activationEvents）。
+    pack_runtime: Mutex<BTreeMap<String, NormalizedExtension>>,
 }
 
 impl ExtensionHost {
@@ -55,6 +79,7 @@ impl ExtensionHost {
         let state = pack_fs::load_state(&root)?;
         let mut packs = BTreeMap::new();
         let mut contributions = BTreeMap::new();
+        let mut runtime = BTreeMap::new();
         if root.is_dir() {
             for entry in fs::read_dir(&root)
                 .map_err(|err| format!("Failed to read feature-packs directory: {err}"))?
@@ -71,10 +96,11 @@ impl ExtensionHost {
                     continue;
                 }
                 match self.load_pack_record(&path, &state) {
-                    Ok((record, contrib)) => {
+                    Ok((record, normalized)) => {
                         let id = record.id.clone();
                         packs.insert(id.clone(), record);
-                        contributions.insert(id, contrib);
+                        contributions.insert(id.clone(), normalized.contributions.clone());
+                        runtime.insert(id, normalized);
                     }
                     Err(err) => {
                         let id = name_str.to_string();
@@ -99,6 +125,10 @@ impl ExtensionHost {
             .pack_contributions
             .lock()
             .map_err(|err| err.to_string())? = contributions;
+        *self
+            .pack_runtime
+            .lock()
+            .map_err(|err| err.to_string())? = runtime;
         // 1:1 兜底（Q21）：清掉指向已卸载 pack 的孤儿托管记录。尽力而为，不阻断加载。
         let valid_pack_ids: std::collections::BTreeSet<String> = self
             .packs
@@ -388,9 +418,26 @@ impl ExtensionHost {
                 item.setting_key = Some(crate::settings::overlay::effective_setting_key(id, entry));
                 aggregated.config.push(item);
             }
+            // v2 Webview 页面：写入来源 packId，按 order 排序。
+            for webview in &contrib.webviews {
+                let mut item = webview.clone();
+                item.pack_id = Some(id.clone());
+                aggregated.webviews.push(item);
+            }
+            // v2 钩子订阅：带上 packId，前端按事件点分组。
+            for hook in &contrib.hooks {
+                aggregated.hooks.push(HookContributionView {
+                    event: hook.event.clone(),
+                    handler: hook.handler.clone(),
+                    pack_id: id.clone(),
+                });
+            }
         }
         aggregated
             .side_nav
+            .sort_by(|a, b| a.order.cmp(&b.order).then(a.id.cmp(&b.id)));
+        aggregated
+            .webviews
             .sort_by(|a, b| a.order.cmp(&b.order).then(a.id.cmp(&b.id)));
         aggregated
             .search
@@ -482,36 +529,40 @@ impl ExtensionHost {
         app_data: &Path,
         source_dir: &Path,
     ) -> Result<InstalledPackRecord, String> {
-        let manifest = pack_fs::read_pack_json(source_dir)?;
-        let permissions = validate_pack_permissions(&manifest)?;
-        let installed = pack_fs::install_from_directory(app_data, source_dir)?;
-        self.remember_installed_pack(app_data, installed, permissions)
+        let any = pack_fs::read_manifest_any(source_dir)?;
+        let normalized = normalize_manifest(any)?;
+        // install_from_directory 会再做一次版本分派校验并原子落盘。
+        pack_fs::install_from_directory(app_data, source_dir)?;
+        self.remember_installed_pack(app_data, normalized)
     }
 
     fn remember_installed_pack(
         &self,
         app_data: &Path,
-        manifest: FeaturePackManifest,
-        permissions: Vec<ExtensionPermission>,
+        normalized: NormalizedExtension,
     ) -> Result<InstalledPackRecord, String> {
-        let dest = pack_fs::pack_dir(&pack_fs::packs_root(app_data), &manifest.id);
+        let dest = pack_fs::pack_dir(&pack_fs::packs_root(app_data), &normalized.id);
         let enabled = pack_fs::load_state(&pack_fs::packs_root(app_data))?
             .enabled
-            .get(&manifest.id)
+            .get(&normalized.id)
             .copied()
             .unwrap_or(false);
+        let legacy = normalized.generation == ManifestGeneration::LegacyFeaturePack;
         let record = InstalledPackRecord {
-            id: manifest.id.clone(),
-            name: manifest.name,
-            version: manifest.version,
-            state: if enabled {
+            id: normalized.id.clone(),
+            name: normalized.name.clone(),
+            version: normalized.version.clone(),
+            // 旧清单不允许启用：装成 Disabled 并打 marker，前端提示重装。
+            state: if legacy {
+                ExtensionRuntimeState::Disabled
+            } else if enabled {
                 ExtensionRuntimeState::Enabled
             } else {
                 ExtensionRuntimeState::Installed
             },
-            permissions,
+            permissions: normalized.permissions.clone(),
             install_path: dest.to_string_lossy().into_owned(),
-            last_error: None,
+            last_error: legacy.then(|| legacy_marker()),
         };
         self.packs
             .lock()
@@ -520,7 +571,11 @@ impl ExtensionHost {
         self.pack_contributions
             .lock()
             .map_err(|err| err.to_string())?
-            .insert(manifest.id, manifest.contributions);
+            .insert(normalized.id.clone(), normalized.contributions.clone());
+        self.pack_runtime
+            .lock()
+            .map_err(|err| err.to_string())?
+            .insert(normalized.id.clone(), normalized);
         Ok(record)
     }
 
@@ -528,27 +583,161 @@ impl ExtensionHost {
         &self,
         pack_path: &Path,
         state: &pack_fs::PackStateFile,
-    ) -> Result<(InstalledPackRecord, FeaturePackContributions), String> {
-        let manifest = pack_fs::read_pack_json(pack_path)?;
-        let permissions = validate_pack_permissions(&manifest)?;
-        let runtime_state = match state.enabled.get(&manifest.id) {
-            Some(true) => ExtensionRuntimeState::Enabled,
-            Some(false) => ExtensionRuntimeState::Disabled,
-            None => ExtensionRuntimeState::Installed,
+    ) -> Result<(InstalledPackRecord, NormalizedExtension), String> {
+        let any = pack_fs::read_manifest_any(pack_path)?;
+        let normalized = normalize_manifest(any)?;
+        let legacy = normalized.generation == ManifestGeneration::LegacyFeaturePack;
+        let runtime_state = if legacy {
+            ExtensionRuntimeState::Disabled
+        } else {
+            match state.enabled.get(&normalized.id) {
+                Some(true) => ExtensionRuntimeState::Enabled,
+                Some(false) => ExtensionRuntimeState::Disabled,
+                None => ExtensionRuntimeState::Installed,
+            }
         };
-        Ok((
-            InstalledPackRecord {
-                id: manifest.id,
-                name: manifest.name,
-                version: manifest.version,
-                state: runtime_state,
-                permissions,
-                install_path: pack_path.to_string_lossy().into_owned(),
-                last_error: None,
-            },
-            manifest.contributions,
-        ))
+        let record = InstalledPackRecord {
+            id: normalized.id.clone(),
+            name: normalized.name.clone(),
+            version: normalized.version.clone(),
+            state: runtime_state,
+            permissions: normalized.permissions.clone(),
+            install_path: pack_path.to_string_lossy().into_owned(),
+            last_error: legacy.then(|| legacy_marker()),
+        };
+        Ok((record, normalized))
     }
+
+    /// v2 运行时所需的元数据：main / engines / kind / activationEvents。
+    /// 旧清单返回归一化后的默认值（kind 由 sidecar 推断）。
+    pub fn pack_runtime_meta(&self, id: &str) -> Option<PackRuntimeMeta> {
+        let runtime = self.pack_runtime.lock().ok()?;
+        runtime.get(id).map(|n| PackRuntimeMeta {
+            kind: n.kind,
+            main: n.main.clone(),
+            engines: n.engines.clone(),
+            activation_events: n.activation_events.clone(),
+            generation: n.generation,
+        })
+    }
+
+    /// 已安装扩展的落盘根目录（插件入口相对它解析）。
+    pub fn install_path(&self, id: &str) -> Option<String> {
+        let packs = self.packs.lock().ok()?;
+        packs.get(id).map(|record| record.install_path.clone())
+    }
+}
+
+fn legacy_marker() -> String {
+    format!("{LEGACY_MANIFEST_MARKER} legacy feature-pack.1 manifest, reinstall required")
+}
+
+/// 宿主向外暴露的 v2 运行时元数据。
+#[derive(Debug, Clone)]
+pub struct PackRuntimeMeta {
+    pub kind: ExtensionKind,
+    pub main: Option<String>,
+    pub engines: Engines,
+    pub activation_events: Vec<String>,
+    pub generation: ManifestGeneration,
+}
+
+/// 把两代清单归一化为宿主内部统一表示。
+fn normalize_manifest(any: pack_fs::AnyManifest) -> Result<NormalizedExtension, String> {
+    match any {
+        pack_fs::AnyManifest::Current(m) => {
+            // 显式权限校验：搜索条目与 Webview 页面都必须声明对应 UI 权限。
+            let has_ui_perm = m.permissions.iter().any(|p| {
+                matches!(
+                    p.as_str(),
+                    "uiCommands" | "ui_commands" | "commands" | "ui.webview"
+                )
+            });
+            if !m.contributions.search.is_empty() && !has_ui_perm {
+                return Err(
+                    "search declared but permission 'uiCommands' was not requested".to_string(),
+                );
+            }
+            if !m.contributions.webviews.is_empty() && !has_ui_perm {
+                return Err(
+                    "webviews declared but permission 'uiCommands' (or 'ui.webview') was not requested"
+                        .to_string(),
+                );
+            }
+            let permissions = map_v2_permissions(&m);
+            Ok(NormalizedExtension {
+                id: m.id,
+                name: m.name,
+                version: m.version,
+                generation: ManifestGeneration::Current,
+                kind: m.extension_kind,
+                permissions,
+                contributions: m.contributions,
+                main: m.main,
+                engines: m.engines,
+                activation_events: m.activation_events,
+            })
+        }
+        pack_fs::AnyManifest::Legacy(m) => {
+            // 旧清单沿用原权限校验（sidecars 必须申请 spawnSidecar）。
+            let permissions = validate_pack_permissions(&m)?;
+            let kind = if !m.contributions.sidecars.is_empty() {
+                ExtensionKind::Service
+            } else {
+                ExtensionKind::UiOnly
+            };
+            let contributions = ExtensionContributionsV2 {
+                side_nav: m.contributions.side_nav,
+                routes: m.contributions.routes,
+                commands: m.contributions.commands,
+                sidecars: m.contributions.sidecars,
+                config: m.contributions.config,
+                search: m.contributions.search,
+                extensions_sections: m.contributions.extensions_sections,
+                webviews: Vec::new(),
+                hooks: Vec::new(),
+            };
+            Ok(NormalizedExtension {
+                id: m.id,
+                name: m.name,
+                version: m.version,
+                generation: ManifestGeneration::LegacyFeaturePack,
+                kind,
+                permissions,
+                contributions,
+                main: None,
+                engines: Engines::default(),
+                activation_events: Vec::new(),
+            })
+        }
+    }
+}
+
+/// v2 权限字符串 → 旧 `ExtensionPermission` 枚举（新语义项暂无对应，忽略）。
+/// service 档自动补 `SpawnSidecar`（要用它拉起独立服务进程）；
+/// 声明 webviews 自动补 `UiCommands`（要渲染页面）。
+fn map_v2_permissions(m: &AfmExtensionManifest) -> Vec<ExtensionPermission> {
+    let mut out: Vec<ExtensionPermission> = Vec::new();
+    let mut push = |perm: ExtensionPermission| {
+        if !out.contains(&perm) {
+            out.push(perm);
+        }
+    };
+    for perm in &m.permissions {
+        match perm.as_str() {
+            "uiCommands" | "ui_commands" | "commands" | "ui.webview" => {
+                push(ExtensionPermission::UiCommands)
+            }
+            "fsProvider" | "fs_provider" => push(ExtensionPermission::FsProvider),
+            "network" => push(ExtensionPermission::Network),
+            "spawnSidecar" | "spawn_sidecar" => push(ExtensionPermission::SpawnSidecar),
+            _ => {}
+        }
+    }
+    if m.extension_kind == ExtensionKind::Service {
+        push(ExtensionPermission::SpawnSidecar);
+    }
+    out
 }
 
 fn validate_pack_permissions(
@@ -595,8 +784,8 @@ mod tests {
                 "id":"demo.pack",
                 "name":"Demo",
                 "version":"0.1.0",
-                "apiVersion":"feature-pack.1",
-                "permissions":[],
+                "apiVersion":"afm-extension.1",
+                "extensionKind":"uiOnly",
                 "contributions":{
                     "sideNav":[
                         {
@@ -639,7 +828,8 @@ mod tests {
                 "id":"demo.pack",
                 "name":"Demo",
                 "version":"0.1.0",
-                "apiVersion":"feature-pack.1",
+                "apiVersion":"afm-extension.1",
+                "extensionKind":"uiOnly",
                 "permissions":["uiCommands"],
                 "contributions":{
                     "search":[
@@ -773,8 +963,8 @@ mod tests {
                 "id":"demo.pack",
                 "name":"Demo",
                 "version":"0.1.0",
-                "apiVersion":"feature-pack.1",
-                "permissions":[],
+                "apiVersion":"afm-extension.1",
+                "extensionKind":"uiOnly",
                 "contributions":{
                     "config":[
                         {
@@ -810,5 +1000,73 @@ mod tests {
         // 缺省 settingKey → 宿主解析为 ext.<packId>.<id> 命名空间生效 key。
         assert_eq!(item.setting_key.as_deref(), Some("ext.demo.pack.api-key"));
         assert_eq!(item.env.as_deref(), Some("DEMO_API_KEY"));
+    }
+
+    #[test]
+    fn legacy_manifest_is_marked_and_cannot_enable() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("legacy-pack");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            src.join("pack.json"),
+            r#"{"id":"legacy.pack","name":"Legacy","version":"0.1.0","apiVersion":"feature-pack.1","permissions":[],"contributions":{}}"#,
+        )
+        .unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        let installed = host.install_pack(&src);
+        assert!(installed.success, "{:?}", installed.error);
+        let rec = installed.pack.expect("pack record");
+        assert_eq!(rec.state, ExtensionRuntimeState::Disabled);
+        assert!(
+            rec.last_error
+                .as_deref()
+                .unwrap_or("")
+                .starts_with(LEGACY_MANIFEST_MARKER),
+            "legacy pack should carry marker, got {:?}",
+            rec.last_error
+        );
+        // 旧清单不能启用：必须提示重装。
+        let err = host.set_pack_enabled("legacy.pack", true).unwrap_err();
+        assert!(err.contains("no valid manifest"), "{err}");
+    }
+
+    #[test]
+    fn v2_manifest_aggregates_webviews_and_hooks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("v2-pack");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(
+            src.join("pack.json"),
+            r#"{
+                "id":"awam.v2demo","name":"V2 Demo","version":"0.1.0",
+                "apiVersion":"afm-extension.1","extensionKind":"script",
+                "engines":{"afm":"afm-extension.1","python":">=3.12,<4"},
+                "permissions":["ui.webview"],
+                "main":"main.py",
+                "contributions":{
+                    "webviews":[{"id":"page","title":"Page","entry":"web/index.html","place":"extensionPage","order":10}],
+                    "hooks":[{"event":"onStartup","handler":"on_startup"}]
+                }
+            }"#,
+        )
+        .unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        assert!(host.install_pack(&src).success);
+        host.set_pack_enabled("awam.v2demo", true).unwrap();
+        let contribs = host.list_contributions().unwrap();
+        assert_eq!(contribs.webviews.len(), 1);
+        assert_eq!(contribs.webviews[0].pack_id.as_deref(), Some("awam.v2demo"));
+        assert_eq!(contribs.hooks.len(), 1);
+        assert_eq!(contribs.hooks[0].event, "onStartup");
+        assert_eq!(contribs.hooks[0].pack_id, "awam.v2demo");
+        // 运行时元数据可被宿主读取。
+        let meta = host.pack_runtime_meta("awam.v2demo").expect("runtime meta");
+        assert_eq!(meta.kind, ExtensionKind::Script);
+        assert_eq!(meta.main.as_deref(), Some("main.py"));
+        assert_eq!(meta.engines.python.as_deref(), Some(">=3.12,<4"));
     }
 }

@@ -297,6 +297,20 @@ pub struct AggregatedContributions {
     pub search: Vec<SearchEntryContribution>,
     #[serde(default)]
     pub extensions_sections: Vec<ExtensionsSectionContribution>,
+    /// v2（afm-extension.1）新增：Webview 页面与钩子订阅。旧清单恒为空。
+    #[serde(default)]
+    pub webviews: Vec<super::types_v2::WebviewContribution>,
+    #[serde(default)]
+    pub hooks: Vec<HookContributionView>,
+}
+
+/// 聚合时带上来源 packId 的钩子视图，便于前端区分不同插件注册的同名钩子。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HookContributionView {
+    pub event: String,
+    pub handler: String,
+    pub pack_id: String,
 }
 
 /// Feature Pack 安装结果。

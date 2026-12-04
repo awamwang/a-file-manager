@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use super::types::{FeaturePackManifest, FEATURE_PACK_API_VERSION};
+use super::types::{
+    FeaturePackManifest, GatewayCompat, SidecarContribution, FEATURE_PACK_API_VERSION,
+};
+use super::types_v2::{
+    detect_generation, AfmExtensionManifest, ManifestGeneration, AFM_EXTENSION_API_VERSION,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -10,6 +15,52 @@ use zip::ZipArchive;
 
 const STATE_FILE_NAME: &str = "state.json";
 const PACK_MANIFEST_FILE: &str = "pack.json";
+
+/// 只用来嗅探 `apiVersion` 的最小结构，避免为未知版本做完整反序列化。
+#[derive(Debug, Deserialize)]
+struct ApiVersionPeek {
+    #[serde(rename = "apiVersion", default)]
+    api_version: String,
+}
+
+/// 按 `apiVersion` 分派后的清单。
+#[derive(Debug, Clone)]
+pub enum AnyManifest {
+    /// 当前模型 `afm-extension.1`。
+    Current(AfmExtensionManifest),
+    /// 旧模型 `feature-pack.1`，需要引导重装。
+    Legacy(FeaturePackManifest),
+}
+
+impl AnyManifest {
+    pub fn generation(&self) -> ManifestGeneration {
+        match self {
+            AnyManifest::Current(_) => ManifestGeneration::Current,
+            AnyManifest::Legacy(_) => ManifestGeneration::LegacyFeaturePack,
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            AnyManifest::Current(m) => &m.id,
+            AnyManifest::Legacy(m) => &m.id,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            AnyManifest::Current(m) => &m.name,
+            AnyManifest::Legacy(m) => &m.name,
+        }
+    }
+
+    pub fn version(&self) -> &str {
+        match self {
+            AnyManifest::Current(m) => &m.version,
+            AnyManifest::Legacy(m) => &m.version,
+        }
+    }
+}
 
 /// Feature Pack 启用状态（`{root}/state.json`）。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -39,6 +90,53 @@ pub fn read_pack_json(dir: &Path) -> Result<FeaturePackManifest, String> {
     Ok(manifest)
 }
 
+/// 读取清单并按 `apiVersion` 分派：当前模型完整校验，旧模型保留供迁移检测。
+/// 未知版本直接拒绝（不静默忽略）。
+pub fn read_manifest_any(dir: &Path) -> Result<AnyManifest, String> {
+    let path = dir.join(PACK_MANIFEST_FILE);
+    let text = fs::read_to_string(&path)
+        .map_err(|err| format!("Failed to read pack.json at {}: {err}", path.display()))?;
+    let peek: ApiVersionPeek = serde_json::from_str(&text)
+        .map_err(|err| format!("Failed to parse pack.json apiVersion: {err}"))?;
+    match detect_generation(&peek.api_version) {
+        ManifestGeneration::Current => {
+            let manifest: AfmExtensionManifest = serde_json::from_str(&text)
+                .map_err(|err| format!("Failed to parse afm-extension.1 manifest: {err}"))?;
+            manifest.validate()?;
+            Ok(AnyManifest::Current(manifest))
+        }
+        ManifestGeneration::LegacyFeaturePack => {
+            let manifest: FeaturePackManifest = serde_json::from_str(&text)
+                .map_err(|err| format!("Failed to parse feature-pack.1 manifest: {err}"))?;
+            validate_manifest(&manifest)?;
+            Ok(AnyManifest::Legacy(manifest))
+        }
+        ManifestGeneration::Unknown => Err(format!(
+            "Unsupported extension apiVersion '{}' (expected {AFM_EXTENSION_API_VERSION} or {FEATURE_PACK_API_VERSION})",
+            peek.api_version
+        )),
+    }
+}
+
+/// 读取某 pack 的 sidecar 贡献，两代清单通吃。
+///
+/// 托管拉起（`managed_dependency`）与 tool_runtime 侧判定都要求「按装好的目录直接读」，
+/// 若这里只认旧清单，v2 包会**静默**变成「没有 sidecar」——服务起不来且没有错误可查。
+pub fn read_sidecars(dir: &Path) -> Result<Vec<SidecarContribution>, String> {
+    match read_manifest_any(dir)? {
+        AnyManifest::Current(manifest) => Ok(manifest.contributions.sidecars),
+        AnyManifest::Legacy(manifest) => Ok(manifest.contributions.sidecars),
+    }
+}
+
+/// 读取某 pack 的 `gatewayCompat`（两代清单一视同仁）；未声明返回 `None`。
+pub fn read_gateway_compat(dir: &Path) -> Result<Option<GatewayCompat>, String> {
+    match read_manifest_any(dir)? {
+        AnyManifest::Current(manifest) => Ok(manifest.gateway_compat),
+        AnyManifest::Legacy(manifest) => Ok(manifest.gateway_compat),
+    }
+}
+
 /// 写入 `{root}/state.json` 中指定 Pack 的启用标记。
 pub fn write_enabled_state(root: &Path, id: &str, enabled: bool) -> Result<(), String> {
     validate_pack_id(id)?;
@@ -59,17 +157,20 @@ pub fn load_state(root: &Path) -> Result<PackStateFile, String> {
 }
 
 /// 校验 `pack.json` 后将源目录拷贝到 `{app_data}/feature-packs/{id}`（先写临时目录再 rename）。
+/// 支持两代清单（`afm-extension.1` / `feature-pack.1`），返回归一化前的原始清单。
 pub fn install_from_directory(
     app_data_dir: &Path,
     source_dir: &Path,
-) -> Result<FeaturePackManifest, String> {
-    let manifest = read_pack_json(source_dir)?;
+) -> Result<AnyManifest, String> {
+    let manifest = read_manifest_any(source_dir)?;
+    let id = manifest.id().to_string();
+    validate_pack_id(&id)?;
     let root = packs_root(app_data_dir);
     fs::create_dir_all(&root)
         .map_err(|err| format!("Failed to create feature-packs directory: {err}"))?;
 
-    let dest = pack_dir(&root, &manifest.id);
-    let staging = root.join(format!(".{}.staging-{}", manifest.id, std::process::id()));
+    let dest = pack_dir(&root, &id);
+    let staging = root.join(format!(".{}.staging-{}", id, std::process::id()));
     if staging.exists() {
         remove_path(&staging)?;
     }
@@ -81,7 +182,7 @@ pub fn install_from_directory(
         let _ = remove_path(&staging);
         return Err(err);
     }
-    read_pack_json(&dest)
+    read_manifest_any(&dest)
 }
 
 /// 将 zip 安全解压到目标目录（拒绝 zip-slip）。
@@ -348,6 +449,7 @@ fn remove_path(path: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extension_host::types_v2::ExtensionKind;
 
     fn write_pack_json(dir: &Path, json: &str) {
         std::fs::create_dir_all(dir).unwrap();
@@ -366,7 +468,7 @@ mod tests {
         .unwrap();
         let app = tmp.path().join("appdata");
         let man = install_from_directory(&app, &src).unwrap();
-        assert_eq!(man.id, "demo.pack");
+        assert_eq!(man.id(), "demo.pack");
         assert!(pack_dir(&packs_root(&app), "demo.pack")
             .join("pack.json")
             .is_file());
@@ -520,7 +622,7 @@ mod tests {
         let pack_root = find_pack_root(&extracted).unwrap();
         let app = tmp.path().join("appdata");
         let man = install_from_directory(&app, &pack_root).unwrap();
-        assert_eq!(man.id, "demo.pack");
+        assert_eq!(man.id(), "demo.pack");
         assert!(pack_dir(&packs_root(&app), "demo.pack")
             .join("pack.json")
             .is_file());
@@ -562,5 +664,120 @@ mod tests {
     fn extract_pack_zip_rejects_zip_slip() {
         assert!(sanitize_zip_entry_path("../evil.txt").is_none());
         assert!(sanitize_zip_entry_path("ok/a.txt").is_some());
+    }
+
+    #[test]
+    fn read_manifest_any_detects_current_v2() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("pack");
+        write_pack_json(
+            &dir,
+            r#"{
+                "id":"awam.demo","name":"Demo","version":"0.1.0",
+                "apiVersion":"afm-extension.1","extensionKind":"script",
+                "engines":{"afm":"afm-extension.1"},
+                "main":"main.py",
+                "contributions":{"webviews":[],"hooks":[]}
+            }"#,
+        );
+        let manifest = read_manifest_any(&dir).unwrap();
+        assert_eq!(manifest.generation(), ManifestGeneration::Current);
+        assert!(matches!(manifest, AnyManifest::Current(_)));
+    }
+
+    /// 托管拉起与 tool_runtime 都按「装好的目录」直接读 sidecar / gatewayCompat；
+    /// 这条用例钉住两代清单都能读到（v1 静默变「没有 sidecar」是最贵的静默失败）。
+    #[test]
+    fn read_sidecars_and_gateway_compat_support_both_generations() {
+        let tmp = tempfile::tempdir().unwrap();
+        let v2 = tmp.path().join("v2");
+        write_pack_json(
+            &v2,
+            r#"{
+                "id":"awam.svc","name":"Svc","version":"0.2.0",
+                "apiVersion":"afm-extension.1","extensionKind":"service",
+                "engines":{"afm":"afm-extension.1","python":">=3.12,<4"},
+                "main":"src/server.py",
+                "gatewayCompat":{"minVersion":"0.1.0","maxVersion":"1.0.0"},
+                "contributions":{
+                    "sidecars":[{"id":"svc","command":"src/server.py","args":["http"]}]
+                }
+            }"#,
+        );
+        let sidecars = read_sidecars(&v2).unwrap();
+        assert_eq!(sidecars.len(), 1);
+        assert_eq!(sidecars[0].id, "svc");
+        let compat = read_gateway_compat(&v2).unwrap().expect("v2 gatewayCompat");
+        assert_eq!(compat.min_version, "0.1.0");
+        assert_eq!(compat.max_version, "1.0.0");
+
+        let v1 = tmp.path().join("v1");
+        write_pack_json(
+            &v1,
+            r#"{
+                "id":"legacy.pack","name":"Legacy","version":"0.1.0",
+                "apiVersion":"feature-pack.1","permissions":["spawnSidecar"],
+                "gatewayCompat":{"minVersion":"0.2.0","maxVersion":"2.0.0"},
+                "contributions":{"sidecars":[{"id":"old","command":"old.exe","args":[]}]}
+            }"#,
+        );
+        let sidecars = read_sidecars(&v1).unwrap();
+        assert_eq!(sidecars.len(), 1);
+        assert_eq!(sidecars[0].id, "old");
+        let compat = read_gateway_compat(&v1).unwrap().expect("v1 gatewayCompat");
+        assert_eq!(compat.min_version, "0.2.0");
+    }
+
+    #[test]
+    fn read_manifest_any_detects_legacy_v1() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("pack");
+        write_pack_json(
+            &dir,
+            r#"{"id":"demo.pack","name":"Demo","version":"0.1.0","apiVersion":"feature-pack.1","permissions":[],"contributions":{}}"#,
+        );
+        let manifest = read_manifest_any(&dir).unwrap();
+        assert_eq!(manifest.generation(), ManifestGeneration::LegacyFeaturePack);
+        assert!(matches!(manifest, AnyManifest::Legacy(_)));
+    }
+
+    #[test]
+    fn read_manifest_any_rejects_unknown_version() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("pack");
+        write_pack_json(
+            &dir,
+            r#"{"id":"demo.pack","name":"Demo","version":"0.1.0","apiVersion":"vnext.9","permissions":[],"contributions":{}}"#,
+        );
+        let err = read_manifest_any(&dir).unwrap_err();
+        assert!(err.contains("Unsupported extension apiVersion"), "{err}");
+    }
+
+    #[test]
+    fn shipped_service_packs_parse_as_current_v2() {
+        // 仓库内随包分发的三个扩展必须始终是合法的 afm-extension.1 service 档。
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs");
+        for name in ["tool-runtime", "file-gateway", "knowledge"] {
+            let dir = base.join(name);
+            let manifest =
+                read_manifest_any(&dir).unwrap_or_else(|err| panic!("{name}: {err}"));
+            assert_eq!(manifest.generation(), ManifestGeneration::Current, "{name}");
+            match manifest {
+                AnyManifest::Current(m) => {
+                    assert_eq!(
+                        m.extension_kind,
+                        ExtensionKind::Service,
+                        "{name} must be a service extension"
+                    );
+                    assert!(m.main.is_some(), "{name} needs a main entry");
+                    assert_eq!(
+                        m.engines.python.as_deref(),
+                        Some(">=3.12,<4"),
+                        "{name} must declare a python range"
+                    );
+                }
+                AnyManifest::Legacy(_) => panic!("{name} must not be legacy"),
+            }
+        }
     }
 }
