@@ -307,6 +307,21 @@ assert.ok(
   contributions.includes("getWebviewExtras") && contributions.includes("getHookExtras"),
   "contributions must expose webview + hook accessors",
 );
+// v2 pack 的分区入口是 webview:<packId>/<id>。只认 builtin: 会把三个 pack 的分区
+// 全过滤掉，退化成 wv-- 分区并 push 到无路由路径，点一下整个扩展页就空了。
+assert.ok(
+  contributions.includes('entry.startsWith("webview:")'),
+  "extensions sections must accept webview: entries, not only builtin: ones",
+);
+assert.ok(
+  !contributions.includes("builtinEntries[s.entry]"),
+  "stale builtin-only section filter must stay removed",
+);
+const routerSource = read("src/router/index.ts");
+assert.ok(
+  routerSource.includes('path: "/extensions/:section"'),
+  "extension pages need a catch-all route; unknown pack section ids must not blank the view",
+);
 
 const extensionsView = read("src/views/ExtensionsView.vue");
 assert.ok(

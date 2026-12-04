@@ -256,24 +256,38 @@ function coreShellRoutePaths(): Set<string> {
   return paths;
 }
 
+/**
+ * Pack 页面入口有两种：老式 `builtin:<id>`（内置 Vue 组件）和 ADR 0037 的
+ * `webview:<packId>/<webviewId>`（pack 自带 HTML）。扩展页分区两种都要认——
+ * 只认 builtin 会让所有 v2 pack 分区被静默丢弃，页面退化成无路由的 wv-- 分区。
+ */
+function isPackPageEntry(entry: string | null | undefined): boolean {
+  return Boolean(entry && (entry.startsWith("webview:") || builtinEntries[entry]));
+}
+
 /** 核心路由 + 将于 `builtinEntries` 注册的 Pack 路由路径。 */
 function resolvableContributionPaths(): Set<string> {
   const paths = coreShellRoutePaths();
   for (const route of cached.value.routes) {
-    if (!route.path || !builtinEntries[route.entry]) continue;
+    if (!route.path || !isPackPageEntry(route.entry)) continue;
     paths.add(route.path);
   }
   return paths;
 }
 
+/** 扩展页有 `/extensions/:section` 兜底路由，任何子分区路径都可解析。 */
+function isShellRoutePath(path: string): boolean {
+  return path.startsWith("/extensions/") || resolvableContributionPaths().has(path);
+}
+
 function isResolvableNavTo(to: string): boolean {
-  return resolvableContributionPaths().has(to);
+  return isShellRoutePath(to);
 }
 
 function isResolvableCommandRoute(route: string | null | undefined): boolean {
   if (route == null) return true;
   if (route === "") return false;
-  return resolvableContributionPaths().has(route);
+  return isShellRoutePath(route);
 }
 
 function normalizeContributions(
@@ -333,7 +347,7 @@ export async function invokeExtensionHook(
  *  已过滤 entry 未注册的项。 */
 export function getExtensionsSectionExtras(): FeaturePackExtensionsSectionContribution[] {
   return cached.value.extensionsSections
-    .filter((s) => s.id && s.labelKey && s.entry && builtinEntries[s.entry])
+    .filter((s) => s.id && s.labelKey && isPackPageEntry(s.entry))
     .sort((a, b) => {
       const pa = a.packId ?? "";
       const pb = b.packId ?? "";
@@ -355,12 +369,12 @@ export function getConfigExtras(): FeaturePackConfigContribution[] {
     });
 }
 
-/** 仅当 `entry` 在 builtinEntries 有映射时生成可注册路由。 */
+/** 按 `entry` 生成可注册路由：builtin 用内置组件，webview 统一落回扩展页容器。 */
 export function getRouteExtras(): RouteRecordRaw[] {
   const extras: RouteRecordRaw[] = [];
   for (const item of cached.value.routes) {
-    const loader = builtinEntries[item.entry];
-    if (!loader || !item.path) continue;
+    if (!item.path || !isPackPageEntry(item.entry)) continue;
+    const loader = builtinEntries[item.entry!] ?? (() => import("../../views/ExtensionsView.vue"));
     extras.push({
       path: item.path,
       name: item.name,

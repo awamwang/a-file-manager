@@ -79,6 +79,14 @@ const routes: RouteRecordRaw[] = [
     name: "extensions-knowledge",
     component: () => import("../views/ExtensionsView.vue"),
   },
+  // Pack 贡献的分区 id 由各扩展自带（如 file-gateway），壳不预先知道。
+  // 没有这条兜底时点击它们会 push 到无匹配路由 → RouterView 渲染空，整页消失。
+  // ExtensionsView 自己把未知 id 收敛到 overview，不会把用户丢进死路。
+  {
+    path: "/extensions/:section",
+    name: "extensions-section",
+    component: () => import("../views/ExtensionsView.vue"),
+  },
   {
     path: "/settings",
     name: "settings",
