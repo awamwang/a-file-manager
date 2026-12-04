@@ -46,6 +46,27 @@ assert.ok(!reveal.includes(".setFocus()"), "startup reveal must not use JS setFo
 assert.ok(libRs.includes("system_tray::afm_reveal_main_window"));
 assert.ok(tray.includes("fn force_main_window_foreground"));
 assert.ok(tray.includes("force_main_window_foreground(hwnd)"));
+// The transient HWND_TOPMOST raise must be verified-cleared, never fired blind:
+// a one-shot `let _ = SetWindowPos(HWND_NOTOPMOST)` that lost a cold-start race
+// left the main window pinned always-on-top with zero trace (user-observed).
+assert.ok(tray.includes("fn clear_transient_topmost"), "topmost downgrade helper exists");
+assert.ok(
+  tray.includes("clear_transient_topmost(hwnd, flags)"),
+  "force_main_window_foreground must route the downgrade through clear_transient_topmost",
+);
+assert.ok(
+  tray.includes("GWL_EXSTYLE") && tray.includes("WS_EX_TOPMOST"),
+  "downgrade must verify WS_EX_TOPMOST actually cleared via GWL_EXSTYLE",
+);
+assert.equal(
+  (tray.match(/SetWindowPos\(hwnd, Some\(HWND_NOTOPMOST\)/g) || []).length,
+  1,
+  "exactly one HWND_NOTOPMOST downgrade call, inside clear_transient_topmost (no blind fire-and-forget copy elsewhere)",
+);
+assert.ok(
+  /clear_transient_topmost[\s\S]*?eprintln!/.test(tray),
+  "persistent TOPMOST pin must leave a log trace",
+);
 assert.ok(
   dragFocus.includes("begin_forced_activation") && dragFocus.includes("IsWindowVisible"),
   "startup must not pre-arm WS_EX_NOACTIVATE while the window is hidden",

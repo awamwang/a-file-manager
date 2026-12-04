@@ -203,6 +203,12 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | --- | --- | --- | --- |
 | no console window on helper spawn (where.exe / rclone / IDE / open_with / `net use`) | STATIC | `check-no-console-flash.mjs` | AIA-177; 2026-11-21 added `net use` (navigator/places.rs) — bare `Command::new("cmd")` made Win11 default-terminal handoff launch Windows Terminal (and its persisted window) on every app start |
 
+## Window lifecycle / tray
+
+| Behavior | Layers | Gate / test | Notes |
+| --- | --- | --- | --- |
+| startup / tray / second-instance reveal lands in foreground without flash (AIA-272 + FIL-72), and the transient `HWND_TOPMOST` foreground-grab raise never sticks | STATIC | `check-startup-window-flash.mjs` | 2026-12-04 fix (user-observed always-on-top): the reveal fallback raised the main window `HWND_TOPMOST` then fired a blind `let _ = SetWindowPos(HWND_NOTOPMOST)`; when that one-shot downgrade lost a cold-start race the window stayed pinned above everything until exit, with zero trace. The downgrade now lives in `clear_transient_topmost` — verified against `WS_EX_TOPMOST` via `GWL_EXSTYLE`, retried with backoff, `eprintln!` trace if the pin refuses to clear. Gate pins: exactly one `HWND_NOTOPMOST` call site (inside the verified helper), verify + retry + log needles present |
+
 ## Known gaps (deliberate or open)
 
 - **paste `transferEntries` self/conflict branch** — reactivity/invoke-fused; only grep. Backend

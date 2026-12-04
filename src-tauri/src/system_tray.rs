@@ -208,13 +208,19 @@ pub fn handle_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {
 /// foreground thread, with a transient topmost toggle as fallback, makes the
 /// reveal land in the foreground. FIL-47 forbids raising *other* apps during
 /// drag — this only ever raises our own main window.
+///
+/// The transient `HWND_TOPMOST` raise must never stick: the naive paired
+/// `SetWindowPos(HWND_NOTOPMOST)` could lose a cold-start race and leave the
+/// window always-on-top with zero trace (user-observed). The downgrade is now
+/// verified against `WS_EX_TOPMOST`, retried, and logged — see
+/// [`clear_transient_topmost`].
 #[cfg(windows)]
 fn force_main_window_foreground(hwnd: windows::Win32::Foundation::HWND) {
     use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
     use windows::Win32::UI::WindowsAndMessaging::{
         BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId,
-        SetForegroundWindow, SetWindowPos, HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE,
-        SWP_NOSIZE, SWP_SHOWWINDOW,
+        SetForegroundWindow, SetWindowPos, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE,
+        SWP_SHOWWINDOW,
     };
 
     unsafe {
@@ -230,13 +236,50 @@ fn force_main_window_foreground(hwnd: windows::Win32::Foundation::HWND) {
         if GetForegroundWindow() != hwnd {
             let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW;
             let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
-            let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+            clear_transient_topmost(hwnd, flags);
             let _ = SetForegroundWindow(hwnd);
         }
         if attached {
             let _ = AttachThreadInput(our_tid, fg_tid, false);
         }
     }
+}
+
+/// Undo the transient `HWND_TOPMOST` raise from [`force_main_window_foreground`].
+///
+/// Fires `SetWindowPos(HWND_NOTOPMOST)` then *verifies* `WS_EX_TOPMOST` actually
+/// cleared via `GWL_EXSTYLE` — a blind one-shot downgrade that lost a cold
+/// WebView2 / focus race pinned the main window above everything until exit.
+/// Retries give the window manager time to settle; `eprintln!` keeps a trace if
+/// the pin refuses to clear. Returns true once the window is confirmed
+/// non-topmost.
+#[cfg(windows)]
+fn clear_transient_topmost(
+    hwnd: windows::Win32::Foundation::HWND,
+    flags: windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS,
+) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongW, SetWindowPos, GWL_EXSTYLE, HWND_NOTOPMOST, WS_EX_TOPMOST,
+    };
+
+    for attempt in 0..4u32 {
+        let (pinned, sleep_ms) = unsafe {
+            let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+            let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            (
+                style == 0 || ((style as u32) & WS_EX_TOPMOST.0) != 0,
+                10 * u64::from(attempt + 1),
+            )
+        };
+        if !pinned {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(sleep_ms));
+    }
+    eprintln!(
+        "force_main_window_foreground: TOPMOST downgrade refused; main window stays always-on-top"
+    );
+    false
 }
 
 /// Startup reveal (FIL-72): one atomic host-side show + foreground raise.
