@@ -36,6 +36,28 @@ A change is verified when the checks that cover it pass — backend tests when y
 `src-tauri/`, `npm run build` for any frontend/template change, and the matching
 `check-*.mjs` for the feature you edited.
 
+## Command timeout policy (cargo / node / build)
+
+Commands are classified into three tiers. Apply the corresponding timeout and monitoring
+behaviour **every time** you invoke one:
+
+| Tier | Typical commands | Timeout behaviour |
+| --- | --- | --- |
+| **A — Resident dev server** | `cargo run [--features …]`, `npm run dev` / `tauri dev`, any `--watch` mode | Start via `background_bash`; **no process-level timeout** (it should run indefinitely). Agent applies a **readiness watchdog**: poll `logs` after start—if ≥3 min with zero new output **AND** the expected listening port/address is absent, treat as *likely stuck*, investigate root cause (rsproxy, COM contention, missing native lib). A healthy cold build emits log lines throughout; silence ≠ speed. |
+| **B — Heavy bounded build/test** | `cargo build/test --features ai-addon` (cold), `npm test` (full gate suite), `npm run build` | Expected duration may exceed the foreground tool cap (600 s). **Start as `background_bash` + poll**; do not squeeze into a foreground `timeout` parameter. If truly <600 s (incremental warm build), foreground with a generous 300–600 s timeout is acceptable. |
+| **C — Light bounded check** | Incremental `cargo check`, `vue-tsc --noEmit`, single `node scripts/check-*.mjs`, `git status` | Foreground with the tool's default 120 s timeout (bump to 180 s if cargo needs to warm-up). |
+
+**When a timeout/watchdog fires:**
+
+1. Check `logs` for **progress delta** since last poll.
+2. If output advanced (new "Compiling" lines, partial test results) → the command is merely
+   slow; continue waiting (re-poll) or promote to `background_bash` to finish without wasting
+   the already-completed compilation work.
+3. If output frozen (no new bytes) → genuine stall. Stop the task, report root cause to the user,
+   and **do not blindly re-run the identical command foreground**.
+
+This policy overrides the generic workspace tool defaults for this repo's commands.
+
 ## Testing new / changed features
 
 The point of this repo's gate suite is **regression baseline**: a user-visible feature must not
