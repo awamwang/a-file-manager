@@ -1493,6 +1493,13 @@
     "noticeHelloOk": "命令 hello 在 {id} 上成功",
     "noticeHelloFail": "命令失败：{error}",
     "unknownError": "未知",
+    "actionsTitle": "扩展动作",
+    "actionsMeta": "按钮会调用扩展自己的代码，在扩展宿主进程内执行，不跑在 AFM 主进程里。",
+    "actionRunning": "运行中…",
+    "actionHandler": "处理函数 {handler}",
+    "actionResultTitle": "返回",
+    "actionResultEmpty": "（无返回）",
+    "webviewUnavailable": "{id}：Webview 入口不可用",
     "sections": {
       "overview": "总览",
       "installed": "已安装",

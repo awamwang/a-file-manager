@@ -1493,6 +1493,13 @@
     "noticeHelloOk": "Command hello ok on {id}",
     "noticeHelloFail": "Command failed: {error}",
     "unknownError": "unknown",
+    "actionsTitle": "Extension actions",
+    "actionsMeta": "Buttons call the extension's own code, executed in its own host process — not inside AFM.",
+    "actionRunning": "Running…",
+    "actionHandler": "handler {handler}",
+    "actionResultTitle": "Result",
+    "actionResultEmpty": "(no result)",
+    "webviewUnavailable": "{id}: webview entry unavailable",
     "sections": {
       "overview": "Overview",
       "installed": "Installed",

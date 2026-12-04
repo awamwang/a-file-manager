@@ -1506,6 +1506,13 @@
     "noticeHelloOk": "命令 hello 在 {id} 上成功",
     "noticeHelloFail": "命令失敗：{error}",
     "unknownError": "未知",
+    "actionsTitle": "擴充功能動作",
+    "actionsMeta": "按鈕會呼叫擴充功能自己的程式碼，在擴充功能宿主行程內執行，不在 AFM 主行程裡。",
+    "actionRunning": "執行中…",
+    "actionHandler": "處理函式 {handler}",
+    "actionResultTitle": "回傳",
+    "actionResultEmpty": "（無回傳）",
+    "webviewUnavailable": "{id}：Webview 入口無法使用",
     "sections": {
       "overview": "總覽",
       "installed": "已安裝",

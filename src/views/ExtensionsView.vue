@@ -14,11 +14,14 @@ import FluentIcon from "../components/icons/FluentIcon.vue";
 import type { FluentGlyphId } from "../components/icons/glyphs.ts";
 import {
   extensionsSectionExtras,
+  getWebviewExtras,
   type FeaturePackExtensionsSectionContribution,
+  type FeaturePackWebviewContribution,
 } from "../state/featurePack/contributions.ts";
 import { resolveBuiltinEntry } from "../state/featurePack/builtinEntries.ts";
 
 import { capabilityIconForSection } from "../components/extensions/capabilityIcons.ts";
+import ExtensionWebview from "../components/extensions/ExtensionWebview.vue";
 import ExtensionsOverviewSection from "../components/extensions/ExtensionsOverviewSection.vue";
 import ExtensionsInstalledSection from "../components/extensions/ExtensionsInstalledSection.vue";
 import ExtensionsStoreSection from "../components/extensions/ExtensionsStoreSection.vue";
@@ -34,6 +37,8 @@ type SectionDef = {
   labelKey: string;
   icon: FluentGlyphId;
   static: boolean;
+  /** Webview 分区的纯文本标题（优先于 labelKey 的 i18n 渲染）。 */
+  titleText?: string;
 };
 
 /** 静态分区顺序：服务配置在提供程序之前；Pack 贡献分区（按商店 bid 排序）排在其后。 */
@@ -60,6 +65,35 @@ const packSections = computed<FeaturePackExtensionsSectionContribution[]>(
   () => extensionsSectionExtras.value,
 );
 
+/** v2 Webview 页面：转成独立分区，id 带 pack 前缀避免与 builtin section 冲突。 */
+function webviewSectionId(wv: FeaturePackWebviewContribution): string {
+  return `wv--${wv.packId ?? ""}--${wv.id}`;
+}
+
+const webviewSections = computed<SectionDef[]>(() =>
+  getWebviewExtras().map((wv) => ({
+    id: webviewSectionId(wv),
+    labelKey: wv.titleKey ?? "",
+    titleText: wv.titleKey ? undefined : wv.title,
+    icon: "library" as FluentGlyphId,
+    static: false,
+  })),
+);
+
+/** pack 落盘目录，供 Webview 拼 asset URL。 */
+const packInstallPaths = ref<Record<string, string>>({});
+
+async function loadPackPaths() {
+  try {
+    const packs = await invoke<{ id: string; installPath: string }[]>(
+      "extension_host_list_packs",
+    );
+    packInstallPaths.value = Object.fromEntries(packs.map((p) => [p.id, p.installPath]));
+  } catch {
+    packInstallPaths.value = {};
+  }
+}
+
 const allSections = computed<SectionDef[]>(() => {
   const dynamic: SectionDef[] = packSections.value.map((ps) => ({
     id: ps.id,
@@ -67,7 +101,7 @@ const allSections = computed<SectionDef[]>(() => {
     icon: capabilityIconForSection(ps.id),
     static: false,
   }));
-  return [...STATIC_SECTIONS, ...dynamic];
+  return [...STATIC_SECTIONS, ...dynamic, ...webviewSections.value];
 });
 
 const activeSection = ref<string>("overview");
@@ -79,6 +113,12 @@ const activeDef = computed(
 /** 当前激活 section 是否为 Pack 贡献的（需要动态渲染组件）。 */
 const activePackSection = computed(() =>
   packSections.value.find((ps) => ps.id === activeSection.value) ?? null,
+);
+
+/** 当前激活 section 是否为 Webview 页面。 */
+const activeWebview = computed(
+  () =>
+    getWebviewExtras().find((wv) => webviewSectionId(wv) === activeSection.value) ?? null,
 );
 
 /** 缓存已解析的 Pack section 组件。 */
@@ -105,6 +145,7 @@ function sectionFromPath(path: string): string {
   if (STATIC_IDS.has(seg)) return seg;
   // For Pack sections (like "tool-runtime"), return as-is if it matches a section
   if (packSections.value.some((ps) => ps.id === seg)) return seg;
+  if (webviewSections.value.some((s) => s.id === seg)) return seg;
   return "overview";
 }
 
@@ -143,6 +184,7 @@ async function loadHostStatus() {
 onMounted(() => {
   syncFromRoute();
   void loadHostStatus();
+  void loadPackPaths();
 });
 
 watch(
@@ -178,7 +220,9 @@ watch(() => route.path, syncFromRoute);
           <span class="fluent-icon-wash">
             <FluentIcon :name="section.icon" size="md" />
           </span>
-          <span class="ext-nav-label">{{ t(section.labelKey) }}</span>
+          <span class="ext-nav-label">{{
+            section.titleText ?? (section.labelKey ? t(section.labelKey) : section.id)
+          }}</span>
         </button>
       </nav>
 
@@ -191,7 +235,7 @@ watch(() => route.path, syncFromRoute);
             <FluentIcon :name="activeDef.icon" size="md" />
           </span>
           <div class="ext-panel-titles">
-            <h2 class="ext-panel-title">{{ t(activeDef.labelKey) }}</h2>
+            <h2 class="ext-panel-title">{{ activeDef.titleText ?? t(activeDef.labelKey) }}</h2>
           </div>
         </header>
 
@@ -200,6 +244,14 @@ watch(() => route.path, syncFromRoute);
         <ExtensionsStoreSection v-else-if="activeSection === 'store'" />
         <ExtensionsProvidersSection v-else-if="activeSection === 'providers'" />
         <ExtensionsConfigSection v-else-if="activeSection === 'config'" />
+        <!-- v2: Pack 自带的 Webview 页面（ADR 0037） -->
+        <ExtensionWebview
+          v-else-if="activeWebview"
+          :pack-id="activeWebview.packId ?? ''"
+          :entry="activeWebview.entry"
+          :install-path="packInstallPaths[activeWebview.packId ?? ''] ?? ''"
+          :title="activeWebview.title"
+        />
         <!-- Pack-contributed dynamic section -->
         <component
           v-else-if="activePackSection && resolvedComponents[activeSection]"

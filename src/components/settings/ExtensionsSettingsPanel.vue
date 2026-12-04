@@ -11,15 +11,25 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import PackConfigForm from "../extensions/PackConfigForm.vue";
+import ExtensionActionsPanel from "../extensions/ExtensionActionsPanel.vue";
 import {
   configGroups,
   type ConfigGroup,
 } from "../../state/extensionConfig";
-import { hydrateFeaturePackContributions } from "../../state/featurePack/contributions";
+import {
+  getHookExtras,
+  hydrateFeaturePackContributions,
+  type FeaturePackHookContribution,
+} from "../../state/featurePack/contributions";
 
 const { t } = useI18n();
 
 const groups = ref<ConfigGroup[]>([]);
+
+/** packId → 该扩展声明的钩子；配置卡片底部渲染成动作按钮。 */
+function hooksFor(packId: string): FeaturePackHookContribution[] {
+  return getHookExtras(packId);
+}
 
 function refreshGroups() {
   groups.value = configGroups();
@@ -49,6 +59,12 @@ const hasGroups = computed(() => groups.value.length > 0);
       <section v-for="group in groups" :key="group.packId" class="fluent-surface section-card">
         <h3 class="section-card__title">{{ group.packName }}</h3>
         <PackConfigForm :pack-id="group.packId" @saved="refreshGroups" />
+        <!-- v2：扩展声明的钩子 → 动作按钮（配置 + 动作同处一页） -->
+        <ExtensionActionsPanel
+          v-if="hooksFor(group.packId).length"
+          :pack-id="group.packId"
+          :hooks="hooksFor(group.packId)"
+        />
       </section>
     </div>
   </section>

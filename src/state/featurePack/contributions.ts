@@ -58,6 +58,27 @@ export type FeaturePackExtensionsSectionContribution = {
   packId?: string | null;
 };
 
+/** v2（afm-extension.1）：Webview 页面贡献。仅扩展自己的页面 + 扩展设置页（ADR 0037）。 */
+export type FeaturePackWebviewContribution = {
+  id: string;
+  title: string;
+  titleKey?: string | null;
+  /** 相对 pack 根的 Webview 入口（HTML）。 */
+  entry: string;
+  place: "extensionPage" | "settingsPage";
+  order: number;
+  /** 聚合时由宿主写入来源 Pack id。 */
+  packId?: string | null;
+};
+
+/** v2：钩子订阅项。`event` 由宿主定义，`handler` 为插件入口函数名。 */
+export type FeaturePackHookContribution = {
+  event: string;
+  handler: string;
+  /** 聚合时由宿主写入来源 Pack id。 */
+  packId: string;
+};
+
 /** Pack 声明的配置项（发现机制）：服务配置页据此自动渲染。`settingKey` 由宿主解析为生效 key。 */
 export type FeaturePackConfigContribution = {
   id: string;
@@ -87,6 +108,9 @@ export type AggregatedContributions = {
   config: FeaturePackConfigContribution[];
   search: FeaturePackSearchEntryContribution[];
   extensionsSections: FeaturePackExtensionsSectionContribution[];
+  /** v2：Webview 页面与钩子订阅。旧清单为空。 */
+  webviews: FeaturePackWebviewContribution[];
+  hooks: FeaturePackHookContribution[];
 };
 
 const EMPTY_CONTRIBUTIONS: AggregatedContributions = {
@@ -97,6 +121,8 @@ const EMPTY_CONTRIBUTIONS: AggregatedContributions = {
   config: [],
   search: [],
   extensionsSections: [],
+  webviews: [],
+  hooks: [],
 };
 
 /** 响应式贡献缓存：整体替换 .value 触发 panelCommands / 侧栏等 computed 重算（无需 remount）。 */
@@ -257,6 +283,8 @@ function normalizeContributions(
     config: Array.isArray(raw?.config) ? raw.config : [],
     search: Array.isArray(raw?.search) ? raw.search : [],
     extensionsSections: Array.isArray(raw?.extensionsSections) ? raw.extensionsSections : [],
+    webviews: Array.isArray(raw?.webviews) ? raw.webviews : [],
+    hooks: Array.isArray(raw?.hooks) ? raw.hooks : [],
   };
 }
 
@@ -270,6 +298,31 @@ export function getSideNavExtras(): SideNavItem[] {
       to: item.to,
       order: item.order,
     }));
+}
+
+/** v2：已启用扩展的 Webview 页面（按 order 排序）。 */
+export function getWebviewExtras(): FeaturePackWebviewContribution[] {
+  return [...cached.value.webviews].sort(
+    (a, b) => a.order - b.order || a.id.localeCompare(b.id),
+  );
+}
+
+/** v2：某扩展（缺省为全部）声明的钩子订阅，按 (packId, event) 稳定排序。 */
+export function getHookExtras(packId?: string): FeaturePackHookContribution[] {
+  const all = cached.value.hooks.filter((h) => h.event && h.handler);
+  const scoped = packId ? all.filter((h) => h.packId === packId) : all;
+  return [...scoped].sort(
+    (a, b) => a.packId.localeCompare(b.packId) || a.event.localeCompare(b.event),
+  );
+}
+
+/** v2：触发某扩展的钩子（按钮点击 → Extension Host → 插件代码）。 */
+export async function invokeExtensionHook(
+  packId: string,
+  event: string,
+  payload: unknown = null,
+): Promise<unknown> {
+  return invoke<unknown>("extension_host_invoke_hook", { packId, event, payload });
 }
 
 /** Pack 贡献的扩展页分区（ADR-0023），按来源 Pack id（商店 bid）排序，其次按 `order`；

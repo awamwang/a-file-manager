@@ -4,7 +4,7 @@
  * 扩展 → 已安装分区：Feature Pack 列表，启用/禁用/升级/卸载。
  * ADR-0023: 从 ExtensionsView 提取为独立分区组件。
  */
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -12,7 +12,13 @@ import { openConfirmDialog } from "../../state/confirmDialog";
 import { openPromptDialog } from "../../state/promptDialog";
 import { toastInfo, toastSuccess } from "../../state/toast";
 import { reloadContributions } from "../../state/uiReload";
+import {
+  getHookExtras,
+  hydrateFeaturePackContributions,
+  type FeaturePackHookContribution,
+} from "../../state/featurePack/contributions.ts";
 import FluentIcon from "../icons/FluentIcon.vue";
+import ExtensionActionsPanel from "./ExtensionActionsPanel.vue";
 
 const { t } = useI18n();
 
@@ -54,6 +60,19 @@ const checking = ref(false);
 
 function invokeErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+/** packId → 该扩展声明的钩子（v2：动作按钮的数据源）。 */
+const hooksByPack = computed<Record<string, FeaturePackHookContribution[]>>(() => {
+  const map: Record<string, FeaturePackHookContribution[]> = {};
+  for (const hook of getHookExtras()) {
+    (map[hook.packId] ??= []).push(hook);
+  }
+  return map;
+});
+
+function hooksFor(packId: string): FeaturePackHookContribution[] {
+  return hooksByPack.value[packId] ?? [];
 }
 
 function packStateLabel(state: string): string {
@@ -220,6 +239,8 @@ defineExpose({ refresh });
 
 onMounted(() => {
   void refresh();
+  // 动作按钮的数据来自聚合贡献；直接进入本分区时也要保证缓存是热的。
+  void hydrateFeaturePackContributions();
 });
 </script>
 
@@ -303,6 +324,14 @@ onMounted(() => {
             {{ t("extensions.uninstall") }}
           </button>
         </div>
+        <!-- v2：扩展声明的钩子 → 动作按钮（点击走扩展宿主进程执行插件代码） -->
+        <ExtensionActionsPanel
+          v-if="hooksFor(pack.id).length"
+          class="pack-hooks"
+          :pack-id="pack.id"
+          :hooks="hooksFor(pack.id)"
+          :disabled="pack.state !== 'enabled'"
+        />
       </li>
     </ul>
   </div>
@@ -361,6 +390,11 @@ onMounted(() => {
   pointer-events: none;
   cursor: default;
   font-size: var(--fluent-font-size-caption);
+}
+/* 动作面板独占一行：pack 行的左右两栏已占满，hooks 换行显示更易读。 */
+.pack-hooks {
+  flex-basis: 100%;
+  margin-top: var(--fluent-space-sm);
 }
 .inline {
   margin-top: var(--fluent-space-sm);
