@@ -34,6 +34,8 @@ type InstallablePack = {
   sha256: string;
   installed: boolean;
   installedVersion: string | null;
+  /** 已装且当前启用。安装即启用，所以新装完这里就是 true。 */
+  enabled: boolean;
 };
 
 type PackInstallResult = {
@@ -168,13 +170,16 @@ function actionLabel(item: InstallablePack): string {
 function stateLabel(item: InstallablePack): string {
   const action = actionFor(item);
   if (action === "update") return t("extensions.storeOutdated");
-  return item.installed ? t("extensions.storeInstalled") : t("extensions.storeAvailable");
+  if (!item.installed) return t("extensions.storeAvailable");
+  // 「已安装」和「已启用」是两件事：装完就该是后者，前者只说明它还没跑起来。
+  return item.enabled ? t("extensions.storeEnabled") : t("extensions.storeInstalled");
 }
 
 function stateChipClass(item: InstallablePack): string {
   const action = actionFor(item);
   if (action === "update") return "fluent-chip--warn";
-  return item.installed ? "fluent-chip--ok" : "fluent-chip--stub";
+  if (!item.installed) return "fluent-chip--stub";
+  return item.enabled ? "fluent-chip--ok" : "fluent-chip--warn";
 }
 
 defineExpose({ refresh: load });

@@ -134,6 +134,7 @@ VS Code 官方文档确认的三段式：
 | `afm` 桥 | `src/webview/{protocol,sdk,bootstrap}.ts` + `ExtensionWebview.vue` | postMessage 协议 v1：`init` / `invoke` / `event` / `toast` / `confirm` / `navigate` / `theme`。宿主下发词典与 `--fluent-*` 变量；命令与事件按清单 `permissions`/`events` 双向校验（页面伪造消息也拦得住） |
 | 三扩展 UI 迁移 | 三个 `packs/*/pack.json` + `src/packs/<id>/webview/*` + `vite.webview.config.ts` | 分区入口改为 `webview:<packId>/main`；页面与宿主同源码、独立构建（IIFE + CSS → `packs/<id>/ui/`），装包即带页面。`invoke` / `vue-router` / `toast` / `confirm` / `selection` / `extensionConfig` 在页面构建里换成 shim |
 | 安装即更新 | `host.rs::install_from_pack_directory` + `types.rs::PackInstallResult` | 同一个 id 再装一次就是 update：先停 sidecar（Windows 文件锁）→ 就地替换目录 → 保留启用状态 → 作废旧进程记录，结果带 `updated` / `previousVersion`。界面只有一个安装/更新入口（总览的「安装」统一跳商店页并自动开始），不存在「先卸载再安装」的第二条用户流程 |
+| 安装即启用 | `host.rs::enable_after_install` + `types.rs::InstallablePack.enabled` + `extension_host/feed_e2e.rs` | 新装直接落 `Enabled` 并写 `state.json`，装完立刻可寻址；只有启用失败（旧清单无有效 manifest）才停在 `Installed` 并保留显式开关。商店行区分「已安装 / 已启用」。本地 feed 端到端由 `feed_e2e` 钉住：真 HTTP（随机端口）+ 真 zip + 真 SHA-256 → 安装 → 启用 → 页面落盘 → 贡献可寻址 → 再装即 update；摘要篡改必须拒绝且不留痕 |
 
 本期未落地（有意留白，且都不静默降级）：
 
@@ -148,8 +149,8 @@ VS Code 官方文档确认的三段式：
 - **activationEvents 的实际触发**：字段已解析进 `PackRuntimeMeta`，但第一期尚未按事件惰性激活
   （启用即拉起 sidecar 的旧语义不变）。
 
-回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 62 个
+回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 67 个
 cargo 测试（含真 Python 的 RPC 往返、钩子端到端、**三个真包的安装→归一化→启用→贡献聚合→webview 分区→
-sidecar 解析全链路**、随包依赖短路、webview 权限白名单）+ `managed_dependency::` 75 个（含源码包离线
-兜底路径解析与 shared 档跳过产物下载）。
+sidecar 解析全链路**、**本地模拟 feed 的端到端安装（真 HTTP + 真 zip + 真摘要校验）**、随包依赖短路、
+webview 权限白名单）+ `managed_dependency::` 75 个（含源码包离线兜底路径解析与 shared 档跳过产物下载）。
 台账见 `docs/external-behavior-baseline-coverage.md` §「Extension host v2」。

@@ -68,6 +68,9 @@ packs/*/ui/
 packs/*/.venv/
 packs/*/.afm-deps
 
+# 本地 dogfood feed（build_pack_feed.py local-feed 的产物：manifest + zip）。
+.afm-local-feed/
+
 # Python 字节码缓存（scripts/*.py 被 import / 运行时产生）
 __pycache__/
 *.pyc

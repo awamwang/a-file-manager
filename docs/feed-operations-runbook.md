@@ -74,7 +74,7 @@ afm-feed/
 
 ## 2. 构建期动作（发布机 / 本地 dogfood）
 
-统一用 `scripts/build_pack_feed.py`，三个子命令：
+统一用 `scripts/build_pack_feed.py`，四个子命令：
 
 ```bash
 # (1) 冻结某依赖仓源码 → 单文件 onefile 产物 + 写 manifest.entries（合并、保留 packs 段）
@@ -94,6 +94,10 @@ python scripts/build_pack_feed.py pack-dir \
 python scripts/build_pack_feed.py emit-feed-config \
   --out "<feed 目录>" --app-config-dir "<AFM app_config_dir>" \
   --base-feed-url http://127.0.0.1:8078 --allow-host 127.0.0.1
+
+# (4) 一条命令跑完 dogfood：打包本机三个 pack → 写客户端配置 → 起 feed（Ctrl+C 停止）
+python scripts/build_pack_feed.py local-feed
+#   等价于 pack-dir × 3 + emit-feed-config + 静态服务，产物落 .afm-local-feed/（gitignore）
 ```
 
 要点：
@@ -102,6 +106,24 @@ python scripts/build_pack_feed.py emit-feed-config \
 - **包式后端**（file-gateway / knowledge）入口在 `src/<pkg>/__main__.py`，用 `--paths src --collect <pkg>` 让 PyInstaller 跟随包并随包分发 `config/*.json`（knowledge 即此法，数据在包目录内、不走 `src/data`）；file-gateway 另需 `--add-data` 带 `filesystems.html`。canonical 三后端调用见 `release.yml` 的 `build-pack-feed`。
 - **每个 OS 单独 build**：PyInstaller 冻结不可跨平台。Win 产物只能在 Win 上产；macOS 的 aarch64 / x86_64 各在对应架构 runner 上产（详见 §2.5）。
 - `--base-probe-url` 写进 entry 的 `baseUrl`，要与该后端实际监听端口一致（tool-manager = 18778；改端口要三处同步：后端 `DEFAULT_PORT`、feed `baseUrl`、AFM 默认）。
+
+### 2.1 本地端到端验证安装链
+
+两层验证，都不依赖线上发布通道：
+
+- **自动**：`cargo test --lib extension_host::feed_e2e`。测试在本机随机端口起一个真 HTTP
+  server 喂 `manifest.json` + zip，走真的 `ureq` 下载、真 SHA-256 校验、真解压落盘、真默认启用、
+  真贡献聚合，最后再装一次确认它是 update；另一条用例把摘要改错，确认拒绝且不留文件。
+- **手动**：`python scripts/build_pack_feed.py local-feed` → 打开 扩展 → 商店 → 点「安装」。
+  装完那一行的状态应是「已启用」，分区入口直接可点开。
+
+两个前提决定你看到多少：
+
+1. `packs/<id>/ui/index.html` 必须已构建（`npm run build:pack-ui`）。缺页面时 `local-feed`
+   直接报错——发一个点开空白的包比打包失败糟糕。
+2. `packs/<id>/src/` 是 `pack-src` 从上游仓库并进来的（gitignore）。缺它时 `local-feed` 只警告：
+   安装 / 启用 / 页面注入照样能验，**后台服务不会启动**。要连服务，先跑 `pack-src`
+   （必要时 `--with-deps` 预装依赖，否则首次启用会现去 pip）。
 
 ## 2.5 Mac 版本打包（Feature Pack 的 sidecar 产物）
 

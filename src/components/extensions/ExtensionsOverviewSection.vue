@@ -44,13 +44,14 @@ const CAPABILITIES: CapabilityDef[] = [
     packId: "awam.file-gateway",
     nameKey: "extensions.cap.fileGateway.name",
     descKey: "extensions.cap.fileGateway.desc",
-    section: "providers",
+    // 指向 pack 自己的分区（webview 页），不是合并前的内置 providers/config 页。
+    section: "file-gateway",
   },
   {
     packId: "awam.knowledge",
     nameKey: "extensions.cap.knowledge.name",
     descKey: "extensions.cap.knowledge.desc",
-    section: "config",
+    section: "knowledge",
   },
   {
     packId: "awam.tool-runtime",

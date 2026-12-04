@@ -346,6 +346,10 @@ pub struct InstallablePack {
     /// 已装时的本机版本（未装 `None`），前端据此显示「可更新」。
     #[serde(default)]
     pub installed_version: Option<String>,
+    /// 已装且当前启用。安装即启用，所以新装的包这里就是 `true`；
+    /// 区分它是为了让商店能如实显示「已安装（未启用）」，而不是笼统一句「已安装」。
+    #[serde(default)]
+    pub enabled: bool,
 }
 
 #[cfg(test)]

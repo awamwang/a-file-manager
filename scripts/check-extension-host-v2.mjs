@@ -398,6 +398,58 @@ assert.ok(
   "the packager must run the webview-asset check for every pack, dry-run included",
 );
 
+// --- 5c. 安装即启用 + 本地 feed 端到端 --------------------------------------------------------
+// 装完落在「已安装待启用」等于把安装拆成两步，用户还得自己找开关。默认启用是行为契约：
+// 新装必须 Enabled 且落盘，否则重启后又变回 Installed。
+const hostSource = read("src-tauri/src/extension_host/host.rs");
+for (const needle of [
+  "fn enable_after_install",
+  "self.enable_after_install(&mut record)",
+  "fresh_install_is_enabled_without_a_second_step",
+]) {
+  assert.ok(
+    hostSource.includes(needle),
+    `host.rs must enable a fresh install in one step (${needle})`,
+  );
+}
+assert.ok(
+  read("src-tauri/src/extension_host/types.rs").includes("pub enabled: bool"),
+  "InstallablePack must expose `enabled` so the store can tell 已安装 from 已启用",
+);
+const feedE2E = "src-tauri/src/extension_host/feed_e2e.rs";
+assert.ok(existsSync(join(root, feedE2E)), `${feedE2E} must exist (local feed end-to-end)`);
+assert.ok(
+  read("src-tauri/src/extension_host/mod.rs").includes("mod feed_e2e"),
+  "the local-feed e2e module must be wired in mod.rs",
+);
+const feedE2ESource = read(feedE2E);
+for (const needle of [
+  "TcpListener::bind",
+  "sha256_hex",
+  "install_pack_from_feed",
+  "ExtensionRuntimeState::Enabled",
+  "ui/index.html",
+]) {
+  assert.ok(
+    feedE2ESource.includes(needle),
+    `the local feed e2e must exercise the real chain, not mocks (${needle})`,
+  );
+}
+const storeSource = read("src/components/extensions/ExtensionsStoreSection.vue");
+for (const needle of ["enabled: boolean", 't("extensions.storeEnabled")']) {
+  assert.ok(
+    storeSource.includes(needle),
+    `the store row must say 已启用 rather than a blanket 已安装 (${needle})`,
+  );
+}
+for (const locale of ["en", "zh-CN", "zh-TW", "ja", "de", "fr"]) {
+  const copy = json(`src/i18n/locales/${locale}.json`).extensions?.storeEnabled;
+  assert.ok(
+    typeof copy === "string" && copy.length > 0,
+    `locale ${locale} is missing extensions.storeEnabled`,
+  );
+}
+
 // --- 6. six-locale strings -------------------------------------------------------------------
 const LOCALES = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
 const REQUIRED_KEYS = [

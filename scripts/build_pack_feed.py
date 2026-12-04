@@ -50,6 +50,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform as host_platform
 import shutil
 import subprocess
@@ -463,6 +464,103 @@ def emit_feed_config(args: argparse.Namespace) -> int:
     return 0
 
 
+def default_app_config_dir() -> Path:
+    """AFM 的 app_config_dir（Tauri：`{config}/com.a-file-manager.app`）。"""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    return base / "com.a-file-manager.app"
+
+
+def serve_feed(root: Path, port: int) -> None:
+    """前台起一个只读静态服务；Ctrl+C 停止。"""
+    import functools
+    import http.server
+    import socketserver
+
+    class Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+    with Server(("127.0.0.1", port), handler) as httpd:
+        print(f"[feed] serving {root} at http://127.0.0.1:{port}/  (Ctrl+C 停止)")
+        try:
+            httpd.serve_forever()
+        except KeyboardInterrupt:
+            print("\n[feed] stopped")
+
+
+def local_feed(args: argparse.Namespace) -> int:
+    """一条命令跑完本地 dogfood：打包三个真扩展 → 写客户端 feed 配置 → 起 feed。
+
+    存在的意义是让「装一个扩展」在**本机**端到端跑通：不需要线上发布通道，
+    也不需要手工拼 manifest。打印的目录就是 AFM 随后会去拉 manifest/zip 的地方。
+    """
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    pack_root = Path(args.pack_root)
+    packs = [name.strip() for name in args.packs.split(",") if name.strip()]
+    if not packs:
+        raise SystemExit("--packs is empty")
+
+    for name in packs:
+        src = pack_root / name
+        if not (src / "pack.json").is_file():
+            raise SystemExit(f"missing pack: {src}/pack.json")
+        # 页面是包的一部分：缺了装完点开就是空白页，宁可在打包前失败。
+        if not (src / "ui" / "index.html").is_file():
+            raise SystemExit(
+                f"{src}/ui/index.html missing — 先跑 `npm run build:pack-ui`"
+            )
+        # 源码同样可能是构建输入（pack-src 从上游仓库并进来）。缺了不影响安装链，
+        # 但后台服务起不来——说清楚，别让人以为装坏了。
+        meta = read_pack_meta(src)
+        declares_service = bool(meta.get("main")) or bool(
+            (meta.get("contributions") or {}).get("sidecars")
+        )
+        if declares_service and not (src / "src").is_dir():
+            print(
+                f"[warn] {src}: 声明了后台服务但缺 src/（未跑 pack-src）——"
+                "本次只验证安装 / 启用 / 页面注入，服务不会启动"
+            )
+        ns = argparse.Namespace(
+            pack_id="",
+            name="",
+            version="",
+            src=str(src),
+            out=str(out),
+            base_feed_url=args.base_url,
+            url_layout="subdir",
+            fallback_base_url="",
+        )
+        if pack_dir(ns) != 0:
+            return 1
+
+    app_cfg = Path(args.app_config_dir) if args.app_config_dir else default_app_config_dir()
+    emit_feed_config(
+        argparse.Namespace(
+            out=str(out),
+            app_config_dir=str(app_cfg),
+            base_feed_url=args.base_url,
+            fallback_base_feed_url="",
+            allow_host=[args.allow_host],
+        )
+    )
+
+    print()
+    print("下一步：打开 设置 → 扩展 → 商店，点「安装」（或总览里的安装按钮）。")
+    print("装完即启用；带 sidecar 的扩展会随后按 feed 准备后台服务。")
+    if args.no_serve:
+        print(f"[feed] --no-serve: 自行把 {out} 挂到 {args.base_url}")
+        return 0
+    serve_feed(out, args.port)
+    return 0
+
+
 def merge_feed(args: argparse.Namespace) -> int:
     """把多个平台构建出的 feed slice 合成唯一 feed（manifest + artifacts + packs）。
 
@@ -596,6 +694,22 @@ def main() -> int:
     ps.add_argument("--deps-python-version", default="",
                     help="target python version for --with-deps cross-install")
     ps.set_defaults(fn=pack_src)
+
+    lf = sub.add_parser(
+        "local-feed",
+        help="dogfood: zip the local packs, point AFM at them, serve the feed",
+    )
+    lf.add_argument("--packs", default="tool-runtime,knowledge,file-gateway",
+                    help="comma-separated dirs under --pack-root")
+    lf.add_argument("--pack-root", default="packs")
+    lf.add_argument("--out", default=".afm-local-feed", help="feed dir (gitignored)")
+    lf.add_argument("--base-url", default="http://127.0.0.1:8078")
+    lf.add_argument("--port", type=int, default=8078)
+    lf.add_argument("--app-config-dir", default="",
+                    help="AFM app_config_dir (default: per-OS com.a-file-manager.app)")
+    lf.add_argument("--allow-host", default="127.0.0.1")
+    lf.add_argument("--no-serve", action="store_true", help="just build + write config")
+    lf.set_defaults(fn=local_feed)
 
     mg = sub.add_parser("merge-feed", help="merge per-platform feed slices into one release feed")
     mg.add_argument("--slice", dest="slice", action="append", required=True,

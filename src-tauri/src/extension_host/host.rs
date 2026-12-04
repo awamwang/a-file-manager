@@ -177,21 +177,30 @@ impl ExtensionHost {
             &cfg,
             crate::managed_dependency::store::fetch_manifest_text,
         )?;
-        let installed: BTreeMap<String, String> = self
+        let installed: BTreeMap<String, (String, bool)> = self
             .packs
             .lock()
             .map_err(|err| err.to_string())?
             .iter()
-            .map(|(id, rec)| (id.clone(), rec.version.clone()))
+            .map(|(id, rec)| {
+                (
+                    id.clone(),
+                    (
+                        rec.version.clone(),
+                        rec.state == ExtensionRuntimeState::Enabled,
+                    ),
+                )
+            })
             .collect();
         let packs = manifest.map(|m| m.packs).unwrap_or_default();
         Ok(packs
             .into_iter()
             .map(|p| {
-                let installed_version = installed.get(&p.pack_id).cloned();
+                let known = installed.get(&p.pack_id);
                 InstallablePack {
-                    installed: installed_version.is_some(),
-                    installed_version,
+                    installed: known.is_some(),
+                    installed_version: known.map(|(version, _)| version.clone()),
+                    enabled: known.map(|(_, enabled)| *enabled).unwrap_or(false),
                     pack_id: p.pack_id,
                     name: p.name,
                     version: p.version,
@@ -542,13 +551,34 @@ impl ExtensionHost {
         }
         // install_from_directory 会再做一次版本分派校验并原子落盘（旧目录先 park 再替换）。
         pack_fs::install_from_directory(app_data, source_dir)?;
-        let record = self.remember_installed_pack(app_data, normalized)?;
+        let mut record = self.remember_installed_pack(app_data, normalized)?;
         if previous_version.is_some() {
             // 目录换过了，旧 pid / 健康态一律作废：不重置的话托管层会以为旧进程还活着，
             // 升级完服务仍在跑旧代码，且再 ensure 也不会重新拉起。
             self.mark_runtime_stale_after_update(app_data, &record.id);
+        } else {
+            // 新装即启用：装完就能用，不必再让用户去「已安装」手动打开一次开关。
+            self.enable_after_install(&mut record);
         }
         Ok((record, previous_version))
+    }
+
+    /// 安装后的默认启用。**失败不吞安装结果**——留作 Installed，界面仍有显式启用开关
+    /// （典型原因是旧清单没有有效 manifest，这类包本来就不允许启用）。
+    fn enable_after_install(&self, record: &mut InstalledPackRecord) {
+        if record.last_error.is_some() {
+            return;
+        }
+        if let Err(err) = self.set_pack_enabled(&record.id, true) {
+            eprintln!("auto-enable after install '{}' failed: {err}", record.id);
+            return;
+        }
+        // 状态由 `set_pack_enabled` 写在内存记录上，这里读回来让调用方拿到 `Enabled`。
+        if let Ok(packs) = self.packs.lock() {
+            if let Some(pack) = packs.get(&record.id) {
+                *record = pack.clone();
+            }
+        }
     }
 
     /// 目标 id 是否已存在：优先用内存里的记录版本；目录还在但内存没记录（上次加载失败）
@@ -876,6 +906,46 @@ mod tests {
         }
     }
 
+    /// 新装即启用：装完立刻能用，不需要用户再回「已安装」拨一次开关。
+    /// 启用状态必须落盘（state.json），否则重启后又变回 Installed。
+    #[test]
+    fn fresh_install_is_enabled_without_a_second_step() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+
+        let src = tmp.path().join("src-pack");
+        write_side_nav_pack(&src);
+        let installed = host.install_pack(&src);
+        assert!(installed.success, "{:?}", installed.error);
+        let pack = installed.pack.expect("record");
+        assert_eq!(
+            pack.state,
+            ExtensionRuntimeState::Enabled,
+            "a fresh install must land enabled"
+        );
+        assert_eq!(
+            crate::extension_host::pack_fs::load_state(
+                &crate::extension_host::pack_fs::packs_root(&app)
+            )
+            .unwrap()
+            .enabled
+            .get("demo.pack"),
+            Some(&true),
+            "auto-enable must be persisted, not just in-memory"
+        );
+        assert!(
+            host.list_contributions()
+                .unwrap()
+                .side_nav
+                .iter()
+                .any(|item| item.id == "nav-tools"),
+            "enabled-after-install pack must contribute without an extra enable call"
+        );
+        assert_eq!(host.status().unwrap().enabled_count, 1);
+    }
+
     /// 同一个 id 再装一次就是 update：保留启用状态、结果带 previousVersion、
     /// 目录是**替换**而非合并（旧版本独有的文件必须消失）。
     #[test]
@@ -1014,7 +1084,8 @@ mod tests {
         host.load_from_disk(&app).unwrap();
         let installed = host.install_pack(&src);
         assert!(installed.success, "{:?}", installed.error);
-        // 未启用：不聚合。
+        // 装完默认启用；显式关掉才能验证「未启用不聚合」。
+        host.set_pack_enabled("demo.pack", false).unwrap();
         assert!(host.list_contributions().unwrap().search.is_empty());
         host.set_pack_enabled("demo.pack", true).unwrap();
         let contribs = host.list_contributions().unwrap();
@@ -1059,9 +1130,8 @@ mod tests {
         let host = ExtensionHost::new();
         host.load_from_disk(&app).unwrap();
         assert!(host.install_pack(&src).success);
-        let contribs = host.list_contributions().unwrap();
-        assert!(contribs.side_nav.is_empty());
-        host.set_pack_enabled("demo.pack", true).unwrap();
+        // 新装即启用：先确认它确实在聚合，再关掉验证「禁用不聚合」。
+        assert!(!host.list_contributions().unwrap().side_nav.is_empty());
         host.set_pack_enabled("demo.pack", false).unwrap();
         let contribs = host.list_contributions().unwrap();
         assert!(contribs.side_nav.is_empty());

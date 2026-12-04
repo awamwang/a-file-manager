@@ -5,6 +5,9 @@
 
 mod commands;
 pub mod deps;
+/// 本地模拟 feed 的端到端安装测试（真 HTTP + 真 zip + 真校验）。
+#[cfg(test)]
+mod feed_e2e;
 pub mod engines;
 mod host;
 pub(crate) mod pack_fs;
