@@ -42,7 +42,7 @@ const DOMAINS = {
     "extension_host_status", "extension_host_install_pack", "extension_host_list_installable",
     "extension_host_install_pack_from_feed", "extension_host_list_packs",
     "extension_host_set_pack_enabled", "extension_host_uninstall_pack",
-    "extension_host_list_contributions",
+    "extension_host_list_contributions", "extension_host_invoke_hook",
   ] },
 };
 
@@ -101,5 +101,5 @@ assert.ok(
 );
 
 console.log(
-  `backend-command-surface checks OK (24 commands registered; ${seenFe} FE command literals all resolve to registered commands; managed install-chain tests intact).`,
+  `backend-command-surface checks OK (${registered.size} commands registered; ${seenFe} FE command literals all resolve to registered commands; managed install-chain tests intact).`,
 );

@@ -103,13 +103,22 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 
 | Domain | Layers | Gate | Notes |
 | --- | --- | --- | --- |
-| knowledge_service / managed_dependency / extension_host | STATIC | `check-backend-command-surface.mjs` | 24 commands registered + FE command-literal parity + managed install-chain tests intact |
+| knowledge_service / managed_dependency / extension_host | STATIC | `check-backend-command-surface.mjs` | 25 commands registered + FE command-literal parity + managed install-chain tests intact |
 | managed knowledge vault（保险库）通道注入：`[vault:…]` 密钥引用在托管 awam.knowledge 扩展里可 reveal/copy | STATIC | `check-knowledge-vault-env.mjs` | 2026-11-25：pack.json `KM_SECRET_SCRIPT/AGENT_TOKEN/SECRET_ID` → `${afm:settings:power.awamKnowledgeSecret*}` 占位、settings defaults + schema v16 迁移、6 locale 字段标签全链路断言；缺一环 = 托管服务 `/vault/*` 503 `vault_not_configured`（密钥处理报错、无法解密）。密钥值只落用户 settings，不进 pack.json |
 | AI Add-on | STATIC · CARGO | `check-ai-addon-shell.mjs` | pre-existing strong gate (not rebuilt) |
 | AI Agent Target 源头闸门（ADR 0010 修订 2026-11：中央 `enabled` 是源头） | STATIC · CARGO | `check-ai-addon-shell.mjs`（`filter((a) => a.enabled)` 三面板断言 + `t.enabled &&` + `AI_HARVEST_AGENT_NOT_ENABLED` + `central: &AiConfigDocument` needles）；`project_ai.rs` `resolve_project_agents_gated_by_central_enabled`；`mod.rs` `project_status_ignores_centrally_disabled_agents`；`harvest.rs` `harvest_scan_rejects_centrally_disabled_agent` / `harvest_import_rejects_candidates_from_disabled_agent`；`deploy.rs` `search_is_driven_by_agent_target_project_skills_dir` | 项目 chips / Harvest 源仅显示中央 enabled；fan-out 与已添加状态扫描排除中央禁用（存储暂存、重启用自动恢复）；项目内发现只扫项目启用集各 Target 的 `projectSkillsDir` 真实配置 |
 | AI harvest (multi-agent MCP / Skills import + dedupe) | STATIC · FE | `check-harvest-dedupe.mjs` → `harvest-dedupe-checks.ts` (`harvestDedupe.ts`) | multi-agent scan merged into one candidate set; content-fingerprint detects renamed servers; duplicate reasons surfaced; FE↔BE command-name parity pinned |
 | AI Agent Target 路径槽扩展 + AI 目录跳转（ADR 0028：sessions/rules 槽 schema v3 + 只读跳转层） | STATIC · CARGO | `check-ai-agent-dirs.mjs`（schema v3 / `BUILTIN_EXTRA_PATHS` / `resolve_global_slot_path` / `ai_agent_target_open_path` / `ai_project_ai_dirs` FE↔BE 名字对齐 / 六 locale key 齐）；`agents.rs` `migrates_v2_seeds_extra_paths_once_and_keeps_user_values` / `resolves_global_slot_paths_with_expansion_and_errors`；`project_ai.rs` `project_ai_dirs_lists_existing_dirs_readonly` | v2→v3 一次性迁移补种（空才种、用户清空不回种）；全局路径槽后端展开 token 后经共享 open_with 打开；项目 AI 目录只读检测（enabled_agent_ids，无 load_or_init 副作用） |
 | providers / discovery | STATIC · CARGO | `check-provider-*.mjs`, `check-discovery-*.mjs` | |
+
+## Extension host v2 (ADR 0037)
+
+| Behavior | Layers | Gate / test | Notes |
+| --- | --- | --- | --- |
+| 清单世代判别与不兼容迁移：`feature-pack.1` 的包安装后落 `Disabled` + `legacy-manifest:` 标记，启用被拒并引导重装（不做自动改写） | STATIC · CARGO | `check-extension-host-v2.mjs`（三自带包 + `_template` 的 apiVersion/extensionKind/main/engines 针、`read_manifest_any` / `detect_generation` / `LEGACY_MANIFEST_MARKER` / `normalize_manifest` 符号针、`pack-src` 打包通道 + `packs/*/src/` 忽略针）；`types_v2` 5 cargo tests（round-trip、detect 三代、script 必须 main、uiOnly 可省、空 webview entry 拒绝）；`pack_fs` `read_manifest_any_detects_{current_v2,legacy_v1}` / `shipped_service_packs_parse_as_current_v2`；`host` `legacy_manifest_is_marked_and_cannot_enable` | 静默失败模式：清单世代写错时安装仍成功、扩展只是永远起不来。三自带扩展与模板由同一条断言钉在 `afm-extension.1` |
+| 扩展 Webview 页面注入（只有「扩展自己的页面」+「扩展设置页」两个位置） | STATIC | `check-extension-host-v2.mjs`（`getWebviewExtras`、`ExtensionsView` 渲染 `<ExtensionWebview>`、webview 无 i18n key 时 `titleText` 回退、`convertFileSrc` + `sandbox=`、`assetProtocol.enable` + scope 限定 `feature-packs`、cargo `protocol-asset` feature、`ExtensionsView` 分区 id 前缀） | 两个静默失败点：`assetProtocol` 关掉 → 页面全白无报错；Cargo 少 `protocol-asset` → `tauri-build` 直接 panic（`does not match the allowlist`）。scope 只开 `$APPDATA/feature-packs/**`，不外扩 |
+| 钩子调用链：界面按钮 → `extension_host_invoke_hook` → 插件进程 `activate`/`invokeHook`/`deactivate`（JSON-RPC over NDJSON），返回值直接展示 | STATIC · CARGO | `check-extension-host-v2.mjs`（单一 invoke 站点 `contributions.ts`、`getHookExtras`、动作面板在「已安装」与「服务配置」两处接线、ui-only / service 显式拒绝文案、`Drop for PluginSession` 针）；cargo `invoke_hook_runs_plugin_and_returns_result`（真 Python 往返）、`invoke_hook_rejects_ui_only_extension`、`invoke_hook_rejects_service_extension`、`runtime::plugin_session_round_trip_with_python` | 「按钮真的调到了扩展自己的代码」用返回值可肉眼验证；`service` 档被显式拒绝——它的 `main` 是常驻 HTTP 服务，按 stdio RPC 拉起会读不到响应而挂住 |
+| 运行时版本适配：按 `engines.python` 反向要求宿主提供解释器 | CARGO | `engines.rs` 8 tests（`>=3.12,<4` 范围解析、裸 major、满足/不满足、`decide` 三分支、探测缺失） | 平台 Python 优先；不满足时报错并说明需要共享运行时——**自装 provisioning 未接线**，见下方 Known gaps |
 
 ## Download / install chain
 
@@ -211,6 +220,15 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | startup / tray / second-instance reveal lands in foreground without flash (AIA-272 + FIL-72), and the transient `HWND_TOPMOST` foreground-grab raise never sticks | STATIC | `check-startup-window-flash.mjs` | 2026-12-04 fix (user-observed always-on-top): the reveal fallback raised the main window `HWND_TOPMOST` then fired a blind `let _ = SetWindowPos(HWND_NOTOPMOST)`; when that one-shot downgrade lost a cold-start race the window stayed pinned above everything until exit, with zero trace. The downgrade now lives in `clear_transient_topmost` — verified against `WS_EX_TOPMOST` via `GWL_EXSTYLE`, retried with backoff, `eprintln!` trace if the pin refuses to clear. Gate pins: exactly one `HWND_NOTOPMOST` call site (inside the verified helper), verify + retry + log needles present |
 
 ## Known gaps (deliberate or open)
+
+- **extension host v2: service-kind hooks** — 第一期只接线 `script` 档（stdio RPC）。`service` 档的
+  `main` 是常驻 HTTP 服务，钩子必须走它自己的接口，宿主侧 dispatch 因此显式拒绝（cargo 已钉住拒绝行为），
+  真正的 service hook 传输按 ADR 0037 Open questions 待定。
+- **extension host v2: 共享运行时自装（`ProvisionShared`）** — `engines::decide` 已能判定「平台不满足」，
+  但 `resolve_python` 在该分支只报错；provisioning（下载/校验/固定版本 Python）尚未接线，故没有可执行
+  基线，只有 `decide` 的纯判定被 cargo 覆盖。
+- **extension host v2: Webview `postMessage` 协议** — 沙箱 iframe 与宿主的双向消息格式尚未定稿
+  （ADR 0037 Open questions），当前页面只能静态展示 + 依赖钩子按钮驱动，故无协议级门禁。
 
 - **paste `transferEntries` self/conflict branch** — reactivity/invoke-fused; only grep. Backend
   copy/move/conflict covered by cargo. A FE unit would need a mock-invoke harness (ADR 0025 says don't).

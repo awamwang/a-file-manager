@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * ADR 0037 extension host v2 static gate.
+ *
+ * Why this exists (ADR 0025): moving from "prebuilt sidecar exe in a zip" to "source + config"
+ * changed four things that all fail *silently* when someone drifts:
+ *   1. the shipped packs' manifest generation (`feature-pack.1` → `afm-extension.1`) — a regressed
+ *      generation installs fine but lands `Disabled` with a "reinstall required" marker;
+ *   2. the legacy-detection / activation wiring in the host (manifest any-reader, normalizer,
+ *      per-pack runtime metadata) — dropping one makes every v2 pack look "unknown";
+ *   3. the plugin process protocol (`activate` / `invokeHook` over NDJSON JSON-RPC) — a renamed
+ *      method just times out at runtime, with the UI button spinning forever;
+ *   4. the Webview asset pipeline (`assetProtocol` scope + the `protocol-asset` cargo feature) —
+ *      forgetting either makes every extension page render blank white.
+ *
+ * Symbols-only assertions; behavior lives in cargo (`extension_host::` 46 tests) per ADR 0025.
+ */
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => readFileSync(join(root, rel), "utf8");
+const json = (rel) => JSON.parse(read(rel));
+
+// --- 1. shipped packs are v2 source distributions --------------------------------------------
+const PACKS = ["tool-runtime", "file-gateway", "knowledge"];
+assert.ok(PACKS.length > 0);
+for (const pack of PACKS) {
+  const dir = `packs/${pack}`;
+  const manifest = json(`${dir}/pack.json`);
+  assert.equal(
+    manifest.apiVersion,
+    "afm-extension.1",
+    `${dir}: apiVersion must be afm-extension.1 (legacy packs install as disabled)`,
+  );
+  assert.equal(
+    manifest.extensionKind,
+    "service",
+    `${dir}: the three shipped extensions host their own process → extensionKind=service`,
+  );
+  assert.ok(
+    typeof manifest.main === "string" && manifest.main.length > 0,
+    `${dir}: service extensions must declare a main entry`,
+  );
+  assert.ok(
+    manifest.engines && manifest.engines.afm,
+    `${dir}: engines.afm is required — it is what the host reverse-adapts on`,
+  );
+  assert.ok(
+    typeof manifest.engines.python === "string" && manifest.engines.python.includes(">="),
+    `${dir}: engines.python must be a version range so the platform interpreter can be checked`,
+  );
+  // 源码分发：产物不再是预编译 exe，`main` 必须指向包内 `src/`；
+  // 该目录由 `build_pack_feed.py pack-src` 在打包时从上游仓库拷入（故不进仓库，见 .gitignore）。
+  assert.ok(
+    manifest.main.startsWith("src/"),
+    `${dir}: main must point into the pack's src/ (source distribution, not a prebuilt exe)`,
+  );
+  assert.ok(
+    !JSON.stringify(manifest).includes("feature-pack.1"),
+    `${dir}: must not carry the legacy apiVersion anywhere`,
+  );
+}
+
+// 打包侧必须仍有「把上游源码并入 pack/src」的通道，否则新包无从生成。
+const buildFeed = read("scripts/build_pack_feed.py");
+assert.ok(
+  buildFeed.includes("def pack_src") && buildFeed.includes("source_subdir"),
+  "build_pack_feed.py must keep the pack-src (source + config) packaging path",
+);
+assert.ok(
+  read(".gitignore").includes("packs/*/src/"),
+  "packs/*/src/ is a packaging input — it must stay out of git",
+);
+
+// 模板要跟着迁移，否则新建 pack 一开始就是旧代清单。
+const template = json("packs/_template/pack.json");
+assert.equal(
+  template.apiVersion,
+  "afm-extension.1",
+  "packs/_template/pack.json must model the current manifest generation",
+);
+
+// --- 2. host: generation detection + normalization + runtime metadata -------------------------
+const typesV2 = read("src-tauri/src/extension_host/types_v2.rs");
+assert.ok(
+  typesV2.includes('"afm-extension.1"') && typesV2.includes('"feature-pack.1"'),
+  "types_v2 must name both API generations",
+);
+assert.ok(
+  typesV2.includes("fn detect_generation") && typesV2.includes("fn validate"),
+  "types_v2 must expose generation detection and manifest validation",
+);
+assert.ok(
+  /enum ExtensionKind[\s\S]{0,200}Script[\s\S]{0,120}Service[\s\S]{0,120}UiOnly/.test(typesV2),
+  "ExtensionKind must keep script / service / uiOnly",
+);
+
+const packFs = read("src-tauri/src/extension_host/pack_fs.rs");
+assert.ok(
+  packFs.includes("fn read_manifest_any") && packFs.includes("enum AnyManifest"),
+  "pack_fs must dispatch on apiVersion instead of assuming one generation",
+);
+
+const host = read("src-tauri/src/extension_host/host.rs");
+assert.ok(
+  host.includes("LEGACY_MANIFEST_MARKER") && host.includes("fn normalize_manifest"),
+  "host must normalize both generations and mark legacy packs",
+);
+assert.ok(
+  host.includes("fn pack_runtime_meta") && host.includes("struct PackRuntimeMeta"),
+  "host must expose per-pack runtime metadata (kind/main/engines) to the hook dispatcher",
+);
+
+// --- 3. plugin process protocol --------------------------------------------------------------
+const runtime = read("src-tauri/src/extension_host/runtime.rs");
+for (const method of ["activate", "invokeHook", "deactivate"]) {
+  assert.ok(
+    runtime.includes(`"${method}"`),
+    `runtime must speak the ${method} RPC method`,
+  );
+}
+assert.ok(
+  runtime.includes("impl Drop for PluginSession"),
+  "PluginSession must kill its child on drop (no orphaned plugin processes)",
+);
+
+// 托管拉起与 tool_runtime 都「按装好的目录直接读 sidecar / gatewayCompat」。
+// 这两处若只认旧清单，v2 包会静默变成「没有 sidecar」——服务起不来且没有错误可查。
+for (const [file, needle] of [
+  ["src-tauri/src/managed_dependency/orchestrator.rs", "read_sidecars"],
+  ["src-tauri/src/tool_runtime/sidecar.rs", "read_sidecars"],
+  ["src-tauri/src/tool_runtime/mod.rs", "read_gateway_compat"],
+]) {
+  const text = read(file);
+  assert.ok(text.includes(needle), `${file} must read manifests generation-agnostically (${needle})`);
+  assert.ok(
+    !text.includes("read_pack_json"),
+    `${file} must not go back to the legacy-only reader (silently drops v2 sidecars)`,
+  );
+}
+assert.ok(
+  typesV2.includes("gateway_compat"),
+  "the v2 manifest must keep gatewayCompat — dropping it silently disables the version check",
+);
+
+const engines = read("src-tauri/src/extension_host/engines.rs");
+assert.ok(
+  engines.includes("fn resolve_python") && engines.includes("fn decide"),
+  "engines must decide platform-vs-provisioned before spawning a plugin",
+);
+
+const commands = read("src-tauri/src/extension_host/commands.rs");
+assert.ok(
+  commands.includes("extension_host_invoke_hook") && commands.includes("fn invoke_hook_inner"),
+  "the hook dispatcher command must exist in commands.rs",
+);
+assert.ok(
+  commands.includes("is ui-only and has no executable code"),
+  "hooks must reject ui-only extensions",
+);
+assert.ok(
+  commands.includes("is a service extension"),
+  "hooks must reject service extensions (their main is a long-running server, stdio RPC would hang)",
+);
+assert.ok(
+  read("src-tauri/src/lib.rs").includes("extension_host::extension_host_invoke_hook"),
+  "extension_host_invoke_hook must be registered in lib.rs invoke_handler",
+);
+
+// --- 4. frontend: webview pages + hook buttons ----------------------------------------------
+const contributions = read("src/state/featurePack/contributions.ts");
+assert.ok(
+  contributions.includes('"extension_host_invoke_hook"'),
+  "contributions.ts must be the single invoke site for hooks",
+);
+assert.ok(
+  contributions.includes("getWebviewExtras") && contributions.includes("getHookExtras"),
+  "contributions must expose webview + hook accessors",
+);
+
+const extensionsView = read("src/views/ExtensionsView.vue");
+assert.ok(
+  extensionsView.includes("getWebviewExtras") && extensionsView.includes("<ExtensionWebview"),
+  "ExtensionsView must render v2 webview contributions as sections",
+);
+assert.ok(
+  extensionsView.includes("titleText"),
+  "webview sections have no i18n key — the nav/panel title must fall back to manifest text",
+);
+
+const webview = read("src/components/extensions/ExtensionWebview.vue");
+assert.ok(
+  webview.includes("convertFileSrc") && webview.includes("sandbox="),
+  "extension pages load through the asset protocol inside a sandboxed iframe",
+);
+
+const actions = read("src/components/extensions/ExtensionActionsPanel.vue");
+assert.ok(
+  actions.includes("invokeExtensionHook"),
+  "the hook button must call invokeExtensionHook (no direct invoke duplication)",
+);
+assert.ok(
+  read("src/components/extensions/ExtensionsInstalledSection.vue").includes("ExtensionActionsPanel"),
+  "installed packs must surface their declared hooks as action buttons",
+);
+assert.ok(
+  read("src/components/settings/ExtensionsSettingsPanel.vue").includes("ExtensionActionsPanel"),
+  "the extension settings page must expose the same actions next to its config",
+);
+
+// --- 5. webview asset pipeline ---------------------------------------------------------------
+const tauriConf = json("src-tauri/tauri.conf.json");
+assert.equal(
+  tauriConf.app?.security?.assetProtocol?.enable,
+  true,
+  "assetProtocol must be enabled or every extension page renders blank",
+);
+assert.ok(
+  (tauriConf.app?.security?.assetProtocol?.scope ?? []).some((s) => s.includes("feature-packs")),
+  "assetProtocol scope must stay limited to the installed packs directory",
+);
+assert.ok(
+  /tauri\s*=\s*\{[^}]*"protocol-asset"/.test(read("src-tauri/Cargo.toml")),
+  "the `protocol-asset` cargo feature must stay on (tauri-build hard-fails without it)",
+);
+
+// --- 6. six-locale strings -------------------------------------------------------------------
+const LOCALES = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
+const REQUIRED_KEYS = [
+  "actionsTitle",
+  "actionsMeta",
+  "actionRunning",
+  "actionHandler",
+  "actionResultTitle",
+  "actionResultEmpty",
+  "webviewUnavailable",
+];
+for (const locale of LOCALES) {
+  const extensions = json(`src/i18n/locales/${locale}.json`).extensions ?? {};
+  for (const key of REQUIRED_KEYS) {
+    assert.ok(
+      typeof extensions[key] === "string" && extensions[key].length > 0,
+      `locale ${locale} is missing extensions.${key}`,
+    );
+  }
+}
+
+// --- 7. no orphaned v2 artifacts -------------------------------------------------------------
+const extDir = join(root, "src-tauri/src/extension_host");
+for (const name of readdirSync(extDir)) {
+  assert.ok(!name.endsWith(".rs.orig"), `stray backup file in extension_host: ${name}`);
+}
+
+console.log(
+  `extension-host-v2: ok (${PACKS.length} shipped packs on afm-extension.1, ` +
+    `${REQUIRED_KEYS.length} strings × ${LOCALES.length} locales)`,
+);
