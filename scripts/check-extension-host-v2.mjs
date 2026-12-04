@@ -166,6 +166,33 @@ assert.ok(
   "engines must decide platform-vs-provisioned before spawning a plugin",
 );
 
+// 依赖落点：源码分发的包没有 exe，第三方依赖必须真装进扩展自己的 venv，
+// 而且 spawn 时**必须**用那个 venv 的解释器——否则装了等于没装（用户看到的是
+// 「依赖明明装好了还是 ImportError」）。
+const deps = read("src-tauri/src/extension_host/deps.rs");
+assert.ok(
+  deps.includes("fn ensure_pack_venv_with") && deps.includes("fn ensure_pack_venv"),
+  "deps.rs must own venv provisioning (create + pip install -r)",
+);
+assert.ok(
+  deps.includes("fn pack_venv_python") && deps.includes('".venv"'),
+  "deps.rs must expose the per-pack venv interpreter path",
+);
+assert.ok(
+  deps.includes(".afm-deps"),
+  "deps.rs must stamp requirements sha so health retries do not rerun pip",
+);
+const sidecarSrc = read("src-tauri/src/tool_runtime/sidecar.rs");
+assert.ok(
+  sidecarSrc.includes("deps::ensure_pack_venv") &&
+    sidecarSrc.includes("deps::pack_venv_python"),
+  "sidecar spawn must provision the pack venv and prefer it over the platform interpreter",
+);
+assert.ok(
+  read("src-tauri/src/extension_host/commands.rs").includes("deps::pack_venv_python"),
+  "hook dispatch must run in the pack venv when it exists",
+);
+
 const commands = read("src-tauri/src/extension_host/commands.rs");
 assert.ok(
   commands.includes("extension_host_invoke_hook") && commands.includes("fn invoke_hook_inner"),

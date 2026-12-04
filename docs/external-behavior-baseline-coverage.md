@@ -121,6 +121,7 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | 运行时版本适配：按 `engines.python` 反向要求宿主提供解释器 | CARGO | `engines.rs` 8 tests（`>=3.12,<4` 范围解析、裸 major、满足/不满足、`decide` 三分支、探测缺失） | 平台 Python 优先；不满足时报错并说明需要共享运行时——**自装 provisioning 未接线**，见下方 Known gaps |
 | 三个自带扩展在新模型下的完整装配链：安装 → 归一化（含权限）→ 启用 → 贡献聚合 → sidecar 解析 | CARGO | `host::shipped_packs_install_and_wire_the_whole_chain`（真包：id/version/name、`ExtensionKind::Service`、`main` 指 `src/`、`engines.python`、`onStartup`、enable 成功、sidecar `runtime.shared=python` + `portEnv` 保留、config 条数、`gatewayCompat` 未丢、`builtin:` 分区可寻址）；`pack_fs::shipped_service_packs_parse_as_current_v2`；`tool_runtime::sidecar::resolve_spawn_command_shared_python_prepends_script_entry` | 夹具全绿但真包走不通时，用户看到的是「装上了、服务起不来」。这里把三包当**真值样本**钉住；`self` 档（旧 onefile）与 `shared` 档的 argv 组合都在同一条测试里对照 |
 | 源码包在托管通道下的拉起路径：包内相对入口按包根解析，`shared` 档不再走产物下载 | CARGO | `managed_dependency::commands` `offline_fallback_resolves_pack_relative_script_entry`、`offline_fallback_keeps_legacy_bare_exe_lookup`、`prepare_contrib_skips_artifact_download_for_shared_runtime` | 两处静默失败：① 旧兜底只取 `file_name` → `src/awam_resource_gateway/__main__.py` 被压成 `<pack>/__main__.py`，找不到就跳过 spawn；② feed 残留旧 exe entry 时会把 command 改成 exe 路径，shared 档再前置解释器 → `python xxx.exe` |
+| 每扩展独立依赖环境：`<pack>/.venv` 建环境 + `pip install -r`，按 requirements 摘要 + 解释器去重，失败写 err stamp 不重跑 pip | CARGO · STATIC | `extension_host::deps` 6 tests（无 requirements 不动手、首建 venv + pip + stamp、同摘要复用、requirements 变更重装、`.lock` 回退、失败缓存）；`tool_runtime::sidecar::resolve_spawn_command_shared_python_prepends_script_entry`（venv 在则 argv0 = venv python，否则平台解释器）；`check-extension-host-v2.mjs` 钉 `ensure_pack_venv` 在 spawn 路径上、`pack_venv_python` 被优先取用 | 静默失败模式：venv 建了但 spawn 仍用平台解释器 → 装好的依赖等于没用（用户看到「装了依赖还是 ImportError」）。stamp 里带解释器路径，换解释器会自动重建 |
 
 ## Download / install chain
 
@@ -231,10 +232,9 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
   基线，只有 `decide` 的纯判定被 cargo 覆盖。
 - **extension host v2: Webview `postMessage` 协议** — 沙箱 iframe 与宿主的双向消息格式尚未定稿
   （ADR 0037 Open questions），当前页面只能静态展示 + 依赖钩子按钮驱动，故无协议级门禁。
-- **extension host v2: 依赖安装（源码分发的唯一硬缺口）** — 三个 service 包改为源码分发后，
-  `requirements.txt` 只是随 zip 带过去，宿主没有任何 pip/uv 调用；`python src/server.py` 要求依赖
-  已在共享解释器里。缺失时服务 `ImportError` 即退，而 sidecar 的 stdout/stderr 是 `Stdio::null()`，
-  界面只显示「服务不可用」。装进共享解释器还是每 pack venv 属产品决策，故不写门禁（也没有可执行基线）。
+- **extension host v2: 依赖安装的失败可见性** — venv 建/装失败会带 stderr 尾部返回，但 sidecar 的
+  stdout/stderr 仍是 `Stdio::null()`，只有托管 record 的 `lastError` 能看到原因；「失败原因在界面上
+  完整暴露」需要独立的启动日志通道（未接线），故只钉了 deps 层与 spawn 路径，没有 UI 级基线。
 - **extension host v2: 三扩展的 UI 仍是 `builtin:` 内置组件** — `ToolRuntimeView.vue` /
   `KnowledgeView.vue` 随 AFM 编译，装包只让贡献项可寻址；Webview 注入能力已就绪但不被这三个包使用，
   故没有「插件自带页面」的端到端基线（只有 `uiOnly` 夹具与静态资产管线门禁）。

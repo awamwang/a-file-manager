@@ -155,20 +155,30 @@ ADR 0037 允许的插入位置只有两处：**扩展自己的页面**与**扩�
 - 扩展页「已安装」列表会把声明的 `hooks` 渲染成动作按钮（禁用态扩展不可点），
   「服务配置」页在同一张配置卡片下方给出同一组按钮——**点一下就能看到扩展自己代码的返回值**。
 
-## 运行时依赖（当前缺口）
+## 运行时依赖（每扩展独立 venv）
 
-源码分发之后，`python src/server.py` 用的是**共享解释器**，包里声明的第三方依赖不在 zip 里：
+源码分发之后，`python src/server.py` 用的是**共享解释器**，包里声明的第三方依赖不在 zip 里。
+ADR 0037 的落点是**每个扩展一个 venv**：
 
-- `build_pack_feed.py pack_src` 会把 `requirements.txt` / `requirements.lock` / `pyproject.toml` /
-  `uv.lock` 一起拷进 zip，**但 AFM 目前不会安装它们**（仓内没有 pip/uv 调用）。开发机上服务能跑，
-  是因为依赖早已装进共享解释器；全新机器上会 `ImportError` 起来就退。
-- 服务进程的 stdout/stderr 目前是 `Stdio::null()`，所以「依赖缺失」在界面上只表现为
-  「服务不可用」，看不到原因——排查要先手动 `python src/xxx.py` 复现。
+- **位置**：`<pack>/.venv`（扩展安装目录内）。放在这里是因为升级会整体替换 pack 目录，
+  环境跟着重建，不会留下指向旧版本源码的孤儿 venv；代价是升级后首次启动要重装依赖。
+- **触发**：`service` 档 sidecar 拉起前（`spawn_sidecar_process`）与 `script` 档钩子
+  解析解释器时。没有 `requirements.txt` / `requirements.lock` 的包直接跳过，用共享解释器。
+- **依赖声明**：`build_pack_feed.py pack_src` 会把 `requirements.txt` / `requirements.lock` /
+  `pyproject.toml` / `uv.lock` 一起拷进 zip；只有前两种会被 `pip install -r` 消费
+  （`pyproject.toml` 需要 `pip install .`，语义不同，本期不处理）。
+- **幂等**：`<pack>/.afm-deps` 记录 `ok|<requirements sha>|<interpreter>`；命中且 venv 解释器
+  在就不再跑 pip。改了 requirements → 摘要变 → 自动重装。
+- **失败不静默降级**：pip 失败会返回带 stderr 尾部的错误，并把 `err|<sha>|<interpreter>`
+  写进 stamp——健康轮询每 20s 重试，但不会每次都重跑几分钟的 pip。修好依赖或删掉
+  requirements 文件后才会重新尝试。
+- `service` 进程的 stdout/stderr 仍是 `Stdio::null()`：venv 装失败的错误只出现在
+  `spawn_sidecar_process` 的返回值里（托管状态会带 `lastError`），直接 `python src/xxx.py`
+  复现最快。
 - 托管通道（`managed_dependency`）里 `entries` 是「下载一个产物文件」的旧语义。源码分发的
   `service` 包一律跳过该分支（`prepare_contrib_for_spawn`：`runtime.shared` 直接按包内路径解析），
   因此 feed 不必再为这三个包包 exe entry；但 `PackEntry` 尚未解析 `apiVersion` / `kind` /
   `engines`，**装前无法预检兼容性**，只能等下载后由安装器拒绝。
-- 装依赖的时机与落点（装进共享解释器 / 每 pack 独立 venv）属 ADR 0037 Open questions 的遗留决策。
 
 ## 旧格式（`feature-pack.1`）
 

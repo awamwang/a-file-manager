@@ -75,6 +75,9 @@ VS Code 官方文档确认的三段式：
 ### 4. 运行时与版本适配
 
 - **优先平台 Python**：`platform::python_command()` 解析到解释器后，执行版本自检；满足插件 `engines.python` 则直接用。
+- **扩展依赖装进每扩展独立 venv**（`<pack>/.venv`）：共享解释器只提供「能跑 Python」这一层，
+  第三方依赖按包隔离。理由是三个 `service` 包依赖树各不相同，混装一份 3.12 会版本冲突，
+  卸载也污染全局；放在 pack 目录内则随升级重建，不留孤儿环境。
 - **不满足则 AFM 自装**：版本不符或平台无 Python 时，AFM 按 ADR 0022 的 provisioning 路径装一份固定版本的可重定位 Python（embeddable-python + wheels），Extension Host 用它启动。
 - 插件声明 `engines.afm` / `engines.python`：不兼容时——未安装则**拒绝安装**；已安装则**提示升级插件版本**，升级后仍不兼容则**报错**并禁用。
 - 与现有 `SidecarRuntime` 的 `self`/`shared` 档兼容：服务型插件可继续用自带运行时或共享运行时。
@@ -127,13 +130,10 @@ VS Code 官方文档确认的三段式：
 | Webview 宿主 | `ExtensionWebview.vue` + `ExtensionsView.vue` + `tauri.conf.json` | 沙箱 iframe 经 asset 协议加载包内 HTML，scope 限定 `$APPDATA/feature-packs/**`；`place` 只允许「扩展自己的页面」与「扩展设置页」 |
 | 动作按钮 | `ExtensionActionsPanel.vue` | 把 `contributions.hooks` 渲染成按钮（已安装列表 + 服务配置页两处），返回值直接展示 |
 | 分发改造 | 三个 `packs/*/pack.json` + `build_pack_feed.py pack_src` | 三扩展改为 `service` 档源码分发；打包侧从「PyInstaller onefile」增补「源码 + 依赖声明」通道 |
+| 依赖落点 | `extension_host/deps.rs` + `sidecar.rs::spawn_sidecar_process` | **每扩展独立 venv**（`<pack>/.venv`）：sidecar 拉起前 `pip install -r requirements.txt`，stamp 按 requirements 摘要 + 解释器路径去重；失败写 err stamp 并带 stderr 尾部返回，不静默降级。`script` 档钩子优先用同一 venv |
 
 本期未落地（有意留白，且都不静默降级）：
 
-- **依赖安装**：`pack_src` 把 `requirements.txt` / `uv.lock` 拷进 zip，但宿主没有任何 pip/uv 调用。
-  源码分发的 `service` 包要求依赖**已存在**于共享解释器，否则 `ImportError` 起来就退（且
-  stdout/stderr 被 `Stdio::null()`，界面只显示「服务不可用」）。装进共享解释器还是每 pack venv，
-  属 Open questions 遗留决策——这是「三扩展能否在新模型下真跑」的**唯一硬缺口**。
 - **`service` 档的钩子**：其 `main` 是常驻 HTTP 服务，按 stdio RPC 拉起会读不到响应而挂住，故显式拒绝；
   service hook 传输（走扩展自身接口）待定。
 - **共享运行时自装 provisioning**：`decide` 能判定「平台不满足」，但 `resolve_python` 在该分支只报错。
