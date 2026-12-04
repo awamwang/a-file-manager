@@ -1935,6 +1935,10 @@
     "offline": "Knowledge service is unreachable.",
     "showInNavigator": "Show in AFM",
     "reload": "Reload",
+    "findPlaceholder": "Find in document…",
+    "findNoMatch": "No matches",
+    "findPrev": "Previous match",
+    "findNext": "Next match",
     "chip": {
       "copy": "Copy",
       "show": "Show",

@@ -11,6 +11,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { parseChunkLines } from "../../components/knowledge/docFind.ts";
 import { openKnowledgeDoc } from "../../state/knowledgeDoc.ts";
 import { requestShellIcons } from "../../state/shellIcons.ts";
 import type {
@@ -106,7 +107,14 @@ export function createKnowledgeSource(): SearchSource {
               void revealItemInDir(absPath);
               return;
             }
-            openKnowledgeDoc(hit.path);
+            // 命中行定位：服务端 chunk 行串（"3" / "3-5"）→ 源码行范围，
+            // Enter 打开弹窗后滚动到命中块并标记命中词（ADR 0017）。
+            const chunk = parseChunkLines(hit.lines);
+            openKnowledgeDoc(hit.path, {
+              line: hit.line,
+              endLine: chunk?.end,
+              highlight: q,
+            });
           },
         };
       });

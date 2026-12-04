@@ -1935,6 +1935,10 @@
     "offline": "知识服务不可达。",
     "showInNavigator": "在 AFM 中显示",
     "reload": "重新加载",
+    "findPlaceholder": "在文档中查找…",
+    "findNoMatch": "无匹配",
+    "findPrev": "上一个匹配",
+    "findNext": "下一个匹配",
     "chip": {
       "copy": "复制",
       "show": "显示",

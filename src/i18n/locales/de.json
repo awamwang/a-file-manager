@@ -1935,6 +1935,10 @@
     "offline": "Wissensdienst nicht erreichbar.",
     "showInNavigator": "In AFM anzeigen",
     "reload": "Neu laden",
+    "findPlaceholder": "Im Dokument suchen…",
+    "findNoMatch": "Keine Treffer",
+    "findPrev": "Vorheriger Treffer",
+    "findNext": "Nächster Treffer",
     "chip": {
       "copy": "Kopieren",
       "show": "Anzeigen",

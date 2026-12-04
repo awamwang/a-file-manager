@@ -28,16 +28,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readFrom = (rel) => readFileSync(join(root, rel), "utf8").replace(/\r\n/g, "\n");
 
 const dialog = readFrom("src/components/knowledge/KnowledgeDocDialog.vue");
+// marked 选项已抽到 docAnchors.ts（源码行锚点渲染器）——breaks 开关钉在那。
+const anchorsModule = readFrom("src/components/knowledge/docAnchors.ts");
 
 // --- 0. 源码开关：软换行必须保留；input 不得被整体禁用 ---
-const breaks = /breaks:\s*(true|false)/.exec(dialog)?.[1];
+const breaks = /breaks:\s*(true|false)/.exec(anchorsModule)?.[1];
 assert.equal(
   breaks,
   "true",
   "知识页 marked 必须 breaks: true（软换行保留）；breaks: false 会把「一行一块」的笔记折成一行",
 );
 assert.ok(
-  !/breaks:\s*false/.test(dialog),
+  !/breaks:\s*false/.test(anchorsModule) && !/breaks:\s*false/.test(dialog),
   "知识页不得再出现 breaks: false",
 );
 

@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * 知识弹窗内文档查找（Ctrl+F 查找条）与搜索命中词高亮的纯函数与 DOM 工具。
+ *
+ * 两种高亮互不计数：
+ * - `data-afm-find`：查找条的子串匹配（大小写不敏感），有当前项/总数。
+ * - `data-afm-term`：从全局搜索打开时对命中词（按空白拆词，OR 匹配）的一次性标记。
+ *
+ * 纯函数（escapeRegExp / buildFindRegex / buildTermRegex / parseChunkLines）
+ * 不依赖 DOM，可被 Node 门禁直接 import；DOM 工具在非浏览器环境为 no-op。
+ */
+
+export type HighlightAttr = "data-afm-find" | "data-afm-term";
+
+/** 查找标记数量上限：超大文档防止一次性拆分过多文本节点造成卡顿。 */
+export const MAX_FIND_MARKS = 500;
+
+/** chunk 行串（"3" 或 "3-5"）解析失败时的返回值。 */
+export type ParsedChunkLines = { start: number; end: number } | null;
+
+export function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** 查找条正则：整段查询作为一个子串，大小写不敏感。空查询返回 null。 */
+export function buildFindRegex(query: string): RegExp | null {
+  const q = query.trim();
+  if (q.length === 0) return null;
+  return new RegExp(escapeRegExp(q), "gi");
+}
+
+/** 命中词正则：按空白拆词、各自转义后 OR，大小写不敏感。无可行词返回 null。 */
+export function buildTermRegex(query: string): RegExp | null {
+  const terms = query
+    .trim()
+    .split(/\s+/)
+    .filter((term) => term.length > 0)
+    .map((term) => escapeRegExp(term));
+  if (terms.length === 0) return null;
+  return new RegExp(`(?:${terms.join("|")})`, "gi");
+}
+
+/**
+ * 解析搜索服务的 chunk 行串：`"3"`（单行）或 `"3-5"`（范围）。
+ * 非法输入（非整数、start < 1、end < start、越界大数）返回 null。
+ */
+export function parseChunkLines(chunk: string | undefined): ParsedChunkLines {
+  if (typeof chunk !== "string") return null;
+  const match = /^(\d+)(?:-(\d+))?$/.exec(chunk);
+  if (match === null) return null;
+  const start = Number.parseInt(match[1], 10);
+  const end =
+    match[2] === undefined
+      ? start
+      : Number.parseInt(match[2], 10);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return null;
+  if (start < 1 || end < start) return null;
+  return { start, end };
+}
+
+function isSkipElement(node: Element): boolean {
+  return (
+    node.hasAttribute("data-afm-chip") ||
+    node.tagName === "MARK" ||
+    node.hasAttribute("data-afm-line-jump-marker")
+  );
+}
+
+/** 递归收集可标记的文本节点：跳过芯片（data-afm-chip）、已有标记与临时跳转锚。 */
+export function collectMarkableTextNodes(root: Element): Text[] {
+  const result: Text[] = [];
+  const walk = (node: Node): void => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if ((node as Text).length > 0) result.push(node as Text);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as Element;
+    if (isSkipElement(el)) return;
+    for (const child of Array.from(el.childNodes)) walk(child);
+  };
+  for (const child of Array.from(root.childNodes)) walk(child);
+  return result;
+}
+
+/**
+ * 用正则标记 root 内的匹配文本（包裹 `<mark data-afm-find|term>`）。
+ * 返回创建的标记元素列表（按文档顺序，调用方据此管理当前项）。
+ * 达到 {@link MAX_FIND_MARKS} 后停止标记与计数（超大文档防卡顿）。
+ */
+export function highlightMatches(
+  root: Element,
+  regex: RegExp,
+  attr: HighlightAttr,
+): MarkElement[] {
+  if (typeof document === "undefined") return [];
+  const marks: MarkElement[] = [];
+  // collectMarkableTextNodes 收集的是拆分前的文本节点；
+  // 逐个处理后新拆出的 mark 不再进入遍历（快照数组）。
+  const textNodes = collectMarkableTextNodes(root);
+  for (const textNode of textNodes) {
+    if (marks.length >= MAX_FIND_MARKS) break;
+    const text = textNode.data;
+    regex.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    let last = 0;
+    while ((match = regex.exec(text)) !== null) {
+      if (match[0].length === 0) {
+        regex.lastIndex += 1;
+        continue;
+      }
+      if (marks.length >= MAX_FIND_MARKS) break;
+      const start = match.index;
+      if (start > last) {
+        textNode.parentNode?.insertBefore(
+          document.createTextNode(text.slice(last, start)),
+          textNode,
+        );
+      }
+      const mark = document.createElement("mark");
+      mark.setAttribute(attr, "");
+      mark.textContent = text.slice(start, start + match[0].length);
+      textNode.parentNode?.insertBefore(mark, textNode);
+      marks.push(mark);
+      last = start + match[0].length;
+    }
+    if (marks.length >= MAX_FIND_MARKS) break;
+    if (last > 0) {
+      textNode.data = text.slice(last);
+    }
+  }
+  return marks;
+}
+
+/** 查找条标记元素（供当前项高亮 / 计数；classList 即够用）。 */
+export type MarkElement = Element;
+
+/** 拆除查找条标记（unwrap，保留文本），随后合并相邻文本节点。 */
+export function clearFindMarks(root: Element): void {
+  unwrapMarks(root, "mark[data-afm-find]");
+}
+
+/** 拆除全部高亮标记（查找 data-afm-find + 命中词 data-afm-term）。 */
+export function clearAllHighlightMarks(root: Element): void {
+  unwrapMarks(root, "mark[data-afm-find], mark[data-afm-term]");
+}
+
+function unwrapMarks(root: Element, selector: string): void {
+  const marks = root.querySelectorAll(selector);
+  for (const mark of Array.from(marks)) {
+    const parent = mark.parentNode;
+    if (parent === null) continue;
+    while (mark.firstChild !== null) {
+      parent.insertBefore(mark.firstChild, mark);
+    }
+    parent.removeChild(mark);
+  }
+  root.normalize();
+}

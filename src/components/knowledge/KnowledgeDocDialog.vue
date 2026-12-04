@@ -4,6 +4,11 @@
   - Rust `knowledge_service_read_doc` 读取索引根下文档全文（服务端强制路径边界）；
   - markdown 渲染（marked + DOMPurify 消毒）；软换行按源码行保留（breaks: true）——
     知识笔记多为 Logseq 风格「一行一块」，GFM 默认把软换行折成空格会让整段挤成一行；
+    渲染产物带源码行锚点（docAnchors.ts，data-afm-line）；
+  - 全局搜索命中打开时：滚动跳到命中源码行并闪烁命中块，命中词一次性标记
+    （docFind.ts，data-afm-term）；Ctrl+F 打开弹窗内查找条（Enter/F3 下一个、
+    Shift 上一个、Esc 只关查找条不关弹窗——模态捕获阶段优先于全局
+    folderSearchCtrlF）。
   - 文内掩码 token（[REDACTED:label:hash8] / [vault:label:hash8]）→ 私用区占位符 →
     消毒后替换为 chip 槽位，手动挂载 KnowledgeSecretChip（复制 / 5s 短显）。
   - 相对图片（`![](../assets/x.jpg)`）：解析回知识根内绝对路径后用 preview_load
@@ -29,15 +34,26 @@ import { createVNode, render } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify from "dompurify";
-import { marked } from "marked";
 import KnowledgeSecretChip from "./KnowledgeSecretChip.vue";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { resolveKnowledgeAssetPath } from "./assetPath";
+import { renderMarkdownWithLineAnchors } from "./docAnchors";
+import {
+  buildFindRegex,
+  buildTermRegex,
+  clearAllHighlightMarks,
+  clearFindMarks,
+  highlightMatches,
+  type MarkElement,
+} from "./docFind";
 import { vaultErrorCode } from "../../state/vaultAccess.ts";
 import {
   closeKnowledgeDoc,
   knowledgeDocFile,
+  knowledgeDocHighlight,
+  knowledgeDocLine,
   knowledgeDocOpen,
+  knowledgeDocSeq,
 } from "../../state/knowledgeDoc.ts";
 import { confirmDialogOpen } from "../../state/confirmDialog.ts";
 import { promptDialogOpen } from "../../state/promptDialog.ts";
@@ -91,6 +107,171 @@ const absPath = computed(() => {
   if (!docRoot.value || !docRelPath.value) return "";
   return `${docRoot.value}\\${docRelPath.value.replace(/\//g, "\\")}`;
 });
+
+/** ---------- 弹窗内查找（Ctrl+F 查找条） ---------- */
+
+const findOpen = ref(false);
+const findQuery = ref("");
+const findCount = ref(0);
+/** 当前匹配序号（1-based；0 = 无匹配）。 */
+const findIndex = ref(0);
+const findInputEl = ref<HTMLInputElement | null>(null);
+/** 查找条创建的标记列表（文档顺序；index 即 findIndex-1）。 */
+let findMarks: MarkElement[] = [];
+let findDebounceTimer: number | null = null;
+let flashTimer: number | null = null;
+
+function openFind(): void {
+  findOpen.value = true;
+  void nextTick(() => {
+    findInputEl.value?.focus();
+    findInputEl.value?.select();
+    // 重开查找条：预填查询（打开命中带入）时恢复标记与计数。
+    if (findMarks.length === 0 && findQuery.value.trim()) runFind();
+  });
+}
+
+function closeFind(): void {
+  findOpen.value = false;
+  const host = docEl.value;
+  if (host) clearFindMarks(host);
+  findMarks = [];
+  findCount.value = 0;
+  findIndex.value = 0;
+}
+
+/** 按当前查询重跑子串查找（清旧标记 → 重新标记 → 滚到第一处）。 */
+function runFind(): void {
+  const host = docEl.value;
+  if (!host || !renderedHtml.value) {
+    findMarks = [];
+    findCount.value = 0;
+    findIndex.value = 0;
+    return;
+  }
+  clearFindMarks(host);
+  findMarks = [];
+  const regex = buildFindRegex(findQuery.value);
+  if (!regex) {
+    findCount.value = 0;
+    findIndex.value = 0;
+    return;
+  }
+  findMarks = highlightMatches(host, regex, "data-afm-find");
+  findCount.value = findMarks.length;
+  findIndex.value = findMarks.length > 0 ? 1 : 0;
+  updateCurrentMark();
+}
+
+function stepFind(delta: number): void {
+  if (findMarks.length === 0) {
+    // 标记丢失（如查找条关闭后重开）但有查询：先跑一次查找再步进。
+    if (findQuery.value.trim()) runFind();
+    return;
+  }
+  const next =
+    (findIndex.value - 1 + delta + findMarks.length) % findMarks.length;
+  findIndex.value = next + 1;
+  updateCurrentMark();
+}
+
+function updateCurrentMark(): void {
+  const current = findMarks[findIndex.value - 1];
+  for (const mark of findMarks) {
+    mark.classList.toggle("is-current", mark === current);
+  }
+  current?.scrollIntoView({ block: "center" });
+}
+
+// 查找输入防抖：每键只重标一次（150ms）。查找条关闭期间的预填
+// （打开命中带入）不自动跑查找——标记只在条打开时维护。
+watch(findQuery, () => {
+  if (findDebounceTimer !== null) window.clearTimeout(findDebounceTimer);
+  findDebounceTimer = window.setTimeout(() => {
+    findDebounceTimer = null;
+    if (!findOpen.value) return;
+    runFind();
+  }, 150);
+});
+
+/** 命中块短暂闪烁（data-afm-flash + 重排重启动画；2s 后移除）。 */
+function flashAnchor(el: HTMLElement): void {
+  if (flashTimer !== null) {
+    window.clearTimeout(flashTimer);
+    flashTimer = null;
+  }
+  el.removeAttribute("data-afm-flash");
+  void el.offsetWidth;
+  el.setAttribute("data-afm-flash", "");
+  flashTimer = window.setTimeout(() => {
+    el.removeAttribute("data-afm-flash");
+    flashTimer = null;
+  }, 2000);
+}
+
+/**
+ * 滚动定位到 1-based 源码行：取文档序中行号 <= 目标行的最后一个
+ * `data-afm-line` 锚点；`breaks: true` 下块内软换行是 `<br>`，
+ * 目标行相对锚点行的第 k 个 `<br>` 之后插临时标记滚动到可视中部，
+ * 最后闪烁命中块。
+ */
+function jumpToLine(line: number): void {
+  const host = docEl.value;
+  if (!host || !Number.isSafeInteger(line) || line < 1) return;
+  const anchors = Array.from(
+    host.querySelectorAll<HTMLElement>("[data-afm-line]"),
+  );
+  let target: HTMLElement | null = null;
+  let targetLine = 0;
+  for (const anchor of anchors) {
+    const anchorLine = Number(anchor.dataset.afmLine);
+    if (!Number.isSafeInteger(anchorLine) || anchorLine < 1) continue;
+    if (anchorLine <= line) {
+      target = anchor;
+      targetLine = anchorLine;
+    }
+  }
+  if (!target) return;
+  const brs = Array.from(target.querySelectorAll("br")).filter(
+    (br) => br.closest("[data-afm-line]") === target,
+  );
+  const k = Math.min(line - targetLine, brs.length);
+  if (k > 0) {
+    // 落点在锚点块内第 k 个软换行之后：插临时标记精确定位该行。
+    const marker = document.createElement("span");
+    marker.setAttribute("data-afm-line-jump-marker", "");
+    const br = brs[k - 1];
+    br.parentNode?.insertBefore(marker, br.nextSibling);
+    marker.scrollIntoView({ block: "center" });
+    window.setTimeout(() => marker.remove(), 400);
+  } else {
+    target.scrollIntoView({ block: "start" });
+  }
+  flashAnchor(target);
+}
+
+/**
+ * 文档渲染完成后的定位收尾：清全部标记 → 命中词一次性标记
+ * （data-afm-term）→ 预填查找条（不自动打开、不自动跑查找）→
+ * 跳转目标源码行并闪烁。查找条已打开且预填非空时立即跑一次查找。
+ */
+function afterDocRendered(): void {
+  const host = docEl.value;
+  if (!host) return;
+  findMarks = [];
+  findCount.value = 0;
+  findIndex.value = 0;
+  clearAllHighlightMarks(host);
+  const highlight = knowledgeDocHighlight.value;
+  if (highlight) {
+    const termRegex = buildTermRegex(highlight);
+    if (termRegex) highlightMatches(host, termRegex, "data-afm-term");
+  }
+  findQuery.value = highlight;
+  if (findOpen.value && findQuery.value.trim()) runFind();
+  const line = knowledgeDocLine.value;
+  if (line > 0) jumpToLine(line);
+}
 
 function unmountChips(): void {
   for (const slot of mountedSlots) render(null, slot);
@@ -186,10 +367,10 @@ async function inlineKnowledgeImages(
   );
 }
 
-/** 渲染管线：token→占位符 → marked → DOMPurify 消毒 → 占位符替换为 chip 槽位。 */
+/** 渲染管线：token→占位符 → marked（源码行锚点注入）→ DOMPurify 消毒 → 占位符替换为 chip 槽位。 */
 function renderMarkdown(content: string): { html: string; chips: ChipInfo[] } {
   const { text, chips } = extractChips(content);
-  const parsed = marked.parse(text, { async: false, gfm: true, breaks: true });
+  const parsed = renderMarkdownWithLineAnchors(text);
   const safe = sanitizeMarkdown(parsed);
   const html = safe.replace(
     PLACEHOLDER_RX,
@@ -237,6 +418,7 @@ async function loadDoc(rel: string): Promise<void> {
     await nextTick();
     if (seq !== loadEpoch) return;
     mountChips();
+    afterDocRendered();
     void inlineKnowledgeImages(doc.root, doc.path);
   } catch (error) {
     if (seq !== loadEpoch) return;
@@ -264,12 +446,69 @@ watch(
   { immediate: true },
 );
 
+// 同文件重开（弹窗未关、fileQuery 不变 → loadDoc 不会重跑）：
+// seq 变化时重放定位收尾——命中词标记 + 源码行跳转。
+// 新文件的定位由 loadDoc 完成路径（afterDocRendered）覆盖。
+watch(knowledgeDocSeq, () => {
+  if (!knowledgeDocOpen.value) return;
+  if (loading.value || loadErrorKey.value) return;
+  const requested = knowledgeDocFile.value;
+  const rendered = docRelPath.value;
+  if (!requested || !rendered) return;
+  if (requested.replace(/\\/g, "/") !== rendered.replace(/\\/g, "/")) return;
+  afterDocRendered();
+});
+
+// 弹窗关闭：复位查找条（防抖计时器停止；标记随正文 DOM 卸载）。
+watch(knowledgeDocOpen, (open) => {
+  if (open) return;
+  findOpen.value = false;
+  findQuery.value = "";
+  findCount.value = 0;
+  findIndex.value = 0;
+  findMarks = [];
+  if (findDebounceTimer !== null) {
+    window.clearTimeout(findDebounceTimer);
+    findDebounceTimer = null;
+  }
+});
+
 function onKeydown(event: KeyboardEvent): void {
   if (!knowledgeDocOpen.value) return;
   // chip 解锁确认框 / 输入框打开时由各自 Host 优先接管 Esc。
   if (confirmDialogOpen.value || promptDialogOpen.value) return;
+  // Ctrl+F 打开弹窗内查找条：本弹窗为模态，捕获阶段拦截优先于
+  // 全局 folderSearchCtrlF（AppShell 冒泡阶段派发，stopPropagation 阻断）。
+  if (
+    event.ctrlKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    event.key.toLowerCase() === "f"
+  ) {
+    openFind();
+    event.preventDefault();
+    event.stopPropagation();
+    return;
+  }
   // Alt+Esc 等系统切换组合键会向应用派发带修饰键的 Esc：切换应用不应关掉本弹窗。
   if (event.altKey || event.metaKey || event.ctrlKey) return;
+  if (findOpen.value) {
+    // 查找条打开：Esc 只关查找条（不关弹窗）；Enter / F3 下一个匹配，
+    // Shift 组合上一个；其余按键自然落入已聚焦的查找输入框。
+    if (event.key === "Escape") {
+      closeFind();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === "Enter" || event.key === "F3") {
+      stepFind(event.shiftKey ? -1 : 1);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    return;
+  }
   if (event.key === "Escape") {
     closeKnowledgeDoc();
     event.preventDefault();
@@ -284,6 +523,14 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydown, true);
   unmountChips();
+  if (findDebounceTimer !== null) {
+    window.clearTimeout(findDebounceTimer);
+    findDebounceTimer = null;
+  }
+  if (flashTimer !== null) {
+    window.clearTimeout(flashTimer);
+    flashTimer = null;
+  }
 });
 
 /**
@@ -359,6 +606,58 @@ function onDocClick(event: MouseEvent): void {
           {{ t("chrome.close") }}
         </button>
       </header>
+      <!-- 弹窗内查找条（Ctrl+F 打开；Esc 只关查找条不关弹窗）。 -->
+      <div v-if="findOpen" class="knowledge-findbar" role="search">
+        <FluentIcon name="search" size="sm" class="knowledge-findbar-icon" />
+        <input
+          ref="findInputEl"
+          v-model="findQuery"
+          type="text"
+          class="knowledge-findbar-input fluent-control"
+          :placeholder="t('knowledgeView.findPlaceholder')"
+          :aria-label="t('knowledgeView.findPlaceholder')"
+          :title="t('knowledgeView.findPlaceholder')"
+          spellcheck="false"
+        />
+        <span class="knowledge-findbar-count" aria-live="polite">
+          {{
+            findCount > 0
+              ? `${findIndex}/${findCount}`
+              : findQuery
+                ? t("knowledgeView.findNoMatch")
+                : ""
+          }}
+        </span>
+        <button
+          type="button"
+          class="knowledge-findbar-btn fluent-control"
+          :title="t('knowledgeView.findPrev')"
+          :aria-label="t('knowledgeView.findPrev')"
+          :disabled="findCount === 0"
+          @click="stepFind(-1)"
+        >
+          <FluentIcon name="arrowUp" size="sm" />
+        </button>
+        <button
+          type="button"
+          class="knowledge-findbar-btn fluent-control"
+          :title="t('knowledgeView.findNext')"
+          :aria-label="t('knowledgeView.findNext')"
+          :disabled="findCount === 0"
+          @click="stepFind(1)"
+        >
+          <FluentIcon name="arrowDown" size="sm" />
+        </button>
+        <button
+          type="button"
+          class="knowledge-findbar-btn fluent-control"
+          :title="t('chrome.close')"
+          :aria-label="t('chrome.close')"
+          @click="closeFind"
+        >
+          <FluentIcon name="close" size="sm" />
+        </button>
+      </div>
       <main class="knowledge-body">
         <p v-if="loading" class="knowledge-status">
           {{ t("knowledgeView.loading") }}
@@ -447,6 +746,90 @@ function onDocClick(event: MouseEvent): void {
 
 .knowledge-action {
   flex-shrink: 0;
+}
+
+/* ---------- 弹窗内查找条 ---------- */
+
+.knowledge-findbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  padding: var(--fluent-space-xs) var(--fluent-space-md);
+  border-bottom: var(--fluent-stroke-width) solid
+    var(--fluent-color-stroke-divider);
+}
+
+.knowledge-findbar-icon {
+  flex-shrink: 0;
+  color: var(--fluent-color-text-secondary);
+}
+
+.knowledge-findbar-input {
+  flex: 1;
+  min-width: 0;
+  padding: 2px var(--fluent-space-xs);
+  border-radius: var(--fluent-radius-sm);
+  font-size: var(--fluent-font-size-body);
+}
+
+.knowledge-findbar-count {
+  flex-shrink: 0;
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--fluent-font-size-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--fluent-color-text-secondary);
+}
+
+.knowledge-findbar-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--fluent-space-xs);
+  border-radius: var(--fluent-radius-sm);
+}
+
+/* ---------- 查找 / 命中词标记与命中块闪烁 ---------- */
+
+.knowledge-doc :deep(mark[data-afm-find]),
+.knowledge-doc :deep(mark[data-afm-term]) {
+  padding: 0;
+  border-radius: 2px;
+  color: inherit;
+  background: color-mix(
+    in srgb,
+    var(--fluent-color-fill-accent) 22%,
+    transparent
+  );
+}
+
+.knowledge-doc :deep(mark[data-afm-find].is-current) {
+  background: color-mix(
+    in srgb,
+    var(--fluent-color-fill-accent) 60%,
+    transparent
+  );
+}
+
+.knowledge-doc :deep([data-afm-flash]) {
+  border-radius: var(--fluent-radius-sm);
+  animation: knowledge-doc-flash 2s ease-out 1;
+}
+
+@keyframes knowledge-doc-flash {
+  0% {
+    background: color-mix(
+      in srgb,
+      var(--fluent-color-fill-accent) 32%,
+      transparent
+    );
+  }
+
+  100% {
+    background: transparent;
+  }
 }
 
 .knowledge-body {

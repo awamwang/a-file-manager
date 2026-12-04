@@ -1935,6 +1935,10 @@
     "offline": "Service de connaissances inaccessible.",
     "showInNavigator": "Afficher dans AFM",
     "reload": "Recharger",
+    "findPlaceholder": "Rechercher dans le document…",
+    "findNoMatch": "Aucun résultat",
+    "findPrev": "Résultat précédent",
+    "findNext": "Résultat suivant",
     "chip": {
       "copy": "Copier",
       "show": "Afficher",

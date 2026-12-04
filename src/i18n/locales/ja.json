@@ -1935,6 +1935,10 @@
     "offline": "ナレッジサービスに到達できません。",
     "showInNavigator": "AFM で表示",
     "reload": "再読み込み",
+    "findPlaceholder": "ドキュメント内を検索…",
+    "findNoMatch": "一致なし",
+    "findPrev": "前の一致",
+    "findNext": "次の一致",
     "chip": {
       "copy": "コピー",
       "show": "表示",
