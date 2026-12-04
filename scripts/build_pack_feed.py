@@ -286,25 +286,46 @@ def zip_pack_dir(src_dir: Path, dest_zip: Path) -> None:
                 zf.write(p, p.relative_to(src_dir).as_posix())
 
 
+def read_pack_meta(src: Path) -> dict:
+    """读 pack 目录下的 pack.json（缺失或损坏时返回空 dict）。"""
+    try:
+        return json.loads((src / "pack.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
 def pack_dir(args: argparse.Namespace) -> int:
     """把成形 pack 目录打成安装包 zip + 计算 SHA + 写入 feed 元清单的 packs 段（可安装 Store）。"""
     src = Path(args.src)
     if not (src / "pack.json").exists():
         raise SystemExit(f"pack.json not found in {src}")
+    meta = read_pack_meta(src)
+    pack_id = args.pack_id or meta.get("id")
+    name = args.name or meta.get("name")
+    version = args.version or meta.get("version")
+    if not pack_id or not version:
+        raise SystemExit("pack id/version missing (pass --pack-id/--version or fill pack.json)")
     out = Path(args.out)
-    zp = out / "packs" / (args.pack_id + ".zip")
+    zp = out / "packs" / (pack_id + ".zip")
     zip_pack_dir(src, zp)
     digest = sha256_of(zp)
     layout = getattr(args, "url_layout", "subdir")
-    zip_name = f"{args.pack_id}.zip"
+    zip_name = f"{pack_id}.zip"
     install_url = pack_url(args.base_feed_url, zip_name, layout)
     entry = {
-        "packId": args.pack_id,
-        "name": args.name,
-        "version": args.version,
+        "packId": pack_id,
+        "name": name,
+        "version": version,
         "installUrl": install_url,
         "sha256": digest,
     }
+    # 新模型元数据（ADR 0037）：让 feed 也能列出 kind / engines。
+    if meta.get("apiVersion"):
+        entry["apiVersion"] = meta["apiVersion"]
+    if meta.get("extensionKind"):
+        entry["kind"] = meta["extensionKind"]
+    if meta.get("engines"):
+        entry["engines"] = meta["engines"]
     fb = getattr(args, "fallback_base_url", "")
     if fb:
         entry["installFallbackUrl"] = pack_url(fb, zip_name, layout)
@@ -323,6 +344,30 @@ def pack_dir(args: argparse.Namespace) -> int:
     print(f"[pack] installUrl: {install_url}")
     print(f"[pack] manifest : {manifest_path}")
     return 0
+
+
+def pack_src(args: argparse.Namespace) -> int:
+    """源码打包（ADR 0037）：把上游源码并入 pack 目录的 `src/` + 依赖声明，再复用 pack-dir 打 zip。
+
+    与 `build`（PyInstaller onefile）并列：新模型不再预构建可执行文件，
+    插件包内是代码 + 配置，由共享 Python 运行时执行。
+    """
+    repo = Path(args.src)
+    pack = Path(args.pack_dir)
+    if not (pack / "pack.json").exists():
+        raise SystemExit(f"pack.json not found in {pack}")
+    sub = args.source_subdir
+    target = pack / "src"
+    if target.exists():
+        shutil.rmtree(target)
+    shutil.copytree(repo / sub, target)
+    # 依赖声明随包（共享运行时装依赖时读取）。
+    for name in ("requirements.txt", "requirements.lock", "pyproject.toml", "uv.lock"):
+        candidate = repo / name
+        if candidate.exists():
+            shutil.copy2(candidate, pack / name)
+    args.src = str(pack)
+    return pack_dir(args)
 
 
 def emit_feed_config(args: argparse.Namespace) -> int:
@@ -427,9 +472,9 @@ def main() -> int:
     e.set_defaults(fn=emit_feed_config)
 
     pd = sub.add_parser("pack-dir", help="zip a finished pack dir + record it as installable (packs)")
-    pd.add_argument("--pack-id", required=True)
-    pd.add_argument("--name", required=True)
-    pd.add_argument("--version", required=True)
+    pd.add_argument("--pack-id", default="", help="defaults to pack.json id")
+    pd.add_argument("--name", default="", help="defaults to pack.json name")
+    pd.add_argument("--version", default="", help="defaults to pack.json version")
     pd.add_argument("--src", required=True, help="pack directory containing pack.json")
     pd.add_argument("--out", required=True, help="feed output dir")
     pd.add_argument("--base-feed-url", default="http://127.0.0.1:8078")
@@ -438,6 +483,20 @@ def main() -> int:
     pd.add_argument("--fallback-base-url", default="",
                     help="object-storage mirror base for installFallbackUrl (empty = no fallback)")
     pd.set_defaults(fn=pack_dir)
+
+    ps = sub.add_parser("pack-src",
+                        help="bundle upstream source (not onefile) into a pack dir's src/, then zip it")
+    ps.add_argument("--src", required=True, help="upstream repo root")
+    ps.add_argument("--source-subdir", default="src", help="subdir of --src to copy (default: src)")
+    ps.add_argument("--pack-dir", required=True, help="finished pack dir containing pack.json")
+    ps.add_argument("--out", required=True, help="feed output dir")
+    ps.add_argument("--pack-id", default="", help="defaults to pack.json id")
+    ps.add_argument("--name", default="", help="defaults to pack.json name")
+    ps.add_argument("--version", default="", help="defaults to pack.json version")
+    ps.add_argument("--base-feed-url", default="http://127.0.0.1:8078")
+    ps.add_argument("--url-layout", choices=["subdir", "flat"], default="subdir")
+    ps.add_argument("--fallback-base-url", default="", help="object-storage mirror base")
+    ps.set_defaults(fn=pack_src)
 
     mg = sub.add_parser("merge-feed", help="merge per-platform feed slices into one release feed")
     mg.add_argument("--slice", dest="slice", action="append", required=True,

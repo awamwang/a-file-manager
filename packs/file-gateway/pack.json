@@ -1,22 +1,26 @@
 {
   "id": "awam.file-gateway",
   "name": "awam 资源网关",
-  "version": "0.1.0",
-  "apiVersion": "feature-pack.1",
-  "description": "统一 awam:// 资源网关（MCP + localhost HTTP，默认 18787）后端。managed 模式由 AFM 集成方自构建的 awam-resource-gateway 单文件产物（runtime:self）提供，enable→provision→spawn；现有 config-mode（providers/gateway）作为连用户自跑实例的附着兜底，二者共用 127.0.0.1:18787、互不冲突。见 ADR 0022 / 0013。",
+  "version": "0.2.0",
+  "apiVersion": "afm-extension.1",
+  "description": "统一 awam:// 资源网关（MCP + localhost HTTP，默认 18787）后端。源码随 pack 分发（src/ + requirements.txt），由共享 Python 运行时执行（PYTHONPATH=src）。现有 config-mode（providers/gateway）作为连用户自跑实例的附着兜底，二者共用 127.0.0.1:18787。见 ADR 0037 / 0022 / 0013。",
+  "extensionKind": "service",
+  "engines": { "afm": "afm-extension.1", "python": ">=3.12,<4" },
   "permissions": ["network", "spawnSidecar"],
-  "gatewayCompat": { "minVersion": "0.1.0", "maxVersion": "1.0.0" },
+  "activationEvents": ["onStartup"],
+  "main": "src/awam_resource_gateway/__main__.py",
   "contributions": {
     "sideNav": [],
     "routes": [],
     "commands": [],
     "sidecars": [{
       "id": "awam-resource-gateway",
-      "command": "awam-resource-gateway.exe",
+      "command": "src/awam_resource_gateway/__main__.py",
       "args": ["http"],
-      "workingDirRel": "sidecar",
-      "runtime": "self",
-      "portEnv": "AWAM_GATEWAY_PORT"
+      "workingDirRel": ".",
+      "runtime": { "shared": "python" },
+      "portEnv": "AWAM_GATEWAY_PORT",
+      "env": { "PYTHONPATH": "src" }
     }],
     "config": [
       {
@@ -41,5 +45,6 @@
       }
     ],
     "search": []
-  }
+  },
+  "gatewayCompat": { "minVersion": "0.1.0", "maxVersion": "1.0.0" }
 }

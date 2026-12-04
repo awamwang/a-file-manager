@@ -56,3 +56,11 @@ publish-check-report.json
 
 # 本地发布密钥（token 明文，绝不入库；模板 release-secrets.example.env 仍跟踪）
 scripts/release-secrets.env
+
+# ADR 0037 源码分发的打包中间态：pack-src 会把上游源码拷进 packs/<id>/src/，
+# 该目录是构建输入而非仓库内容（上游源码仍在各自仓库），不入库。
+packs/*/src/
+
+# Python 字节码缓存（scripts/*.py 被 import / 运行时产生）
+__pycache__/
+*.pyc

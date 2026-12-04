@@ -1,21 +1,25 @@
 {
   "id": "awam.tool-runtime",
   "name": "工具管理运行时",
-  "version": "0.1.0",
-  "apiVersion": "feature-pack.1",
-  "description": "本机工具管理网关薄客户端。后端为 AFM 集成方自构建的 awam-tool-manager 单文件产物（runtime:self，自带解释器，监听 http://127.0.0.1:18778）。managed 模式下 ensure 前由 feed 下载该产物落到 sidecar/ 并把 command 改写为产物绝对路径；产物缺失且无 feed 时拉起跑空。见 ADR 0022 与 scripts/build_pack_feed.py。",
+  "version": "0.2.0",
+  "apiVersion": "afm-extension.1",
+  "description": "本机工具管理网关薄客户端。后端为 awam-tool-manager 源码，经共享 Python 运行时执行（不再预构建 onefile），监听 http://127.0.0.1:18778。源码随 pack 分发（src/ + requirements.txt），由 AFM 共享 Python 环境拉起。见 ADR 0037 / 0022。",
+  "extensionKind": "service",
+  "engines": { "afm": "afm-extension.1", "python": ">=3.12,<4" },
   "permissions": ["network", "spawnSidecar"],
-  "gatewayCompat": { "minVersion": "0.1.0", "maxVersion": "1.0.0" },
+  "activationEvents": ["onStartup"],
+  "main": "src/server.py",
   "contributions": {
     "extensionsSections": [{ "id": "tool-runtime", "labelKey": "nav.toolRuntime", "entry": "builtin:tool-runtime", "order": 50 }],
     "commands": [{ "id": "tool-runtime.open", "labelKey": "cmd.toolRuntimeOpen", "route": "/extensions/tool-runtime" }],
     "sidecars": [{
       "id": "awam-tool-manager",
-      "command": "awam-tool-manager.exe",
+      "command": "src/server.py",
       "args": ["--transport", "http"],
-      "workingDirRel": "sidecar",
-      "runtime": "self",
+      "workingDirRel": ".",
+      "runtime": { "shared": "python" },
       "portEnv": "AWAM_HTTP_PORT"
     }]
-  }
+  },
+  "gatewayCompat": { "minVersion": "0.1.0", "maxVersion": "1.0.0" }
 }
