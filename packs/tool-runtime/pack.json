@@ -6,11 +6,34 @@
   "description": "本机工具管理网关薄客户端。后端为 awam-tool-manager 源码，经共享 Python 运行时执行（不再预构建 onefile），监听 http://127.0.0.1:18778。源码随 pack 分发（src/ + requirements.txt），由 AFM 共享 Python 环境拉起。见 ADR 0037 / 0022。",
   "extensionKind": "service",
   "engines": { "afm": "afm-extension.1", "python": ">=3.12,<4" },
-  "permissions": ["network", "spawnSidecar"],
+  "permissions": ["network", "spawnSidecar", "uiCommands"],
   "activationEvents": ["onStartup"],
   "main": "src/server.py",
   "contributions": {
-    "extensionsSections": [{ "id": "tool-runtime", "labelKey": "nav.toolRuntime", "entry": "builtin:tool-runtime", "order": 50 }],
+    "extensionsSections": [{ "id": "tool-runtime", "labelKey": "nav.toolRuntime", "entry": "webview:awam.tool-runtime/main", "order": 50 }],
+    "webviews": [{
+      "id": "main",
+      "title": "Tool Runtime",
+      "titleKey": "nav.toolRuntime",
+      "entry": "ui/index.html",
+      "place": "extensionPage",
+      "order": 50,
+      "permissions": [
+        "managed_dependency_list",
+        "managed_dependency_ensure",
+        "managed_dependency_stop",
+        "tool_runtime_gateway_status",
+        "tool_runtime_ensure_gateway",
+        "tool_runtime_list_tools",
+        "tool_runtime_list_capabilities",
+        "tool_runtime_call_capability",
+        "tool_runtime_get_config",
+        "tool_runtime_set_config",
+        "settings_get",
+        "settings_set"
+      ],
+      "events": ["managed-dependency:health-changed"]
+    }],
     "commands": [{ "id": "tool-runtime.open", "labelKey": "cmd.toolRuntimeOpen", "route": "/extensions/tool-runtime" }],
     "sidecars": [{
       "id": "awam-tool-manager",

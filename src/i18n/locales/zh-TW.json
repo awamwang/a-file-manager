@@ -246,7 +246,8 @@
     "settings": "設定",
     "health": "健康",
     "toolRuntime": "工具執行時",
-    "knowledge": "知識庫"
+    "knowledge": "知識庫",
+    "fileGateway": "檔案閘道"
   },
   "cmd": {
     "toolRuntimeOpen": "開啟工具執行時",
@@ -2190,5 +2191,18 @@
     "confirmFootNote": "更新後不會還原已開啟的分頁與目前工作群組。",
     "confirmOk": "更新並重新啟動",
     "badge": "有新版本"
+  },
+  "fileGatewayPage": {
+    "title": "檔案閘道",
+    "meta": "統一資源閘道（MCP + 本機 HTTP）——狀態、位址與設定",
+    "service": "閘道服務",
+    "start": "連線 / 啟動",
+    "startingNow": "啟動中…",
+    "started": "閘道服務已啟動",
+    "statusOnline": "閘道已連線",
+    "statusOffline": "閘道未連線",
+    "serviceUrl": "服務位址",
+    "managedHint": "由 feed 託管——該位址固定、唯讀。",
+    "configHeading": "本服務設定"
   }
 }

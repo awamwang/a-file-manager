@@ -853,6 +853,7 @@
     "settings": "Einstellungen",
     "toolRuntime": "Tool-Laufzeit",
     "knowledge": "Wissensdatenbank",
+    "fileGateway": "Datei-Gateway",
     "workGroups": "Arbeitsgruppen"
   },
   "cmd": {
@@ -2169,5 +2170,18 @@
     "confirmFootNote": "Geöffnete Tabs und die aktuelle Arbeitsgruppe werden nach dem Update nicht wiederhergestellt.",
     "confirmOk": "Aktualisieren und neu starten",
     "badge": "Neu"
+  },
+  "fileGatewayPage": {
+    "title": "Datei-Gateway",
+    "meta": "Einheitliches Ressourcen-Gateway (MCP + lokales HTTP) — Status, Adresse und Konfiguration",
+    "service": "Gateway-Dienst",
+    "start": "Verbinden / Starten",
+    "startingNow": "Wird gestartet…",
+    "started": "Gateway-Dienst gestartet",
+    "statusOnline": "Gateway verbunden",
+    "statusOffline": "Gateway nicht verbunden",
+    "serviceUrl": "Dienst-URL",
+    "managedHint": "Vom Feed verwaltet — diese Adresse ist fest und schreibgeschützt.",
+    "configHeading": "Dienstkonfiguration"
   }
 }

@@ -16,7 +16,7 @@
  * Symbols-only assertions; behavior lives in cargo (`extension_host::` 46 tests) per ADR 0025.
  */
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,6 +25,18 @@ const read = (rel) => readFileSync(join(root, rel), "utf8");
 const json = (rel) => JSON.parse(read(rel));
 
 // --- 1. shipped packs are v2 source distributions --------------------------------------------
+// 扩展页面能调的命令由后端白名单背书（清单只能声明子集），所以先从实现里取白名单。
+const webviewApi = read("src-tauri/src/extension_host/webview_api.rs");
+function whitelistBlock(name) {
+  const m = webviewApi.match(
+    new RegExp(`pub const ${name}: &\\[&str\\] = &\\[([\\s\\S]*?)\\];`),
+  );
+  assert.ok(m, `webview_api.rs must declare ${name}`);
+  return new Set([...m[1].matchAll(/"([^"]+)"/g)].map((hit) => hit[1]));
+}
+const ALLOWED_COMMANDS = whitelistBlock("ALLOWED_COMMANDS");
+const ALLOWED_EVENTS = whitelistBlock("ALLOWED_EVENTS");
+
 const PACKS = ["tool-runtime", "file-gateway", "knowledge"];
 assert.ok(PACKS.length > 0);
 for (const pack of PACKS) {
@@ -75,6 +87,46 @@ for (const pack of PACKS) {
       sidecar.command.startsWith("src/"),
       `${dir}/${sidecar.id}: sidecar command must point into the pack's src/`,
     );
+  }
+
+  // 界面必须是 pack 自带的 Webview（ADR 0037 §3），不是宿主内置组件：
+  // section 的 entry 指向 `webview:<packId>/<id>`，且该 id 真的声明在 webviews 里。
+  const sections = manifest.contributions?.extensionsSections ?? [];
+  const webviews = manifest.contributions?.webviews ?? [];
+  assert.ok(webviews.length > 0, `${dir}: must contribute at least one webview page`);
+  for (const section of sections) {
+    const m = /^webview:([^/]+)\/(.+)$/.exec(section.entry ?? "");
+    assert.ok(
+      m && m[1] === manifest.id,
+      `${dir}/${section.id}: section entry must be webview:<packId>/<webviewId> (was ${section.entry})`,
+    );
+    assert.ok(
+      webviews.some((wv) => wv.id === m[2]),
+      `${dir}/${section.id}: section points at undeclared webview '${m[2]}'`,
+    );
+  }
+  for (const wv of webviews) {
+    assert.ok(
+      typeof wv.entry === "string" && wv.entry.startsWith("ui/"),
+      `${dir}/${wv.id}: page entry must live under ui/ (built packs/<id>/ui, default at runtime)`,
+    );
+    assert.equal(
+      wv.place,
+      "extensionPage",
+      `${dir}/${wv.id}: shipped pages open as extension pages`,
+    );
+    for (const command of wv.permissions ?? []) {
+      assert.ok(
+        ALLOWED_COMMANDS.has(command),
+        `${dir}/${wv.id}: '${command}' is not in the host webview command whitelist`,
+      );
+    }
+    for (const event of wv.events ?? []) {
+      assert.ok(
+        ALLOWED_EVENTS.has(event),
+        `${dir}/${wv.id}: '${event}' is not in the host webview event whitelist`,
+      );
+    }
   }
 }
 
@@ -182,7 +234,26 @@ assert.ok(
   deps.includes(".afm-deps"),
   "deps.rs must stamp requirements sha so health retries do not rerun pip",
 );
+// 随包依赖（离线安装的主路径）：`pip install --target deps` 的产物，装完不再联网。
+assert.ok(
+  deps.includes("BUNDLED_DEPS_DIR") &&
+    deps.includes("fn has_bundled_deps") &&
+    deps.includes("fn pack_pythonpath"),
+  "deps.rs must support dependencies shipped inside the pack (fully offline install)",
+);
+assert.ok(
+  deps.includes("if let Some(pythonpath) = pack_pythonpath(pack_dir)"),
+  "bundled deps must short-circuit before any pip run — otherwise installs hit the network",
+);
 const sidecarSrc = read("src-tauri/src/tool_runtime/sidecar.rs");
+assert.ok(
+  sidecarSrc.includes("fn spawn_env") && sidecarSrc.includes("pack_pythonpath"),
+  "sidecar spawn must put the bundled deps dir on PYTHONPATH (deps are invisible otherwise)",
+);
+assert.ok(
+  read("src-tauri/src/extension_host/commands.rs").includes("spawn_with_env"),
+  "hook dispatch must pass PYTHONPATH too (script plugins share the same deps)",
+);
 assert.ok(
   sidecarSrc.includes("deps::ensure_pack_venv") &&
     sidecarSrc.includes("deps::pack_venv_python"),
@@ -228,6 +299,10 @@ assert.ok(
   "ExtensionsView must render v2 webview contributions as sections",
 );
 assert.ok(
+  extensionsView.includes("parseWebviewEntry"),
+  "a section entry of `webview:<packId>/<id>` must resolve to that pack's page",
+);
+assert.ok(
   extensionsView.includes("titleText"),
   "webview sections have no i18n key — the nav/panel title must fall back to manifest text",
 );
@@ -236,6 +311,27 @@ const webview = read("src/components/extensions/ExtensionWebview.vue");
 assert.ok(
   webview.includes("convertFileSrc") && webview.includes("sandbox="),
   "extension pages load through the asset protocol inside a sandboxed iframe",
+);
+// 页面没有 Tauri IPC：宿主必须实现桥（init / invoke / event / theme），
+// 并且**再校验一次**命令白名单——页面可以伪造任意 postMessage。
+for (const needle of [
+  '"afm:init"',
+  '"afm:invoke-result"',
+  "allowedCommands.value.includes(command)",
+  'sandbox="allow-scripts',
+  "collectFluentVars",
+]) {
+  assert.ok(webview.includes(needle), `ExtensionWebview must implement the bridge (${needle})`);
+}
+const sdk = read("src/webview/sdk.ts");
+assert.ok(
+  sdk.includes("permissions.includes(command)"),
+  "the page-side SDK must surface undeclared commands as errors, not silent failures",
+);
+assert.equal(
+  json("package.json").scripts["build:pack-ui"] !== undefined,
+  true,
+  "pack UI is built separately (vite.webview.config.ts) — the script must exist",
 );
 
 const actions = read("src/components/extensions/ExtensionActionsPanel.vue");
@@ -268,6 +364,40 @@ assert.ok(
   "the `protocol-asset` cargo feature must stay on (tauri-build hard-fails without it)",
 );
 
+// 页面源码入口（产物 `packs/<id>/ui/` 是构建结果，已 gitignore，故只钉源码与构建通道）。
+for (const pack of PACKS) {
+  assert.ok(
+    existsSync(join(root, "src/packs", pack, "webview/main.ts")),
+    `src/packs/${pack}/webview/main.ts must exist (page entry for the pack's UI)`,
+  );
+  assert.ok(
+    existsSync(join(root, "src/packs", pack, "webview/index.html")),
+    `src/packs/${pack}/webview/index.html must exist (manifest points at the built copy)`,
+  );
+}
+assert.ok(
+  existsSync(join(root, "vite.webview.config.ts")),
+  "vite.webview.config.ts must exist — pages are built separately from the host",
+);
+assert.ok(
+  read(".gitignore").includes("packs/*/ui/"),
+  "packs/<id>/ui/ is a build artifact — it must stay out of git",
+);
+
+// 产物是 gitignore 的，打包前没跑 build:pack-ui 就会发出一个没有页面的 zip。
+// 打包脚本必须自己挡这一手，而不是靠人记得。
+const packager = read("scripts/package-feature-packs.mjs");
+for (const needle of ["assertWebviewAssets", "build:pack-ui", "contributions?.webviews"]) {
+  assert.ok(
+    packager.includes(needle),
+    `scripts/package-feature-packs.mjs must refuse packs whose webview assets are missing (${needle})`,
+  );
+}
+assert.ok(
+  /assertWebviewAssets\(p, dryRun\)/.test(packager),
+  "the packager must run the webview-asset check for every pack, dry-run included",
+);
+
 // --- 6. six-locale strings -------------------------------------------------------------------
 const LOCALES = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
 const REQUIRED_KEYS = [
@@ -280,11 +410,36 @@ const REQUIRED_KEYS = [
   "webviewUnavailable",
 ];
 for (const locale of LOCALES) {
-  const extensions = json(`src/i18n/locales/${locale}.json`).extensions ?? {};
+  const doc = json(`src/i18n/locales/${locale}.json`);
+  const extensions = doc.extensions ?? {};
   for (const key of REQUIRED_KEYS) {
     assert.ok(
       typeof extensions[key] === "string" && extensions[key].length > 0,
       `locale ${locale} is missing extensions.${key}`,
+    );
+  }
+  // 文件网关页面（三扩展里唯一新建的页面）——缺键会让标题直接显示 key。
+  assert.ok(
+    typeof doc.nav?.fileGateway === "string" && doc.nav.fileGateway.length > 0,
+    `locale ${locale} is missing nav.fileGateway`,
+  );
+  const page = doc.fileGatewayPage ?? {};
+  for (const key of [
+    "title",
+    "meta",
+    "service",
+    "start",
+    "startingNow",
+    "started",
+    "statusOnline",
+    "statusOffline",
+    "serviceUrl",
+    "managedHint",
+    "configHeading",
+  ]) {
+    assert.ok(
+      typeof page[key] === "string" && page[key].length > 0,
+      `locale ${locale} is missing fileGatewayPage.${key}`,
     );
   }
 }

@@ -246,7 +246,8 @@
     "settings": "Settings",
     "health": "Health",
     "toolRuntime": "Tool Runtime",
-    "knowledge": "Knowledge"
+    "knowledge": "Knowledge",
+    "fileGateway": "File gateway"
   },
   "cmd": {
     "toolRuntimeOpen": "Open Tool Runtime",
@@ -2169,5 +2170,18 @@
     "confirmFootNote": "Open tabs and the current work group are not restored after the update.",
     "confirmOk": "Update and restart",
     "badge": "New"
+  },
+  "fileGatewayPage": {
+    "title": "File gateway",
+    "meta": "Unified resource gateway (MCP + local HTTP) — status, address and configuration",
+    "service": "Gateway service",
+    "start": "Connect / start",
+    "startingNow": "Starting…",
+    "started": "Gateway service started",
+    "statusOnline": "Gateway connected",
+    "statusOffline": "Gateway not connected",
+    "serviceUrl": "Service URL",
+    "managedHint": "Managed by the feed — this address is fixed and read-only.",
+    "configHeading": "Service configuration"
   }
 }

@@ -246,7 +246,8 @@
     "settings": "设置",
     "health": "健康",
     "toolRuntime": "工具运行时",
-    "knowledge": "知识库"
+    "knowledge": "知识库",
+    "fileGateway": "文件网关"
   },
   "cmd": {
     "toolRuntimeOpen": "打开工具运行时",
@@ -2169,5 +2170,18 @@
     "confirmFootNote": "更新后不会恢复已打开的标签页与当前工作组。",
     "confirmOk": "更新并重启",
     "badge": "有新版本"
+  },
+  "fileGatewayPage": {
+    "title": "文件网关",
+    "meta": "统一资源网关（MCP + 本地 HTTP）——状态、地址与配置",
+    "service": "网关服务",
+    "start": "连接 / 启动",
+    "startingNow": "启动中…",
+    "started": "网关服务已启动",
+    "statusOnline": "网关已连接",
+    "statusOffline": "网关未连接",
+    "serviceUrl": "服务地址",
+    "managedHint": "由 feed 托管——该地址固定、只读。",
+    "configHeading": "本服务配置"
   }
 }

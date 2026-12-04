@@ -853,6 +853,7 @@
     "settings": "Paramètres",
     "toolRuntime": "Runtime d’outils",
     "knowledge": "Base de connaissances",
+    "fileGateway": "Passerelle de fichiers",
     "workGroups": "Groupes de travail"
   },
   "cmd": {
@@ -2169,5 +2170,18 @@
     "confirmFootNote": "Les onglets ouverts et le groupe de travail courant ne sont pas restaurés après la mise à jour.",
     "confirmOk": "Mettre à jour et redémarrer",
     "badge": "Nouveau"
+  },
+  "fileGatewayPage": {
+    "title": "Passerelle de fichiers",
+    "meta": "Passerelle de ressources unifiée (MCP + HTTP local) — état, adresse et configuration",
+    "service": "Service de passerelle",
+    "start": "Connecter / démarrer",
+    "startingNow": "Démarrage…",
+    "started": "Service de passerelle démarré",
+    "statusOnline": "Passerelle connectée",
+    "statusOffline": "Passerelle non connectée",
+    "serviceUrl": "URL du service",
+    "managedHint": "Géré par le feed — cette adresse est fixe et en lecture seule.",
+    "configHeading": "Configuration du service"
   }
 }

@@ -70,14 +70,40 @@ function webviewSectionId(wv: FeaturePackWebviewContribution): string {
   return `wv--${wv.packId ?? ""}--${wv.id}`;
 }
 
+/** `extensionsSections[].entry` 的 v2 写法：`webview:<packId>/<webviewId>`。 */
+const WEBVIEW_ENTRY_PREFIX = "webview:";
+
+function parseWebviewEntry(
+  entry: string,
+): { packId: string; webviewId: string } | null {
+  if (!entry.startsWith(WEBVIEW_ENTRY_PREFIX)) return null;
+  const rest = entry.slice(WEBVIEW_ENTRY_PREFIX.length);
+  const slash = rest.indexOf("/");
+  if (slash <= 0 || slash === rest.length - 1) return null;
+  return { packId: rest.slice(0, slash), webviewId: rest.slice(slash + 1) };
+}
+
+function findWebview(packId: string, webviewId: string): FeaturePackWebviewContribution | null {
+  return (
+    getWebviewExtras().find((wv) => wv.packId === packId && wv.id === webviewId) ?? null
+  );
+}
+
+/** 已被某个 section 引用的 webview（不再单独出一条导航）。 */
+const sectionWebviewEntries = computed(
+  () => new Set(packSections.value.map((ps) => ps.entry)),
+);
+
 const webviewSections = computed<SectionDef[]>(() =>
-  getWebviewExtras().map((wv) => ({
-    id: webviewSectionId(wv),
-    labelKey: wv.titleKey ?? "",
-    titleText: wv.titleKey ? undefined : wv.title,
-    icon: "library" as FluentGlyphId,
-    static: false,
-  })),
+  getWebviewExtras()
+    .filter((wv) => !sectionWebviewEntries.value.has(`${WEBVIEW_ENTRY_PREFIX}${wv.packId}/${wv.id}`))
+    .map((wv) => ({
+      id: webviewSectionId(wv),
+      labelKey: wv.titleKey ?? "",
+      titleText: wv.titleKey ? undefined : wv.title,
+      icon: "library" as FluentGlyphId,
+      static: false,
+    })),
 );
 
 /** pack 落盘目录，供 Webview 拼 asset URL。 */
@@ -115,11 +141,16 @@ const activePackSection = computed(() =>
   packSections.value.find((ps) => ps.id === activeSection.value) ?? null,
 );
 
-/** 当前激活 section 是否为 Webview 页面。 */
-const activeWebview = computed(
-  () =>
-    getWebviewExtras().find((wv) => webviewSectionId(wv) === activeSection.value) ?? null,
-);
+/** 当前激活 section 是否为 Webview 页面（独立 webview 分区，或 section 的 entry 指向 webview）。 */
+const activeWebview = computed<FeaturePackWebviewContribution | null>(() => {
+  const direct = getWebviewExtras().find(
+    (wv) => webviewSectionId(wv) === activeSection.value,
+  );
+  if (direct) return direct;
+  const section = activePackSection.value;
+  const ref = section ? parseWebviewEntry(section.entry) : null;
+  return ref ? findWebview(ref.packId, ref.webviewId) : null;
+});
 
 /** 缓存已解析的 Pack section 组件。 */
 const resolvedComponents = shallowRef<Record<string, Component>>({});
@@ -248,9 +279,12 @@ watch(() => route.path, syncFromRoute);
         <ExtensionWebview
           v-else-if="activeWebview"
           :pack-id="activeWebview.packId ?? ''"
+          :webview-id="activeWebview.id"
           :entry="activeWebview.entry"
           :install-path="packInstallPaths[activeWebview.packId ?? ''] ?? ''"
           :title="activeWebview.title"
+          :permissions="activeWebview.permissions"
+          :events="activeWebview.events"
         />
         <!-- Pack-contributed dynamic section -->
         <component

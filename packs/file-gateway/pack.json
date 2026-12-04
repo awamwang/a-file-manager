@@ -6,13 +6,29 @@
   "description": "统一 awam:// 资源网关（MCP + localhost HTTP，默认 18787）后端。源码随 pack 分发（src/ + requirements.txt），由共享 Python 运行时执行（PYTHONPATH=src）。现有 config-mode（providers/gateway）作为连用户自跑实例的附着兜底，二者共用 127.0.0.1:18787。见 ADR 0037 / 0022 / 0013。",
   "extensionKind": "service",
   "engines": { "afm": "afm-extension.1", "python": ">=3.12,<4" },
-  "permissions": ["network", "spawnSidecar"],
+  "permissions": ["network", "spawnSidecar", "uiCommands"],
   "activationEvents": ["onStartup"],
   "main": "src/awam_resource_gateway/__main__.py",
   "contributions": {
     "sideNav": [],
     "routes": [],
     "commands": [],
+    "extensionsSections": [{ "id": "file-gateway", "labelKey": "nav.fileGateway", "entry": "webview:awam.file-gateway/main", "order": 60 }],
+    "webviews": [{
+      "id": "main",
+      "title": "File Gateway",
+      "titleKey": "nav.fileGateway",
+      "entry": "ui/index.html",
+      "place": "extensionPage",
+      "order": 60,
+      "permissions": [
+        "managed_dependency_list",
+        "managed_dependency_ensure",
+        "settings_get",
+        "settings_set"
+      ],
+      "events": ["managed-dependency:health-changed"]
+    }],
     "sidecars": [{
       "id": "awam-resource-gateway",
       "command": "src/awam_resource_gateway/__main__.py",

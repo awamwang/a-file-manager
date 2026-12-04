@@ -67,6 +67,10 @@ export type FeaturePackWebviewContribution = {
   entry: string;
   place: "extensionPage" | "settingsPage";
   order: number;
+  /** 该页面允许调用的宿主命令（后端按白名单校验过）。缺省 = 只能静态展示。 */
+  permissions?: string[];
+  /** 该页面允许订阅的宿主事件。 */
+  events?: string[];
   /** 聚合时由宿主写入来源 Pack id。 */
   packId?: string | null;
 };

@@ -41,6 +41,31 @@ function zipPackDir(absPackDir, outZip) {
 }
 
 /**
+ * 声明了 `contributions.webviews` 的 pack 必须带上构建好的 `ui/`。
+ *
+ * `packs/<id>/ui/` 是 vite 构建产物（不入库，见 .gitignore），最容易在打包前漏掉；
+ * 漏了 zip 里没有页面，装上之后分区点开是空白。宁可打包失败也不要发一个半成品。
+ *
+ * @param {{ manifest: { id?: string }, absPath: string }} pack
+ * @param {boolean} dryRun
+ */
+function assertWebviewAssets(pack, dryRun) {
+  const webviews = pack.manifest?.contributions?.webviews;
+  if (!Array.isArray(webviews) || webviews.length === 0) return;
+  const missing = webviews
+    .map((wv) => String(wv?.entry ?? ""))
+    .filter((entry) => entry.startsWith("ui/"))
+    .filter((entry) => !existsSync(join(pack.absPath, entry)));
+  if (missing.length === 0) return;
+  const detail = `Feature Pack ${pack.manifest.id ?? pack.absPath} 声明了 webviews，但缺少页面产物: ${missing.join(", ")}。先跑 \`npm run build:pack-ui\` 再打包。`;
+  if (dryRun) {
+    console.warn(`警告: ${detail}`);
+    return;
+  }
+  throw new Error(detail);
+}
+
+/**
  * @param {{ version?: string, dryRun?: boolean }} [opts]
  * @returns {{ file: string, packId: string, packVersion: string }[]}
  */
@@ -68,6 +93,7 @@ export function packageFeaturePacks(opts = {}) {
     console.log(
       `${dryRun ? "[dry-run] " : ""}Feature Pack ${p.manifest.id}@${p.manifest.version} → ${file}`,
     );
+    assertWebviewAssets(p, dryRun);
     if (!dryRun) {
       zipPackDir(p.absPath, outZip);
     }

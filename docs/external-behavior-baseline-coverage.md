@@ -116,12 +116,12 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | Behavior | Layers | Gate / test | Notes |
 | --- | --- | --- | --- |
 | 清单世代判别与不兼容迁移：`feature-pack.1` 的包安装后落 `Disabled` + `legacy-manifest:` 标记，启用被拒并引导重装（不做自动改写） | STATIC · CARGO | `check-extension-host-v2.mjs`（三自带包 + `_template` 的 apiVersion/extensionKind/main/engines 针、`read_manifest_any` / `detect_generation` / `LEGACY_MANIFEST_MARKER` / `normalize_manifest` 符号针、`pack-src` 打包通道 + `packs/*/src/` 忽略针）；`types_v2` 5 cargo tests（round-trip、detect 三代、script 必须 main、uiOnly 可省、空 webview entry 拒绝）；`pack_fs` `read_manifest_any_detects_{current_v2,legacy_v1}` / `shipped_service_packs_parse_as_current_v2`；`host` `legacy_manifest_is_marked_and_cannot_enable` | 静默失败模式：清单世代写错时安装仍成功、扩展只是永远起不来。三自带扩展与模板由同一条断言钉在 `afm-extension.1` |
-| 扩展 Webview 页面注入（只有「扩展自己的页面」+「扩展设置页」两个位置） | STATIC | `check-extension-host-v2.mjs`（`getWebviewExtras`、`ExtensionsView` 渲染 `<ExtensionWebview>`、webview 无 i18n key 时 `titleText` 回退、`convertFileSrc` + `sandbox=`、`assetProtocol.enable` + scope 限定 `feature-packs`、cargo `protocol-asset` feature、`ExtensionsView` 分区 id 前缀） | 两个静默失败点：`assetProtocol` 关掉 → 页面全白无报错；Cargo 少 `protocol-asset` → `tauri-build` 直接 panic（`does not match the allowlist`）。scope 只开 `$APPDATA/feature-packs/**`，不外扩 |
+| 扩展 Webview 页面注入与 `afm` 桥（只有「扩展自己的页面」+「扩展设置页」两个位置） | STATIC | `check-extension-host-v2.mjs`（三包 section 必须是 `webview:<packId>/main` 且 id 真的声明在 `webviews`、`entry` 在 `ui/` 下、清单 permissions/events ⊆ `webview_api.rs` 白名单；`ExtensionsView.parseWebviewEntry`、`ExtensionWebview` 的 `afm:init` / `afm:invoke-result` / 二次校验 / `sandbox="allow-scripts` / `collectFluentVars`、SDK 的 `permissions.includes(command)`、`build:pack-ui` 脚本与 `vite.webview.config.ts`、三包 `webview/{main.ts,index.html}` 源码、`packs/*/ui/` gitignore、`assetProtocol.enable` + scope 限定 `feature-packs`、cargo `protocol-asset` feature）；cargo `types_v2` 拒未知命令/事件 / 接受白名单项；`host::shipped_packs_install_and_wire_the_whole_chain` 断言三包 webview 分区与 `ui/` 入口 | 静默失败点：`assetProtocol` 关掉 → 页面全白无报错；页面 `invoke` 未声明命令 → 只在该页控制台报错；section 指向不存在的 webview id → 分区点了没内容。宿主侧对每次 `afm:invoke` **按清单再校验**，页面伪造 postMessage 也拦得住 |
 | 钩子调用链：界面按钮 → `extension_host_invoke_hook` → 插件进程 `activate`/`invokeHook`/`deactivate`（JSON-RPC over NDJSON），返回值直接展示 | STATIC · CARGO | `check-extension-host-v2.mjs`（单一 invoke 站点 `contributions.ts`、`getHookExtras`、动作面板在「已安装」与「服务配置」两处接线、ui-only / service 显式拒绝文案、`Drop for PluginSession` 针）；cargo `invoke_hook_runs_plugin_and_returns_result`（真 Python 往返）、`invoke_hook_rejects_ui_only_extension`、`invoke_hook_rejects_service_extension`、`runtime::plugin_session_round_trip_with_python` | 「按钮真的调到了扩展自己的代码」用返回值可肉眼验证；`service` 档被显式拒绝——它的 `main` 是常驻 HTTP 服务，按 stdio RPC 拉起会读不到响应而挂住 |
 | 运行时版本适配：按 `engines.python` 反向要求宿主提供解释器 | CARGO | `engines.rs` 8 tests（`>=3.12,<4` 范围解析、裸 major、满足/不满足、`decide` 三分支、探测缺失） | 平台 Python 优先；不满足时报错并说明需要共享运行时——**自装 provisioning 未接线**，见下方 Known gaps |
-| 三个自带扩展在新模型下的完整装配链：安装 → 归一化（含权限）→ 启用 → 贡献聚合 → sidecar 解析 | CARGO | `host::shipped_packs_install_and_wire_the_whole_chain`（真包：id/version/name、`ExtensionKind::Service`、`main` 指 `src/`、`engines.python`、`onStartup`、enable 成功、sidecar `runtime.shared=python` + `portEnv` 保留、config 条数、`gatewayCompat` 未丢、`builtin:` 分区可寻址）；`pack_fs::shipped_service_packs_parse_as_current_v2`；`tool_runtime::sidecar::resolve_spawn_command_shared_python_prepends_script_entry` | 夹具全绿但真包走不通时，用户看到的是「装上了、服务起不来」。这里把三包当**真值样本**钉住；`self` 档（旧 onefile）与 `shared` 档的 argv 组合都在同一条测试里对照 |
+| 三个自带扩展在新模型下的完整装配链：安装 → 归一化（含权限）→ 启用 → 贡献聚合 → webview 分区 → sidecar 解析 | CARGO | `host::shipped_packs_install_and_wire_the_whole_chain`（真包：id/version/name、`ExtensionKind::Service`、`main` 指 `src/`、`engines.python`、`onStartup`、enable 成功、sidecar `runtime.shared=python` + `portEnv` 保留、config 条数、`gatewayCompat` 未丢、**三包 section entry = `webview:<packId>/main` 且 webview 入口在 `ui/`**）；`pack_fs::shipped_service_packs_parse_as_current_v2`；`tool_runtime::sidecar::resolve_spawn_command_shared_python_prepends_script_entry` | 夹具全绿但真包走不通时，用户看到的是「装上了、服务起不来」。这里把三包当**真值样本**钉住；`self` 档（旧 onefile）与 `shared` 档的 argv 组合都在同一条测试里对照 |
 | 源码包在托管通道下的拉起路径：包内相对入口按包根解析，`shared` 档不再走产物下载 | CARGO | `managed_dependency::commands` `offline_fallback_resolves_pack_relative_script_entry`、`offline_fallback_keeps_legacy_bare_exe_lookup`、`prepare_contrib_skips_artifact_download_for_shared_runtime` | 两处静默失败：① 旧兜底只取 `file_name` → `src/awam_resource_gateway/__main__.py` 被压成 `<pack>/__main__.py`，找不到就跳过 spawn；② feed 残留旧 exe entry 时会把 command 改成 exe 路径，shared 档再前置解释器 → `python xxx.exe` |
-| 每扩展独立依赖环境：`<pack>/.venv` 建环境 + `pip install -r`，按 requirements 摘要 + 解释器去重，失败写 err stamp 不重跑 pip | CARGO · STATIC | `extension_host::deps` 6 tests（无 requirements 不动手、首建 venv + pip + stamp、同摘要复用、requirements 变更重装、`.lock` 回退、失败缓存）；`tool_runtime::sidecar::resolve_spawn_command_shared_python_prepends_script_entry`（venv 在则 argv0 = venv python，否则平台解释器）；`check-extension-host-v2.mjs` 钉 `ensure_pack_venv` 在 spawn 路径上、`pack_venv_python` 被优先取用 | 静默失败模式：venv 建了但 spawn 仍用平台解释器 → 装好的依赖等于没用（用户看到「装了依赖还是 ImportError」）。stamp 里带解释器路径，换解释器会自动重建 |
+| 扩展依赖：**随包分发优先**（`<pack>/deps` 由 `pack-deps` 的 `pip install --target` 生成，`PYTHONPATH` 注入，目录存在即在任何 pip 之前短路），本机 venv 兜底（`<pack>/.venv`，按 requirements 摘要 + 解释器去重，失败写 err stamp 不重跑 pip） | CARGO · STATIC | `extension_host::deps` 8 tests（无 requirements 不动手、首建 venv + pip + stamp、同摘要复用、requirements 变更重装、`.lock` 回退、失败缓存、**随包 deps 零命令短路**、空 deps 目录不算就绪）；`tool_runtime::sidecar::spawn_env_appends_bundled_deps_after_declared_pythonpath` / `spawn_env_skips_bundled_deps_for_self_runtime_and_missing_deps`；`check-extension-host-v2.mjs` 钉 `BUNDLED_DEPS_DIR` / `has_bundled_deps` / `pack_pythonpath`、`spawn_env` 在 spawn 路径上、钩子走 `spawn_with_env` | 静默失败模式：`deps` 没加进 `PYTHONPATH` → 装好的依赖等于没用（用户看到「依赖都在包里还是 ImportError」）。合并顺序是「清单声明在前、deps 在后」，避免依赖里的同名模块遮蔽扩展源码 |
 
 ## Download / install chain
 
@@ -230,15 +230,16 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 - **extension host v2: 共享运行时自装（`ProvisionShared`）** — `engines::decide` 已能判定「平台不满足」，
   但 `resolve_python` 在该分支只报错；provisioning（下载/校验/固定版本 Python）尚未接线，故没有可执行
   基线，只有 `decide` 的纯判定被 cargo 覆盖。
-- **extension host v2: Webview `postMessage` 协议** — 沙箱 iframe 与宿主的双向消息格式尚未定稿
-  （ADR 0037 Open questions），当前页面只能静态展示 + 依赖钩子按钮驱动，故无协议级门禁。
-- **extension host v2: 依赖安装的失败可见性** — venv 建/装失败会带 stderr 尾部返回，但 sidecar 的
-  stdout/stderr 仍是 `Stdio::null()`，只有托管 record 的 `lastError` 能看到原因；「失败原因在界面上
-  完整暴露」需要独立的启动日志通道（未接线），故只钉了 deps 层与 spawn 路径，没有 UI 级基线。
-- **extension host v2: 三扩展的 UI 仍是 `builtin:` 内置组件** — `ToolRuntimeView.vue` /
-  `KnowledgeView.vue` 随 AFM 编译，装包只让贡献项可寻址；Webview 注入能力已就绪但不被这三个包使用，
-  故没有「插件自带页面」的端到端基线（只有 `uiOnly` 夹具与静态资产管线门禁）。
-
+- **extension host v2: 依赖安装的失败可见性** — 随包 `deps/` 不需要安装，但兜底 venv 建/装失败时，
+  错误只出现在 spawn 返回值与托管 record 的 `lastError` 里：sidecar 的 stdout/stderr 仍是
+  `Stdio::null()`。「失败原因在界面上完整暴露」需要独立的启动日志通道（未接线），故只钉了 deps 层
+  与 spawn 路径，没有 UI 级基线。
+- **extension host v2: Webview CSP** — 页面已有沙箱 iframe（opaque origin）与 asset scope 限制，
+  但尚未注入 `Content-Security-Policy` 限制页面内的外链 `script` / `img` / `connect`；协议层
+  （`afm:init` / `invoke` / `event`）已有 STATIC 门禁，CSP 本身没有可执行基线。
+- **extension host v2: 页面里的 `--fluent-*` 变量覆盖面** — 宿主从同源样式表的规则里收集变量名，
+  跨源样式表（若有）会被跳过；变量的**取值**由 `getComputedStyle` 解析，故深浅色都正确，但若某个
+  变量只定义在未加载的样式表里，页面会退回 HTML 里写的兜底值。
 - **paste `transferEntries` self/conflict branch** — reactivity/invoke-fused; only grep. Backend
   copy/move/conflict covered by cargo. A FE unit would need a mock-invoke harness (ADR 0025 says don't).
 - **undo restore loopback** — Windows `recycle.rs DoIt`, no temp-exec cargo test (heavy).

@@ -71,6 +71,13 @@ pub struct WebviewContribution {
     pub place: WebviewPlace,
     #[serde(default)]
     pub order: i32,
+    /// 该页面允许调用的宿主命令（必须是 `webview_api::ALLOWED_COMMANDS` 的子集）。
+    /// 空数组 = 纯静态页面，一个命令都调不了。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub permissions: Vec<String>,
+    /// 该页面希望订阅的宿主事件（必须是 `webview_api::ALLOWED_EVENTS` 的子集）。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<String>,
     /// 聚合时由宿主写入来源 packId（清单内声明无效），前端按它区分页面归属。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pack_id: Option<String>,
@@ -197,6 +204,23 @@ impl AfmExtensionManifest {
                     self.id, webview.id
                 ));
             }
+            // 权限必须在宿主白名单内：装的时候拒绝，好过跑起来才发现被拦。
+            for command in &webview.permissions {
+                if !super::webview_api::command_allowed(command) {
+                    return Err(format!(
+                        "extension '{}' webview '{}' requests unknown host command '{}'",
+                        self.id, webview.id, command
+                    ));
+                }
+            }
+            for event in &webview.events {
+                if !super::webview_api::event_allowed(event) {
+                    return Err(format!(
+                        "extension '{}' webview '{}' subscribes to unknown host event '{}'",
+                        self.id, webview.id, event
+                    ));
+                }
+            }
         }
         // 钩子事件名与处理函数名不得为空。
         for hook in &self.contributions.hooks {
@@ -308,5 +332,36 @@ mod tests {
             serde_json::from_str(sample_manifest_json()).unwrap();
         parsed.contributions.webviews[0].entry = "  ".to_string();
         assert!(parsed.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_webview_command_outside_host_whitelist() {
+        // 装的时候拒绝，好过跑起来才发现页面调不动（错误只在浏览器控制台）。
+        let mut parsed: AfmExtensionManifest =
+            serde_json::from_str(sample_manifest_json()).unwrap();
+        parsed.contributions.webviews[0].permissions =
+            vec!["extension_host_uninstall_pack".to_string()];
+        let err = parsed.validate().unwrap_err();
+        assert!(err.contains("unknown host command"), "{err}");
+    }
+
+    #[test]
+    fn rejects_webview_event_outside_host_whitelist() {
+        let mut parsed: AfmExtensionManifest =
+            serde_json::from_str(sample_manifest_json()).unwrap();
+        parsed.contributions.webviews[0].events = vec!["afm:whatever".to_string()];
+        let err = parsed.validate().unwrap_err();
+        assert!(err.contains("unknown host event"), "{err}");
+    }
+
+    #[test]
+    fn accepts_whitelisted_webview_permissions_and_events() {
+        let mut parsed: AfmExtensionManifest =
+            serde_json::from_str(sample_manifest_json()).unwrap();
+        parsed.contributions.webviews[0].permissions =
+            vec!["managed_dependency_list".to_string(), "settings_set".to_string()];
+        parsed.contributions.webviews[0].events =
+            vec!["managed-dependency:health-changed".to_string()];
+        parsed.validate().unwrap();
     }
 }

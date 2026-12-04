@@ -101,20 +101,37 @@ ADR 0037 允许的插入位置只有两处：**扩展自己的页面**与**扩�
 ```json
 "webviews": [
   {
-    "id": "status",
-    "title": "网关状态",
-    "entry": "webview/status.html",
+    "id": "main",
+    "title": "Gateway",
+    "titleKey": "nav.fileGateway",
+    "entry": "ui/index.html",
     "place": "extensionPage",
-    "order": 10
+    "order": 10,
+    "permissions": ["managed_dependency_list", "settings_set"],
+    "events": ["managed-dependency:health-changed"]
   }
 ]
 ```
 
-- `entry` 为包内 HTML，经 Tauri asset 协议加载到**沙箱 iframe**（`sandbox="allow-scripts allow-forms"`，
-  `assetProtocol.scope` 限定在已安装 pack 目录）；
-- `titleKey` 优先于 `title`；都没有时前端回退到 `id`；
+- `entry` 指向**构建产物**：`npm run build:pack-ui` 把 `src/packs/<id>/webview/main.ts` 打成
+  `packs/<id>/ui/assets/main.js`（IIFE，单文件）+ `style.css`，并把页面 HTML 拷到
+  `packs/<id>/ui/index.html`。`packs/<id>/ui/` 是构建产物（已 gitignore），打包时随 zip 分发；
+  `npm run package:feature-packs` 发现「声明了 webviews 却没有产物」会**直接报错**，避免发出
+  一个点开是空白的包（CI 里记得先 `npm run build:pack-ui`）。
+- 页面经 Tauri asset 协议加载到**沙箱 iframe**（`sandbox="allow-scripts allow-forms"`，
+  `assetProtocol.scope` 限定在已安装 pack 目录）。
+- 页面**没有 Tauri IPC**：宿主在 `afm:init` 里下发语言词典、`--fluent-*` 变量、配置声明、
+  选中项与允许的命令/事件；页面通过 `afm.invoke(...)` / `afm.events.on(...)` /
+  `afm.toast(...)` / `afm.confirm(...)` 与宿主往返（协议见 `src/webview/protocol.ts`）。
+- 高度默认由宿主跟随窗口给（页面自己滚动即可）；页面高度完全由内容决定时，用
+  `afm.resize(height)` 上报，宿主就不再改它。
+- `permissions` / `events` 必须是宿主白名单（`src-tauri/src/extension_host/webview_api.rs`）的
+  子集，否则**安装即被拒**；调用时宿主还会按清单**再校验一次**（页面可以伪造 postMessage）。
+- `titleKey` 优先于 `title`；都没有时前端回退到 `id`。
 - `place: "settingsPage"` 的页面挂在扩展设置页；声明 `webviews` 必须申请 `uiCommands`
   （或更明确的 `ui.webview`）权限，否则安装被拒。
+- 分区入口写成 `extensionsSections[].entry = "webview:<packId>/<webviewId>"`。只有 `builtin:`
+  前缀才走 AFM 内置组件（历史能力，新扩展不应再用）。
 
 ## `contributions.hooks`
 
@@ -155,24 +172,47 @@ ADR 0037 允许的插入位置只有两处：**扩展自己的页面**与**扩�
 - 扩展页「已安装」列表会把声明的 `hooks` 渲染成动作按钮（禁用态扩展不可点），
   「服务配置」页在同一张配置卡片下方给出同一组按钮——**点一下就能看到扩展自己代码的返回值**。
 
-## 运行时依赖（每扩展独立 venv）
+## 运行时依赖（随包分发优先，本机 venv 兜底）
 
-源码分发之后，`python src/server.py` 用的是**共享解释器**，包里声明的第三方依赖不在 zip 里。
-ADR 0037 的落点是**每个扩展一个 venv**：
+源码分发之后 `python src/server.py` 用的是共享解释器，第三方依赖必须由扩展自己带。
+ADR 0037 定的是**两条路，随包优先**：
 
-- **位置**：`<pack>/.venv`（扩展安装目录内）。放在这里是因为升级会整体替换 pack 目录，
-  环境跟着重建，不会留下指向旧版本源码的孤儿 venv；代价是升级后首次启动要重装依赖。
-- **触发**：`service` 档 sidecar 拉起前（`spawn_sidecar_process`）与 `script` 档钩子
-  解析解释器时。没有 `requirements.txt` / `requirements.lock` 的包直接跳过，用共享解释器。
+### 1. 随包分发（发布包的主路径，安装后零网络）
+
+打包时把依赖装进 pack 目录：
+
+```bash
+python scripts/build_pack_feed.py pack-deps --pack-dir packs/tool-runtime
+# 或与源码打包一起：pack-src ... --with-deps
+```
+
+- 产物是 `<pack>/deps/`（`pip install --target`），**不是 venv**：venv 的 `pyvenv.cfg` 与
+  `Scripts/*.exe` 会写死构建机绝对路径，挪到别的目录/机器就失效；`--target` 的
+  site-packages 目录天然可重定位。
+- 运行时 `spawn_sidecar_process` 把 `<pack>/deps` 追加进 `PYTHONPATH`（扩展自己的 `src` 在前，
+  依赖在后，避免同名模块遮蔽源码）；`script` 档钩子走同一份依赖（`spawn_with_env`）。
+- `pack-deps` 会删掉 `--target` 生成的 `bin/`、`Scripts/`（shebang 指向构建机解释器，AFM
+  一律用 `python <entry>` 启动）与 `__pycache__`。
+- 交叉打包用 `--platform win_amd64 --python-version 3.12`（只认 wheel）。
+- 目录存在即视为就绪：`deps.rs` 在**任何 pip 调用之前**短路返回，安装后不会联网。
+
+### 2. 本机现装（没有 `deps/` 时的兜底）
+
+- **位置**：`<pack>/.venv`（扩展安装目录内）。升级会整体替换 pack 目录，环境跟着重建，
+  不会留下指向旧版本源码的孤儿 venv；代价是升级后首次启动要重装依赖。
+- **触发**：`service` 档 sidecar 拉起前与 `script` 档钩子解析解释器时。没有
+  `requirements.txt` / `requirements.lock` 的包直接跳过，用共享解释器。
 - **依赖声明**：`build_pack_feed.py pack_src` 会把 `requirements.txt` / `requirements.lock` /
   `pyproject.toml` / `uv.lock` 一起拷进 zip；只有前两种会被 `pip install -r` 消费
   （`pyproject.toml` 需要 `pip install .`，语义不同，本期不处理）。
 - **幂等**：`<pack>/.afm-deps` 记录 `ok|<requirements sha>|<interpreter>`；命中且 venv 解释器
   在就不再跑 pip。改了 requirements → 摘要变 → 自动重装。
 - **失败不静默降级**：pip 失败会返回带 stderr 尾部的错误，并把 `err|<sha>|<interpreter>`
-  写进 stamp——健康轮询每 20s 重试，但不会每次都重跑几分钟的 pip。修好依赖或删掉
-  requirements 文件后才会重新尝试。
-- `service` 进程的 stdout/stderr 仍是 `Stdio::null()`：venv 装失败的错误只出现在
+  写进 stamp——健康轮询每 20s 重试，但不会每次都重跑几分钟的 pip。
+
+### 其它
+
+- `service` 进程的 stdout/stderr 仍是 `Stdio::null()`：依赖装失败的错误只出现在
   `spawn_sidecar_process` 的返回值里（托管状态会带 `lastError`），直接 `python src/xxx.py`
   复现最快。
 - 托管通道（`managed_dependency`）里 `entries` 是「下载一个产物文件」的旧语义。源码分发的

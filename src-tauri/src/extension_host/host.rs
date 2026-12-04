@@ -1168,14 +1168,31 @@ mod tests {
             );
         }
 
-        // 三个包都启用后，扩展分区贡献仍指向内置组件（本分支未改为 webview 提供）。
-        assert!(
-            host.list_contributions()
-                .unwrap()
-                .extensions_sections
-                .iter()
-                .any(|s| s.entry == "builtin:tool-runtime"),
-            "tool-runtime section must stay addressable via builtin entry"
-        );
+        // 三个包都启用后，扩展分区必须指向各自的自带 Webview 页面（ADR 0037 §3），
+        // 且入口真的声明在 webviews 里——否则界面上会出现一个打不开的分区。
+        let aggregated = host.list_contributions().unwrap();
+        for (pack_id, webview_id) in [
+            ("awam.tool-runtime", "main"),
+            ("awam.knowledge", "main"),
+            ("awam.file-gateway", "main"),
+        ] {
+            let entry = format!("webview:{pack_id}/{webview_id}");
+            assert!(
+                aggregated
+                    .extensions_sections
+                    .iter()
+                    .any(|s| s.entry == entry),
+                "{pack_id}: section must point at its bundled webview"
+            );
+            assert!(
+                aggregated
+                    .webviews
+                    .iter()
+                    .any(|w| w.pack_id.as_deref() == Some(pack_id)
+                        && w.id == webview_id
+                        && w.entry.starts_with("ui/")),
+                "{pack_id}: webview entry must be declared under ui/"
+            );
+        }
     }
 }

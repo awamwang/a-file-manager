@@ -12,5 +12,6 @@ mod permissions;
 pub mod runtime;
 pub mod types;
 pub mod types_v2;
+pub mod webview_api;
 
 pub use commands::*;

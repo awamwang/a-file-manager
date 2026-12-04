@@ -853,6 +853,7 @@
     "settings": "設定",
     "toolRuntime": "ツールランタイム",
     "knowledge": "ナレッジベース",
+    "fileGateway": "ファイルゲートウェイ",
     "workGroups": "ワークグループ"
   },
   "cmd": {
@@ -2169,5 +2170,18 @@
     "confirmFootNote": "更新後、開いていたタブと現在のワークグループは復元されません。",
     "confirmOk": "更新して再起動",
     "badge": "新着"
+  },
+  "fileGatewayPage": {
+    "title": "ファイルゲートウェイ",
+    "meta": "リソースゲートウェイの統合（MCP + ローカル HTTP）— 状態・アドレス・設定",
+    "service": "ゲートウェイサービス",
+    "start": "接続 / 起動",
+    "startingNow": "起動中…",
+    "started": "ゲートウェイサービスを起動しました",
+    "statusOnline": "ゲートウェイに接続済み",
+    "statusOffline": "ゲートウェイに未接続",
+    "serviceUrl": "サービス URL",
+    "managedHint": "feed による管理対象です。このアドレスは固定で読み取り専用です。",
+    "configHeading": "このサービスの設定"
   }
 }

@@ -130,24 +130,25 @@ VS Code 官方文档确认的三段式：
 | Webview 宿主 | `ExtensionWebview.vue` + `ExtensionsView.vue` + `tauri.conf.json` | 沙箱 iframe 经 asset 协议加载包内 HTML，scope 限定 `$APPDATA/feature-packs/**`；`place` 只允许「扩展自己的页面」与「扩展设置页」 |
 | 动作按钮 | `ExtensionActionsPanel.vue` | 把 `contributions.hooks` 渲染成按钮（已安装列表 + 服务配置页两处），返回值直接展示 |
 | 分发改造 | 三个 `packs/*/pack.json` + `build_pack_feed.py pack_src` | 三扩展改为 `service` 档源码分发；打包侧从「PyInstaller onefile」增补「源码 + 依赖声明」通道 |
-| 依赖落点 | `extension_host/deps.rs` + `sidecar.rs::spawn_sidecar_process` | **每扩展独立 venv**（`<pack>/.venv`）：sidecar 拉起前 `pip install -r requirements.txt`，stamp 按 requirements 摘要 + 解释器路径去重；失败写 err stamp 并带 stderr 尾部返回，不静默降级。`script` 档钩子优先用同一 venv |
+| 依赖落点 | `extension_host/deps.rs` + `sidecar.rs::spawn_sidecar_process` | **随包优先**：`pack-deps` 用 `pip install --target <pack>/deps` 把依赖做成 pack 内容，`spawn_env` 追加进 `PYTHONPATH`，目录存在即在任何 pip 之前短路（安装后零网络）。**本机 venv 降为兜底**（`<pack>/.venv`，stamp 去重、失败写 err stamp） |
+| `afm` 桥 | `src/webview/{protocol,sdk,bootstrap}.ts` + `ExtensionWebview.vue` | postMessage 协议 v1：`init` / `invoke` / `event` / `toast` / `confirm` / `navigate` / `theme`。宿主下发词典与 `--fluent-*` 变量；命令与事件按清单 `permissions`/`events` 双向校验（页面伪造消息也拦得住） |
+| 三扩展 UI 迁移 | 三个 `packs/*/pack.json` + `src/packs/<id>/webview/*` + `vite.webview.config.ts` | 分区入口改为 `webview:<packId>/main`；页面与宿主同源码、独立构建（IIFE + CSS → `packs/<id>/ui/`），装包即带页面。`invoke` / `vue-router` / `toast` / `confirm` / `selection` / `extensionConfig` 在页面构建里换成 shim |
 
 本期未落地（有意留白，且都不静默降级）：
 
 - **`service` 档的钩子**：其 `main` 是常驻 HTTP 服务，按 stdio RPC 拉起会读不到响应而挂住，故显式拒绝；
   service hook 传输（走扩展自身接口）待定。
 - **共享运行时自装 provisioning**：`decide` 能判定「平台不满足」，但 `resolve_python` 在该分支只报错。
-- **`afm` API 注入层**：插件进程目前只有 `activate` / `invokeHook` / `deactivate` 三个方法，尚无
-  `afm.fs.*` / `afm.ui.*` 之类方法表——对应上面 Open questions 第一条。
-- **Webview postMessage 协议**：iframe 与宿主的双向消息、CSP 白名单格式未定稿；当前页面只能静态展示，
-  交互靠钩子按钮从宿主侧发起。
+- **`afm` API 注入层（插件进程侧）**：插件进程目前只有 `activate` / `invokeHook` / `deactivate` 三个方法，
+  尚无 `afm.fs.*` / `afm.ui.*` 之类方法表。注意这与 Webview 页面的 `afm` 桥是两回事：页面已经能用
+  `afm.invoke` 走宿主代理，插件进程还不行——对应上面 Open questions 第一条。
+- **Webview CSP 白名单**：已用沙箱 iframe 隔离，但尚未注入 `Content-Security-Policy` 头限制页面内的
+  外链资源；当前靠 asset 协议 scope 与 opaque origin 兜底。
 - **activationEvents 的实际触发**：字段已解析进 `PackRuntimeMeta`，但第一期尚未按事件惰性激活
   （启用即拉起 sidecar 的旧语义不变）。
-- **三扩展的 UI 仍是 `builtin:` 内置组件**：`packs/tool-runtime/ToolRuntimeView.vue` 与
-  `packs/knowledge/KnowledgeView.vue` 随 AFM 一起编译，装包只让贡献项可寻址，页面本身不是插件提供。
-  换成 Webview 需要重写这两个视图（本期只保证新机制可用、三扩展功能不退化）。
 
-回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 48 个
-cargo 测试（含真 Python 的 RPC 往返、钩子端到端、**三个真包的安装→归一化→启用→贡献聚合→sidecar
-解析全链路**）+ `managed_dependency::` 75 个（含源码包离线兜底路径解析与 shared 档跳过产物下载）。
+回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 62 个
+cargo 测试（含真 Python 的 RPC 往返、钩子端到端、**三个真包的安装→归一化→启用→贡献聚合→webview 分区→
+sidecar 解析全链路**、随包依赖短路、webview 权限白名单）+ `managed_dependency::` 75 个（含源码包离线
+兜底路径解析与 shared 档跳过产物下载）。
 台账见 `docs/external-behavior-baseline-coverage.md` §「Extension host v2」。
