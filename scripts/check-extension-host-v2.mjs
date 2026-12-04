@@ -398,6 +398,36 @@ assert.ok(
   "the packager must run the webview-asset check for every pack, dry-run included",
 );
 
+// --- 5b-2. 线上 feed 打包通道（publish-feed）---------------------------------------------------
+// 线上包少一样东西（页面 / upstream 源码）就是「装完不能用」，必须在打包期硬失败。
+const feedBuilder = read("scripts/build_pack_feed.py");
+for (const needle of [
+  '"publish-feed"',
+  "PACK_UPSTREAM",
+  "ui/index.html missing",
+  "missing upstream source",
+  "def publish_feed",
+]) {
+  assert.ok(
+    feedBuilder.includes(needle),
+    `build_pack_feed.py publish-feed must keep ${needle}`,
+  );
+}
+// 上游工作副本里的 __pycache__ / *.pyc 不该进 zip：换台机器全是垃圾，还让包变大。
+assert.ok(
+  /ARCHIVE_SKIP_DIRS[\s\S]{0,200}__pycache__/.test(feedBuilder),
+  "zip_pack_dir must skip __pycache__",
+);
+assert.ok(
+  /ARCHIVE_SKIP_SUFFIXES[\s\S]{0,80}\.pyc/.test(feedBuilder),
+  "zip_pack_dir must skip *.pyc",
+);
+// src/ data/ deps/ 都是可重建的构建中间态 → 真删；走回收站在无回收站的盘上会直接失败。
+assert.ok(
+  feedBuilder.includes("_rmtree_build_dir") && !/shutil\.rmtree\(deps\)/.test(feedBuilder),
+  "build intermediates must go through _rmtree_build_dir, not shutil.rmtree(deps)",
+);
+
 // --- 5c. 安装即启用 + 本地 feed 端到端 --------------------------------------------------------
 // 装完落在「已安装待启用」等于把安装拆成两步，用户还得自己找开关。默认启用是行为契约：
 // 新装必须 Enabled 且落盘，否则重启后又变回 Installed。

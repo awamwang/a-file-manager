@@ -74,7 +74,7 @@ afm-feed/
 
 ## 2. 构建期动作（发布机 / 本地 dogfood）
 
-统一用 `scripts/build_pack_feed.py`，四个子命令：
+统一用 `scripts/build_pack_feed.py`，五个子命令：
 
 ```bash
 # (1) 冻结某依赖仓源码 → 单文件 onefile 产物 + 写 manifest.entries（合并、保留 packs 段）
@@ -98,6 +98,15 @@ python scripts/build_pack_feed.py emit-feed-config \
 # (4) 一条命令跑完 dogfood：打包本机三个 pack → 写客户端配置 → 起 feed（Ctrl+C 停止）
 python scripts/build_pack_feed.py local-feed
 #   等价于 pack-dir × 3 + emit-feed-config + 静态服务，产物落 .afm-local-feed/（gitignore）
+
+# (5) 一条命令产出**可上传**的 feed：三个 pack 从 upstream 源码并包 → 打 zip → 写 manifest
+python scripts/build_pack_feed.py publish-feed \
+  --out dist/afm-feed \
+  --base-feed-url "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed" \
+  --url-layout subdir --with-deps
+#   与 local-feed 的差别：缺 ui/ 或 upstream 源码直接失败（线上发个不完整的包比打包失败糟）；
+#   knowledge 没有 requirements.txt → 纯 stdlib，自动跳过 pip。
+#   --with-deps 会 pip install --target 把依赖装进 packs/<id>/deps（随 zip 走，装完不联网）。
 ```
 
 要点：
@@ -155,11 +164,55 @@ python scripts/build_pack_feed.py pack-dir --pack-id awam.tool-runtime \
 
 ## 3. 接线上 feed（dogfood → 生产）
 
-1. 把 `artifacts/*`、`packs/*.zip`、`manifest.json` 上传到 AFM 自有可访问位置（AFM release 资产 / 对象存储 / 自建 http）。URL 用 `https`。
-2. 改客户端 `managed-dependency-feed.json`：
-   - `manifestUrl` → `https://<AFM 线上域>/.../manifest.json`
-   - `allowHosts` → 加上线上域（manifest 与 asset/install 同域即可，多域则都列）
-3. AFM 无需改代码：feed 拉取/下载/SHA 校验/落盘/spawn/升级全走既有接缝。
+### 当前线上通道（2026-12-04 落地）
+
+| 项 | 值 |
+|---|---|
+| 对象位置 | `oss://awam-software/releases/a-file-manager/feed/`（`manifest.json` + `packs/*.zip`）|
+| `manifestUrl` | `https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed/manifest.json` |
+| `allowHosts` | `["api.awam.wang"]` |
+
+**为什么是 `?key=` 签名路由，不是直链**：桶是私有的，直链匿名读会被桶策略拒（实测
+`AccessDenied`，对象级 `public-read` 也不生效）；而签名直链 300 秒就过期，写进 manifest 等于
+发一份立刻烂掉的清单。`/updates/{id}/url` 每次请求现签一条 302，所以 manifest 里只放稳定路由。
+客户端侧 ureq 跟随 302 落到 OSS，`allowHosts` 只校验初始主机。
+
+**发一次新版本**：
+
+```bash
+# 1) 产包（页面 + upstream 源码 + 随包依赖）
+npm run build:pack-ui
+python scripts/build_pack_feed.py publish-feed --out dist/afm-feed \
+  --base-feed-url "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed" \
+  --url-layout subdir --with-deps
+
+# 2) 先传 zip、再传 manifest（反过来会有一小段「清单已更新但包还没到」）
+ossutil cp -r dist/afm-feed/packs oss://awam-software/releases/a-file-manager/feed/packs --force
+ossutil cp dist/afm-feed/manifest.json oss://awam-software/releases/a-file-manager/feed/manifest.json --force
+
+# 3) 验证：manifest 能 302、包能下完、摘要对得上
+curl -sSL -o /dev/null -w "%{http_code} %{time_total}s\n" \
+  "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed/manifest.json"
+curl -sSL -o /tmp/p.zip -w "%{http_code} %{size_download}B %{speed_download}B/s\n" \
+  "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed/packs/awam.tool-runtime.zip"
+sha256sum /tmp/p.zip   # 与 manifest 里 packs[].sha256 比
+```
+
+**为什么不走 GitHub Release**：2026-12-04 本机实测，GitHub Release 与 `dl.awam.wang`（回源
+GitHub）都是 **22–25 KB/s**，18 MB 的 tool-runtime 包要 12 分钟、curl 直接超时；同一时刻 OSS
+签名链路 **10–11 MB/s**（1.5 秒）。GitHub 那条路对海外成立、对国内不可用，因此主源放 OSS。
+仓库里另有一份 `feed-latest` pre-release（同日创建）仅作离线备份，其 manifest 指向 GitHub
+自身，**不要当线上源**。
+
+### 换任意托管（通用接缝）
+
+1. 把 `artifacts/*`、`packs/*.zip`、`manifest.json` 上传到某个可访问位置（对象存储 / 自建 http）。
+2. 改客户端 `managed-dependency-feed.json`：`manifestUrl` 指过去，`allowHosts` 加上该域
+   （manifest 与 asset/install 同域即可；若中间还有签名路由/重定向，只列初始主机）。
+3. AFM 无需改代码：feed 拉取 / 下载 / SHA 校验 / 落盘 / spawn / 升级全走既有接缝。
+
+### CI 发布链（多平台 onefile，历史通道）
+
 4. **CI 已接（P2-5 → 三平台；2026-11-24 改为发布阻塞项）**：打 tag 时 `release.yml` 跑三段 job：
    - `build-pack-feed`（matrix：`windows-latest` / `macos-latest`(arm64)）：`checkout` 带 `submodules: recursive` → 按各仓 lockfile 从 `upstream/awam-*` 源码产 onefile → 每平台各写一份**局部** manifest（`--platform <key>`，`--url-layout flat`），整目录作为 Actions artifact `afm-feed-<platform>` 交接。pack zip 平台无关，只在 Windows slice 打一次。
    - `build-pack-feed-intel`（`macos-15-intel`，GitHub 托管公开 runner，非自建）：与前者同构，仅 `name_suffix="-x64"` 与 venv 解释器路径不同。默认启用，不再需要 dispatch 勾选。

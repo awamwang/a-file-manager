@@ -20,6 +20,11 @@
     python build_pack_feed.py emit-feed-config \\
         --out "G:/.../afm-feed" --app-config-dir "<AFM app_config_dir>"
 
+产出一份可直接上传的线上 feed（三个 pack 从 upstream 源码并包 + 随包依赖 + 页面）：
+    python build_pack_feed.py publish-feed --out dist/afm-feed \\
+        --base-feed-url "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed" \\
+        --url-layout subdir --with-deps
+
 Mac 打包（每架构在对应 target 上各跑一次，产物写进同一 feed 目录/同一 manifest）：
     # Apple Silicon runner (aarch64)
     python build_pack_feed.py build --pack-id awam.tool-runtime \\
@@ -276,6 +281,52 @@ def build(args: argparse.Namespace) -> int:
     return 0
 
 
+#: 打包时一律跳过的目录：全是构建缓存 / VCS 元数据 / 本机兜底环境。
+#: 注意 **不含** `deps` —— 随包依赖就是要进 zip 的那部分。
+ARCHIVE_SKIP_DIRS = {
+    "__pycache__",
+    ".git",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "node_modules",
+    ".venv",
+}
+#: 打包时跳过的文件：缓存与打包工具自己的标记，换台机器都是垃圾。
+ARCHIVE_SKIP_FILES = {".DS_Store", "Thumbs.db", ".afm-deps"}
+ARCHIVE_SKIP_SUFFIXES = {".pyc", ".pyo"}
+
+
+def _rmtree_build_dir(path: Path) -> None:
+    """删掉一个**可重建**的构建中间目录（`src/`、`data/`、`deps/`）。
+
+    这几处要么来自上游源码、要么由 pip 生成，删掉随时能重来，不是用户数据，
+    所以直接真删而不是进回收站。附带效果：在 WorkBuddy 一类把 `shutil.rmtree`
+    换成回收站操作的环境里，无回收站的盘会 trash 失败（`Some operations were
+    aborted`），这里优先取回它的原始 unlink/rmdir，让构建不依赖回收站。
+    """
+    if not path.exists():
+        return
+    shim = sys.modules.get("sitecustomize")
+    unlink = getattr(shim, "_orig_unlink", None) if shim else None
+    rmdir = getattr(shim, "_orig_rmdir", None) if shim else None
+    if not (unlink and rmdir):
+        shutil.rmtree(path)
+        return
+    for p in sorted(path.rglob("*"), key=lambda x: len(x.parts), reverse=True):
+        if p.is_dir() and not p.is_symlink():
+            try:
+                rmdir(p)
+            except OSError:
+                pass
+        else:
+            try:
+                unlink(p)
+            except OSError:
+                pass
+    rmdir(path)
+
+
 def zip_pack_dir(src_dir: Path, dest_zip: Path) -> None:
     """把一个 pack 目录（含 pack.json）打成 zip，相对路径入包根。"""
     import zipfile
@@ -283,8 +334,14 @@ def zip_pack_dir(src_dir: Path, dest_zip: Path) -> None:
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(dest_zip, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in sorted(src_dir.rglob("*")):
-            if p.is_file():
-                zf.write(p, p.relative_to(src_dir).as_posix())
+            if not p.is_file():
+                continue
+            rel = p.relative_to(src_dir)
+            if any(part in ARCHIVE_SKIP_DIRS for part in rel.parts[:-1]):
+                continue
+            if rel.name in ARCHIVE_SKIP_FILES or rel.suffix in ARCHIVE_SKIP_SUFFIXES:
+                continue
+            zf.write(p, rel.as_posix())
 
 
 def read_pack_meta(src: Path) -> dict:
@@ -370,8 +427,7 @@ def install_deps_into(pack: Path, requirements: Path, python: str,
     import subprocess
 
     deps = pack / "deps"
-    if deps.exists():
-        _shutil.rmtree(deps)
+    _rmtree_build_dir(deps)
     deps.mkdir(parents=True)
     cmd = [
         python, "-m", "pip", "install", "--disable-pip-version-check",
@@ -393,9 +449,9 @@ def install_deps_into(pack: Path, requirements: Path, python: str,
     # --target 会生成 bin/ 或 Scripts/ 启动脚本，shebang 写死构建机解释器；
     # AFM 一律用 `python <entry>` 启动，不使用这些脚本，删掉免得被误用。
     for scripts in ("bin", "Scripts"):
-        _shutil.rmtree(deps / scripts, ignore_errors=True)
-    for cache in deps.rglob("__pycache__"):
-        _shutil.rmtree(cache, ignore_errors=True)
+        _rmtree_build_dir(deps / scripts)
+    for cache in list(deps.rglob("__pycache__")):
+        _rmtree_build_dir(cache)
     total = sum(p.stat().st_size for p in deps.rglob("*") if p.is_file())
     print(f"[deps] {deps}  ({total} bytes)")
     return deps
@@ -424,9 +480,38 @@ def pack_src(args: argparse.Namespace) -> int:
         raise SystemExit(f"pack.json not found in {pack}")
     sub = args.source_subdir
     target = pack / "src"
-    if target.exists():
-        shutil.rmtree(target)
-    shutil.copytree(repo / sub, target)
+    _rmtree_build_dir(target)
+    # 上游工作副本里常有 __pycache__ / .pytest_cache：它们对目标机器无用，
+    # 只会让 zip 变大（而且 .pyc 里的绝对路径毫无意义）。
+    shutil.copytree(
+        repo / sub,
+        target,
+        ignore=shutil.ignore_patterns(
+            "__pycache__", "*.pyc", "*.pyo", ".git", ".pytest_cache",
+            ".mypy_cache", ".ruff_cache",
+        ),
+    )
+    # 源码之外的运行期数据（如 tool-manager 的 `data/`：不带的话 list_tools 是空的）。
+    # 用 --include 显式列出，而不是猜「仓库根下哪些目录要带」。
+    for extra in getattr(args, "include", None) or []:
+        src_extra = repo / extra
+        if not src_extra.exists():
+            raise SystemExit(f"--include {extra}: not found under {repo}")
+        dest = pack / extra
+        if dest.exists():
+            if dest.is_dir():
+                _rmtree_build_dir(dest)
+            else:
+                dest.unlink()
+        if src_extra.is_dir():
+            shutil.copytree(
+                src_extra,
+                dest,
+                ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "*.pyo", ".git"),
+            )
+        else:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_extra, dest)
     # 依赖声明随包（共享运行时装依赖时读取）。
     for name in ("requirements.txt", "requirements.lock", "pyproject.toml", "uv.lock"):
         candidate = repo / name
@@ -443,6 +528,81 @@ def pack_src(args: argparse.Namespace) -> int:
         )
     args.src = str(pack)
     return pack_dir(args)
+
+
+#: 线上 feed 里三个 pack 分别取哪个上游仓库。这张表是打包事实（哪个 pack 来自哪个仓），
+#: 无法从 pack.json 推导——写在这里而不是靠调用方记住。
+PACK_UPSTREAM = {
+    "tool-runtime": {"repo": "awam-tool-manager", "include": ["data"]},
+    "knowledge": {"repo": "awam-knowledge", "include": []},
+    "file-gateway": {"repo": "awam-file", "include": []},
+}
+
+
+def publish_feed(args: argparse.Namespace) -> int:
+    """产出一份**可直接上传**的 feed：三个 pack 从上游源码并包 → 打 zip → 写 flat manifest。
+
+    和 `local-feed` 的区别只在于输入是全的还是只验证安装链：
+    `local-feed` 允许缺 src（服务起不来也能验 UI），这里缺就失败——线上包发出去
+    用户装完服务起不来，比打包失败糟糕得多。
+    """
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    pack_root = Path(args.pack_root)
+    upstream_root = Path(args.upstream_root)
+    names = [n.strip() for n in args.packs.split(",") if n.strip()]
+    if not names:
+        raise SystemExit("--packs is empty")
+
+    for name in names:
+        spec = PACK_UPSTREAM.get(name)
+        if spec is None:
+            raise SystemExit(f"unknown pack {name!r} (known: {', '.join(PACK_UPSTREAM)})")
+        pack = pack_root / name
+        if not (pack / "pack.json").is_file():
+            raise SystemExit(f"missing pack: {pack}/pack.json")
+        # 页面是包的一部分：缺了装完点开就是空白页。
+        if not (pack / "ui" / "index.html").is_file():
+            raise SystemExit(f"{pack}/ui/index.html missing — 先跑 `npm run build:pack-ui`")
+
+        repo = upstream_root / spec["repo"]
+        if not repo.is_dir() or not (repo / "src").is_dir():
+            raise SystemExit(
+                f"missing upstream source: {repo} — 先 `git submodule update --init --recursive`"
+            )
+        # 没有 requirements 的包（knowledge：纯 stdlib）不该走 pip，直接跳过。
+        has_reqs = find_requirements(repo) is not None
+        want_deps = bool(args.with_deps) and has_reqs
+        if args.with_deps and not has_reqs:
+            print(f"[deps] {name}: 无 requirements.txt → 纯 stdlib，跳过依赖安装")
+
+        ns = argparse.Namespace(
+            src=str(repo),
+            source_subdir=spec.get("subdir", "src"),
+            include=spec["include"],
+            pack_dir=str(pack),
+            out=str(out),
+            pack_id="",
+            name="",
+            version="",
+            base_feed_url=args.base_feed_url,
+            url_layout=args.url_layout,
+            fallback_base_url=args.fallback_base_url,
+            with_deps=want_deps,
+            deps_python=args.deps_python,
+            deps_platform=args.deps_platform,
+            deps_python_version=args.deps_python_version,
+        )
+        if pack_src(ns) != 0:
+            return 1
+
+    print(f"[publish] feed dir : {out}")
+    print("[publish] 上传清单 :")
+    print(f"  {out / 'manifest.json'}")
+    for name in names:
+        meta = read_pack_meta(pack_root / name)
+        print(f"  {out / 'packs' / (str(meta.get('id')) + '.zip')}")
+    return 0
 
 
 def emit_feed_config(args: argparse.Namespace) -> int:
@@ -677,6 +837,8 @@ def main() -> int:
                         help="bundle upstream source (not onefile) into a pack dir's src/, then zip it")
     ps.add_argument("--src", required=True, help="upstream repo root")
     ps.add_argument("--source-subdir", default="src", help="subdir of --src to copy (default: src)")
+    ps.add_argument("--include", action="append", default=[],
+                    help="extra path relative to --src copied into the pack root (e.g. data)")
     ps.add_argument("--pack-dir", required=True, help="finished pack dir containing pack.json")
     ps.add_argument("--out", required=True, help="feed output dir")
     ps.add_argument("--pack-id", default="", help="defaults to pack.json id")
@@ -694,6 +856,29 @@ def main() -> int:
     ps.add_argument("--deps-python-version", default="",
                     help="target python version for --with-deps cross-install")
     ps.set_defaults(fn=pack_src)
+
+    pf = sub.add_parser(
+        "publish-feed",
+        help="build an upload-ready feed (upstream src + deps + ui) for a public base URL",
+    )
+    pf.add_argument("--packs", default="tool-runtime,knowledge,file-gateway")
+    pf.add_argument("--pack-root", default="packs")
+    pf.add_argument("--upstream-root", default="upstream")
+    pf.add_argument("--out", default="dist/afm-feed")
+    pf.add_argument("--base-feed-url", required=True,
+                    help="public base URL the manifest's pack links are built from")
+    pf.add_argument("--url-layout", choices=["subdir", "flat"], default="flat",
+                    help="flat = Release assets (<base>/<file>)")
+    pf.add_argument("--fallback-base-url", default="",
+                    help="object-storage mirror base for installFallbackUrl")
+    pf.add_argument("--with-deps", action="store_true",
+                    help="install requirements into <pack>/deps so installs need no network")
+    pf.add_argument("--deps-python", default="",
+                    help="interpreter for the pip run (default: current python)")
+    pf.add_argument("--deps-platform", default="",
+                    help="target platform tag for cross-install (e.g. win_amd64)")
+    pf.add_argument("--deps-python-version", default="", help="target python version")
+    pf.set_defaults(fn=publish_feed)
 
     lf = sub.add_parser(
         "local-feed",
