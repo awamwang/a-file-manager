@@ -1069,4 +1069,113 @@ mod tests {
         assert_eq!(meta.main.as_deref(), Some("main.py"));
         assert_eq!(meta.engines.python.as_deref(), Some(">=3.12,<4"));
     }
+
+    #[test]
+    fn shipped_packs_install_and_wire_the_whole_chain() {
+        use crate::extension_host::types::{SharedRuntime, SidecarRuntime};
+
+        // 三个随包扩展是「真值样本」。夹具全绿、真包走不通时，用户看到的是
+        // 「装上了但启用失败 / 服务起不来」——所以安装 → 归一化（含权限校验）→
+        // 启用 → 聚合 → sidecar 解析，整条链必须在真清单上跑通一次。
+        // (目录名, pack id, 期望 sidecar 数, 期望 config 数)
+        let cases = [
+            ("tool-runtime", "awam.tool-runtime", 1usize, 0usize),
+            ("file-gateway", "awam.file-gateway", 1, 2),
+            ("knowledge", "awam.knowledge", 1, 8),
+        ];
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs");
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+
+        for (dir, id, sidecar_count, config_count) in cases {
+            let src = base.join(dir);
+            let manifest = pack_fs::read_manifest_any(&src).unwrap();
+            assert_eq!(manifest.id(), id, "{dir}: pack id drifted");
+            assert_eq!(manifest.version(), "0.2.0", "{dir}");
+            assert!(!manifest.name().is_empty(), "{dir}: manifest name is required");
+
+            let installed = host.install_pack(&src);
+            assert!(
+                installed.success,
+                "{dir}: install failed: {:?}",
+                installed.error
+            );
+
+            // 归一化结果：service 档 + 源码入口 + 反向版本声明。
+            let meta = host
+                .pack_runtime_meta(id)
+                .unwrap_or_else(|| panic!("{dir}: runtime meta missing after install"));
+            assert_eq!(meta.kind, ExtensionKind::Service, "{dir}");
+            assert_eq!(meta.generation, ManifestGeneration::Current, "{dir}");
+            assert_eq!(
+                meta.main.as_deref().map(|m| m.starts_with("src/")),
+                Some(true),
+                "{dir}: main must point into src/ (source distribution)"
+            );
+            assert_eq!(
+                meta.engines.python.as_deref(),
+                Some(">=3.12,<4"),
+                "{dir}: engines.python is what the platform interpreter is checked against"
+            );
+            assert!(
+                meta.activation_events.iter().any(|e| e == "onStartup"),
+                "{dir}: shipped service extensions activate on startup"
+            );
+
+            // 启用必须成功：这一步会再走一次归一化，权限没申请够就被拒。
+            host.set_pack_enabled(id, true)
+                .unwrap_or_else(|err| panic!("{dir}: enable failed: {err}"));
+
+            let contribs = host.list_contributions().unwrap();
+            let declared = pack_fs::read_sidecars(&src).unwrap();
+            assert_eq!(
+                declared.len(),
+                sidecar_count,
+                "{dir}: unexpected sidecar count in the shipped manifest"
+            );
+            for decl in &declared {
+                let aggregated = contribs
+                    .sidecars
+                    .iter()
+                    .find(|s| s.id == decl.id)
+                    .unwrap_or_else(|| {
+                        panic!("{dir}: sidecar '{}' lost in aggregation", decl.id)
+                    });
+                assert_eq!(aggregated.command, decl.command, "{dir}");
+                assert_eq!(
+                    aggregated.runtime,
+                    SidecarRuntime::Shared(SharedRuntime::Python),
+                    "{dir}: source distribution must run on the shared python runtime"
+                );
+                assert!(
+                    aggregated.port_env.is_some(),
+                    "{dir}: port_env is required for the port fallback"
+                );
+            }
+
+            assert!(
+                contribs.config.len() >= config_count,
+                "{dir}: config contributions lost in normalization (want {config_count}, got {})",
+                contribs.config.len()
+            );
+
+            let compat = pack_fs::read_gateway_compat(&src).unwrap();
+            assert!(
+                compat.is_some(),
+                "{dir}: gatewayCompat must survive the v2 manifest read"
+            );
+        }
+
+        // 三个包都启用后，扩展分区贡献仍指向内置组件（本分支未改为 webview 提供）。
+        assert!(
+            host.list_contributions()
+                .unwrap()
+                .extensions_sections
+                .iter()
+                .any(|s| s.entry == "builtin:tool-runtime"),
+            "tool-runtime section must stay addressable via builtin entry"
+        );
+    }
 }

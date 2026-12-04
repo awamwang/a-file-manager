@@ -9,7 +9,7 @@ use super::orchestrator::{
 use super::provision;
 use super::registry::{self, DependencyMode, HealthState, ManagedDependencyRecord};
 use super::store;
-use crate::extension_host::types::SidecarContribution;
+use crate::extension_host::types::{SidecarContribution, SidecarRuntime};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -182,6 +182,13 @@ fn prepare_contrib_for_spawn(
     if record.mode != DependencyMode::Managed {
         return Ok(Some(contrib));
     }
+    // 源码分发（ADR 0037）：`runtime.shared=python|node` 的包把源码放在 pack zip 里，
+    // 根本不存在「可下载的产物 exe」。若 feed 还残留旧 exe entry，这里会把
+    // command 改写成那个 exe 的绝对路径，再由 shared 档前置解释器 → `python xxx.exe`，
+    // 必然起不来。这类包一律按包内路径解析。
+    if matches!(contrib.runtime, SidecarRuntime::Shared(_)) {
+        return Ok(resolve_offline_or_skip(pack_install_dir, contrib));
+    }
     let feed_cfg = feed::load_feed(app_data);
     let manifest = match feed::fetch_manifest(&feed_cfg, store::fetch_manifest_text) {
         Ok(m) => m,
@@ -222,13 +229,34 @@ fn resolve_offline_or_skip(
     pack_install_dir: &Path,
     mut contrib: SidecarContribution,
 ) -> Option<SidecarContribution> {
+    let declared = Path::new(&contrib.command);
+    // 绝对路径：产物已被别处落到固定位置，存在即用。
+    if declared.is_absolute() {
+        if !declared.exists() {
+            return None;
+        }
+        return Some(contrib);
+    }
+    // 源码分发（ADR 0037）：`command` 本身就是包内相对路径（如
+    // `src/awam_resource_gateway/__main__.py`）。必须按**包根**整体解析；
+    // 旧逻辑只取 file_name 再拼 `working_dir_rel`，会把 `__main__.py`
+    // 压成 `pack/__main__.py`——找不到就静默跳过 spawn（服务「装了但没起来」）。
+    if declared.components().count() > 1 {
+        let direct = pack_install_dir.join(declared);
+        if !direct.exists() {
+            return None;
+        }
+        contrib.command = direct.to_string_lossy().into_owned();
+        return Some(contrib);
+    }
+    // 旧产物（onefile exe）：`command` 是裸文件名，落在 `workingDirRel`（缺省 sidecar）。
     let rel = contrib
         .working_dir_rel
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(provision::DEFAULT_SIDECAR_DIR);
-    let name = Path::new(&contrib.command)
+    let name = declared
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| contrib.command.clone());
@@ -876,5 +904,70 @@ mod tests {
             resolve_env_value("${afm:settings:x", |_| panic!("no lookup")),
             "${afm:settings:x"
         );
+    }
+
+    #[test]
+    fn offline_fallback_resolves_pack_relative_script_entry() {
+        // 真包（file-gateway / knowledge）的 command 是两层以上的包内路径，
+        // 其中段目录名与文件名都带信息；只取 file_name 会丢路径 → 静默不 spawn。
+        let tmp = tempfile::tempdir().unwrap();
+        let pack = tmp.path();
+        let entry = pack.join("src/awam_resource_gateway/__main__.py");
+        std::fs::create_dir_all(entry.parent().unwrap()).unwrap();
+        std::fs::write(&entry, "# entry\n").unwrap();
+
+        let mut c = contrib();
+        c.command = "src/awam_resource_gateway/__main__.py".to_string();
+        c.working_dir_rel = Some(".".to_string());
+        c.runtime = crate::extension_host::types::SidecarRuntime::Shared(
+            crate::extension_host::types::SharedRuntime::Python,
+        );
+
+        let resolved = resolve_offline_or_skip(pack, c).expect("pack-relative entry must resolve");
+        assert_eq!(Path::new(&resolved.command), entry);
+        assert_eq!(resolved.args, vec!["http".to_string()]);
+    }
+
+    #[test]
+    fn offline_fallback_keeps_legacy_bare_exe_lookup() {
+        // 旧 onefile 产物：command 是裸文件名，落在 sidecar（缺省 workingDirRel）。
+        let tmp = tempfile::tempdir().unwrap();
+        let pack = tmp.path();
+        let exe = pack.join("sidecar/tool.exe");
+        std::fs::create_dir_all(exe.parent().unwrap()).unwrap();
+        std::fs::write(&exe, "MZ").unwrap();
+
+        let resolved = resolve_offline_or_skip(pack, contrib()).expect("legacy exe must resolve");
+        assert_eq!(Path::new(&resolved.command), exe);
+
+        // 盘上没有 → 跳过 spawn（不是「用不存在的路径硬起」）。
+        std::fs::remove_file(&exe).unwrap();
+        assert!(resolve_offline_or_skip(pack, contrib()).is_none());
+    }
+
+    #[test]
+    fn prepare_contrib_skips_artifact_download_for_shared_runtime() {
+        // shared 档包没有可下载的 exe；即使 feed 里有旧 entry 也不能走下载分支，
+        // 否则 command 被改成 exe 路径，shared 再前置解释器 = `python xxx.exe`。
+        let tmp = tempfile::tempdir().unwrap();
+        let pack = tmp.path().join("pack");
+        std::fs::create_dir_all(&pack).unwrap();
+        std::fs::write(pack.join("server.py"), "# server\n").unwrap();
+        let app = tmp.path().join("appdata");
+        std::fs::create_dir_all(&app).unwrap();
+
+        let mut rec = record("http://127.0.0.1:18778");
+        rec.mode = DependencyMode::Managed;
+        let mut c = contrib();
+        c.command = "server.py".to_string();
+        c.working_dir_rel = Some(".".to_string());
+        c.runtime = crate::extension_host::types::SidecarRuntime::Shared(
+            crate::extension_host::types::SharedRuntime::Python,
+        );
+
+        let got = prepare_contrib_for_spawn(&app, &mut rec, &pack, c)
+            .unwrap()
+            .expect("shared-runtime pack must resolve inside the pack");
+        assert_eq!(Path::new(&got.command), pack.join("server.py"));
     }
 }

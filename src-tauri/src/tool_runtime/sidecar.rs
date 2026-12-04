@@ -584,4 +584,26 @@ mod tests {
         rec.base_url = String::new();
         assert_eq!(effective_base_url(&cfg, &rec), "http://127.0.0.1:18777");
     }
+
+    #[test]
+    fn resolve_spawn_command_shared_python_prepends_script_entry() {
+        // ADR 0037 后三个扩展不再随包带 exe：`command` 是包内脚本，
+        // `runtime.shared=python` 决定 argv0 换成共享解释器。
+        // 这条链路错了的表现是「spawn 一个 .py 文件」→ 起来就退，日志还看不到。
+        let mut contrib = sample_contrib();
+        contrib.command = "src/server.py".to_string();
+        contrib.args = vec!["--transport".to_string(), "http".to_string()];
+        contrib.runtime = SidecarRuntime::Shared(SharedRuntime::Python);
+
+        let (exe, argv) = resolve_spawn_command(&contrib);
+        assert_eq!(exe, crate::platform::python_command());
+        assert_eq!(argv, vec!["src/server.py", "--transport", "http"]);
+
+        // self 档（旧 onefile 产物）保持 argv0 即 command，不能被前置逻辑改掉。
+        contrib.runtime = SidecarRuntime::Self_;
+        contrib.command = "awam-tool-manager".to_string();
+        let (exe, argv) = resolve_spawn_command(&contrib);
+        assert_eq!(exe, "awam-tool-manager");
+        assert_eq!(argv, vec!["--transport", "http"]);
+    }
 }

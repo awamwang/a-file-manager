@@ -79,17 +79,6 @@ pub fn pack_dir(root: &Path, id: &str) -> PathBuf {
     root.join(id)
 }
 
-/// 读取并校验目录下的 `pack.json`。
-pub fn read_pack_json(dir: &Path) -> Result<FeaturePackManifest, String> {
-    let path = dir.join(PACK_MANIFEST_FILE);
-    let text = fs::read_to_string(&path)
-        .map_err(|err| format!("Failed to read pack.json at {}: {err}", path.display()))?;
-    let manifest: FeaturePackManifest =
-        serde_json::from_str(&text).map_err(|err| format!("Failed to parse pack.json: {err}"))?;
-    validate_manifest(&manifest)?;
-    Ok(manifest)
-}
-
 /// 读取清单并按 `apiVersion` 分派：当前模型完整校验，旧模型保留供迁移检测。
 /// 未知版本直接拒绝（不静默忽略）。
 pub fn read_manifest_any(dir: &Path) -> Result<AnyManifest, String> {
