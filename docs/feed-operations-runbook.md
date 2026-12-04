@@ -172,6 +172,11 @@ python scripts/build_pack_feed.py pack-dir --pack-id awam.tool-runtime \
 | `manifestUrl` | `https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed/manifest.json` |
 | `allowHosts` | `["api.awam.wang"]` |
 
+**这里没有把源锁死**：主源 / 回落源的切换接缝原样保留——改 `managed-dependency-feed.json` 的
+`manifestUrl`、`fallbackManifestUrl`、`allowHosts` 就能在 GitHub Release、OSS、自建 http 之间换主源，
+客户端零代码改动（`fetch_manifest` 本来就是一源失败改拉另一源）。本轮选 OSS 只是因为它此刻快，
+GitHub 那条路仍然可用，海外场景反而更顺。
+
 **为什么是 `?key=` 签名路由，不是直链**：桶是私有的，直链匿名读会被桶策略拒（实测
 `AccessDenied`，对象级 `public-read` 也不生效）；而签名直链 300 秒就过期，写进 manifest 等于
 发一份立刻烂掉的清单。`/updates/{id}/url` 每次请求现签一条 302，所以 manifest 里只放稳定路由。
