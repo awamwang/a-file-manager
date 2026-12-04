@@ -133,6 +133,7 @@ VS Code 官方文档确认的三段式：
 | 依赖落点 | `extension_host/deps.rs` + `sidecar.rs::spawn_sidecar_process` | **随包优先**：`pack-deps` 用 `pip install --target <pack>/deps` 把依赖做成 pack 内容，`spawn_env` 追加进 `PYTHONPATH`，目录存在即在任何 pip 之前短路（安装后零网络）。**本机 venv 降为兜底**（`<pack>/.venv`，stamp 去重、失败写 err stamp） |
 | `afm` 桥 | `src/webview/{protocol,sdk,bootstrap}.ts` + `ExtensionWebview.vue` | postMessage 协议 v1：`init` / `invoke` / `event` / `toast` / `confirm` / `navigate` / `theme`。宿主下发词典与 `--fluent-*` 变量；命令与事件按清单 `permissions`/`events` 双向校验（页面伪造消息也拦得住） |
 | 三扩展 UI 迁移 | 三个 `packs/*/pack.json` + `src/packs/<id>/webview/*` + `vite.webview.config.ts` | 分区入口改为 `webview:<packId>/main`；页面与宿主同源码、独立构建（IIFE + CSS → `packs/<id>/ui/`），装包即带页面。`invoke` / `vue-router` / `toast` / `confirm` / `selection` / `extensionConfig` 在页面构建里换成 shim |
+| 安装即更新 | `host.rs::install_from_pack_directory` + `types.rs::PackInstallResult` | 同一个 id 再装一次就是 update：先停 sidecar（Windows 文件锁）→ 就地替换目录 → 保留启用状态 → 作废旧进程记录，结果带 `updated` / `previousVersion`。界面只有一个安装/更新入口（总览的「安装」统一跳商店页并自动开始），不存在「先卸载再安装」的第二条用户流程 |
 
 本期未落地（有意留白，且都不静默降级）：
 

@@ -36,6 +36,9 @@ type PackInstallResult = {
   success: boolean;
   pack: InstalledPack | null;
   error: string | null;
+  /** 同 id 已装时为 update（宿主内部已停进程并替换目录）。 */
+  updated: boolean;
+  previousVersion: string | null;
 };
 
 type ManagedDep = {
@@ -171,9 +174,23 @@ async function installPackFromLocalPath() {
       error.value = result.error ?? t("extensions.errorInstallFailed");
       return;
     }
-    toastSuccess(t("extensions.noticePackInstalled", { id: result.pack?.id ?? "" }));
+    // 同一个 id 再装一次由宿主按 update 处理（停进程 → 替换目录 → 保留启用），
+    // 这里只把措辞换掉，不额外要求用户先卸载。
+    const id = result.pack?.id ?? "";
+    toastSuccess(
+      result.updated
+        ? t("extensions.noticePackUpdated", { id, version: result.pack?.version ?? "" })
+        : t("extensions.noticePackInstalled", { id }),
+    );
     await refresh();
     await reloadContributions();
+    if (result.pack?.state === "enabled") {
+      try {
+        await invoke("managed_dependency_ensure", { id });
+      } catch (err) {
+        toastInfo(t("extensions.noticePackEnsureDeferred", { error: invokeErrorMessage(err) }));
+      }
+    }
   } catch (err) {
     error.value = invokeErrorMessage(err);
   } finally {

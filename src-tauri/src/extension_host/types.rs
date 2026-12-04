@@ -314,12 +314,21 @@ pub struct HookContributionView {
 }
 
 /// Feature Pack 安装结果。
+///
+/// 同一个 id 再装一次**就是 update**：宿主内部停进程 → 就地替换目录 → 保留启用状态，
+/// 不要求用户先手动卸载再安装。`updated` / `previous_version` 只用于界面措辞与提示。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PackInstallResult {
     pub success: bool,
     pub pack: Option<InstalledPackRecord>,
     pub error: Option<String>,
+    /// 目标 id 原本已存在 → 本次是覆盖更新，不是首次安装。
+    #[serde(default)]
+    pub updated: bool,
+    /// 更新前的版本；首次安装、或旧目录没有可读清单时为 `None`（未知）。
+    #[serde(default)]
+    pub previous_version: Option<String>,
 }
 
 /// feed「可安装 Store」列表项（ADR 0022）：供扩展页列出 feed manifest 中的 pack 并一键安装。

@@ -132,6 +132,16 @@ const allSections = computed<SectionDef[]>(() => {
 
 const activeSection = ref<string>("overview");
 
+/**
+ * 商店分区的跳转参数：总览的「安装」统一跳到这里（`?pack=<id>&install=1`），
+ * 由商店页高亮目标行并直接开始安装——不把用户丢进一个还没装好的功能分区。
+ */
+const storeFocusPackId = computed(() => {
+  const value = route.query.pack;
+  return typeof value === "string" ? value : "";
+});
+const storeAutoInstall = computed(() => route.query.install === "1");
+
 const activeDef = computed(
   () => allSections.value.find((s) => s.id === activeSection.value) ?? STATIC_SECTIONS[0],
 );
@@ -183,7 +193,8 @@ function sectionFromPath(path: string): string {
 function selectSection(id: string) {
   activeSection.value = id;
   const target = id === "overview" ? "/extensions" : `/extensions/${id}`;
-  if (route.path !== target) {
+  // 手动切分区时清掉一次性跳转参数（?pack/&install），避免又触发一次自动安装。
+  if (route.path !== target || Object.keys(route.query).length > 0) {
     router.push(target);
   }
 }
@@ -272,7 +283,11 @@ watch(() => route.path, syncFromRoute);
 
         <ExtensionsOverviewSection v-if="activeSection === 'overview'" />
         <ExtensionsInstalledSection v-else-if="activeSection === 'installed'" />
-        <ExtensionsStoreSection v-else-if="activeSection === 'store'" />
+        <ExtensionsStoreSection
+          v-else-if="activeSection === 'store'"
+          :focus-pack-id="storeFocusPackId"
+          :auto-install="storeAutoInstall"
+        />
         <ExtensionsProvidersSection v-else-if="activeSection === 'providers'" />
         <ExtensionsConfigSection v-else-if="activeSection === 'config'" />
         <!-- v2: Pack 自带的 Webview 页面（ADR 0037） -->

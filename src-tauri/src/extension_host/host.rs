@@ -146,15 +146,22 @@ impl ExtensionHost {
     }
 
     /// 从目录或 zip 安装 Feature Pack（默认 Installed，需显式启用）。
+    ///
+    /// **同一个 id 再装一次 = update**：内部停掉在跑的 sidecar、就地替换目录、保留启用状态，
+    /// 由 `install_from_pack_directory` 一次性完成；调用方不需要先卸载再安装。
     pub fn install_pack(&self, source_path: &Path) -> PackInstallResult {
         match self.install_pack_inner(source_path) {
-            Ok(pack) => PackInstallResult {
+            Ok((pack, previous_version)) => PackInstallResult {
                 success: true,
+                updated: previous_version.is_some(),
+                previous_version,
                 pack: Some(pack),
                 error: None,
             },
             Err(error) => PackInstallResult {
                 success: false,
+                updated: false,
+                previous_version: None,
                 pack: None,
                 error: Some(error),
             },
@@ -346,15 +353,7 @@ impl ExtensionHost {
     pub fn uninstall_pack(&self, id: &str) -> Result<(), String> {
         let app_data = self.require_app_data_dir()?;
         // 卸载前先终止该 Pack 自启的 sidecar 进程，否则 Windows 文件锁导致目录删除失败 (os error 5)。
-        if let Ok(Some(record)) =
-            crate::managed_dependency::registry::load_record(&app_data, id)
-        {
-            if let Some(pid) = record.spawned_pid {
-                crate::platform::kill_process_tree(pid);
-                // 给 OS 短暂时间释放文件句柄。
-                std::thread::sleep(std::time::Duration::from_millis(300));
-            }
-        }
+        self.stop_pack_runtime(&app_data, id);
         pack_fs::uninstall_pack(&app_data, id)?;
         self.packs
             .lock()
@@ -490,7 +489,10 @@ impl ExtensionHost {
             .ok_or_else(|| "Feature Pack host has not loaded app data directory".to_string())
     }
 
-    fn install_pack_inner(&self, source_path: &Path) -> Result<InstalledPackRecord, String> {
+    fn install_pack_inner(
+        &self,
+        source_path: &Path,
+    ) -> Result<(InstalledPackRecord, Option<String>), String> {
         let app_data = self.require_app_data_dir()?;
         if source_path.is_dir() {
             return self.install_from_pack_directory(&app_data, source_path);
@@ -528,12 +530,63 @@ impl ExtensionHost {
         &self,
         app_data: &Path,
         source_dir: &Path,
-    ) -> Result<InstalledPackRecord, String> {
+    ) -> Result<(InstalledPackRecord, Option<String>), String> {
         let any = pack_fs::read_manifest_any(source_dir)?;
         let normalized = normalize_manifest(any)?;
-        // install_from_directory 会再做一次版本分派校验并原子落盘。
+        // 同 id 已装 = update：先停掉在跑的 sidecar。Windows 上目录里还有被占用的文件时，
+        // `commit_staging` 的 rename 会以 os error 5 失败——这一步必须由软件自己做，
+        // 而不是把「先卸载再安装」拆给用户。
+        let previous_version = self.existing_pack_version(app_data, &normalized.id);
+        if previous_version.is_some() {
+            self.stop_pack_runtime(app_data, &normalized.id);
+        }
+        // install_from_directory 会再做一次版本分派校验并原子落盘（旧目录先 park 再替换）。
         pack_fs::install_from_directory(app_data, source_dir)?;
-        self.remember_installed_pack(app_data, normalized)
+        let record = self.remember_installed_pack(app_data, normalized)?;
+        if previous_version.is_some() {
+            // 目录换过了，旧 pid / 健康态一律作废：不重置的话托管层会以为旧进程还活着，
+            // 升级完服务仍在跑旧代码，且再 ensure 也不会重新拉起。
+            self.mark_runtime_stale_after_update(app_data, &record.id);
+        }
+        Ok((record, previous_version))
+    }
+
+    /// 目标 id 是否已存在：优先用内存里的记录版本；目录还在但内存没记录（上次加载失败）
+    /// 也算存在——这种情况同样需要按覆盖写处理，否则会残留旧文件。
+    fn existing_pack_version(&self, app_data: &Path, id: &str) -> Option<String> {
+        if let Ok(packs) = self.packs.lock() {
+            if let Some(rec) = packs.get(id) {
+                return Some(rec.version.clone());
+            }
+        }
+        let dir = pack_fs::pack_dir(&pack_fs::packs_root(app_data), id);
+        // 空串表示「存在但版本未知」，前端据此仍能说「已更新」。
+        dir.is_dir().then(String::new)
+    }
+
+    /// 停掉 AFM 自启的 sidecar 并等文件句柄释放。装/卸载/更新前都走这里。
+    fn stop_pack_runtime(&self, app_data: &Path, id: &str) {
+        let Ok(Some(record)) = crate::managed_dependency::registry::load_record(app_data, id) else {
+            return;
+        };
+        if let Some(pid) = record.spawned_pid {
+            crate::platform::kill_process_tree(pid);
+            // 给 OS 短暂时间释放文件句柄。
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+    }
+
+    /// 替换 pack 目录后把托管记录的进程态作废（保留 mode / 端口 / 凭据等配置）。
+    fn mark_runtime_stale_after_update(&self, app_data: &Path, id: &str) {
+        let Ok(Some(mut record)) = crate::managed_dependency::registry::load_record(app_data, id)
+        else {
+            return;
+        };
+        record.spawned_pid = None;
+        record.health = crate::managed_dependency::registry::HealthState::Unknown;
+        if let Err(err) = crate::managed_dependency::registry::save_record(app_data, &record) {
+            eprintln!("managed_dependency reset after update '{id}' failed: {err}");
+        }
     }
 
     fn remember_installed_pack(
@@ -799,6 +852,111 @@ mod tests {
             }"#,
         )
         .unwrap();
+    }
+
+    /// 同 id、指定版本、可选附带一个额外文件（用来验证替换而不是合并）。
+    fn write_versioned_pack(dir: &std::path::Path, version: &str, with_old_file: bool) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(
+            dir.join("pack.json"),
+            format!(
+                r#"{{
+                    "id":"demo.pack",
+                    "name":"Demo",
+                    "version":"{version}",
+                    "apiVersion":"afm-extension.1",
+                    "extensionKind":"uiOnly",
+                    "contributions":{{}}
+                }}"#
+            ),
+        )
+        .unwrap();
+        if with_old_file {
+            std::fs::write(dir.join("only-in-old.txt"), b"old").unwrap();
+        }
+    }
+
+    /// 同一个 id 再装一次就是 update：保留启用状态、结果带 previousVersion、
+    /// 目录是**替换**而非合并（旧版本独有的文件必须消失）。
+    #[test]
+    fn reinstall_same_id_updates_in_place_and_keeps_enabled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+
+        let v1 = tmp.path().join("v1");
+        write_versioned_pack(&v1, "0.1.0", true);
+        let first = host.install_pack(&v1);
+        assert!(first.success, "{:?}", first.error);
+        assert!(!first.updated, "first install must not be reported as update");
+        assert_eq!(first.previous_version, None);
+        host.set_pack_enabled("demo.pack", true).unwrap();
+
+        let v2 = tmp.path().join("v2");
+        write_versioned_pack(&v2, "0.2.0", false);
+        let second = host.install_pack(&v2);
+        assert!(second.success, "{:?}", second.error);
+        assert!(second.updated, "same id must be reported as an update");
+        assert_eq!(second.previous_version.as_deref(), Some("0.1.0"));
+        let pack = second.pack.expect("record");
+        assert_eq!(pack.version, "0.2.0");
+        assert_eq!(
+            pack.state,
+            ExtensionRuntimeState::Enabled,
+            "update must not silently disable the pack"
+        );
+
+        // 只有一个包记录（没有分裂成两个版本）。
+        assert_eq!(host.list_packs().unwrap().len(), 1);
+        let installed = std::path::Path::new(&pack.install_path);
+        assert!(!installed.join("only-in-old.txt").exists(), "old files must not survive an update");
+        assert!(installed.join("pack.json").is_file());
+    }
+
+    /// 更新后旧进程记录必须作废：否则托管层以为旧进程还活着，服务会一直跑旧代码。
+    #[test]
+    fn update_clears_managed_process_state() {
+        use crate::managed_dependency::registry::{
+            self, DependencyMode, HealthState, ManagedDependencyRecord,
+        };
+
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+
+        let v1 = tmp.path().join("v1");
+        write_versioned_pack(&v1, "0.1.0", false);
+        assert!(host.install_pack(&v1).success);
+
+        registry::save_record(
+            &app,
+            &ManagedDependencyRecord {
+                id: "demo.pack".to_string(),
+                pack_id: "demo.pack".to_string(),
+                mode: DependencyMode::Managed,
+                base_url: "http://127.0.0.1:18780".to_string(),
+                credential: Default::default(),
+                spawned_pid: Some(u32::MAX),
+                health: HealthState::Healthy,
+                declared_version: "0.1.0".to_string(),
+                installed_version: "0.1.0".to_string(),
+                available_version: String::new(),
+            },
+        )
+        .unwrap();
+
+        let v2 = tmp.path().join("v2");
+        write_versioned_pack(&v2, "0.2.0", false);
+        assert!(host.install_pack(&v2).updated);
+
+        let record = registry::load_record(&app, "demo.pack")
+            .unwrap()
+            .expect("record kept across update");
+        assert_eq!(record.spawned_pid, None, "stale pid must be cleared");
+        assert_eq!(record.health, HealthState::Unknown);
+        assert_eq!(record.mode, DependencyMode::Managed, "mode survives the update");
     }
 
     #[test]

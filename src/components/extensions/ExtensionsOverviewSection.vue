@@ -116,8 +116,20 @@ function healthChipClass(health: string): string {
   }
 }
 
-function primaryAction(section: string) {
-  router.push(`/extensions/${section}`);
+/**
+ * 卡片主操作。未安装时**只去商店安装页**（带 pack 定位 + 自动开始），
+ * 不再跳到那个还没装好的功能分区——用户点「安装」就该看到安装进度，
+ * 装完留在原地，而不是被丢到一个空页面再自己找回来。
+ */
+function primaryAction(cap: CapabilityDef, mode: CapStatus["mode"]) {
+  if (mode === "absent") {
+    void router.push({
+      path: "/extensions/store",
+      query: { pack: cap.packId, install: "1" },
+    });
+    return;
+  }
+  void router.push(`/extensions/${cap.section}`);
 }
 
 async function load() {
@@ -175,7 +187,7 @@ onMounted(() => {
         <button
           class="fluent-control cap-action"
           type="button"
-          @click="primaryAction(cap.section)"
+          @click="primaryAction(cap, cap.status.mode)"
         >
           {{ cap.status.mode === "absent" ? t("extensions.capAction.install") : t("extensions.capAction.manage") }}
         </button>

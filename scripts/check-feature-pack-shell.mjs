@@ -116,11 +116,63 @@ assert.ok(
     "setPackEnabled must call reloadContributions so side nav toggles with pack state",
   );
 }
+// 安装入口统一：总览的「安装」只去商店安装页（带 pack 定位 + 自动开始），
+// 不再把用户丢进一个还没装好的功能分区；商店页是唯一安装/更新入口。
+const extensionsOverview = read("src/components/extensions/ExtensionsOverviewSection.vue");
+const extensionsStore = read("src/components/extensions/ExtensionsStoreSection.vue");
+const extensionsView = read("src/views/ExtensionsView.vue");
+{
+  const fn = extensionsOverview.slice(extensionsOverview.indexOf("function primaryAction"));
+  assert.ok(
+    fn.includes('path: "/extensions/store"') && fn.includes('install: "1"'),
+    "overview install must jump to the store page with pack+install params",
+  );
+  assert.ok(
+    fn.includes("absent"),
+    "only the not-installed card goes to the store; installed ones keep going to their section",
+  );
+}
+assert.ok(
+  extensionsView.includes(":focus-pack-id=") && extensionsView.includes(":auto-install="),
+  "ExtensionsView must pass the store focus/auto-install params down",
+);
+assert.ok(
+  extensionsView.includes("storeFocusPackId") && extensionsView.includes("storeAutoInstall"),
+  "ExtensionsView must read the store focus/auto-install query params",
+);
+assert.ok(
+  extensionsStore.includes("focusPackId") && extensionsStore.includes("autoInstall"),
+  "store section must accept the focus pack id and the one-shot auto-install flag",
+);
+// 同 id 再装一次 = update：一个按钮、一个流程，不要求用户先卸载。
+assert.ok(
+  extensionsStore.includes("extension_host_install_pack_from_feed"),
+  "store must install/update via the feed command",
+);
+assert.ok(
+  extensionsStore.includes("updated"),
+  "store must branch on `updated` so an in-place replacement reads as an update",
+);
+assert.ok(
+  extensionsStore.includes("storeUpdating") && extensionsStore.includes("noticePackUpdated"),
+  "store must show update-progress copy and an updated toast",
+);
+assert.ok(
+  extensionsStore.includes("managed_dependency_ensure"),
+  "updating an enabled pack must restart its managed process (else it keeps running old code)",
+);
+{
+  const auto = extensionsStore.slice(extensionsStore.indexOf("async function maybeAutoStart"));
+  assert.ok(
+    auto.includes('router.replace({ path: "/extensions/store"'),
+    "auto install must consume the one-shot flag so a remount does not install again",
+  );
+}
+
 assert.ok(
   registry.includes("getCommandExtras"),
   "command registry must merge getCommandExtras",
-);
-assert.ok(
+);assert.ok(
   registry.includes("AI_ADDON_ENABLED"),
   "commands must keep AI_ADDON_ENABLED filtering",
 );
