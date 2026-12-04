@@ -130,6 +130,10 @@ VS Code 官方文档确认的三段式：
 
 本期未落地（有意留白，且都不静默降级）：
 
+- **依赖安装**：`pack_src` 把 `requirements.txt` / `uv.lock` 拷进 zip，但宿主没有任何 pip/uv 调用。
+  源码分发的 `service` 包要求依赖**已存在**于共享解释器，否则 `ImportError` 起来就退（且
+  stdout/stderr 被 `Stdio::null()`，界面只显示「服务不可用」）。装进共享解释器还是每 pack venv，
+  属 Open questions 遗留决策——这是「三扩展能否在新模型下真跑」的**唯一硬缺口**。
 - **`service` 档的钩子**：其 `main` 是常驻 HTTP 服务，按 stdio RPC 拉起会读不到响应而挂住，故显式拒绝；
   service hook 传输（走扩展自身接口）待定。
 - **共享运行时自装 provisioning**：`decide` 能判定「平台不满足」，但 `resolve_python` 在该分支只报错。
@@ -139,7 +143,11 @@ VS Code 官方文档确认的三段式：
   交互靠钩子按钮从宿主侧发起。
 - **activationEvents 的实际触发**：字段已解析进 `PackRuntimeMeta`，但第一期尚未按事件惰性激活
   （启用即拉起 sidecar 的旧语义不变）。
+- **三扩展的 UI 仍是 `builtin:` 内置组件**：`packs/tool-runtime/ToolRuntimeView.vue` 与
+  `packs/knowledge/KnowledgeView.vue` 随 AFM 一起编译，装包只让贡献项可寻址，页面本身不是插件提供。
+  换成 Webview 需要重写这两个视图（本期只保证新机制可用、三扩展功能不退化）。
 
-回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 46 个
-cargo 测试（含真 Python 的 RPC 往返与钩子端到端）。台账见
-`docs/external-behavior-baseline-coverage.md` §「Extension host v2」。
+回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 48 个
+cargo 测试（含真 Python 的 RPC 往返、钩子端到端、**三个真包的安装→归一化→启用→贡献聚合→sidecar
+解析全链路**）+ `managed_dependency::` 75 个（含源码包离线兜底路径解析与 shared 档跳过产物下载）。
+台账见 `docs/external-behavior-baseline-coverage.md` §「Extension host v2」。

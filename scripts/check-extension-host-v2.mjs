@@ -62,6 +62,20 @@ for (const pack of PACKS) {
     !JSON.stringify(manifest).includes("feature-pack.1"),
     `${dir}: must not carry the legacy apiVersion anywhere`,
   );
+  // 源码分发之后 sidecar 的 command 是包内脚本，必须由共享解释器执行：
+  // 漏掉 runtime.shared 会被当成 argv0 直接 spawn 一个 .py（Windows 上直接失败，
+  // 且 sidecar 的 stdout/stderr 是 null，界面上只看到「服务不可用」）。
+  for (const sidecar of manifest.contributions?.sidecars ?? []) {
+    assert.equal(
+      sidecar.runtime?.shared,
+      "python",
+      `${dir}/${sidecar.id}: source distribution must declare runtime.shared=python`,
+    );
+    assert.ok(
+      sidecar.command.startsWith("src/"),
+      `${dir}/${sidecar.id}: sidecar command must point into the pack's src/`,
+    );
+  }
 }
 
 // 打包侧必须仍有「把上游源码并入 pack/src」的通道，否则新包无从生成。
