@@ -132,12 +132,19 @@ pub(crate) fn invoke_hook_inner(
     let main = meta
         .main
         .ok_or_else(|| format!("extension '{pack_id}' declares no main entry"))?;
-    let python = super::engines::resolve_python(&meta.engines)?;
     let root = Path::new(&install_path);
     let entry = root.join(&main);
     if !entry.is_file() {
         return Err(format!("extension entry not found: {}", entry.display()));
     }
+    // 依赖落在扩展自己的 venv 里（与 sidecar 共用同一份，见 `deps`）：建过就用它，
+    // 没建过才退回按 `engines` 校验过的平台解释器。
+    let venv_python = super::deps::pack_venv_python(root);
+    let python = if venv_python.is_file() {
+        venv_python.to_string_lossy().into_owned()
+    } else {
+        super::engines::resolve_python(&meta.engines)?
+    };
     let mut session = super::runtime::PluginSession::spawn(&python, &entry, root)?;
     session.activate(pack_id, &install_path)?;
     let result = session.invoke_hook(event, payload);

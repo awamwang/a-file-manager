@@ -273,14 +273,24 @@ fn resolve_working_dir(pack_install_dir: &Path, contrib: &SidecarContribution) -
 /// 按 runtime 档解析真正的可执行与参数（ADR 0022：shared-first + 自带优先）。
 /// - `self`：产物自带解释器，`command` 即 argv0、`args` 原样（与迁移前行为一致）。
 /// - `shared(python|node)`：用 AFM 提供的共享解释器作 argv0，把 `command` 当脚本/入口
-///   前置到 `args` 之前。共享解释器目前取平台默认（`python3` / `node`）；AFM 自装共享
-///   运行时的精确定位留 `managed_dependency::provision` 接线（见 ADR 0022 落地记录）。
-pub(crate) fn resolve_spawn_command(contrib: &SidecarContribution) -> (String, Vec<String>) {
+///   前置到 `args` 之前。Python 优先用**该扩展自己的 venv**（`<pack>/.venv`，ADR 0037），
+///   没建过才退回平台默认（`python3` / `node`）。
+pub(crate) fn resolve_spawn_command(
+    pack_install_dir: &Path,
+    contrib: &SidecarContribution,
+) -> (String, Vec<String>) {
     match contrib.runtime {
         SidecarRuntime::Self_ => (contrib.command.clone(), contrib.args.clone()),
         SidecarRuntime::Shared(kind) => {
             let exe = match kind {
-                SharedRuntime::Python => crate::platform::python_command().to_string(),
+                SharedRuntime::Python => {
+                    let venv = crate::extension_host::deps::pack_venv_python(pack_install_dir);
+                    if venv.is_file() {
+                        venv.to_string_lossy().into_owned()
+                    } else {
+                        crate::platform::python_command().to_string()
+                    }
+                }
                 SharedRuntime::Node => crate::platform::node_command().to_string(),
             };
             let mut argv = Vec::with_capacity(1 + contrib.args.len());
@@ -297,7 +307,20 @@ pub(crate) fn spawn_sidecar_process(
     pack_install_dir: &Path,
     contrib: &SidecarContribution,
 ) -> Result<u32, String> {
-    let (exe, argv) = resolve_spawn_command(contrib);
+    // 源码分发的包没有可执行产物，依赖得先落到它自己的 venv（ADR 0037）。
+    // 失败直接报错并带上 pip 输出——半启动一个缺依赖的服务比明确失败更难排查。
+    if matches!(
+        contrib.runtime,
+        SidecarRuntime::Shared(SharedRuntime::Python)
+    ) {
+        crate::extension_host::deps::ensure_pack_venv(pack_install_dir).map_err(|err| {
+            format!(
+                "pack dependencies unavailable ({}): {err}",
+                pack_install_dir.display()
+            )
+        })?;
+    }
+    let (exe, argv) = resolve_spawn_command(pack_install_dir, contrib);
     if exe.trim().is_empty() {
         return Err("sidecar command is empty".to_string());
     }
@@ -505,7 +528,7 @@ mod tests {
             env: Default::default(),
             port_env: None,
         };
-        let (exe, argv) = resolve_spawn_command(&c);
+        let (exe, argv) = resolve_spawn_command(Path::new(""), &c);
         assert_eq!(exe, "tool.exe");
         assert_eq!(argv, vec!["http".to_string()]);
     }
@@ -521,7 +544,8 @@ mod tests {
             env: Default::default(),
             port_env: None,
         };
-        let (exe, argv) = resolve_spawn_command(&c);
+        let pack = tempfile::tempdir().unwrap();
+        let (exe, argv) = resolve_spawn_command(pack.path(), &c);
         assert_eq!(exe, crate::platform::python_command());
         assert_eq!(
             argv,
@@ -540,7 +564,7 @@ mod tests {
             env: Default::default(),
             port_env: None,
         };
-        let (exe, argv) = resolve_spawn_command(&c);
+        let (exe, argv) = resolve_spawn_command(Path::new(""), &c);
         // macOS 可能命中 Homebrew 绝对路径；与 python 测试一样跟随平台解析结果。
         assert_eq!(exe, crate::platform::node_command());
         assert_eq!(argv, vec!["http-server.js".to_string()]);
@@ -590,19 +614,29 @@ mod tests {
         // ADR 0037 后三个扩展不再随包带 exe：`command` 是包内脚本，
         // `runtime.shared=python` 决定 argv0 换成共享解释器。
         // 这条链路错了的表现是「spawn 一个 .py 文件」→ 起来就退，日志还看不到。
+        let tmp = tempfile::tempdir().unwrap();
+        let pack = tmp.path();
         let mut contrib = sample_contrib();
         contrib.command = "src/server.py".to_string();
         contrib.args = vec!["--transport".to_string(), "http".to_string()];
         contrib.runtime = SidecarRuntime::Shared(SharedRuntime::Python);
 
-        let (exe, argv) = resolve_spawn_command(&contrib);
+        let (exe, argv) = resolve_spawn_command(pack, &contrib);
         assert_eq!(exe, crate::platform::python_command());
+        assert_eq!(argv, vec!["src/server.py", "--transport", "http"]);
+
+        // 扩展自建 venv 存在时优先用它（依赖落在里面，ADR 0037 §4）。
+        let venv_python = crate::extension_host::deps::pack_venv_python(pack);
+        std::fs::create_dir_all(venv_python.parent().unwrap()).unwrap();
+        std::fs::write(&venv_python, "fake").unwrap();
+        let (exe, argv) = resolve_spawn_command(pack, &contrib);
+        assert_eq!(Path::new(&exe), venv_python);
         assert_eq!(argv, vec!["src/server.py", "--transport", "http"]);
 
         // self 档（旧 onefile 产物）保持 argv0 即 command，不能被前置逻辑改掉。
         contrib.runtime = SidecarRuntime::Self_;
         contrib.command = "awam-tool-manager".to_string();
-        let (exe, argv) = resolve_spawn_command(&contrib);
+        let (exe, argv) = resolve_spawn_command(pack, &contrib);
         assert_eq!(exe, "awam-tool-manager");
         assert_eq!(argv, vec!["--transport", "http"]);
     }

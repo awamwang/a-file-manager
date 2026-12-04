@@ -4,6 +4,7 @@
 //! 「能力扩展」唯一单元即 Feature Pack。
 
 mod commands;
+pub mod deps;
 pub mod engines;
 mod host;
 pub(crate) mod pack_fs;
