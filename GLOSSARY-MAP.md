@@ -5,6 +5,7 @@
 - [核心概念（Core Concepts）](./docs/glossary-core-concepts.md)：工作组 / 项目 / AI 功能 / 收藏的权威定义；界面描述、上手提示与帮助文档的共同真相源。
 - [AI Add-on（Skills / MCP）](./GLOSSARY.md)：面向 Agent 的公共库与按项目分发；权威源是 AFM 中央仓库。
 - [Feature Pack / 工具管理运行时](./docs/glossary-feature-pack.md)：可后装产品附加包，以及 AFM 对本机工具网关的薄客户端面。
+- [VS Code 式扩展宿主（Extension Host v2）](./docs/glossary-extension-host.md)：清单声明 + 独立进程执行插件代码 + 注入 afm API + Webview；脚本型/服务型/纯 UI 三档与版本适配口径。
 - [Core 搜索面板（Search Palette）](./docs/glossary-search-palette.md)：Ctrl+Shift+P 的统一检索入口，按搜索源分组并组合范围。
 - [语音输入套件（Voice Input Suite）](./docs/glossary-voice-input.md)：全应用「说话转文字」能力：统一语音服务 + 可配置引擎；当前唯一接入点是搜索面板。
 - [帮助与导引（Help & Guidance）](./docs/glossary-help-guidance.md)：应用内帮助体系：帮助文档 / 上手提示 / 引导教学三层；共用一份声明式导引定义，供新特性沿用。
@@ -28,3 +29,7 @@
 - **应用自更新 ↔ Feature Pack / 托管依赖**：三条升级线互不代劳；自更新只替换 AFM 本体，不动已装 Pack 与其 sidecar。
 - **应用自更新 → 版本通道**：通道决定「哪些版本算升级」；Flavor 决定「朝哪个包升」，两者不得互相替代。
 - **任务中心 ↔ 核心概念「项目」**：任务中心管文件操作（进行中 / 记录），项目任务只存在于项目目录的 `tasks.json`；两者是不同概念，不得混称「任务列表」。
+- **Extension Host v2 ↔ Feature Pack**：前者是后者的下一代（ADR 0037）；Feature Pack 的「UI + onefile sidecar」形态在 v2 下拆为脚本型 / 服务型 / 纯 UI 三档。安装/启停仍归 ExtensionHost，但代码执行归 Extension Host v2 独立进程，不进 AFM 主进程。
+- **Extension Host v2 ↔ 共享运行时**：脚本型插件优先用平台 Python（含版本自检），不满足才 AFM 自装固定版本；服务型插件继续沿用 `runtime: self`/`shared` 档（ADR 0022）。共享运行时是版本适配的载体。
+- **Extension Host v2 ↔ 三种旧扩展**：不向后兼容——AFM 升级后检测旧扩展并引导重装；Feature Pack → 三档之一，AI Add-on（Skills/MCP）→ 新宿主下配置分发，Open tools → 声明式贡献点。
+- **Extension Host v2 ↔ Webview / 钩子**：页面用 Webview 隔离实现（仅扩展自己的页面 + 扩展设置页），经 postMessage → Extension Host → RPC → 宿主 API；钩子是宿主定义的事件点、插件订阅，与「激活事件」不是同一概念。
