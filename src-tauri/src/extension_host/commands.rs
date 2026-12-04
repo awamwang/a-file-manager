@@ -145,7 +145,20 @@ pub(crate) fn invoke_hook_inner(
     } else {
         super::engines::resolve_python(&meta.engines)?
     };
-    let mut session = super::runtime::PluginSession::spawn(&python, &entry, root)?;
+    // 随包依赖（`<pack>/deps`）靠 PYTHONPATH 可见；venv 档不需要（site-packages 已在 venv 里）。
+    let envs: Vec<(String, String)> = if venv_python.is_file() {
+        Vec::new()
+    } else {
+        super::deps::pack_pythonpath(root)
+            .map(|deps| {
+                vec![(
+                    "PYTHONPATH".to_string(),
+                    deps.to_string_lossy().into_owned(),
+                )]
+            })
+            .unwrap_or_default()
+    };
+    let mut session = super::runtime::PluginSession::spawn_with_env(&python, &entry, root, &envs)?;
     session.activate(pack_id, &install_path)?;
     let result = session.invoke_hook(event, payload);
     session.deactivate();

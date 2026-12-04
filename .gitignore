@@ -60,6 +60,13 @@ scripts/release-secrets.env
 # ADR 0037 源码分发的打包中间态：pack-src 会把上游源码拷进 packs/<id>/src/，
 # 该目录是构建输入而非仓库内容（上游源码仍在各自仓库），不入库。
 packs/*/src/
+# 随包依赖（pack-deps 的产物，几十 MB 的 site-packages）：随 zip 分发，不入库。
+packs/*/deps/
+# 扩展页面的构建产物（vite 打包 packs/<id>/ui/），由 npm run build:pack-ui 生成。
+packs/*/ui/
+# 本机现装依赖的兜底环境。
+packs/*/.venv/
+packs/*/.afm-deps
 
 # Python 字节码缓存（scripts/*.py 被 import / 运行时产生）
 __pycache__/

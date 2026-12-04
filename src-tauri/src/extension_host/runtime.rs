@@ -53,12 +53,23 @@ pub struct PluginSession {
 impl PluginSession {
     /// 用指定解释器拉起插件入口（`entry` 为 `.py` 路径），工作目录设为 pack 根。
     pub fn spawn(interpreter: &str, entry: &Path, cwd: &Path) -> Result<Self, String> {
+        Self::spawn_with_env(interpreter, entry, cwd, &[])
+    }
+
+    /// 同上，额外注入子进程环境（随包依赖的 `PYTHONPATH` 走这里）。
+    pub fn spawn_with_env(
+        interpreter: &str,
+        entry: &Path,
+        cwd: &Path,
+        envs: &[(String, String)],
+    ) -> Result<Self, String> {
         if interpreter.trim().is_empty() {
             return Err("plugin interpreter is empty".to_string());
         }
         let mut cmd = crate::win_process::command(interpreter);
         cmd.arg(entry)
             .current_dir(cwd)
+            .envs(envs.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

@@ -346,6 +346,71 @@ def pack_dir(args: argparse.Namespace) -> int:
     return 0
 
 
+def find_requirements(pack: Path) -> Path | None:
+    """pack 目录里的依赖声明（requirements.txt 优先，其次 lock）。"""
+    for name in ("requirements.txt", "requirements.lock"):
+        candidate = pack / name
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def install_deps_into(pack: Path, requirements: Path, python: str,
+                      platform: str = "", python_version: str = "",
+                      implementation: str = "cp") -> Path:
+    """把依赖装进 pack 内的 ``deps/`` 目录（可重定位，随 zip 分发）。
+
+    为什么不是 venv：venv 的 ``pyvenv.cfg`` 与 ``Scripts/*.exe`` 写死构建机的绝对
+    路径，挪到目标机器/目录就失效。``pip install --target`` 产出的是纯 site-packages
+    目录，运行时只需把 ``deps`` 追加进 ``PYTHONPATH``，因此可以完整随包分发、
+    安装后不再联网。
+    """
+    import shutil as _shutil
+    import subprocess
+
+    deps = pack / "deps"
+    if deps.exists():
+        _shutil.rmtree(deps)
+    deps.mkdir(parents=True)
+    cmd = [
+        python, "-m", "pip", "install", "--disable-pip-version-check",
+        "--no-input", "--target", str(deps), "-r", str(requirements),
+    ]
+    if platform:
+        # 交叉装：只认 wheel，避免把 sdist 当源码装进目标平台的包里。
+        cmd += [
+            "--only-binary=:all:",
+            "--platform", platform,
+            "--implementation", implementation,
+            "--python-version", python_version or "3.12",
+        ]
+    proc = subprocess.run(cmd, text=True, capture_output=True)
+    if proc.returncode != 0:
+        raise SystemExit(
+            f"pip install --target failed://n{proc.stdout}//n{proc.stderr}"
+        )
+    # --target 会生成 bin/ 或 Scripts/ 启动脚本，shebang 写死构建机解释器；
+    # AFM 一律用 `python <entry>` 启动，不使用这些脚本，删掉免得被误用。
+    for scripts in ("bin", "Scripts"):
+        _shutil.rmtree(deps / scripts, ignore_errors=True)
+    for cache in deps.rglob("__pycache__"):
+        _shutil.rmtree(cache, ignore_errors=True)
+    total = sum(p.stat().st_size for p in deps.rglob("*") if p.is_file())
+    print(f"[deps] {deps}  ({total} bytes)")
+    return deps
+
+
+def pack_deps(args: argparse.Namespace) -> int:
+    """把 requirements 装进 ``<pack>/deps``（离线安装的主路径）。"""
+    pack = Path(args.pack_dir)
+    req = Path(args.requirements) if args.requirements else find_requirements(pack)
+    if req is None:
+        raise SystemExit(f"no requirements.txt / requirements.lock in {pack}")
+    install_deps_into(pack, req, args.python, args.platform,
+                      args.python_version, args.implementation)
+    return 0
+
+
 def pack_src(args: argparse.Namespace) -> int:
     """源码打包（ADR 0037）：把上游源码并入 pack 目录的 `src/` + 依赖声明，再复用 pack-dir 打 zip。
 
@@ -366,6 +431,15 @@ def pack_src(args: argparse.Namespace) -> int:
         candidate = repo / name
         if candidate.exists():
             shutil.copy2(candidate, pack / name)
+    if getattr(args, "with_deps", False):
+        req = find_requirements(pack)
+        if req is None:
+            raise SystemExit(f"--with-deps: no requirements.txt / .lock in {pack}")
+        install_deps_into(
+            pack, req, getattr(args, "deps_python", "") or sys.executable,
+            getattr(args, "deps_platform", ""),
+            getattr(args, "deps_python_version", ""),
+        )
     args.src = str(pack)
     return pack_dir(args)
 
@@ -484,6 +558,23 @@ def main() -> int:
                     help="object-storage mirror base for installFallbackUrl (empty = no fallback)")
     pd.set_defaults(fn=pack_dir)
 
+    pz = sub.add_parser(
+        "pack-deps",
+        help="install requirements into <pack>/deps so the pack installs offline",
+    )
+    pz.add_argument("--pack-dir", required=True, help="pack dir containing pack.json")
+    pz.add_argument("--requirements", default="",
+                    help="defaults to requirements.txt|requirements.lock in --pack-dir")
+    pz.add_argument("--python", default=sys.executable,
+                    help="interpreter used to run pip (its wheels decide the ABI)")
+    pz.add_argument("--platform", default="",
+                    help="target platform tag for cross-install (e.g. win_amd64)")
+    pz.add_argument("--python-version", default="",
+                    help="target python version for cross-install (e.g. 3.12)")
+    pz.add_argument("--implementation", default="cp",
+                    help="target implementation tag for cross-install")
+    pz.set_defaults(fn=pack_deps)
+
     ps = sub.add_parser("pack-src",
                         help="bundle upstream source (not onefile) into a pack dir's src/, then zip it")
     ps.add_argument("--src", required=True, help="upstream repo root")
@@ -496,6 +587,14 @@ def main() -> int:
     ps.add_argument("--base-feed-url", default="http://127.0.0.1:8078")
     ps.add_argument("--url-layout", choices=["subdir", "flat"], default="subdir")
     ps.add_argument("--fallback-base-url", default="", help="object-storage mirror base")
+    ps.add_argument("--with-deps", action="store_true",
+                    help="also install requirements into <pack>/deps (offline install)")
+    ps.add_argument("--deps-python", default="",
+                    help="interpreter for --with-deps pip run (default: current python)")
+    ps.add_argument("--deps-platform", default="",
+                    help="target platform tag for --with-deps cross-install")
+    ps.add_argument("--deps-python-version", default="",
+                    help="target python version for --with-deps cross-install")
     ps.set_defaults(fn=pack_src)
 
     mg = sub.add_parser("merge-feed", help="merge per-platform feed slices into one release feed")

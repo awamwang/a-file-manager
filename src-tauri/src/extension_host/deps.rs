@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! 每扩展独立的 Python 依赖环境（ADR 0037 §4：共享解释器 + 按需 venv）。
+//! 扩展的 Python 依赖（ADR 0037 §4）——两种落点，随包优先。
 //!
-//! 为什么不是把依赖装进共享解释器：`service` 档的三个扩展各有自己的依赖树
-//! （fastapi / httpx / …），装进同一份 3.12 里版本冲突不可控，卸载扩展还会污染
-//! 全局环境。为什么放在**扩展安装目录内**（`<pack>/.venv`）而不是集中缓存：
-//! 升级时整个 pack 目录被替换，环境跟着重建，不容易留下指向旧版本源码的孤儿 venv；
-//! 代价是升级后首次启动要重装依赖——用 stamp 记住 requirements 摘要，平时零开销。
+//! 1. **随包分发**（首选）：打包时 `pip install --target <pack>/deps`，依赖作为 pack
+//!    内容随 zip 走，安装后**不需要任何网络**。运行时只需把 `deps` 前置/追加到
+//!    `PYTHONPATH`，因此它必须是纯目录而不是 venv：venv 的 `pyvenv.cfg` 与
+//!    `Scripts/*.exe` 会写死构建机的绝对路径，挪到别的目录/机器就失效；
+//!    `--target` 装的 site-packages 目录是天然可重定位的。
+//! 2. **本机现装**（兜底）：包里没带 `deps` 时，才用平台解释器建 `<pack>/.venv`
+//!    并 `pip install -r`。用于开发期的 pack、或发布包不想背依赖体积的场合。
+//!
+//! 为什么依赖要按扩展隔离：三个 `service` 扩展各有依赖树（fastapi / httpx / …），
+//! 装进同一份解释器版本冲突不可控，卸载还会污染全局环境。
 //!
 //! 失败语义：**不静默降级**。pip 失败时返回带 stderr 尾部的错误，并把失败也写进
-//! stamp，避免健康轮询每 20s 重跑一次几分钟的 pip。使用者若想绕过，应修好依赖或
-//! 去掉 `requirements.txt`（那样本就该由共享解释器提供依赖）。
+//! stamp，避免健康轮询每 20s 重跑一次几分钟的 pip。
 
 use std::path::{Path, PathBuf};
 
-/// 扩展自带依赖环境的目录名（相对 pack 根）。
+/// 随包分发的依赖目录（`pip install --target deps` 的产物，相对 pack 根）。
+pub const BUNDLED_DEPS_DIR: &str = "deps";
+/// 本机现装依赖环境的目录名（相对 pack 根）。
 pub const VENV_DIR: &str = ".venv";
 /// 依赖状态 stamp：`ok|<requirements sha>|<interpreter>` 或 `err|<sha>|<interpreter>`。
 const STAMP_FILE: &str = ".afm-deps";
@@ -35,6 +41,28 @@ pub fn pack_venv_python(pack_dir: &Path) -> PathBuf {
     venv_python_in(&pack_dir.join(VENV_DIR))
 }
 
+/// 随包依赖目录（**不判断存在性**）。
+pub fn bundled_deps_dir(pack_dir: &Path) -> PathBuf {
+    pack_dir.join(BUNDLED_DEPS_DIR)
+}
+
+/// 随包依赖是否就绪：目录存在且至少有一个条目。
+///
+/// 只看目录本身，不看 `requirements.txt`——发布包里不必带依赖声明（依赖已经是
+/// 目录内容），开发包里则可能两者都有，此时以随包为准。
+pub fn has_bundled_deps(pack_dir: &Path) -> bool {
+    let dir = bundled_deps_dir(pack_dir);
+    match std::fs::read_dir(&dir) {
+        Ok(mut entries) => entries.next().is_some(),
+        Err(_) => false,
+    }
+}
+
+/// 该扩展运行时要额外加入 `PYTHONPATH` 的目录（随包依赖），没有则 `None`。
+pub fn pack_pythonpath(pack_dir: &Path) -> Option<PathBuf> {
+    has_bundled_deps(pack_dir).then(|| bundled_deps_dir(pack_dir))
+}
+
 fn requirements_file(pack_dir: &Path) -> Option<PathBuf> {
     REQUIREMENT_FILES
         .iter()
@@ -49,14 +77,20 @@ fn stamp_path(pack_dir: &Path) -> PathBuf {
 /// 一次依赖准备的结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Provisioned {
-    /// venv 内解释器（可直接当 sidecar / 插件进程的 argv0）。
+    /// 可直接当 sidecar / 插件进程 argv0 的解释器。
+    ///
+    /// 随包依赖时为调用方传入的平台解释器（依赖靠 `pythonpath` 提供）；
+    /// 自建 venv 时为 venv 内的解释器。
     pub python: PathBuf,
-    /// 是否命中 stamp（true = 环境已就绪，本次没跑 pip）。
+    /// 是否命中缓存/随包依赖（true = 本次没有跑 pip）。
     pub reused: bool,
+    /// 需要额外加入 `PYTHONPATH` 的目录（仅随包依赖时有值）。
+    pub pythonpath: Option<PathBuf>,
 }
 
 /// 准备扩展依赖环境；`run(exe, args)` 注入执行器，单测可离线。
 ///
+/// - **包内已带 `deps/`** → 直接可用，一条命令都不跑（离线安装的主路径）。
 /// - 没有 `requirements.txt` / `requirements.lock` → `Ok(None)`（依赖由共享解释器负责）。
 /// - stamp 命中且 venv 解释器在 → `Ok(Some { reused: true })`。
 /// - 否则建 venv（已存在则复用）并 `pip install -r`，成功后写 stamp。
@@ -69,6 +103,13 @@ pub fn ensure_pack_venv_with<F>(
 where
     F: FnMut(&str, &[String]) -> Result<(), String>,
 {
+    if let Some(pythonpath) = pack_pythonpath(pack_dir) {
+        return Ok(Some(Provisioned {
+            python: PathBuf::from(interpreter),
+            reused: true,
+            pythonpath: Some(pythonpath),
+        }));
+    }
     let Some(req) = requirements_file(pack_dir) else {
         return Ok(None);
     };
@@ -84,7 +125,11 @@ where
     if python.is_file() {
         match previous.as_deref() {
             Some(prev) if prev == stamp_ok => {
-                return Ok(Some(Provisioned { python, reused: true }));
+                return Ok(Some(Provisioned {
+                    python,
+                    reused: true,
+                    pythonpath: None,
+                }));
             }
             Some(prev) if prev == stamp_err => {
                 return Err(format!(
@@ -131,10 +176,14 @@ where
     }
     std::fs::write(&stamp, format!("{stamp_ok}\n"))
         .map_err(|err| format!("write deps stamp {}: {err}", stamp.display()))?;
-    Ok(Some(Provisioned { python, reused: false }))
+    Ok(Some(Provisioned {
+        python,
+        reused: false,
+        pythonpath: None,
+    }))
 }
 
-/// 生产实现：用平台解释器建 venv 并装依赖。
+/// 生产实现：随包依赖直接可用；否则用平台解释器建 venv 并装依赖。
 pub fn ensure_pack_venv(pack_dir: &Path) -> Result<Option<Provisioned>, String> {
     let interpreter = crate::platform::python_command();
     ensure_pack_venv_with(pack_dir, interpreter, |exe, args| {
@@ -192,6 +241,49 @@ mod tests {
             assert!(py.ends_with("bin/python"), "{}", py.display());
         }
         assert!(py.starts_with(Path::new("/tmp/pack").join(VENV_DIR)));
+    }
+
+    #[test]
+    fn bundled_deps_skip_every_command_even_with_requirements_present() {
+        // 发布包的主路径：依赖已经是 pack 内容，安装后不得再联网装任何东西。
+        let tmp = pack_with_requirements("fastapi==0.110.0\n");
+        let pack = tmp.path();
+        let deps = bundled_deps_dir(pack);
+        std::fs::create_dir_all(deps.join("fastapi")).unwrap();
+        std::fs::write(deps.join("fastapi/__init__.py"), "").unwrap();
+
+        let calls = RefCell::new(Vec::new());
+        let got = ensure_pack_venv_with(pack, "python", |exe, args| {
+            calls.borrow_mut().push(format!("{exe} {}", args.join(" ")));
+            Ok(())
+        })
+        .unwrap()
+        .expect("bundled deps → Some");
+
+        assert!(calls.borrow().is_empty(), "{:?}", calls.borrow());
+        assert!(got.reused, "bundled deps must report reuse");
+        assert_eq!(got.pythonpath.as_deref(), Some(deps.as_path()));
+        assert_eq!(got.python, PathBuf::from("python"));
+        // 没有因此建出 venv：随包依赖就是全部。
+        assert!(!pack_venv_python(pack).exists());
+    }
+
+    #[test]
+    fn empty_bundled_deps_dir_is_not_treated_as_ready() {
+        // 空目录（例如打包时 pip 静默失败）不能被当成「依赖已就绪」。
+        let tmp = pack_with_requirements("fastapi==0.110.0\n");
+        std::fs::create_dir_all(bundled_deps_dir(tmp.path())).unwrap();
+        assert!(!has_bundled_deps(tmp.path()));
+        assert!(pack_pythonpath(tmp.path()).is_none());
+
+        let calls = RefCell::new(Vec::new());
+        let got = ensure_pack_venv_with(tmp.path(), "python", |_exe, args| {
+            calls.borrow_mut().push(args.join(" "));
+            Ok(())
+        });
+        // 没有真解释器可建 venv，这里只断言它没有走 bundled 短路分支。
+        assert!(got.is_err(), "{got:?}");
+        assert!(!calls.borrow().is_empty());
     }
 
     #[test]

@@ -301,14 +301,57 @@ pub(crate) fn resolve_spawn_command(
     }
 }
 
+/// sidecar 子进程环境：清单声明 + 随包依赖目录的 `PYTHONPATH` 合并。
+///
+/// 随包依赖（`<pack>/deps`，见 `extension_host::deps`）只有加进 `PYTHONPATH` 才可见。
+/// 合并顺序是「清单声明在前、依赖目录在后」——扩展自己的 `src` 先于第三方包，
+/// 不会被依赖里的同名模块遮蔽。
+pub(crate) fn spawn_env(
+    pack_install_dir: &Path,
+    contrib: &SidecarContribution,
+) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = contrib
+        .env
+        .iter()
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    if matches!(
+        contrib.runtime,
+        SidecarRuntime::Shared(SharedRuntime::Python)
+    ) {
+        if let Some(deps) = crate::extension_host::deps::pack_pythonpath(pack_install_dir) {
+            prepend_pythonpath_entry(&mut env, &deps);
+        }
+    }
+    env
+}
+
+/// 把 `extra` 追加到 `PYTHONPATH`（不存在则新建）；键名比较忽略大小写。
+fn prepend_pythonpath_entry(env: &mut Vec<(String, String)>, extra: &Path) {
+    const KEY: &str = "PYTHONPATH";
+    let sep = if cfg!(windows) { ";" } else { ":" };
+    let extra = extra.to_string_lossy().into_owned();
+    match env
+        .iter_mut()
+        .find(|(key, _)| key.eq_ignore_ascii_case(KEY))
+    {
+        Some((_, value)) if !value.trim().is_empty() => {
+            *value = format!("{value}{sep}{extra}");
+        }
+        Some((_, value)) => *value = extra,
+        None => env.push((KEY.to_string(), extra)),
+    }
+}
+
 /// 生产 sidecar 拉起实现（CREATE_NO_WINDOW + workingDirRel）。
 /// `pub(crate)`：managed_dependency 命令层复用同一实现，避免双份 spawn 逻辑。
 pub(crate) fn spawn_sidecar_process(
     pack_install_dir: &Path,
     contrib: &SidecarContribution,
 ) -> Result<u32, String> {
-    // 源码分发的包没有可执行产物，依赖得先落到它自己的 venv（ADR 0037）。
-    // 失败直接报错并带上 pip 输出——半启动一个缺依赖的服务比明确失败更难排查。
+    // 源码分发的包没有可执行产物：依赖要么随包带（`deps/`），要么落到它自己的
+    // venv（ADR 0037）。失败直接报错并带上 pip 输出——半启动一个缺依赖的服务比
+    // 明确失败更难排查。
     if matches!(
         contrib.runtime,
         SidecarRuntime::Shared(SharedRuntime::Python)
@@ -328,7 +371,7 @@ pub(crate) fn spawn_sidecar_process(
     let mut cmd = win_process::command(&exe);
     cmd.args(&argv)
         .current_dir(&cwd)
-        .envs(&contrib.env)
+        .envs(spawn_env(pack_install_dir, contrib))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -639,5 +682,50 @@ mod tests {
         let (exe, argv) = resolve_spawn_command(pack, &contrib);
         assert_eq!(exe, "awam-tool-manager");
         assert_eq!(argv, vec!["--transport", "http"]);
+    }
+
+    #[test]
+    fn spawn_env_appends_bundled_deps_after_declared_pythonpath() {
+        // 发布包把依赖打进 `deps/`：不装任何东西，靠 PYTHONPATH 可见。
+        // 顺序必须「扩展自己的 src 在前、依赖目录在后」，否则依赖里的同名模块会遮蔽源码。
+        let pack = tempfile::tempdir().unwrap();
+        let deps = crate::extension_host::deps::bundled_deps_dir(pack.path());
+        std::fs::create_dir_all(deps.join("fastapi")).unwrap();
+        std::fs::write(deps.join("fastapi/__init__.py"), "").unwrap();
+
+        let mut contrib = sample_contrib();
+        contrib.runtime = SidecarRuntime::Shared(SharedRuntime::Python);
+        contrib.env.insert("PYTHONPATH".to_string(), "src".to_string());
+
+        let env = spawn_env(pack.path(), &contrib);
+        let sep = if cfg!(windows) { ";" } else { ":" };
+        let pythonpath = env
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case("PYTHONPATH"))
+            .map(|(_, value)| value.clone())
+            .expect("PYTHONPATH");
+        assert_eq!(
+            pythonpath,
+            format!("src{sep}{}", deps.to_string_lossy()),
+            "declared src must stay first"
+        );
+        // 其它声明项原样保留。
+        assert_eq!(
+            env.iter().filter(|(key, _)| key == "PYTHONPATH").count(),
+            1,
+            "must not duplicate the key"
+        );
+    }
+
+    #[test]
+    fn spawn_env_skips_bundled_deps_for_self_runtime_and_missing_deps() {
+        let pack = tempfile::tempdir().unwrap();
+        let mut contrib = sample_contrib();
+        // self 档不读 PYTHONPATH（自带运行时里没有 python 语义）。
+        assert!(spawn_env(pack.path(), &contrib).is_empty());
+
+        contrib.runtime = SidecarRuntime::Shared(SharedRuntime::Python);
+        // 没有 deps 目录 → 不凭空造 PYTHONPATH。
+        assert!(spawn_env(pack.path(), &contrib).is_empty());
     }
 }
