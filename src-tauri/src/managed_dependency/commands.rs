@@ -665,6 +665,37 @@ pub async fn managed_dependency_check_all_updates(
     .map_err(|err| format!("managed_dependency_check_all_updates worker failed: {err}"))?
 }
 
+/// 旧记录补正：源码分发包（ADR 0037）在旧判定下会落成 Config + 空 base_url，
+/// 而 Config 不 spawn → 服务永远起不来。用户没设自定义地址时按约定端口转 Managed。
+/// 有自定义地址的 Config 是「附着外部服务」的合法选择，绝不覆盖。
+pub(crate) fn promote_source_pack_if_needed(
+    mut record: ManagedDependencyRecord,
+    pack: &crate::extension_host::types::InstalledPackRecord,
+) -> ManagedDependencyRecord {
+    if record.mode != DependencyMode::Config || !record.base_url.trim().is_empty() {
+        return record;
+    }
+    if pack.state != crate::extension_host::types::ExtensionRuntimeState::Enabled {
+        return record;
+    }
+    let shared_source = pick_sidecar_for_pack(pack)
+        .map(|c| matches!(c.runtime, SidecarRuntime::Shared(_)))
+        .unwrap_or(false);
+    if !shared_source {
+        return record;
+    }
+    let default = super::net_port::default_base_url_for_pack(&record.pack_id);
+    if default.is_empty() {
+        return record;
+    }
+    record.mode = DependencyMode::Managed;
+    record.base_url = default.to_string();
+    if record.declared_version.is_empty() {
+        record.declared_version = pack.version.clone();
+    }
+    record
+}
+
 /// 启动时恢复托管服务（ADR 0022 / 选项 A）：对所有 `Managed` 记录逐个 ensure
 /// （probe→附着，或 provision 产物+spawn）。已运行的服务会被附着而非重复拉起。
 /// 尽力而为——单条失败只记录、不影响其它、不阻断启动。应在 spawn_blocking 后台线程调用。
@@ -677,6 +708,16 @@ pub fn reconcile_managed_on_startup(app_data: &Path, app: &AppHandle) {
         }
     };
     for mut record in records {
+        if record.mode != DependencyMode::Managed {
+            if let Some(pack) = find_pack_by_id(&record.pack_id) {
+                record = promote_source_pack_if_needed(record, &pack);
+                if record.mode == DependencyMode::Managed
+                    && registry::save_record(app_data, &record).is_err()
+                {
+                    continue;
+                }
+            }
+        }
         if record.mode != DependencyMode::Managed {
             continue;
         }
@@ -738,6 +779,46 @@ mod tests {
             base_url: base_url.to_string(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn config_mode_source_pack_is_promoted_without_custom_url() {
+        use crate::extension_host::types::{
+            ExtensionPermission, ExtensionRuntimeState, InstalledPackRecord,
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("pack.json"),
+            r#"{"id":"awam.knowledge","name":"KM","version":"0.2.0","apiVersion":"afm-extension.1","extensionKind":"service","main":"src/main.py","permissions":["spawnSidecar"],"contributions":{"sidecars":[{"id":"km","command":"src/main.py","args":[],"runtime":{"shared":"python"}}]}}"#,
+        )
+        .unwrap();
+        let pack = InstalledPackRecord {
+            id: "awam.knowledge".to_string(),
+            name: "KM".to_string(),
+            version: "0.2.0".to_string(),
+            state: ExtensionRuntimeState::Enabled,
+            permissions: vec![ExtensionPermission::SpawnSidecar],
+            install_path: dir.path().to_string_lossy().into_owned(),
+            last_error: None,
+        };
+
+        let mut rec = record("");
+        rec.id = "awam.knowledge".to_string();
+        rec.pack_id = "awam.knowledge".to_string();
+        rec.mode = DependencyMode::Config;
+        let promoted = promote_source_pack_if_needed(rec, &pack);
+        assert_eq!(promoted.mode, DependencyMode::Managed);
+        assert_eq!(promoted.base_url, "http://127.0.0.1:18790");
+
+        // 用户显式配了地址的 Config 是「附着外部服务」，不能覆盖。
+        let mut custom = record("http://127.0.0.1:9999");
+        custom.id = "awam.knowledge".to_string();
+        custom.pack_id = "awam.knowledge".to_string();
+        custom.mode = DependencyMode::Config;
+        let unchanged = promote_source_pack_if_needed(custom, &pack);
+        assert_eq!(unchanged.mode, DependencyMode::Config);
+        assert_eq!(unchanged.base_url, "http://127.0.0.1:9999");
     }
 
     fn contrib() -> SidecarContribution {

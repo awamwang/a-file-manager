@@ -109,6 +109,17 @@ const webviewSections = computed<SectionDef[]>(() =>
 /** pack 落盘目录，供 Webview 拼 asset URL。 */
 const packInstallPaths = ref<Record<string, string>>({});
 
+/**
+ * 通用 Providers 分区是 file-gateway 还没有独立页面时的临时入口（内置 rclone + 网关 URL）。
+ * 装上 file-gateway pack 后由它自己的页面取代，避免两处同时配置同一个网关。
+ */
+const fileGatewayInstalled = computed(() =>
+  Boolean(packInstallPaths.value["awam.file-gateway"]),
+);
+const visibleStaticSections = computed(() =>
+  STATIC_SECTIONS.filter((s) => !(s.id === "providers" && fileGatewayInstalled.value)),
+);
+
 async function loadPackPaths() {
   try {
     const packs = await invoke<{ id: string; installPath: string }[]>(
@@ -127,7 +138,7 @@ const allSections = computed<SectionDef[]>(() => {
     icon: capabilityIconForSection(ps.id),
     static: false,
   }));
-  return [...STATIC_SECTIONS, ...dynamic, ...webviewSections.value];
+  return [...visibleStaticSections.value, ...dynamic, ...webviewSections.value];
 });
 
 const activeSection = ref<string>("overview");
@@ -182,6 +193,8 @@ const STATIC_IDS = new Set<string>(STATIC_SECTIONS.map((s) => s.id));
 function sectionFromPath(path: string): string {
   const seg = path.replace("/extensions", "").replace(/^\//, "");
   if (!seg || seg === "overview") return "overview";
+  // 旧 Providers 深链在 file-gateway 装上后改落到 pack 自己的页面。
+  if (seg === "providers" && fileGatewayInstalled.value) return "file-gateway";
   // Check static IDs first, then Pack-contributed IDs
   if (STATIC_IDS.has(seg)) return seg;
   // For Pack sections (like "tool-runtime"), return as-is if it matches a section
@@ -234,6 +247,13 @@ watch(
   () => resolveSectionComponents(),
   { immediate: true },
 );
+
+// loadPackPaths 是异步的：深链 /extensions/providers 首次 syncFromRoute 时
+// fileGatewayInstalled 还是 false，之后 pack 路径到了、providers 分区被移除，
+// activeSection 却停在已消失的 id 上 → 落到「去商店」占位。这里补一次重解析。
+watch(fileGatewayInstalled, (installed) => {
+  if (installed && activeSection.value === "providers") syncFromRoute();
+});
 
 watch(() => route.path, syncFromRoute);
 </script>

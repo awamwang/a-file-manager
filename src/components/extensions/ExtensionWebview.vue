@@ -195,8 +195,12 @@ function onWindowResize(): void {
   viewportHeight.value = window.innerHeight;
 }
 
+// setup 阶段就挂 message 监听：iframe 的 src 是异步补上的，ready 可能在
+// onMounted 之前就到（缓存命中时尤其快）。晚挂一拍会丢掉唯一的 afm:ready，
+// 宿主永远不发 init，页面就停在一张空白 iframe 上。
+window.addEventListener("message", onMessage);
+
 onMounted(() => {
-  window.addEventListener("message", onMessage);
   window.addEventListener("resize", onWindowResize);
   themeObserver = new MutationObserver(pushTheme);
   themeObserver.observe(document.documentElement, {
@@ -234,6 +238,7 @@ watch(locale, () => pushTheme());
       :src="src"
       :title="title ?? packId"
       :style="{ height: `${frameHeight}px` }"
+      @load="sendInit"
       sandbox="allow-scripts allow-forms"
       referrerpolicy="no-referrer"
     />

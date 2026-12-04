@@ -322,6 +322,25 @@ impl ExtensionHost {
                     crate::managed_dependency::store::fetch_manifest_text,
                 )
                 .unwrap_or(None);
+                // ADR 0037 源码分发包：sidecar 就在 pack 里、由共享 Python 执行，
+                // 根本没有 feed `entries[]` / onefile 产物可查。若还按旧规则要求
+                // feed entry，这类包会一律落 Config，而 ensure 在 Config 下直接
+                // 返回→服务永远不启动。缺 entry 时用约定的本机端口转 Managed；
+                // 产物档（self runtime）仍必须命中 feed entry 才 Managed。
+                let shared_source_pack = self
+                    .pack_contributions
+                    .lock()
+                    .ok()
+                    .and_then(|contribs| contribs.get(id).cloned())
+                    .map(|contrib| {
+                        contrib.sidecars.iter().any(|sidecar| {
+                            matches!(
+                                sidecar.runtime,
+                                crate::extension_host::types::SidecarRuntime::Shared(_)
+                            )
+                        })
+                    })
+                    .unwrap_or(false);
                 let (mode, base_url, declared_version) = match manifest.as_ref()
                     .filter(|_| host_can_run_feed_artifacts)
                     .and_then(|m| crate::managed_dependency::feed::resolve_managed_binding(Some(m), id))
@@ -331,6 +350,22 @@ impl ExtensionHost {
                         b.base_url,
                         b.declared_version,
                     ),
+                    None if shared_source_pack => {
+                        let default = crate::managed_dependency::net_port::default_base_url_for_pack(id);
+                        if default.is_empty() {
+                            (
+                                crate::managed_dependency::registry::DependencyMode::Config,
+                                String::new(),
+                                String::new(),
+                            )
+                        } else {
+                            (
+                                crate::managed_dependency::registry::DependencyMode::Managed,
+                                default.to_string(),
+                                pack_snapshot.version.clone(),
+                            )
+                        }
+                    }
                     None => (
                         crate::managed_dependency::registry::DependencyMode::Config,
                         String::new(),
@@ -1301,6 +1336,7 @@ mod tests {
     #[test]
     fn shipped_packs_install_and_wire_the_whole_chain() {
         use crate::extension_host::types::{SharedRuntime, SidecarRuntime};
+        use crate::managed_dependency::registry::DependencyMode;
 
         // 三个随包扩展是「真值样本」。夹具全绿、真包走不通时，用户看到的是
         // 「装上了但启用失败 / 服务起不来」——所以安装 → 归一化（含权限校验）→
@@ -1355,6 +1391,14 @@ mod tests {
             // 启用必须成功：这一步会再走一次归一化，权限没申请够就被拒。
             host.set_pack_enabled(id, true)
                 .unwrap_or_else(|err| panic!("{dir}: enable failed: {err}"));
+
+            // 源码分发包没有 feed entries[]：仍必须是 Managed，否则 ensure 在
+            // Config 下直接返回，服务永远不会拉起（用户看到「装了但没起来」）。
+            let record = crate::managed_dependency::registry::load_record(&app, id)
+                .unwrap()
+                .unwrap_or_else(|| panic!("{dir}: no managed record after enable"));
+            assert_eq!(record.mode, DependencyMode::Managed, "{dir}");
+            assert!(!record.base_url.is_empty(), "{dir}: managed base_url missing");
 
             let contribs = host.list_contributions().unwrap();
             let declared = pack_fs::read_sidecars(&src).unwrap();

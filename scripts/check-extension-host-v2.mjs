@@ -306,6 +306,18 @@ assert.ok(
   extensionsView.includes("titleText"),
   "webview sections have no i18n key — the nav/panel title must fall back to manifest text",
 );
+// 通用 Providers 只是 file-gateway 的临时替身；pack 装上后必须让它自己的页面接管。
+for (const needle of [
+  "fileGatewayInstalled",
+  "visibleStaticSections",
+  'seg === "providers"',
+  "watch(fileGatewayInstalled",
+]) {
+  assert.ok(
+    extensionsView.includes(needle),
+    `ExtensionsView must retire the built-in Providers section once file-gateway is installed (${needle})`,
+  );
+}
 
 const webview = read("src/components/extensions/ExtensionWebview.vue");
 assert.ok(
@@ -320,9 +332,16 @@ for (const needle of [
   "allowedCommands.value.includes(command)",
   'sandbox="allow-scripts',
   "collectFluentVars",
+  '@load="sendInit"',
 ]) {
   assert.ok(webview.includes(needle), `ExtensionWebview must implement the bridge (${needle})`);
 }
+// iframe 命中缓存时可能比 onMounted 更快发出 afm:ready —— message 监听必须
+// 在 setup 阶段同步挂上，否则唯一的握手包丢失，页面永久空白。
+assert.ok(
+  webview.indexOf('window.addEventListener("message", onMessage)') < webview.indexOf("onMounted(() => {"),
+  "the message listener must be registered before onMounted to not miss afm:ready",
+);
 const sdk = read("src/webview/sdk.ts");
 assert.ok(
   sdk.includes("permissions.includes(command)"),

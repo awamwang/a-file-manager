@@ -11,6 +11,20 @@
 
 use std::net::{IpAddr, TcpListener};
 
+/// 源码分发 pack（ADR 0037）的本机默认探活地址。
+///
+/// 这类包没有 feed `entries[]`、也没有可下载的 onefile 产物，所以不能靠 feed entry 的
+/// `baseUrl` 决定托管地址；启用时直接用各后端约定的回环端口，端口冲突仍由
+/// `apply_managed_port` 顺延。返回空串表示未知 pack（保持 config-mode）。
+pub fn default_base_url_for_pack(pack_id: &str) -> &'static str {
+    match pack_id {
+        "awam.tool-runtime" => "http://127.0.0.1:18778",
+        "awam.file-gateway" => "http://127.0.0.1:18787",
+        "awam.knowledge" => "http://127.0.0.1:18790",
+        _ => "",
+    }
+}
+
 /// 解析 `scheme://host:port` 形式的 base URL，返回 `(前缀 "scheme://host", 端口)`。
 /// 仅处理托管实际使用的形态；无法解析返回 `None`（调用方按"不改端口"处理）。
 pub fn split_base_url(url: &str) -> Option<(String, u16)> {
@@ -81,6 +95,23 @@ pub fn relocate_if_occupied(url: &str, span: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_distributed_packs_have_default_managed_urls() {
+        assert_eq!(
+            default_base_url_for_pack("awam.tool-runtime"),
+            "http://127.0.0.1:18778"
+        );
+        assert_eq!(
+            default_base_url_for_pack("awam.file-gateway"),
+            "http://127.0.0.1:18787"
+        );
+        assert_eq!(
+            default_base_url_for_pack("awam.knowledge"),
+            "http://127.0.0.1:18790"
+        );
+        assert_eq!(default_base_url_for_pack("awam.unknown"), "");
+    }
 
     #[test]
     fn splits_ipv4_base_url() {
