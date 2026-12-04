@@ -134,6 +134,10 @@ python scripts/build_pack_feed.py publish-feed \
    安装 / 启用 / 页面注入照样能验，**后台服务不会启动**。要连服务，先跑 `pack-src`
    （必要时 `--with-deps` 预装依赖，否则首次启用会现去 pip）。
 
+> `npm run package:feature-packs` 只把 `packs/<id>` 的现有内容 zip 起来，**不会**从上游刷新
+> `src/`——它读到的是上一次 `pack-src` 留下的副本。要保证安装包里是最新后端代码，先跑
+> `publish-feed` / `pack-src` 再打包；`ui/` 同理，先 `npm run build:pack-ui`。
+
 ## 2.5 Mac 版本打包（Feature Pack 的 sidecar 产物）
 
 Feature Pack 的安装包 zip（`npm run package:feature-packs` → `dist/release/*_feature-pack-*.zip`）**本身平台无关**——里面只有 `pack.json` + UI 资源 + 空的 `sidecar/` 占位，不需要为 Mac 单独打。Mac 适配的全部工作在 **feed 的 sidecar 产物**：
@@ -181,6 +185,21 @@ GitHub 那条路仍然可用，海外场景反而更顺。
 `AccessDenied`，对象级 `public-read` 也不生效）；而签名直链 300 秒就过期，写进 manifest 等于
 发一份立刻烂掉的清单。`/updates/{id}/url` 每次请求现签一条 302，所以 manifest 里只放稳定路由。
 客户端侧 ureq 跟随 302 落到 OSS，`allowHosts` 只校验初始主机。
+
+**0) 源码必须是你要发的那一份。** `publish-feed` 读的是 `upstream/<repo>` 的**工作树**，
+既不 fetch 也不 pull——不先对齐就会把落后远程的代码发上线（2026-12-04 踩过：knowledge
+落后 2 个提交，缺了 `km_config.py` 的 sync 排除修复）。脚本现在逐仓校验，任一不满足即退出：
+
+```bash
+git submodule update --init --recursive
+git submodule foreach 'git fetch --quiet origin && git status -sb | head -1'
+# 落后 → git -C upstream/<repo> merge --ff-only origin/<branch>
+# 有改动 / 未推送提交 → 先提交并推送；确要发未入库的源码再加 --allow-dirty / --allow-stale / --allow-unpushed
+```
+
+校验行形如 `[src] knowledge: a6f66a6 main @ origin/main dirty=0 behind=0 ahead=0`；
+脏工作树 / 落后远程 / 有未推送提交，三类问题任一命中直接退出。三包实际用的提交记在
+`dist/afm-feed/.feed-src.json`（本地留档，不上传）。
 
 **发一次新版本**：
 

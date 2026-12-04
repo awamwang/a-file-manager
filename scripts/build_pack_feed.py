@@ -53,6 +53,7 @@ manifest.json + artifacts/），再由聚合 job 合成唯一 manifest 上传 Re
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -415,13 +416,16 @@ def find_requirements(pack: Path) -> Path | None:
 
 def install_deps_into(pack: Path, requirements: Path, python: str,
                       platform: str = "", python_version: str = "",
-                      implementation: str = "cp") -> Path:
+                      implementation: str = "cp", index_url: str = "") -> Path:
     """把依赖装进 pack 内的 ``deps/`` 目录（可重定位，随 zip 分发）。
 
     为什么不是 venv：venv 的 ``pyvenv.cfg`` 与 ``Scripts/*.exe`` 写死构建机的绝对
     路径，挪到目标机器/目录就失效。``pip install --target`` 产出的是纯 site-packages
     目录，运行时只需把 ``deps`` 追加进 ``PYTHONPATH``，因此可以完整随包分发、
     安装后不再联网。
+
+    ``index_url`` 为空时用 pip 自己的配置（环境变量 / pip.conf）；国内默认 PyPI
+    单包能慢到 20 分钟（pywin32 实测 14 KB/s），显式传镜像可把这段压到分钟级。
     """
     import shutil as _shutil
     import subprocess
@@ -433,6 +437,8 @@ def install_deps_into(pack: Path, requirements: Path, python: str,
         python, "-m", "pip", "install", "--disable-pip-version-check",
         "--no-input", "--target", str(deps), "-r", str(requirements),
     ]
+    if index_url:
+        cmd += ["--index-url", index_url]
     if platform:
         # 交叉装：只认 wheel，避免把 sdist 当源码装进目标平台的包里。
         cmd += [
@@ -444,7 +450,7 @@ def install_deps_into(pack: Path, requirements: Path, python: str,
     proc = subprocess.run(cmd, text=True, capture_output=True)
     if proc.returncode != 0:
         raise SystemExit(
-            f"pip install --target failed://n{proc.stdout}//n{proc.stderr}"
+            f"pip install --target failed:\n{proc.stdout}\n{proc.stderr}"
         )
     # --target 会生成 bin/ 或 Scripts/ 启动脚本，shebang 写死构建机解释器；
     # AFM 一律用 `python <entry>` 启动，不使用这些脚本，删掉免得被误用。
@@ -464,7 +470,8 @@ def pack_deps(args: argparse.Namespace) -> int:
     if req is None:
         raise SystemExit(f"no requirements.txt / requirements.lock in {pack}")
     install_deps_into(pack, req, args.python, args.platform,
-                      args.python_version, args.implementation)
+                      args.python_version, args.implementation,
+                      getattr(args, "deps_index_url", ""))
     return 0
 
 
@@ -525,9 +532,102 @@ def pack_src(args: argparse.Namespace) -> int:
             pack, req, getattr(args, "deps_python", "") or sys.executable,
             getattr(args, "deps_platform", ""),
             getattr(args, "deps_python_version", ""),
+            index_url=getattr(args, "deps_index_url", ""),
         )
     args.src = str(pack)
     return pack_dir(args)
+
+
+def git_source_state(repo: Path) -> dict | None:
+    """上游仓库的源码来源状态：HEAD、分支、脏文件、相对远程的落后/领先。
+
+    返回 ``None`` 表示这不是 git 工作副本（如解压出来的 tarball）——调用方据此降级为
+    「无法校验」，而不是谎报「是最新代码」。
+    """
+    if not (repo / ".git").exists():
+        return None
+
+    def git(*argv: str) -> str:
+        proc = subprocess.run(
+            ["git", "-C", str(repo), *argv],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(proc.stderr.strip() or f"git {' '.join(argv)} failed")
+        return proc.stdout
+
+    try:
+        commit = git("rev-parse", "HEAD").strip()
+        branch = git("rev-parse", "--abbrev-ref", "HEAD").strip()
+    except RuntimeError:
+        return None
+    dirty = [ln for ln in git("status", "--porcelain").splitlines() if ln.strip()]
+    # 分离 HEAD（submodule 常见）没有 @{upstream}，退回 origin/HEAD 再退回常见分支名。
+    candidates = [] if branch == "HEAD" else [f"origin/{branch}"]
+    candidates += ["origin/HEAD", "origin/main", "origin/master"]
+    remote_ref = ""
+    for candidate in candidates:
+        probe = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", candidate],
+            capture_output=True, text=True,
+        )
+        if probe.returncode == 0:
+            remote_ref = candidate
+            break
+    behind = ahead = 0
+    if remote_ref:
+        behind = int((git("rev-list", "--count", f"HEAD..{remote_ref}").strip() or "0"))
+        ahead = int((git("rev-list", "--count", f"{remote_ref}..HEAD").strip() or "0"))
+    return {
+        "commit": commit,
+        "branch": branch,
+        "remoteRef": remote_ref,
+        "dirty": dirty,
+        "behind": behind,
+        "ahead": ahead,
+    }
+
+
+def check_source_release_ready(name: str, repo: Path, args: argparse.Namespace) -> dict:
+    """线上包只能来自「已推送 + 工作树干净 + 不落后远程」的源码。
+
+    打旧代码是静默事故：包能装、能启动，只是行为停在几天前，事后极难发现。
+    所以默认硬失败，确需发未提交/未推送的源码时显式加 allow 开关。
+    """
+    state = git_source_state(repo)
+    if state is None:
+        print(f"[src] {name}: {repo} 不是 git 工作副本 → 跳过来源校验")
+        return {}
+    branch = state["branch"] if state["branch"] != "HEAD" else "(detached)"
+    print(
+        f"[src] {name}: {state['commit'][:9]} {branch} @ "
+        f"{state['remoteRef'] or 'no-remote'} dirty={len(state['dirty'])} "
+        f"behind={state['behind']} ahead={state['ahead']}"
+    )
+    problems: list[str] = []
+    if state["dirty"] and not getattr(args, "allow_dirty", False):
+        preview = "、".join(entry[3:] for entry in state["dirty"][:5])
+        problems.append(f"工作树有 {len(state['dirty'])} 个未提交改动（{preview}…）")
+    if state["behind"] and not getattr(args, "allow_stale", False):
+        problems.append(f"落后 {state['remoteRef']} {state['behind']} 个提交")
+    if state["ahead"] and not getattr(args, "allow_unpushed", False):
+        problems.append(f"有 {state['ahead']} 个提交没推到 {state['remoteRef']}")
+    if not problems:
+        return state
+    fixes = []
+    if state["behind"]:
+        fixes.append(f"git -C {repo} merge --ff-only {state['remoteRef']}")
+    if state["ahead"]:
+        fixes.append(f"git -C {repo} push")
+    if state["dirty"]:
+        fixes.append(f"git -C {repo} status（提交或还原）")
+    raise SystemExit(
+        f"源码未到可发布状态：{name}（{repo}）\n  - "
+        + "\n  - ".join(problems)
+        + "\n修："
+        + "；".join(fixes)
+        + "\n确实要发未提交/未推送的源码时，显式加 --allow-dirty / --allow-stale / --allow-unpushed。"
+    )
 
 
 #: 线上 feed 里三个 pack 分别取哪个上游仓库。这张表是打包事实（哪个 pack 来自哪个仓），
@@ -537,6 +637,43 @@ PACK_UPSTREAM = {
     "knowledge": {"repo": "awam-knowledge", "include": []},
     "file-gateway": {"repo": "awam-file", "include": []},
 }
+
+
+def write_source_provenance(out: Path, pack_root: Path, sources: dict) -> Path | None:
+    """把本次打包用到的上游提交落在 feed 目录的 ``.feed-src.json``（不入桶，只作凭据）。
+
+    事后要回答「线上这个包是哪个 commit 打的」，靠包内文件是猜不出来的。
+    """
+    if not sources:
+        return None
+    try:
+        manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
+        by_id = {entry.get("packId"): entry for entry in manifest.get("packs", [])}
+    except Exception:
+        by_id = {}
+    packs: dict[str, dict] = {}
+    for name, state in sources.items():
+        if not state:
+            continue
+        entry = by_id.get(read_pack_meta(pack_root / name).get("id", ""), {})
+        packs[name] = {
+            **state,
+            "version": entry.get("version"),
+            "sha256": entry.get("sha256"),
+        }
+    path = out / ".feed-src.json"
+    path.write_text(
+        json.dumps(
+            {
+                "generatedAt": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
+                "packs": packs,
+            },
+            indent=2,
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    return path
 
 
 def publish_feed(args: argparse.Namespace) -> int:
@@ -553,6 +690,7 @@ def publish_feed(args: argparse.Namespace) -> int:
     names = [n.strip() for n in args.packs.split(",") if n.strip()]
     if not names:
         raise SystemExit("--packs is empty")
+    sources: dict[str, dict] = {}
 
     for name in names:
         spec = PACK_UPSTREAM.get(name)
@@ -570,6 +708,8 @@ def publish_feed(args: argparse.Namespace) -> int:
             raise SystemExit(
                 f"missing upstream source: {repo} — 先 `git submodule update --init --recursive`"
             )
+        # 打包读的是工作树，不是远程：不校验就会把「落后远程 / 本地没提交」的代码发上线。
+        sources[name] = check_source_release_ready(name, repo, args)
         # 没有 requirements 的包（knowledge：纯 stdlib）不该走 pip，直接跳过。
         has_reqs = find_requirements(repo) is not None
         want_deps = bool(args.with_deps) and has_reqs
@@ -592,10 +732,14 @@ def publish_feed(args: argparse.Namespace) -> int:
             deps_python=args.deps_python,
             deps_platform=args.deps_platform,
             deps_python_version=args.deps_python_version,
+            deps_index_url=args.deps_index_url,
         )
         if pack_src(ns) != 0:
             return 1
 
+    prov = write_source_provenance(out, pack_root, sources)
+    if prov:
+        print(f"[src] 源码凭据 : {prov}（本地留档，不上传）")
     print(f"[publish] feed dir : {out}")
     print("[publish] 上传清单 :")
     print(f"  {out / 'manifest.json'}")
@@ -831,6 +975,8 @@ def main() -> int:
                     help="target python version for cross-install (e.g. 3.12)")
     pz.add_argument("--implementation", default="cp",
                     help="target implementation tag for cross-install")
+    pz.add_argument("--deps-index-url", default="",
+                    help="pip index（如 https://pypi.tuna.tsinghua.edu.cn/simple）；空=pip 默认")
     pz.set_defaults(fn=pack_deps)
 
     ps = sub.add_parser("pack-src",
@@ -855,6 +1001,8 @@ def main() -> int:
                     help="target platform tag for --with-deps cross-install")
     ps.add_argument("--deps-python-version", default="",
                     help="target python version for --with-deps cross-install")
+    ps.add_argument("--deps-index-url", default="",
+                    help="pip index for --with-deps（空=pip 默认）")
     ps.set_defaults(fn=pack_src)
 
     pf = sub.add_parser(
@@ -878,6 +1026,16 @@ def main() -> int:
     pf.add_argument("--deps-platform", default="",
                     help="target platform tag for cross-install (e.g. win_amd64)")
     pf.add_argument("--deps-python-version", default="", help="target python version")
+    pf.add_argument("--deps-index-url", default="",
+                    help="pip index for --with-deps（国内建议清华镜像，默认 PyPI 实测很慢）")
+    # 来源闸门默认全开：线上包必须来自「已推送 + 干净 + 不落后」的源码。
+    # 这三个开关是逃生舱，用了要在发布记录里写清楚为什么。
+    pf.add_argument("--allow-dirty", action="store_true",
+                    help="允许打包带未提交改动的上游工作树（不推荐）")
+    pf.add_argument("--allow-stale", action="store_true",
+                    help="允许打包落后远程的上游源码（不推荐）")
+    pf.add_argument("--allow-unpushed", action="store_true",
+                    help="允许打包尚未推到远程的本地提交（不推荐）")
     pf.set_defaults(fn=publish_feed)
 
     lf = sub.add_parser(

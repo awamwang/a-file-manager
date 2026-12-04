@@ -413,6 +413,24 @@ for (const needle of [
     `build_pack_feed.py publish-feed must keep ${needle}`,
   );
 }
+// 打包读的是上游工作树，不是远程。不校验就会把「落后远程 / 本地没提交」的代码发上线，
+// 而且事后看不出来——所以来源闸门必须是 publish-feed 的一部分，且默认拒绝。
+for (const needle of [
+  "def git_source_state",
+  "def check_source_release_ready",
+  "--allow-stale",
+  "--allow-unpushed",
+  ".feed-src.json",
+]) {
+  assert.ok(
+    feedBuilder.includes(needle),
+    `publish-feed must keep the source-provenance guard (${needle})`,
+  );
+}
+assert.ok(
+  /check_source_release_ready\(name, repo, args\)/.test(feedBuilder),
+  "publish-feed must run the source guard for every pack before copying src",
+);
 // 上游工作副本里的 __pycache__ / *.pyc 不该进 zip：换台机器全是垃圾，还让包变大。
 assert.ok(
   /ARCHIVE_SKIP_DIRS[\s\S]{0,200}__pycache__/.test(feedBuilder),
