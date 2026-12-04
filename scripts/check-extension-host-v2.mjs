@@ -105,6 +105,21 @@ for (const pack of PACKS) {
       `${dir}/${section.id}: section points at undeclared webview '${m[2]}'`,
     );
   }
+  // file-gateway 贡献的菜单顶替内置 Providers 分区：名字必须也叫 Providers，
+  // 这样用户装包前后看到的是同一个菜单名，由扩展页接管内容（不是多出一条「文件网关」）。
+  if (pack === "file-gateway") {
+    const fgSection = sections.find((s) => s.id === "file-gateway");
+    assert.equal(
+      fgSection?.labelKey,
+      "extensions.sections.providers",
+      "file-gateway section labelKey must stay 'extensions.sections.providers' (menu name = Providers)",
+    );
+    assert.equal(
+      webviews.find((wv) => wv.id === "main")?.titleKey,
+      "extensions.sections.providers",
+      "file-gateway webview titleKey must match the Providers menu name",
+    );
+  }
   for (const wv of webviews) {
     assert.ok(
       typeof wv.entry === "string" && wv.entry.startsWith("ui/"),

@@ -102,8 +102,8 @@ ADR 0037 允许的插入位置只有两处：**扩展自己的页面**与**扩�
 "webviews": [
   {
     "id": "main",
-    "title": "Gateway",
-    "titleKey": "nav.fileGateway",
+    "title": "Providers",
+    "titleKey": "extensions.sections.providers",
     "entry": "ui/index.html",
     "place": "extensionPage",
     "order": 10,
