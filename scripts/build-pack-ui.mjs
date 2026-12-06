@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PACKS = ["tool-runtime", "file-gateway", "knowledge"];
+const PACKS = ["tool-runtime", "file-gateway", "knowledge", "ditto"];
 
 async function buildPack(packId) {
   const htmlSrc = join(root, "src", "packs", packId, "webview", "index.html");

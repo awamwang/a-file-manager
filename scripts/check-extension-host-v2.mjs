@@ -37,7 +37,7 @@ function whitelistBlock(name) {
 const ALLOWED_COMMANDS = whitelistBlock("ALLOWED_COMMANDS");
 const ALLOWED_EVENTS = whitelistBlock("ALLOWED_EVENTS");
 
-const PACKS = ["tool-runtime", "file-gateway", "knowledge"];
+const PACKS = ["tool-runtime", "file-gateway", "knowledge", "ditto"];
 assert.ok(PACKS.length > 0);
 for (const pack of PACKS) {
   const dir = `packs/${pack}`;

@@ -1338,7 +1338,7 @@ mod tests {
         use crate::extension_host::types::{SharedRuntime, SidecarRuntime};
         use crate::managed_dependency::registry::DependencyMode;
 
-        // 三个随包扩展是「真值样本」。夹具全绿、真包走不通时，用户看到的是
+        // 随包扩展是「真值样本」。夹具全绿、真包走不通时，用户看到的是
         // 「装上了但启用失败 / 服务起不来」——所以安装 → 归一化（含权限校验）→
         // 启用 → 聚合 → sidecar 解析，整条链必须在真清单上跑通一次。
         // (目录名, pack id, 期望 sidecar 数, 期望 config 数)
@@ -1346,6 +1346,7 @@ mod tests {
             ("tool-runtime", "awam.tool-runtime", 1usize, 0usize),
             ("file-gateway", "awam.file-gateway", 1, 2),
             ("knowledge", "awam.knowledge", 1, 8),
+            ("ditto", "awam.ditto", 1, 3),
         ];
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs");
         let tmp = tempfile::tempdir().unwrap();
@@ -1440,13 +1441,14 @@ mod tests {
             );
         }
 
-        // 三个包都启用后，扩展分区必须指向各自的自带 Webview 页面（ADR 0037 §3），
+        // 所有包都启用后，扩展分区必须指向各自的自带 Webview 页面（ADR 0037 §3），
         // 且入口真的声明在 webviews 里——否则界面上会出现一个打不开的分区。
         let aggregated = host.list_contributions().unwrap();
         for (pack_id, webview_id) in [
             ("awam.tool-runtime", "main"),
             ("awam.knowledge", "main"),
             ("awam.file-gateway", "main"),
+            ("awam.ditto", "main"),
         ] {
             let entry = format!("webview:{pack_id}/{webview_id}");
             assert!(

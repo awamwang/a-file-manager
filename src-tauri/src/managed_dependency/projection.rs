@@ -14,6 +14,7 @@ fn dep_item_id_for_pack(pack_id: &str) -> Option<&'static str> {
     match pack_id {
         "awam.file-gateway" => Some("awam_gateway"),
         "awam.knowledge" => Some("knowledge_service"),
+        "awam.ditto" => Some("ditto_service"),
         "awam.tool-runtime" => Some("tool_gateway"),
         _ => None,
     }
@@ -43,6 +44,11 @@ fn injected_item(item_id: &str, record: &registry::ManagedDependencyRecord) -> D
             "Tool gateway",
             "本机工具管理网关（awam-tool-manager）。",
             "可在下方启动/停止；或到「扩展 → 服务配置」检查地址。",
+        ),
+        "ditto_service" => (
+            "Ditto bridge",
+            "本机 Ditto 剪贴板写库服务（awam-ditto）。",
+            "可在下方启动/停止；写库前请先退出 Ditto。",
         ),
         _ => (item_id, "", ""),
     };

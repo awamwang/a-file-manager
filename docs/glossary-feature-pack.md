@@ -6,6 +6,18 @@
 
 ## Language
 
+**AFM 扩展（afm-extension.1）**：
+ADR 0037 后的扩展单元：清单以 `apiVersion: afm-extension.1` 声明 `extensionKind`（script / service / ui-only），可带 Webview 页面与钩子。`feature-pack.1` 是本上下文中的遗留形态；下面标为 Feature Pack 的条目描述的是遗留形态，不再用于新扩展。
+_Avoid_: 商店扩展、把新扩展叫 Feature Pack、插件（泛称）
+
+**服务型扩展 / service**：
+自带常驻服务进程的 AFM 扩展（file-gateway、knowledge 属此类），页面经 Webview 调用自身接口；不参与脚本钩子（ADR 0037）。
+_Avoid_: 脚本型扩展、Feature Pack sidecar
+
+**Webview 只读 AI 命令**：
+宿主 Webview 桥向扩展页面开放的一组 AI 目录读取能力（Skills 库、MCP 目录、Agent Target 与项目 AI 概览）；只读，不写配置、不部署、不导入，且扩展仍须在自身清单逐项声明（ADR 0039）。
+_Avoid_: AI 管理 API、扩展直读 ai-config.json、写入型 AI 命令
+
 **Feature Pack**：
 可后装的产品附加包；**一个 pack = UI 贡献 + 后端 sidecar**，单一版本、单一安装/启停（ADR 0022）。精简版默认不打包对应能力（但扩展中心两版都有，见 ADR 0024）。后端产物由 **AFM 作为集成方从自有依赖仓源码 in-tree 构建**，经 AFM 自有发布 feed 分发；安装来源为白名单商店（现语义 = AFM 自有发布通道）或本机选择 zip/目录（兜底），经 ExtensionHost 校验清单与权限后启用。进程/健康态归托管依赖 facet（与包记录分离，见 ADR 0020）。
 _Avoid_: 插件（泛称）、扩展（与 ExtensionHost 条目混淆时）、自由商店、marketplace 包、把后端塞进 AFM 主进程

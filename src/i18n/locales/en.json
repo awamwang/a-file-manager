@@ -247,6 +247,7 @@
     "health": "Health",
     "toolRuntime": "Tool Runtime",
     "knowledge": "Knowledge",
+    "ditto": "Ditto Clipboard",
     "fileGateway": "File gateway"
   },
   "cmd": {

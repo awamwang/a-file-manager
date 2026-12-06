@@ -859,6 +859,7 @@
     "settings": "Einstellungen",
     "toolRuntime": "Tool-Laufzeit",
     "knowledge": "Wissensdatenbank",
+    "ditto": "Ditto-Zwischenablage",
     "fileGateway": "Datei-Gateway",
     "workGroups": "Arbeitsgruppen"
   },

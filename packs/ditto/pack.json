@@ -1,0 +1,79 @@
+{
+  "id": "awam.ditto",
+  "name": "awam Ditto 剪贴板桥",
+  "version": "0.2.0",
+  "apiVersion": "afm-extension.1",
+  "description": "把 AFM 中央仓库的 Library Skill 路径写成本机 Ditto 剪贴板条目，并用 Ditto 原生的「禁止自动删除」属性保护。写库前备份、Ditto 须关闭。页面经宿主 Webview 桥只读 AI 目录（ADR 0039），写库由扩展自身服务完成（ADR 0038）。",
+  "extensionKind": "service",
+  "engines": { "afm": "afm-extension.1", "python": ">=3.12,<4" },
+  "permissions": ["network", "spawnSidecar", "uiCommands"],
+  "activationEvents": ["onStartup"],
+  "main": "src/awam_ditto/__main__.py",
+  "contributions": {
+    "sideNav": [],
+    "routes": [],
+    "commands": [],
+    "extensionsSections": [
+      { "id": "ditto", "labelKey": "nav.ditto", "entry": "webview:awam.ditto/main", "order": 50 }
+    ],
+    "webviews": [{
+      "id": "main",
+      "title": "Ditto",
+      "entry": "ui/index.html",
+      "place": "extensionPage",
+      "order": 50,
+      "permissions": [
+        "managed_dependency_list",
+        "managed_dependency_ensure",
+        "ai_skills_library_get",
+        "settings_get",
+        "settings_set"
+      ],
+      "events": ["managed-dependency:health-changed"]
+    }],
+    "sidecars": [{
+      "id": "awam-ditto-http",
+      "command": "src/awam_ditto/__main__.py",
+      "args": [],
+      "workingDirRel": ".",
+      "runtime": { "shared": "python" },
+      "portEnv": "AWAM_DITTO_PORT",
+      "env": {
+        "PYTHONPATH": "src",
+        "AWAM_DITTO_HOST": "127.0.0.1",
+        "AWAM_DITTO_PORT": "18793",
+        "AWAM_DITTO_TOKEN": "${afm:settings:power.awamDittoServiceToken}",
+        "AWAM_DITTO_DB_PATH": "${afm:settings:power.awamDittoDbPath}"
+      }
+    }],
+    "config": [
+      {
+        "id": "service-url",
+        "title": "Ditto 服务地址",
+        "description": "随托管端口回退生成，只读。",
+        "kind": "string",
+        "settingKey": "power.awamDittoServiceUrl",
+        "managedReadonly": true,
+        "order": 0
+      },
+      {
+        "id": "service-token",
+        "title": "Ditto 服务口令",
+        "description": "本机回环调用的可选口令，留空则不校验。",
+        "kind": "secret",
+        "settingKey": "power.awamDittoServiceToken",
+        "order": 10
+      },
+      {
+        "id": "db-path",
+        "title": "Ditto 数据库路径",
+        "description": "留空则读取注册表 HKCU\\Software\\Ditto\\DBPath3。",
+        "kind": "string",
+        "settingKey": "power.awamDittoDbPath",
+        "order": 20
+      }
+    ],
+    "search": []
+  },
+  "gatewayCompat": { "minVersion": "0.1.0", "maxVersion": "1.0.0" }
+}

@@ -25,6 +25,14 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "tool_runtime_set_config",
     // 知识库（knowledge 页面 + 配置表单的生效值探测）
     "knowledge_service_status",
+    // AI 目录只读获取（ADR 0039）：只读取，不写配置/不部署/不导入。
+    "ai_addon_status",
+    "ai_agent_targets_list",
+    "ai_skills_library_get",
+    "ai_mcp_catalog_list",
+    "ai_providers_list",
+    "ai_project_ai_dirs",
+    "ai_project_deployments",
     // 扩展配置（PackConfigForm 保存走 settings_set）
     "settings_get",
     "settings_set",
@@ -61,6 +69,34 @@ mod tests {
         }
         assert!(command_allowed("managed_dependency_ensure"));
         assert!(command_allowed("settings_set"));
+    }
+
+    #[test]
+    fn ai_directory_read_commands_are_allowed_but_mutations_are_not() {
+        // ADR 0039：扩展页面可只读 AI 目录，但写入/部署/发现类命令仍是宿主专属。
+        for allowed in [
+            "ai_addon_status",
+            "ai_agent_targets_list",
+            "ai_skills_library_get",
+            "ai_mcp_catalog_list",
+            "ai_providers_list",
+            "ai_project_ai_dirs",
+            "ai_project_deployments",
+        ] {
+            assert!(command_allowed(allowed), "{allowed} must be readable");
+        }
+        for forbidden in [
+            "ai_agent_targets_discover",
+            "ai_skills_library_set_root",
+            "ai_skills_import",
+            "ai_skills_deploy",
+            "ai_mcp_catalog_upsert",
+            "ai_mcp_deploy",
+            "ai_project_ai_get",
+            "ai_project_open_editor",
+        ] {
+            assert!(!command_allowed(forbidden), "{forbidden} must stay host-only");
+        }
     }
 
     #[test]

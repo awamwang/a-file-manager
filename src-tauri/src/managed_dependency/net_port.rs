@@ -21,6 +21,7 @@ pub fn default_base_url_for_pack(pack_id: &str) -> &'static str {
         "awam.tool-runtime" => "http://127.0.0.1:18778",
         "awam.file-gateway" => "http://127.0.0.1:18787",
         "awam.knowledge" => "http://127.0.0.1:18790",
+        "awam.ditto" => "http://127.0.0.1:18793",
         _ => "",
     }
 }

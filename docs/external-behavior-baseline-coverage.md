@@ -126,6 +126,12 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | 安装入口统一：总览的「安装」只跳商店安装页（`?pack=&install=1`，定位高亮 + 到达即开始），装完留在原地；不再跳进尚未安装的功能分区 | STATIC | `check-feature-pack-shell.mjs`（`primaryAction` 只对 `absent` 跳 `/extensions/store`、view 透传 `focus-pack-id`/`auto-install`、商店消费一次性标记后才 `router.replace`、进度文案 `storeInstalling`/`storeUpdating` 与 `noticePackUpdated`） | 一次性标记必须消费掉，否则返回/重挂载会再装一遍；「跳到空分区再让用户自己找回来」是这次要消掉的乱跳路径 |
 | **安装即启用**：新装的包直接落 `Enabled` 并写 `state.json`，装完立刻解析贡献、可寻址；只有启用失败（旧清单无有效 manifest）才停在 `Installed` 并保留显式开关 | STATIC · CARGO | `host::fresh_install_is_enabled_without_a_second_step`（`state=Enabled`、`state.json` 落盘、不再调 enable 就有 sideNav 贡献、`enabled_count=1`）；`check-extension-host-v2.mjs` 钉 `enable_after_install` / `InstallablePack.enabled` / 商店「已启用」措辞 | 静默失败模式：只在内存里启用而不落 `state.json` → 当下能用、重启后回 `Installed`；反过来启用失败被吞掉 → 用户以为装好了却没有任何贡献 |
 
+## Ditto extension (ADR 0038 / 0039)
+| Behavior | Layers | Gate / test | Notes |
+| --- | --- | --- | --- |
+| Skill 路径条目直写 Ditto 库：幂等定位、原生禁止自动删除、CRC、双格式、关闭 Ditto 后写、备份先于写 | STATIC · PY | `check-ditto-extension.mjs`（清单/白名单/标记/字段/回收站/按钮静态针）+ `packs/ditto/tests/test_ditto_db.py` + `test_ditto_service.py` 共 7 tests（真 SQLite 临时库：添加幂等、lDontAutoDelete 时间戳、CRC 与真实条目吻合、更新不重复、运行中拒绝、备份范围；真 HTTP：status/sync 幂等、可选口令） | 写库失败时静默模式是「Ditto 不在乎内存缓存里没这条」；tests 用临时库，不碰本机 `G:\Data\ProgramData\Ditto\Ditto.db` |
+| 扩展 Webview 只读 AI 目录（ADR 0039） | CARGO · STATIC | `webview_api.rs::ai_directory_read_commands_are_allowed_but_mutations_are_not` + `check-ditto-extension.mjs` 的 7 项放行 / 写入型拒绝针 | 只开读取；import/deploy/discover/open 等仍为宿主专属，页面声明仍须是白名单子集 |
+
 ## Download / install chain
 | Behavior | Layers | Gate / test | Notes |
 | --- | --- | --- | --- |

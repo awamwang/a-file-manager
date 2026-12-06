@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * Ditto 扩展回归门禁（ADR 0025 / 0038 / 0039）。
+ * 静态断言 + 真实 SQLite 的 Python 离线单测，不联网、不碰本机 Ditto 库。
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+const root = process.cwd();
+const read = (rel) => readFileSync(join(root, rel), "utf8");
+const json = (rel) => JSON.parse(read(rel));
+
+const manifest = json("packs/ditto/pack.json");
+assert.equal(manifest.id, "awam.ditto", "pack id");
+assert.equal(manifest.apiVersion, "afm-extension.1", "apiVersion");
+assert.equal(manifest.extensionKind, "service", "extensionKind");
+assert.equal(manifest.main, "src/awam_ditto/__main__.py", "main entry");
+assert.equal(manifest.version, "0.2.0", "version");
+assert.ok(manifest.contributions.sidecars.length === 1, "one sidecar");
+assert.equal(manifest.contributions.sidecars[0].portEnv, "AWAM_DITTO_PORT", "portEnv");
+assert.equal(manifest.contributions.config.length, 3, "three config rows");
+
+const webviewApi = read("src-tauri/src/extension_host/webview_api.rs");
+const block = webviewApi.match(/pub const ALLOWED_COMMANDS: &\[&str\] = &\[([\s\S]*?)\];/);
+assert.ok(block, "ALLOWED_COMMANDS must exist");
+const allowed = new Set([...block[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+const aiRead = [
+  "ai_addon_status",
+  "ai_agent_targets_list",
+  "ai_skills_library_get",
+  "ai_mcp_catalog_list",
+  "ai_providers_list",
+  "ai_project_ai_dirs",
+  "ai_project_deployments",
+];
+for (const command of aiRead) assert.ok(allowed.has(command), `${command} must be webview-readable`);
+for (const command of [
+  "ai_skills_import",
+  "ai_agent_targets_discover",
+  "ai_mcp_deploy",
+  "ai_project_open_editor",
+]) assert.ok(!allowed.has(command), `${command} must stay host-only`);
+
+const permissions = manifest.contributions.webviews[0].permissions;
+assert.ok(permissions.includes("ai_skills_library_get"), "page must declare skills read");
+assert.ok(permissions.every((p) => allowed.has(p)), "page permissions must be a host whitelist subset");
+
+const db = read("packs/ditto/src/awam_ditto/ditto_db.py");
+assert.ok(db.includes('MARKER_PREFIX = "afm:ditto:"'), "managed-entry marker");
+assert.ok(db.includes("lDontAutoDelete"), "must use Ditto's native never-auto-delete field");
+assert.ok(db.includes("crc32_for(path)"), "CRC must be written to Main");
+assert.ok(db.includes("CF_UNICODETEXT") && db.includes("CF_TEXT"), "both text formats");
+assert.ok(!/stickyClipOrder\s*=\s*[^-\s]/.test(db), "do not turn entries into sticky");
+assert.ok(db.includes("SendToRecycleBin"), "backup clearing must use recycle bin");
+assert.ok(db.includes("DittoRunningError"), "writing while Ditto runs must be blocked");
+
+const view = read("src/packs/ditto/DittoView.vue");
+assert.ok(view.includes("ai_skills_library_get"), "page reads AI directory via host bridge");
+assert.ok(view.includes("actionLabel"), "single add/update button switches label");
+assert.ok(view.includes("<details"), "backup list is collapsed by default");
+assert.ok(view.includes("clearBackups"), "single/all backup clearing buttons");
+assert.ok(read("src/packs/ditto/webview/index.html").length > 0, "webview html exists");
+assert.ok(read("scripts/build-pack-ui.mjs").includes('"ditto"'), "pack UI build registration");
+
+for (const locale of ["de", "en", "fr", "ja", "zh-CN", "zh-TW"]) {
+  const doc = json(`src/i18n/locales/${locale}.json`);
+  assert.ok(doc.nav && doc.nav.ditto, `${locale}: nav.ditto`);
+}
+
+const tests = spawnSync("python", ["-m", "unittest", "discover", "-s", "packs/ditto/tests", "-v"], {
+  cwd: root,
+  encoding: "utf8",
+});
+if (tests.status !== 0) {
+  throw new Error(`python offline tests failed:\n${tests.stdout}\n${tests.stderr}`);
+}
+console.log("check-ditto-extension: ok (static + python offline tests)");

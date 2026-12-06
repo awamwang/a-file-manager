@@ -247,6 +247,7 @@
     "health": "健康",
     "toolRuntime": "工具运行时",
     "knowledge": "知识库",
+    "ditto": "Ditto 剪贴板",
     "fileGateway": "文件网关"
   },
   "cmd": {
