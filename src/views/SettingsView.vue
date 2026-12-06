@@ -108,11 +108,43 @@ const showOsFavoriteVerb = computed(() => {
   return !caps.os || caps.os === "windows" || caps.osShellVerb;
 });
 
+// 缩略图磁盘缓存（power.thumbnailDiskCache 后端 06e45403）：容量统计 + 手动清理入口。
+type ThumbCacheStats = {
+  files: number;
+  bytes: number;
+  dir: string;
+  max_bytes: number;
+  enabled: boolean;
+};
+const thumbCacheStats = ref<ThumbCacheStats | null>(null);
+const thumbCacheClearing = ref(false);
+async function loadThumbCacheStats(): Promise<void> {
+  try {
+    thumbCacheStats.value = await invoke<ThumbCacheStats>("shell_thumbnail_cache_stats");
+  } catch {
+    thumbCacheStats.value = null;
+  }
+}
+async function onClearThumbCache(): Promise<void> {
+  if (thumbCacheClearing.value) return;
+  thumbCacheClearing.value = true;
+  try {
+    await invoke("shell_thumbnail_cache_clear");
+    await loadThumbCacheStats();
+  } finally {
+    thumbCacheClearing.value = false;
+  }
+}
+function formatCacheBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
+
 function fieldTitle(def: SettingDefinition): string {
   const path = settingFieldMessagePath(def.key, "title");
   return te(path) ? String(t(path)) : def.title;
 }
-
 function fieldDescription(def: SettingDefinition): string {
   const path = settingFieldMessagePath(def.key, "description");
   const fallbackDefault =
@@ -744,6 +776,7 @@ function selectSection(section: SettingsSection) {
   }
   if (section === "power") {
     void loadFavoritesOsHookStatus().catch(() => undefined);
+    void loadThumbCacheStats();
   }
   if (isSpecialSettingsPath(route.path)) {
     void router.push("/settings");
@@ -1484,6 +1517,42 @@ onMounted(() => {
                   :checked="Boolean(favoritesOsHook?.registered)"
                   @change="onToggleOsFavoriteVerb"
                 />
+              </div>
+            </div>
+          </section>
+
+          <section v-if="activeSection === 'power'" class="field-group thumb-disk-cache">
+            <h2 class="field-group-title">{{ t("settings.thumbCacheMeta") }}</h2>
+            <div class="field">
+              <span class="fluent-icon-wash field-icon">
+                <FluentIcon name="picture" size="md" />
+              </span>
+              <div class="field-text">
+                <span class="title">{{ t("settings.thumbCacheTitle") }}</span>
+                <p v-if="thumbCacheStats" class="desc">
+                  {{
+                    t("settings.thumbCacheStats", {
+                      files: thumbCacheStats.files,
+                      size: formatCacheBytes(thumbCacheStats.bytes),
+                      cap: formatCacheBytes(thumbCacheStats.max_bytes),
+                    })
+                  }}
+                </p>
+                <p v-else class="desc">{{ t("settings.thumbCacheUnavailable") }}</p>
+                <p v-if="thumbCacheStats && !thumbCacheStats.enabled" class="desc">
+                  {{ t("settings.thumbCacheDisabledNote") }}
+                </p>
+                <code v-if="thumbCacheStats?.dir" class="key">{{ thumbCacheStats.dir }}</code>
+              </div>
+              <div class="control">
+                <button
+                  type="button"
+                  class="fluent-control shortcut-action"
+                  :disabled="thumbCacheClearing || !thumbCacheStats || thumbCacheStats.files === 0"
+                  @click="onClearThumbCache"
+                >
+                  {{ t("settings.thumbCacheClear") }}
+                </button>
               </div>
             </div>
           </section>

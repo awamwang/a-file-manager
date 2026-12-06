@@ -116,6 +116,7 @@ const KEY_GROUP: Record<string, SettingsUiGroupId> = {
   "power.sttBaseUrl": "advanced",
   "power.sttModel": "advanced",
   "power.sttApiKey": "advanced",
+  "power.thumbnailDiskCache": "advanced",
 
   "experimental.previewPane": "preview",
   "preview.externalProvider": "preview",

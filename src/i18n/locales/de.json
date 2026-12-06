@@ -1330,7 +1330,11 @@
           "description": "Beim Öffnen eines Ordners die vom System-Dateimanager gespeicherte Ansicht (Modus + Sortierung) lesen und anwenden (Windows Shell Bags / desktop.ini, macOS .DS_Store)",
           "title": "Systemansicht laden"
         },
-        "shortcutGuideEnabled": {
+        "thumbnailDiskCache": {
+          "title": "Miniaturansichten-Cache auf Disk",
+          "description": "Speichert generierte Miniaturansichten auf der Festplatte, damit Ordner nach Neustart und erneutem Öffnen sofort laden. Deaktivieren löscht den persistierten Bestand."
+        },
+"shortcutGuideEnabled": {
           "title": "Tastaturführung",
           "description": "Strg gedrückt halten nummeriert die Tabs; Alt öffnet das Arbeitsgruppen-Menü mit Nummern"
         },
@@ -1447,7 +1451,13 @@
     },
     "title": "Einstellungen",
     "sectionFavorites": "Favoriten",
-    "favoritesMeta": "Explorer „Zu AFM-Favoriten hinzufügen“",
+"favoritesMeta": "Explorer „Zu AFM-Favoriten hinzufügen“",
+    "thumbCacheMeta": "Miniaturansichten-Cache auf Disk",
+    "thumbCacheTitle": "Persistierte Miniaturansichten",
+    "thumbCacheStats": "{files} Miniaturansichten gecacht · {size} von {cap} Limit",
+    "thumbCacheUnavailable": "Cache-Statistik nicht verfügbar",
+    "thumbCacheDisabledNote": "Der Festplatten-Cache ist deaktiviert und die persistierten Dateien wurden gelöscht. Schalte ihn wieder ein, um das Caching fortzusetzen.",
+    "thumbCacheClear": "Cache leeren",
     "sectionOpenTools": "Öffnen mit",
     "fileTypes": {
       "meta": "Zuordnung Kategorie ↔ Dateierweiterung für den Typfilter des Navigators. Erweiterungen durch Komma oder Leerzeichen getrennt; nur bearbeitete Kategorien werden fixiert, alle anderen behalten die integrierten Standardwerte. Feld leeren = Standard dieser Kategorie.",

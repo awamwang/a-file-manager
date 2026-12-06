@@ -89,7 +89,14 @@ pub fn settings_set(
         .map(str::to_string);
     let sync_knowledge_service = patch.contains_key(crate::knowledge_service::URL_SETTING_KEY)
         || patch.contains_key(crate::knowledge_service::TOKEN_SETTING_KEY);
+    let thumbnail_cache_patch = patch
+        .get("power.thumbnailDiskCache")
+        .and_then(|value| value.as_bool());
     let document = set_values_at_path(&dir, patch)?;
+    if let Some(enabled) = thumbnail_cache_patch {
+        // Runtime switch for the persistent thumbnail store (disabling clears it).
+        crate::shell_icons::disk_cache::set_enabled(enabled);
+    }
     if sync_blacklist {
         crate::discovery::sync_blacklist_from_settings(&app);
     }

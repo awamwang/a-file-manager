@@ -48,6 +48,9 @@ pub const MIN_DISK_CACHED_SIZE: u16 = 64;
 static CACHE_DIR: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
 static LIVE_BYTES: AtomicU64 = AtomicU64::new(0);
 static PRUNE_QUEUED: AtomicBool = AtomicBool::new(false);
+/// Mirrors setting `power.thumbnailDiskCache`; runtime switch via
+/// `shell_thumbnail_cache_set_enabled` (settings_set applies it on change).
+static ENABLED: AtomicBool = AtomicBool::new(true);
 
 const DATA_URL_PREFIX: &str = "data:image/png;base64,";
 
@@ -57,6 +60,15 @@ fn dir_slot() -> &'static Mutex<Option<PathBuf>> {
 
 fn cache_dir() -> Option<PathBuf> {
     dir_slot().lock().ok()?.clone()
+}
+
+/// Runtime enable/disable. Disabling also clears the persisted store
+/// (the switch doubles as the privacy escape hatch).
+pub fn set_enabled(enabled: bool) {
+    let was = ENABLED.swap(enabled, Ordering::AcqRel);
+    if was && !enabled {
+        clear_store();
+    }
 }
 
 /// Wire the cache to the app cache dir. Called once from lib.rs setup.
@@ -100,6 +112,9 @@ pub fn disk_key(source: &Path, size: u16) -> Option<String> {
 
 /// Look up a persisted thumbnail; returns the data URL on hit.
 pub fn lookup(source: &Path, size: u16) -> Option<String> {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return None;
+    }
     let dir = cache_dir()?;
     if size < MIN_DISK_CACHED_SIZE {
         return None;
@@ -112,6 +127,9 @@ pub fn lookup(source: &Path, size: u16) -> Option<String> {
 
 /// Persist a thumbnail data URL. Best effort: failures never affect callers.
 pub fn store(source: &Path, size: u16, data_url: &str) {
+    if !ENABLED.load(Ordering::Relaxed) {
+        return;
+    }
     let Some(dir) = cache_dir() else { return };
     if size < MIN_DISK_CACHED_SIZE || !data_url.starts_with(DATA_URL_PREFIX) {
         return;
@@ -204,16 +222,19 @@ pub struct ThumbnailCacheStats {
     pub bytes: u64,
     pub dir: String,
     pub max_bytes: u64,
+    pub enabled: bool,
 }
 
 #[tauri::command]
 pub fn shell_thumbnail_cache_stats() -> ThumbnailCacheStats {
+    let enabled = ENABLED.load(Ordering::Relaxed);
     let Some(dir) = cache_dir() else {
         return ThumbnailCacheStats {
             files: 0,
             bytes: 0,
             dir: String::new(),
             max_bytes: DEFAULT_MAX_BYTES,
+            enabled,
         };
     };
     let mut files = 0u64;
@@ -231,12 +252,24 @@ pub fn shell_thumbnail_cache_stats() -> ThumbnailCacheStats {
         bytes,
         dir: dir.to_string_lossy().into_owned(),
         max_bytes: DEFAULT_MAX_BYTES,
+        enabled,
     }
 }
 
 /// Delete every persisted thumbnail (manual cleanup entry point).
 #[tauri::command]
 pub fn shell_thumbnail_cache_clear() -> u64 {
+    clear_store()
+}
+
+/// Apply the persisted `power.thumbnailDiskCache` setting at runtime.
+#[tauri::command]
+pub fn shell_thumbnail_cache_set_enabled(enabled: bool) -> bool {
+    set_enabled(enabled);
+    enabled
+}
+
+fn clear_store() -> u64 {
     let Some(dir) = cache_dir() else { return 0 };
     let mut removed = 0u64;
     for entry in walkdir::WalkDir::new(dir).min_depth(1).into_iter().filter_map(Result::ok) {
@@ -325,6 +358,38 @@ mod tests {
         assert!(dir.join("2.png").exists());
         assert_eq!(LIVE_BYTES.load(Ordering::Relaxed), 200);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn disable_blocks_paths_and_clears_store() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("toggle");
+        set_dir(&dir);
+        let fdir = temp_dir("toggle-src");
+        let img = fdir.join("img.png");
+        fs::write(&img, b"pixels").unwrap();
+        let url = format!("{DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
+        ENABLED.store(true, Ordering::Relaxed);
+        store(&img, 96, &url);
+        assert!(lookup(&img, 96).is_some());
+        // Turning the switch off must stop persistence AND clear what exists.
+        set_enabled(false);
+        assert!(lookup(&img, 96).is_none());
+        store(&img, 256, &url);
+        assert!(!dir.join("256").exists(), "disabled store must not write");
+        assert!(!dir.join("96").join("anything.png").exists());
+        assert_eq!(
+            shell_thumbnail_cache_stats().files,
+            0,
+            "disable must have cleared the persisted files"
+        );
+        // Re-enabling resumes normal operation.
+        set_enabled(true);
+        store(&img, 96, &url);
+        assert_eq!(lookup(&img, 96).as_deref(), Some(url.as_str()));
+        ENABLED.store(true, Ordering::Relaxed);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&fdir);
     }
 
     #[test]

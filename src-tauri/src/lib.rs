@@ -154,6 +154,11 @@ pub fn run() {
             // Taskbar icon: Tauri set_icon only sets ICON_SMALL; also apply PE ICON_BIG (AIA-271).
             let app_icon = system_tray::load_app_icon(app.handle());
             shell_icons::disk_cache::init(app.handle());
+            shell_icons::disk_cache::set_enabled(settings::read_bool_setting_or(
+                app.handle(),
+                "power.thumbnailDiskCache",
+                true,
+            ));
             if let Some(window) = app.get_webview_window("main") {
                 window.create_overlay_titlebar_with_height(snap_chrome::TITLEBAR_HEIGHT_PX)?;
                 if let Some(icon) = app_icon.clone() {
@@ -392,6 +397,7 @@ pub fn run() {
                     shell_icons::shell_icon_get_many,
                     shell_icons::disk_cache::shell_thumbnail_cache_stats,
                     shell_icons::disk_cache::shell_thumbnail_cache_clear,
+                    shell_icons::disk_cache::shell_thumbnail_cache_set_enabled,
                     settings::settings_schema_get,
                     settings::settings_get,
                     settings::settings_set,

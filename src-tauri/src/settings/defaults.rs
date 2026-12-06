@@ -785,6 +785,15 @@ pub(crate) fn raw_setting_definitions() -> Vec<SettingDefinition> {
             json!(""),
         ),
         def(
+            "power.thumbnailDiskCache",
+            SettingsTier::Power,
+            "Thumbnail disk cache",
+            "Persist generated thumbnails to disk so relaunches and revisited folders open instantly. Turning this off also clears the persisted store.",
+            SettingValueKind::Boolean,
+            None,
+            json!(true),
+        ),
+        def(
             "experimental.debugStatusInTitlebar",
             SettingsTier::Experimental,
             "Debug status in titlebar",

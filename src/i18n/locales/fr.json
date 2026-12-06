@@ -1330,7 +1330,11 @@
           "description": "À l'ouverture d'un dossier, lire la vue enregistrée par le gestionnaire de fichiers du système (mode + tri) et l'appliquer (Windows Shell Bags / desktop.ini, macOS .DS_Store)",
           "title": "Charger la vue système"
         },
-        "shortcutGuideEnabled": {
+        "thumbnailDiskCache": {
+          "title": "Cache disque des miniatures",
+          "description": "Persiste les miniatures générées sur disque pour ouvrir instantanément les dossiers après redémarrage. Désactiver efface aussi le stockage persisté."
+        },
+"shortcutGuideEnabled": {
           "title": "Guide des raccourcis",
           "description": "Maintenez Ctrl pour numéroter les onglets ; Alt ouvre le menu des groupes de travail avec numéros"
         },
@@ -1447,7 +1451,13 @@
     },
     "title": "Paramètres",
     "sectionFavorites": "Favoris",
-    "favoritesMeta": "Verbe Explorer « Ajouter aux favoris AFM »",
+"favoritesMeta": "Verbe Explorer « Ajouter aux favoris AFM »",
+    "thumbCacheMeta": "Cache disque des miniatures",
+    "thumbCacheTitle": "Miniatures persistées",
+    "thumbCacheStats": "{files} miniatures en cache · {size} sur {cap}",
+    "thumbCacheUnavailable": "Statistiques du cache indisponibles",
+    "thumbCacheDisabledNote": "Le cache disque est désactivé et les fichiers persistés ont été supprimés. Réactivez-le pour reprendre la mise en cache.",
+    "thumbCacheClear": "Vider le cache",
     "sectionOpenTools": "Outils d’ouverture",
     "fileTypes": {
       "meta": "Correspondance catégorie ↔ extensions pour le filtre de type du navigateur. Extensions séparées par des virgules ou des espaces ; seules les catégories modifiées sont figées, les autres gardent les valeurs intégrées. Videz un champ pour revenir à sa valeur par défaut.",

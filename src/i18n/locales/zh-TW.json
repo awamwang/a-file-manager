@@ -1049,7 +1049,11 @@
           "title": "載入系統檢視設定",
           "description": "開啟資料夾時讀取系統檔案管理員已存的檢視（模式 + 排序）並直接生效（Windows Shell Bags / desktop.ini，macOS .DS_Store）"
         },
-        "shortcutGuideEnabled": {
+        "thumbnailDiskCache": {
+          "title": "縮圖磁碟快取",
+          "description": "將產生的縮圖持久化到磁碟，重啟套用或再次進入目錄時秒開。關閉此開關會同時清空已持久化的快取。"
+        },
+"shortcutGuideEnabled": {
           "title": "快捷鍵引導",
           "description": "按住 Ctrl 在分頁上顯示數字編號；按住 Alt 自動展開工作群組選單並標註編號"
         },
@@ -1143,7 +1147,13 @@
       }
     },
     "sectionFavorites": "收藏",
-    "favoritesMeta": "資源管理器右鍵「新增到 AFM 收藏」",
+"favoritesMeta": "資源管理器右鍵「新增到 AFM 收藏」",
+    "thumbCacheMeta": "縮圖磁碟快取",
+    "thumbCacheTitle": "已持久化的縮圖",
+    "thumbCacheStats": "已快取 {files} 張縮圖 · {size} / 上限 {cap}",
+    "thumbCacheUnavailable": "暫無法讀取快取統計",
+    "thumbCacheDisabledNote": "磁碟快取已關閉，持久檔案已清空。重新開啟開關後恢復快取。",
+    "thumbCacheClear": "清理快取",
     "sectionOpenTools": "開啟工具",
     "fileTypes": {
       "meta": "導航器類型篩選的大類與副檔名對應。副檔名以逗號或空格分隔；僅編輯過的大類會被固定，其餘保持內建預設。清空輸入框即恢復該大類預設。",

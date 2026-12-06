@@ -1049,7 +1049,11 @@
           "title": "Load system view config",
           "description": "When opening a folder, read the system file manager's stored view (mode + sort) and apply it (Windows Shell Bags / desktop.ini, macOS .DS_Store)"
         },
-        "shortcutGuideEnabled": {
+        "thumbnailDiskCache": {
+          "title": "Thumbnail disk cache",
+          "description": "Persist generated thumbnails to disk so relaunches and revisited folders open instantly. Turning this off also clears the persisted store."
+        },
+"shortcutGuideEnabled": {
           "title": "Shortcut guide",
           "description": "Hold Ctrl to number tabs, hold Alt to open the work-group menu with numbers"
         },
@@ -1143,7 +1147,13 @@
       }
     },
     "sectionFavorites": "Favorites",
-    "favoritesMeta": "Explorer “Add to AFM favorites” verb",
+"favoritesMeta": "Explorer “Add to AFM favorites” verb",
+    "thumbCacheMeta": "Disk thumbnail cache",
+    "thumbCacheTitle": "Persisted thumbnails",
+    "thumbCacheStats": "{files} thumbnails cached · {size} of {cap} limit",
+    "thumbCacheUnavailable": "Cache statistics unavailable",
+    "thumbCacheDisabledNote": "Disk cache is off and the persisted files were cleared. Turn the switch back on to resume caching.",
+    "thumbCacheClear": "Clear cache",
     "sectionOpenTools": "Open tools",
     "fileTypes": {
       "meta": "Category ↔ extension mapping for the Navigator type filter. Separate extensions with commas or spaces; only the categories you edit are pinned, the rest keep the built-in defaults. Clear a field to fall back to its default.",

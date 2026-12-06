@@ -1330,7 +1330,11 @@
           "description": "フォルダーを開くとき、システムのエクスプローラーが保存したビュー（モード + 並び替え）を読み込んで適用します（Windows Shell Bags / desktop.ini、macOS .DS_Store）",
           "title": "システムのビュー設定を読み込む"
         },
-        "shortcutGuideEnabled": {
+        "thumbnailDiskCache": {
+          "title": "サムネイルのディスクキャッシュ",
+          "description": "生成したサムネイルをディスクに永続化し、再起動後や再訪問時に即表示します。オフにすると永続化したキャッシュも消去されます。"
+        },
+"shortcutGuideEnabled": {
           "title": "ショートカットガイド",
           "description": "Ctrl を押し続けるとタブに番号を表示し、Alt でワークグループメニューを番号付きで開きます"
         },
@@ -1447,7 +1451,13 @@
     },
     "title": "設定",
     "sectionFavorites": "お気に入り",
-    "favoritesMeta": "エクスプローラー「AFM のお気に入りに追加」動詞",
+"favoritesMeta": "エクスプローラー「AFM のお気に入りに追加」動詞",
+    "thumbCacheMeta": "サムネイルのディスクキャッシュ",
+    "thumbCacheTitle": "永続化されたサムネイル",
+    "thumbCacheStats": "{files} 件キャッシュ済み · 上限 {cap} 中 {size}",
+    "thumbCacheUnavailable": "キャッシュ統計を取得できません",
+    "thumbCacheDisabledNote": "ディスクキャッシュはオフで、永続化ファイルは削除されました。スイッチをオンにするとキャッシュが再開されます。",
+    "thumbCacheClear": "キャッシュを消去",
     "sectionOpenTools": "開くツール",
     "fileTypes": {
       "meta": "ナビゲーターの種類フィルターにおけるカテゴリと拡張子のマッピング。拡張子はカンマまたはスペース区切り。編集したカテゴリのみ固定され、それ以外は内蔵の既定値が使われます。入力欄を空にすると既定値に戻ります。",
