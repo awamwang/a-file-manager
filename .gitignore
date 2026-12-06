@@ -78,6 +78,9 @@ packs/*/.afm-deps
 # 本地 dogfood feed（build_pack_feed.py local-feed 的产物：manifest + zip）。
 .afm-local-feed/
 
+# 线上 feed 发布暂存（manifest 基线/合并稿、单包 zip、下载校验副本）。
+.afm-feed-live/
+
 # Python 字节码缓存（scripts/*.py 被 import / 运行时产生）
 __pycache__/
 *.pyc

@@ -66,12 +66,24 @@ assert.ok(
   "merge relies on the default all-needs-succeeded rule",
 );
 
-// 4. Every platform slice builds all three packs — one missing pack is a silent hole.
+// 4. Every platform slice builds all three onefile backends — one missing pack is a silent hole.
+// ditto 是纯 stdlib 的 in-place 扩展，没有 PyInstaller onefile，故不在此列；它的源 zip
+// 由下面的 pack-dir 断言覆盖。
 for (const [label, job] of [["shared", sharedJob], ["intel", intelJob]]) {
   for (const id of ["awam.tool-runtime", "awam.file-gateway", "awam.knowledge"]) {
     assert.ok(job.includes(`--pack-id ${id}`), `${label} slice is missing ${id}`);
   }
 }
+
+// 4b. 源 zip（商店实际安装的东西）必须覆盖全部四个 pack。pack-dir 只在 shared job 的
+// Windows slice 跑一次，平台无关；ditto 在这里入列。
+for (const id of ["awam.tool-runtime", "awam.file-gateway", "awam.knowledge", "awam.ditto"]) {
+  assert.ok(sharedJob.includes(`--pack-id ${id}`), `pack-dir slice is missing ${id}`);
+}
+assert.ok(
+  sharedJob.includes("VER_DITTO=") && sharedJob.includes("packs/ditto/pack.json"),
+  "VER_DITTO must be read from ditto's pack.json",
+);
 
 // 5. Builder contract: platform-keyed entries + ad-hoc signature on macOS.
 assert.ok(builder.includes("def artifact_platform_key("), "builder normalizes host platform keys");
@@ -86,4 +98,4 @@ assert.ok(
   "feed merge dedups by (packId, platform), never by packId alone",
 );
 
-console.log("mac-pack-release OK (3 packs × Windows / Apple Silicon / Intel; no partial manifest).");
+console.log("mac-pack-release OK (3 onefile backends × Windows / Apple Silicon / Intel + 4 source packs; no partial manifest).");

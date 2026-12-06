@@ -292,6 +292,9 @@ ARCHIVE_SKIP_DIRS = {
     ".ruff_cache",
     "node_modules",
     ".venv",
+    # in-place 扩展（ditto）的测试随源码放在 pack 目录里；测试不是运行时代码，
+    # 打进包只会给用户的 zip 增重、还可能让人以为测试是产品的一部分。
+    "tests",
 }
 #: 打包时跳过的文件：缓存与打包工具自己的标记，换台机器都是垃圾。
 ARCHIVE_SKIP_FILES = {".DS_Store", "Thumbs.db", ".afm-deps"}
@@ -630,12 +633,15 @@ def check_source_release_ready(name: str, repo: Path, args: argparse.Namespace) 
     )
 
 
-#: 线上 feed 里三个 pack 分别取哪个上游仓库。这张表是打包事实（哪个 pack 来自哪个仓），
+#: 线上 feed 里各 pack 分别取哪个上游仓库。这张表是打包事实（哪个 pack 来自哪个仓），
 #: 无法从 pack.json 推导——写在这里而不是靠调用方记住。
+#: ``inplace`` 的 pack（ditto）源码随 AFM 本仓库维护在 packs/<name>/src，没有独立
+#: upstream 子模块：跳过来源校验与 pack_src 复制，直接对成形 pack 目录打 zip（同 local-feed）。
 PACK_UPSTREAM = {
     "tool-runtime": {"repo": "awam-tool-manager", "include": ["data"]},
     "knowledge": {"repo": "awam-knowledge", "include": []},
     "file-gateway": {"repo": "awam-file", "include": []},
+    "ditto": {"inplace": True, "include": []},
 }
 
 
@@ -677,7 +683,7 @@ def write_source_provenance(out: Path, pack_root: Path, sources: dict) -> Path |
 
 
 def publish_feed(args: argparse.Namespace) -> int:
-    """产出一份**可直接上传**的 feed：三个 pack 从上游源码并包 → 打 zip → 写 flat manifest。
+    """产出一份**可直接上传**的 feed：各 pack 从源码并包 → 打 zip → 写 flat manifest。
 
     和 `local-feed` 的区别只在于输入是全的还是只验证安装链：
     `local-feed` 允许缺 src（服务起不来也能验 UI），这里缺就失败——线上包发出去
@@ -702,6 +708,23 @@ def publish_feed(args: argparse.Namespace) -> int:
         # 页面是包的一部分：缺了装完点开就是空白页。
         if not (pack / "ui" / "index.html").is_file():
             raise SystemExit(f"{pack}/ui/index.html missing — 先跑 `npm run build:pack-ui`")
+
+        if spec.get("inplace"):
+            # 源码随本仓库维护在 packs/<name>/src，没有独立 upstream：跳过来源校验与
+            # pack_src 复制，直接对成形 pack 目录打 zip（与 local-feed 同一条路径）。
+            # 来源凭据由本仓库的提交保证，不在 .feed-src.json 里记上游 commit。
+            print(f"[src] {name}: in-place pack（源码在 {pack}/src，随 AFM 仓库发布）")
+            ns = argparse.Namespace(
+                pack_id="", name="", version="",
+                src=str(pack),
+                out=str(out),
+                base_feed_url=args.base_feed_url,
+                url_layout=args.url_layout,
+                fallback_base_url=args.fallback_base_url,
+            )
+            if pack_dir(ns) != 0:
+                return 1
+            continue
 
         repo = upstream_root / spec["repo"]
         if not repo.is_dir() or not (repo / "src").is_dir():
@@ -799,7 +822,7 @@ def serve_feed(root: Path, port: int) -> None:
 
 
 def local_feed(args: argparse.Namespace) -> int:
-    """一条命令跑完本地 dogfood：打包三个真扩展 → 写客户端 feed 配置 → 起 feed。
+    """一条命令跑完本地 dogfood：打包各真扩展 → 写客户端 feed 配置 → 起 feed。
 
     存在的意义是让「装一个扩展」在**本机**端到端跑通：不需要线上发布通道，
     也不需要手工拼 manifest。打印的目录就是 AFM 随后会去拉 manifest/zip 的地方。
@@ -1009,7 +1032,7 @@ def main() -> int:
         "publish-feed",
         help="build an upload-ready feed (upstream src + deps + ui) for a public base URL",
     )
-    pf.add_argument("--packs", default="tool-runtime,knowledge,file-gateway")
+    pf.add_argument("--packs", default="tool-runtime,knowledge,file-gateway,ditto")
     pf.add_argument("--pack-root", default="packs")
     pf.add_argument("--upstream-root", default="upstream")
     pf.add_argument("--out", default="dist/afm-feed")
@@ -1042,7 +1065,7 @@ def main() -> int:
         "local-feed",
         help="dogfood: zip the local packs, point AFM at them, serve the feed",
     )
-    lf.add_argument("--packs", default="tool-runtime,knowledge,file-gateway",
+    lf.add_argument("--packs", default="tool-runtime,knowledge,file-gateway,ditto",
                     help="comma-separated dirs under --pack-root")
     lf.add_argument("--pack-root", default="packs")
     lf.add_argument("--out", default=".afm-local-feed", help="feed dir (gitignored)")

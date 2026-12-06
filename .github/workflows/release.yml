@@ -792,6 +792,7 @@ jobs:
           VER_TOOL="$(node -p "require('./packs/tool-runtime/pack.json').version")"
           VER_FILE="$(node -p "require('./packs/file-gateway/pack.json').version")"
           VER_KM="$(node -p "require('./packs/knowledge/pack.json').version")"
+          VER_DITTO="$(node -p "require('./packs/ditto/pack.json').version")"
           "$PY_ABS" scripts/build_pack_feed.py pack-dir \
             --pack-id awam.tool-runtime --name "工具管理运行时" --version "$VER_TOOL" \
             --src packs/tool-runtime --out "$FEED" --url-layout flat --base-feed-url "$GH_FEED_BASE"
@@ -801,6 +802,10 @@ jobs:
           "$PY_ABS" scripts/build_pack_feed.py pack-dir \
             --pack-id awam.knowledge --name "awam 知识库" --version "$VER_KM" \
             --src packs/knowledge --out "$FEED" --url-layout flat --base-feed-url "$GH_FEED_BASE"
+          # ditto：源码随本仓库维护（in-place），纯 stdlib，无 onefile 构建；只出源 zip。
+          "$PY_ABS" scripts/build_pack_feed.py pack-dir \
+            --pack-id awam.ditto --name "awam Ditto 剪贴板桥" --version "$VER_DITTO" \
+            --src packs/ditto --out "$FEED" --url-layout flat --base-feed-url "$GH_FEED_BASE"
           echo "=== slice manifest with packs ==="; cat "$FEED/manifest.json"
 
       - name: Upload feed slice as artifact

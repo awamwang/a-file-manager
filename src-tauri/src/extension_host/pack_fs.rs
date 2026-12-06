@@ -744,9 +744,9 @@ mod tests {
 
     #[test]
     fn shipped_service_packs_parse_as_current_v2() {
-        // 仓库内随包分发的三个扩展必须始终是合法的 afm-extension.1 service 档。
+        // 仓库内随包分发的扩展必须始终是合法的 afm-extension.1 service 档。
         let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs");
-        for name in ["tool-runtime", "file-gateway", "knowledge"] {
+        for name in ["tool-runtime", "file-gateway", "knowledge", "ditto"] {
             let dir = base.join(name);
             let manifest =
                 read_manifest_any(&dir).unwrap_or_else(|err| panic!("{name}: {err}"));
