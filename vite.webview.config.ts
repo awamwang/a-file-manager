@@ -53,6 +53,11 @@ function relativeShimPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [relativeShimPlugin(), vue()],
+  // lib 构建不会自动替换 process.env.NODE_ENV；沙箱 iframe 没有 process 全局，
+  // 残留的 process.env.NODE_ENV 会在 IIFE 顶层抛 ReferenceError → 页面永不挂载（白屏）。
+  define: {
+    "process.env.NODE_ENV": JSON.stringify("production"),
+  },
   resolve: {
     alias: [
       { find: "@tauri-apps/api/core", replacement: fromRoot("./src/webview/shims/tauriCore.ts") },
