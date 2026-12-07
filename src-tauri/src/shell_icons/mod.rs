@@ -17,6 +17,9 @@ use std::sync::Mutex;
 
 pub mod disk_cache;
 
+#[cfg(test)]
+mod probe_sta_concurrency;
+
 /// Bound process-side Shell results so extreme folders cannot retain every PNG data URL (AIA-279).
 const MAX_ICON_CACHE_ENTRIES: usize = 384;
 

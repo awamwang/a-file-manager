@@ -76,7 +76,10 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 const queue: QueueItem[] = [];
 /** Bumped on folder change / full cancel so in-flight IPC results are dropped. */
 let generation = 0;
-let flushing = false;
+/** F′: number of flushWorker instances currently in-flight (replaces old `flushing` boolean lock). */
+let activeCount = 0;
+/** F′: max concurrent IPC batches for cold thumbnail generation. */
+const MAX_CONCURRENT_BATCHES = 3;
 let applyTimer: ReturnType<typeof requestAnimationFrame> | null = null;
 const pendingApplies: Array<{ key: string; dataUrl: string }> = [];
 
@@ -88,8 +91,8 @@ const diagThumbFailCounts = new Map<string, number>();
  *
  * 后端明确回答「该路径没有内容缩略图」（结果里有该项但 dataUrl 为空）时记下，TTL 内不再
  * 排队。否则取不到图的条目会在**每次视口同步**（滚动中每帧）重新入队、重新发 IPC：
- * flushQueue 是严格串行的，这些注定失败的请求长期霸占队列名额，把可见行的补齐往后推，
- * 表现为「停滞很久后突然出来一批」。
+ * flush worker 的并发名额有限（F′: MAX_CONCURRENT_BATCHES），这些注定失败的请求长期霸占名额，
+ * 把可见行的补齐往后推，表现为「停滞很久后突然出来一批」。
  *
  * 只缓存「明确无缩略图」这一确定结论；整批 IPC 异常 / 返回里缺该路径属瞬时失败，
  * 不拉黑（下一次同步照常重试）。目录内容变化由 TTL 兜底。
@@ -306,15 +309,19 @@ function applyResult(
   scheduleApply();
 }
 
-async function flushQueue(): Promise<void> {
-  flushTimer = null;
-  if (flushing || !queue.length) return;
-  flushing = true;
+/**
+ * F′: A concurrent flush worker. Multiple instances run simultaneously (up to
+ * MAX_CONCURRENT_BATCHES), each independently taking batches from the shared
+ * queue and issuing IPC. Since JS is single-threaded, `takeNextBatch()` is
+ * naturally atomic — no race on queue mutation.
+ */
+async function flushWorker(): Promise<void> {
   const gen = generation;
 
   try {
     while (queue.length && gen === generation) {
       const batch = takeNextBatch();
+      if (!batch.length) break;
 
       // Group by size + preferThumbnail so one IPC round-trip stays coherent.
       const groups = new Map<string, QueueItem[]>();
@@ -349,6 +356,7 @@ async function flushQueue(): Promise<void> {
               size,
               thumb: preferThumbnail ? 1 : 0,
               queue: queue.length,
+              inflight: activeCount,
             }),
           );
           if (gen !== generation) return;
@@ -421,16 +429,25 @@ async function flushQueue(): Promise<void> {
       }
     }
   } finally {
-    flushing = false;
-    // 文件夹切换会 bump generation；若期间已有新的排队，仍要继续刷。
+    activeCount--;
+    // Worker exited. Even if our generation is stale (folder switched),
+    // new items may be queued for the current generation — ensure they
+    // get scheduled once a slot frees up.
     if (queue.length) scheduleFlush();
   }
 }
 
-function scheduleFlush() {
-  if (flushTimer || flushing) return;
+function scheduleFlush(): void {
+  if (!queue.length || activeCount >= MAX_CONCURRENT_BATCHES) return;
+  if (flushTimer) return;
   flushTimer = setTimeout(() => {
-    void flushQueue();
+    flushTimer = null;
+    // Spawn workers up to the concurrency limit. Each independently drains
+    // batches from the shared queue via takeNextBatch().
+    while (activeCount < MAX_CONCURRENT_BATCHES && queue.length) {
+      activeCount++;
+      void flushWorker();
+    }
   }, FLUSH_DELAY_MS);
 }
 
@@ -639,6 +656,10 @@ export function setShellIconPinnedPaths(paths: Iterable<string>): void {
 /** Test/debug helpers. */
 export function shellIconQueueSizeForTests(): number {
   return queue.length;
+}
+
+export function shellIconActiveCountForTests(): number {
+  return activeCount;
 }
 
 export function shellIconGenerationForTests(): number {
