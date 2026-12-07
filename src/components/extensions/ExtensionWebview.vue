@@ -19,6 +19,7 @@ import { toastError, toastInfo, toastSuccess } from "../../state/toast";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { selectedPaths } from "../../state/navigatorSelection";
 import { configRowsFor } from "../../state/extensionConfig";
+import { configExtras } from "../../state/featurePack/contributions";
 import { collectFluentVars, currentTheme } from "../../webview/themeVars";
 import { WEBVIEW_PROTOCOL_VERSION as V, type PageToHost } from "../../webview/protocol";
 
@@ -250,6 +251,14 @@ onBeforeUnmount(() => {
 
 // 语言切换：页面已挂载时补一条 theme（词典要重开分区才换，避免半截翻译）。
 watch(locale, () => pushTheme());
+
+// 宿主配置声明 hydrate 完成/变化后重发 init：iframe 首帧 sendInit 可能早于
+// configExtras 就绪（尤其 dev 下 Rust 清单加载时序），导致页面拿到空 configRows、
+// 内嵌 PackConfigForm 不出现。这里监听 configExtras，一旦有值就补发一次 init，
+// 页面 onInit 订阅者据此刷新配置声明，无需重载 iframe。
+watch(configExtras, () => {
+  if (frame.value) sendInit();
+});
 </script>
 
 <template>

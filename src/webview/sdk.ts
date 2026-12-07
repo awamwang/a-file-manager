@@ -43,10 +43,22 @@ class AfmBridge {
   private subscribed = new Set<string>();
   private started = false;
   private current: WebviewInit | null = null;
+  /** 每次收到 `afm:init` 都回调（首帧之外，宿主 hydrate 完成后会重发，用于刷新配置声明）。 */
+  private readonly initHandlers = new Set<(init: WebviewInit) => void>();
 
   /** 当前 init 上下文（`init()` 之后可用）。 */
   get context(): WebviewInit | null {
     return this.current;
+  }
+
+  /**
+   * 注册 init 回调：立即用当前上下文回调一次（若已有），之后每次 `afm:init` 再回调。
+   * 返回取消函数。用于在宿主延迟 hydrate 配置后让页面响应式刷新，而不必重载 iframe。
+   */
+  onInit(handler: (init: WebviewInit) => void): () => void {
+    this.initHandlers.add(handler);
+    if (this.current) handler(this.current);
+    return () => this.initHandlers.delete(handler);
   }
 
   /** 开始监听并告知宿主「页面就绪」；重复调用返回同一个 Promise。 */
@@ -136,6 +148,8 @@ class AfmBridge {
     switch (data.type) {
       case "afm:init":
         this.current = data;
+        // 通知所有 init 订阅者（首帧挂载 + 宿主延迟 hydrate 后的重发都会走到这里）。
+        for (const handler of this.initHandlers) handler(data);
         // init 之前注册的监听在这里补订阅（清单未声明的不发，避免无效往返）。
         {
           const pendingEvents = [...this.listeners.keys()].filter(

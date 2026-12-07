@@ -37,6 +37,11 @@ export async function mountPackWebview(
   selectedPaths.value = init.selection;
   // 深链预选：宿主把打开该页时的 route.query 带进来，视图内 useRoute().query 即可读到。
   setRouteQuery(init.query ?? {});
+  // 宿主 hydrate 可能晚于首帧（dev 下 Rust 清单/配置就绪时序）：订阅后续 init，
+  // 配置声明一到就刷新 shim configExtras，页内 PackConfigForm 随即出现，无需重载 iframe。
+  afm.onInit((next) => {
+    configExtras.value = next.configRows as typeof configExtras.value;
+  });
 
   const i18n = createI18n({
     legacy: false,
