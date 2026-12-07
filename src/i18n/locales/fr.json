@@ -750,7 +750,7 @@
       "toolRuntimeOpen": "Ouvrir l'exécuteur d'outils"
     },
     "cap": {
-      "fileGateway": { "name": "Passerelle de fichiers", "desc": "Backend file — sources de fichiers cloud, virtuelles et réseau" },
+      "fileGateway": { "name": "Passerelle de ressources", "desc": "Passerelle de ressources unifiée (MCP + HTTP local)" },
       "knowledge": { "name": "Connaissances", "desc": "Service knowledge — recherche de contenu et indexation de base de connaissances" },
       "toolRuntime": { "name": "Exécuteur d'outils", "desc": "Tool Runtime — invocation d'outils externes et pont de capacités" },
       "ditto": { "name": "Ditto", "desc": "Chemins de Skills du dépôt central vers le presse-papiers Ditto" }
@@ -877,7 +877,7 @@
     "toolRuntime": "Runtime d’outils",
     "knowledge": "Base de connaissances",
     "ditto": "Presse-papiers Ditto",
-    "fileGateway": "Passerelle de fichiers",
+    "fileGateway": "Passerelle de ressources",
     "workGroups": "Groupes de travail"
   },
   "cmd": {
@@ -1430,7 +1430,7 @@
     "sectionExtensions": "Extensions",
     "extensions": {
       "title": "Services backend gérés",
-      "meta": "Paramètres de connexion des backends gérés par AFM (passerelle file, knowledge). Quand le pack correspondant est activé en mode géré, l'adresse est en lecture seule (dérivée par AFM) ; en mode config, elle est modifiable. Le jeton knowledge est le secret partagé qu'AFM utilise pour s'authentifier et alimenter le service lancé.",
+      "meta": "Paramètres de connexion des backends gérés par AFM (passerelle de ressources, knowledge). Quand le pack correspondant est activé en mode géré, l'adresse est en lecture seule (dérivée par AFM) ; en mode config, elle est modifiable. Le jeton knowledge est le secret partagé qu'AFM utilise pour s'authentifier et alimenter le service lancé.",
       "managedReadonly": "Géré par un pack activé — adresse fixe et en lecture seule.",
       "notSet": "Non défini — le service utilise sa valeur par défaut",
       "effective": "actuellement {value}",
@@ -2276,7 +2276,7 @@
     "badge": "Nouveau"
   },
   "fileGatewayPage": {
-    "title": "Passerelle de fichiers",
+    "title": "Passerelle de ressources",
     "meta": "Passerelle de ressources unifiée (MCP + HTTP local) — état, adresse et configuration",
     "service": "Service de passerelle",
     "start": "Connecter / démarrer",

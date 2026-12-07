@@ -750,7 +750,7 @@
       "toolRuntimeOpen": "ツールランタイムを開く"
     },
     "cap": {
-      "fileGateway": { "name": "ファイルゲートウェイ", "desc": "file バックエンド — クラウド・仮想・ネットワークファイルソース" },
+      "fileGateway": { "name": "リソースゲートウェイ", "desc": "統合リソースゲートウェイ（MCP + ローカル HTTP）" },
       "knowledge": { "name": "ナレッジ", "desc": "knowledge サービス — コンテンツ検索とナレッジベースインデックス" },
       "toolRuntime": { "name": "ツールランタイム", "desc": "Tool Runtime — 外部ツール呼び出しとケイパビリティブリッジ" },
       "ditto": { "name": "Ditto", "desc": "セントラルリポジトリの Skill パスを Ditto クリップボードへ" }
@@ -877,7 +877,7 @@
     "toolRuntime": "ツールランタイム",
     "knowledge": "ナレッジベース",
     "ditto": "Ditto クリップボード",
-    "fileGateway": "ファイルゲートウェイ",
+    "fileGateway": "リソースゲートウェイ",
     "workGroups": "ワークグループ"
   },
   "cmd": {
@@ -1430,7 +1430,7 @@
     "sectionExtensions": "拡張機能",
     "extensions": {
       "title": "管理されたバックエンドサービス",
-      "meta": "AFM 管理バックエンド（file ゲートウェイ、knowledge）の接続設定。対応パックを管理モードで有効化するとアドレスは読み取り専用（AFM が導出）。config モードでは編集可。knowledge トークンは AFM の認証と起動サービスへの注入に使う共有秘密です。",
+      "meta": "AFM 管理バックエンド（リソースゲートウェイ、knowledge）の接続設定。対応パックを管理モードで有効化するとアドレスは読み取り専用（AFM が導出）。config モードでは編集可。knowledge トークンは AFM の認証と起動サービスへの注入に使う共有秘密です。",
       "managedReadonly": "有効化された管理パックが制御 — アドレスは固定で読み取り専用。",
       "notSet": "未設定 — サービス既定値を使用",
       "effective": "現在の実効値：{value}",
@@ -2276,7 +2276,7 @@
     "badge": "新着"
   },
   "fileGatewayPage": {
-    "title": "ファイルゲートウェイ",
+    "title": "リソースゲートウェイ",
     "meta": "リソースゲートウェイの統合（MCP + ローカル HTTP）— 状態・アドレス・設定",
     "service": "ゲートウェイサービス",
     "start": "接続 / 起動",

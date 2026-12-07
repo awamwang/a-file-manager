@@ -40,7 +40,7 @@ npm run test:rust      # cargo test（Rust 后端）
 | 项目 | 作用 |
 |------|------|
 | [awam-tool-manager](https://github.com/awamwang/awam-tool-manager) | 本机工具名单的统一入口（MCP）：查找文件 / 应用 / 游戏 / 快捷动作 / 包，或调用其它 MCP 后端的子工具 |
-| [awam-file](https://github.com/awamwang/awam-file) | 文件网关（运行可选依赖；「设置 → 健康」可体检） |
+| [awam-file](https://github.com/awamwang/awam-file) | 资源网关（运行可选依赖；「设置 → 健康」可体检） |
 
 ## 质量门禁
 

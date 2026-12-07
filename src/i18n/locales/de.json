@@ -750,7 +750,7 @@
       "toolRuntimeOpen": "Tool-Laufzeit öffnen"
     },
     "cap": {
-      "fileGateway": { "name": "Datei-Gateway", "desc": "file-Backend — Cloud-, virtuelle und Netzwerk-Dateiquellen" },
+      "fileGateway": { "name": "Ressource-Gateway", "desc": "Einheitliches Ressource-Gateway (MCP + lokales HTTP)" },
       "knowledge": { "name": "Wissen", "desc": "knowledge-Dienst — Inhaltssuche und Wissensbasis-Indexierung" },
       "toolRuntime": { "name": "Tool-Laufzeit", "desc": "Tool Runtime — Externer Toolaufruf und Capability-Bridge" },
       "ditto": { "name": "Ditto", "desc": "Skill-Pfade aus dem zentralen Repository in die Ditto-Zwischenablage" }
@@ -877,7 +877,7 @@
     "toolRuntime": "Tool-Laufzeit",
     "knowledge": "Wissensdatenbank",
     "ditto": "Ditto-Zwischenablage",
-    "fileGateway": "Datei-Gateway",
+    "fileGateway": "Ressource-Gateway",
     "workGroups": "Arbeitsgruppen"
   },
   "cmd": {
@@ -1430,7 +1430,7 @@
     "sectionExtensions": "Erweiterungen",
     "extensions": {
       "title": "Verwaltte Backend-Dienste",
-      "meta": "Verbindungseinstellungen der AFM-verwalteten Backends (file-Gateway, knowledge). Ist das zugehörige Paket im verwalteten Modus aktiviert, ist die Adresse schreibgeschützt (von AFM abgeleitet); im Konfigurationsmodus editierbar. Das Knowledge-Token ist das gemeinsame Geheimnis, mit dem AFM sich authentifiziert und den gestarteten Dienst versieht.",
+      "meta": "Verbindungseinstellungen der AFM-verwalteten Backends (Ressource-Gateway, knowledge). Ist das zugehörige Paket im verwalteten Modus aktiviert, ist die Adresse schreibgeschützt (von AFM abgeleitet); im Konfigurationsmodus editierbar. Das Knowledge-Token ist das gemeinsame Geheimnis, mit dem AFM sich authentifiziert und den gestarteten Dienst versieht.",
       "managedReadonly": "Wird von einem aktivierten verwalteten Paket gesteuert — Adresse fest und schreibgeschützt.",
       "notSet": "Nicht gesetzt — der Dienst nutzt seinen eigenen Standard",
       "effective": "aktuell {value}",
@@ -2276,7 +2276,7 @@
     "badge": "Neu"
   },
   "fileGatewayPage": {
-    "title": "Datei-Gateway",
+    "title": "Ressource-Gateway",
     "meta": "Einheitliches Ressourcen-Gateway (MCP + lokales HTTP) — Status, Adresse und Konfiguration",
     "service": "Gateway-Dienst",
     "start": "Verbinden / Starten",

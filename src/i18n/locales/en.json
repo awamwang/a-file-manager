@@ -248,7 +248,7 @@
     "toolRuntime": "Tool Runtime",
     "knowledge": "Knowledge",
     "ditto": "Ditto Clipboard",
-    "fileGateway": "File gateway"
+    "fileGateway": "Resource Gateway"
   },
   "cmd": {
     "toolRuntimeOpen": "Open Tool Runtime",
@@ -778,7 +778,7 @@
     "sectionExtensions": "Extensions",
     "extensions": {
       "title": "Managed backend services",
-      "meta": "Connection settings for the AFM-managed backend services (file gateway, knowledge). When the corresponding pack is enabled in managed mode, the address is read-only (derived by AFM); in config mode you may edit it. The knowledge token is the shared secret AFM uses to authenticate and to seed the spawned service.",
+      "meta": "Connection settings for the AFM-managed backend services (resource gateway, knowledge). When the corresponding pack is enabled in managed mode, the address is read-only (derived by AFM); in config mode you may edit it. The knowledge token is the shared secret AFM uses to authenticate and to seed the spawned service.",
       "managedReadonly": "Managed by an enabled pack — address is fixed and read-only.",
       "notSet": "Not set — the service uses its own default",
       "effective": "currently {value}",
@@ -1544,7 +1544,7 @@
       "toolRuntimeOpen": "Open Tool Runtime"
     },
     "cap": {
-      "fileGateway": { "name": "File Gateway", "desc": "Cloud, virtual and network file folders" },
+      "fileGateway": { "name": "Resource Gateway", "desc": "Unified resource gateway (MCP + local HTTP)" },
       "knowledge": { "name": "Knowledge", "desc": "Content search and knowledge-base indexing" },
       "toolRuntime": { "name": "Tool Runtime", "desc": "Run external tools and their capabilities" },
       "ditto": { "name": "Ditto", "desc": "Bridge central-repo Skill paths into the Ditto clipboard" }
@@ -2243,7 +2243,7 @@
     "badge": "New"
   },
   "fileGatewayPage": {
-    "title": "File gateway",
+    "title": "Resource Gateway",
     "meta": "Unified resource gateway (MCP + local HTTP) — status, address and configuration",
     "service": "Gateway service",
     "start": "Connect / start",

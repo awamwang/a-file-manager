@@ -248,7 +248,7 @@
     "toolRuntime": "工具运行时",
     "knowledge": "知识库",
     "ditto": "Ditto 剪贴板",
-    "fileGateway": "文件网关"
+    "fileGateway": "资源网关"
   },
   "cmd": {
     "toolRuntimeOpen": "打开工具运行时",
@@ -778,7 +778,7 @@
     "sectionExtensions": "扩展能力",
     "extensions": {
       "title": "托管后端服务",
-      "meta": "本地服务的连接配置（文件网关、知识库）。对应功能包以托管方式启用时地址自动设定、只读；以外部方式启用时可编辑。知识口令是用于鉴权并注入到所启动服务的共享密钥。",
+      "meta": "本地服务的连接配置（资源网关、知识库）。对应功能包以托管方式启用时地址自动设定、只读；以外部方式启用时可编辑。知识口令是用于鉴权并注入到所启动服务的共享密钥。",
       "managedReadonly": "由已启用的托管 pack 管理——地址固定且只读。",
       "notSet": "未设置（使用服务默认）",
       "effective": "当前生效：{value}",
@@ -1544,7 +1544,7 @@
       "toolRuntimeOpen": "打开工具运行时"
     },
     "cap": {
-      "fileGateway": { "name": "文件网关", "desc": "云端、虚拟和网络文件目录" },
+      "fileGateway": { "name": "资源网关", "desc": "统一资源网关（MCP + 本地 HTTP）" },
       "knowledge": { "name": "知识库", "desc": "内容搜索与知识库索引" },
       "toolRuntime": { "name": "工具运行时", "desc": "运行外部工具及其能力" },
       "ditto": { "name": "Ditto", "desc": "把中央仓库的 Skill 路径写入 Ditto 剪贴板" }
@@ -2276,7 +2276,7 @@
     "badge": "有新版本"
   },
   "fileGatewayPage": {
-    "title": "文件网关",
+    "title": "资源网关",
     "meta": "统一资源网关（MCP + 本地 HTTP）——状态、地址与配置",
     "service": "网关服务",
     "start": "连接 / 启动",
