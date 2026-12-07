@@ -9,6 +9,13 @@
 import { createApp, type Component } from "vue";
 import { createI18n } from "vue-i18n";
 import { afm, applyTheme } from "./sdk";
+// ADR 0037：pack 页面是独立 document，宿主样式表不自动生效。视图沿用宿主的 Fluent
+// 设计系统类（.fluent-page / .fluent-surface / .fluent-control / .fluent-banner /
+// .fluent-chip / .fluent-switch …），这些只定义在 fluent-tokens.css；base.css 提供
+// reset 与 body 基调。必须在共享入口显式 import，才会被抽进各包唯一样式表 style.css，
+// 否则打出的包只有组件 scoped 规则、结构类全缺 → 页面有内容却“没样式”。
+import "../styles/fluent-tokens.css";
+import "../styles/base.css";
 import { configExtras } from "./shims/extensionConfig";
 import { selectedPaths } from "./shims/selection";
 import { setRouteQuery } from "./shims/vueRouter";
