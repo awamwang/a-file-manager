@@ -33,6 +33,7 @@ pub enum AnyManifest {
 }
 
 impl AnyManifest {
+    #[allow(dead_code)] // 仅测试使用
     pub fn generation(&self) -> ManifestGeneration {
         match self {
             AnyManifest::Current(_) => ManifestGeneration::Current,
@@ -47,6 +48,7 @@ impl AnyManifest {
         }
     }
 
+    #[allow(dead_code)] // 仅测试使用
     pub fn name(&self) -> &str {
         match self {
             AnyManifest::Current(m) => &m.name,
@@ -54,6 +56,7 @@ impl AnyManifest {
         }
     }
 
+    #[allow(dead_code)] // 仅测试使用
     pub fn version(&self) -> &str {
         match self {
             AnyManifest::Current(m) => &m.version,

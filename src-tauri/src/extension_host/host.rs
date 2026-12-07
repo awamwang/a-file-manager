@@ -756,7 +756,9 @@ pub struct PackRuntimeMeta {
     pub kind: ExtensionKind,
     pub main: Option<String>,
     pub engines: Engines,
+    #[allow(dead_code)] // 仅测试读取
     pub activation_events: Vec<String>,
+    #[allow(dead_code)] // 仅测试读取
     pub generation: ManifestGeneration,
 }
 

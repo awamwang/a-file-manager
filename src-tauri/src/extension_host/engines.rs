@@ -97,6 +97,7 @@ impl VersionRange {
     }
 
     /// 是否为空（= 不限）。
+    #[allow(dead_code)] // 仅测试使用
     pub fn is_unbounded(&self) -> bool {
         self.constraints.is_empty()
     }

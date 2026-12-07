@@ -52,6 +52,7 @@ pub struct PluginSession {
 
 impl PluginSession {
     /// 用指定解释器拉起插件入口（`entry` 为 `.py` 路径），工作目录设为 pack 根。
+    #[allow(dead_code)] // 仅测试使用
     pub fn spawn(interpreter: &str, entry: &Path, cwd: &Path) -> Result<Self, String> {
         Self::spawn_with_env(interpreter, entry, cwd, &[])
     }
