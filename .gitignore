@@ -60,6 +60,9 @@ scripts/release-secrets.env
 # ADR 0037 源码分发的打包中间态：pack-src 会把上游源码拷进 packs/<id>/src/，
 # 该目录是构建输入而非仓库内容（上游源码仍在各自仓库），不入库。
 packs/*/src/
+# 例外：ditto 是 in-place 扩展（无独立上游仓库），源码就维护在 packs/ditto/src/，
+# 必须入库——否则 fresh clone 后 check-ditto-extension 门禁与打包输入都缺失。
+!packs/ditto/src/
 # 上游的运行期数据（如 tool-manager 的 data/，pack-src --include 带进来），同上。
 packs/*/data/
 # 上游的依赖声明（pack-src 连同 src/ 一起拷进 pack 根，共享运行时装依赖时读），同上。
