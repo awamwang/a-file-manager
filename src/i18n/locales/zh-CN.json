@@ -1523,6 +1523,7 @@
       "installed": "已安装",
       "store": "商店",
       "providers": "提供程序",
+      "resourceGateway": "资源网关",
       "config": "服务配置",
       "toolRuntimeHint": "该分区由一个功能包提供。可在下方打开，或从商店安装该功能包。",
       "toolRuntimeOpen": "打开工具运行时"
@@ -1882,6 +1883,76 @@
     "restore": "还原",
     "restored": "已还原 {count} 项"
   },
+  "dittoPage": {
+    "title": "Ditto 剪贴板桥"
+,
+    "meta": "把中央仓库的 Skill 路径写入 Ditto，并标记为禁止自动删除。"
+,
+    "service": "服务状态"
+,
+    "startService": "启动服务"
+,
+    "busy": "处理中…"
+,
+    "actionAdd": "添加"
+,
+    "actionUpdate": "更新"
+,
+    "online": "在线"
+,
+    "offline": "离线"
+,
+    "runningHint": "Ditto 正在运行：请先退出 Ditto 再添加/更新。"
+,
+    "notRunningHint": "Ditto 未运行，可以写库。"
+,
+    "serviceUrl": "服务地址"
+,
+    "db": "数据库"
+,
+    "managedCountLabel": "本扩展条目"
+,
+    "skillsTitle": "Skill 路径（{count}）"
+,
+    "noSkills": "中央仓库里还没有 Library Skill。"
+,
+    "backupTitle": "备份列表（{count}）"
+,
+    "clearAll": "全部清除"
+,
+    "clear": "清除"
+,
+    "noBackups": "还没有备份。添加/更新前会自动生成。"
+,
+    "errServiceDown": "Ditto 服务尚未启动"
+,
+    "errDittoRunning": "Ditto 仍在运行，请先完全退出 Ditto（托盘图标 → 退出）再执行。"
+,
+    "syncNotice": "完成：新增 {added} 条，更新 {updated} 条（Skill 共 {total} 条）"
+,
+    "clearTitleOne": "清除备份"
+,
+    "clearTitleAll": "清除全部备份"
+,
+    "clearMessage": "以下备份将移入回收站（可恢复）：\n{summary}"
+,
+    "moveToRecycle": "移入回收站"
+,
+    "clearedNotice": "已移入回收站 {count} 个备份"
+,
+    "cfgServiceUrlTitle": "Ditto 服务地址"
+,
+    "cfgServiceUrlDesc": "随托管端口回退生成，只读。"
+,
+    "cfgServiceTokenTitle": "Ditto 服务口令"
+,
+    "cfgServiceTokenDesc": "本机回环调用的可选口令，留空则不校验。"
+,
+    "cfgDbPathTitle": "Ditto 数据库路径"
+,
+    "cfgDbPathDesc": "留空则读取注册表 HKCU\\Software\\Ditto\\DBPath3。",
+    "errHttpStatus": "服务返回 {status}"
+  },
 "knowledgePage": {
     "title": "知识库",
     "meta": "本地 Markdown 知识服务——查看服务状态、索引根与密钥窗口状态",
@@ -1901,10 +1972,12 @@
     "vaultConfigured": "已配置密钥",
     "vaultNotConfigured": "未配置密钥",
     "configHint": "服务 token、数据根与源 id 在「服务配置」页维护。",
-    "openConfig": "打开服务配置"
+    "openConfig": "打开服务配置",
+    "configHeading": "本服务配置"
   },
   "toolRuntime": {
     "title": "工具运行时",
+    "configHeading": "本服务配置",
     "meta": "列出并运行本机工具服务提供的工具",
     "statusReachable": "网关已连接{version}",
     "statusUnreachable": "网关未连接：{detail}",

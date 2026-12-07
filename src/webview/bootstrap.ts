@@ -11,6 +11,7 @@ import { createI18n } from "vue-i18n";
 import { afm, applyTheme } from "./sdk";
 import { configExtras } from "./shims/extensionConfig";
 import { selectedPaths } from "./shims/selection";
+import { setRouteQuery } from "./shims/vueRouter";
 
 type MountOptions = {
   /** 传给根组件的 props（如 `embedded: true`）。 */
@@ -27,6 +28,8 @@ export async function mountPackWebview(
   // 复用宿主同款状态模块：configRowsFor() 在页面里也能工作。
   configExtras.value = init.configRows as typeof configExtras.value;
   selectedPaths.value = init.selection;
+  // 深链预选：宿主把打开该页时的 route.query 带进来，视图内 useRoute().query 即可读到。
+  setRouteQuery(init.query ?? {});
 
   const i18n = createI18n({
     legacy: false,

@@ -5,6 +5,7 @@
  * 页面只通过宿主 Webview 桥读取 AI 目录，写库交给扩展自己的回环服务。
  */
 import { computed, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import type { SkillsLibraryStatus } from "../../ai/types";
@@ -13,6 +14,8 @@ const PACK_ID = "awam.ditto";
 const TOKEN_KEY = "power.awamDittoServiceToken";
 
 defineProps<{ embedded?: boolean }>();
+
+const { t } = useI18n();
 
 type ManagedRecord = {
   id: string;
@@ -45,7 +48,9 @@ const backupsOpen = ref(false);
 
 const online = computed(() => record.value?.health === "healthy");
 const serviceUrl = computed(() => record.value?.baseUrl || "—");
-const actionLabel = computed(() => (status.value?.managedCount ? "更新" : "添加"));
+const actionLabel = computed(() =>
+  status.value?.managedCount ? t("dittoPage.actionUpdate") : t("dittoPage.actionAdd"),
+);
 const backupCount = computed(() => status.value?.backups.length ?? 0);
 
 async function loadToken(): Promise<void> {
@@ -67,13 +72,13 @@ async function loadSkills(): Promise<void> {
 
 async function serviceFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const base = serviceUrl.value.replace(/\/$/, "");
-  if (base === "—") throw new Error("Ditto 服务尚未启动");
+  if (base === "—") throw new Error(t("dittoPage.errServiceDown"));
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
   if (token.value) headers.set("X-AFM-Token", token.value);
   const response = await fetch(base + path, { ...init, headers });
   const data = (await response.json()) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error || `服务返回 ${response.status}`);
+  if (!response.ok) throw new Error(data.error || t("dittoPage.errHttpStatus", { status: response.status }));
   return data;
 }
 
@@ -106,7 +111,7 @@ async function ensureService(): Promise<void> {
 async function addOrUpdate(): Promise<void> {
   if (busy.value) return;
   if (status.value?.dittoRunning) {
-    error.value = "Ditto 仍在运行，请先完全退出 Ditto（托盘图标 → 退出）再执行。";
+    error.value = t("dittoPage.errDittoRunning");
     return;
   }
   busy.value = true;
@@ -117,7 +122,11 @@ async function addOrUpdate(): Promise<void> {
       method: "POST",
       body: JSON.stringify({ skills: skills.value }),
     });
-    notice.value = `完成：新增 ${result.added} 条，更新 ${result.updated} 条（Skill 共 ${result.total} 条）`;
+    notice.value = t("dittoPage.syncNotice", {
+      added: result.added,
+      updated: result.updated,
+      total: result.total,
+    });
     await refreshStatus();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -138,10 +147,10 @@ async function clearBackups(names?: string[]): Promise<void> {
     .map((b) => `${b.name}（${(b.size / 1024 / 1024).toFixed(2)} MB）`)
     .join("\n");
   const result = await openConfirmDialog({
-    title: targets.length === 1 ? "清除备份" : "清除全部备份",
-    message: `以下备份将移入回收站（可恢复）：\n${summary}`,
-    confirmLabel: "移入回收站",
-    cancelLabel: "取消",
+    title: targets.length === 1 ? t("dittoPage.clearTitleOne") : t("dittoPage.clearTitleAll"),
+    message: t("dittoPage.clearMessage", { summary }),
+    confirmLabel: t("dittoPage.moveToRecycle"),
+    cancelLabel: t("common.cancel"),
     danger: true,
   });
   if (!result.confirmed) return;
@@ -152,7 +161,7 @@ async function clearBackups(names?: string[]): Promise<void> {
       method: "POST",
       body: JSON.stringify(names ? { names } : {}),
     });
-    notice.value = `已移入回收站 ${targets.length} 个备份`;
+    notice.value = t("dittoPage.clearedNotice", { count: targets.length });
     await refreshStatus();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -176,16 +185,16 @@ onMounted(() => {
 <template>
   <section class="fluent-page ditto" :class="{ 'fluent-page--embedded': embedded }">
     <header v-if="!embedded" class="fluent-page-header">
-      <h1 class="fluent-page-title">Ditto 剪贴板桥</h1>
-      <p class="fluent-page-meta">把中央仓库的 Skill 路径写入 Ditto，并标记为禁止自动删除。</p>
+      <h1 class="fluent-page-title">{{ t("dittoPage.title") }}</h1>
+      <p class="fluent-page-meta">{{ t("dittoPage.meta") }}</p>
     </header>
 
     <div class="fluent-surface card">
       <div class="row-head">
-        <h2 class="section-title">服务状态</h2>
+        <h2 class="section-title">{{ t("dittoPage.service") }}</h2>
         <div class="actions">
           <button class="fluent-control" type="button" :disabled="busy" @click="ensureService">
-            启动服务
+            {{ t("dittoPage.startService") }}
           </button>
           <button
             class="fluent-control fluent-control--accent"
@@ -193,43 +202,43 @@ onMounted(() => {
             :disabled="busy || !online"
             @click="addOrUpdate"
           >
-            {{ busy ? "处理中…" : actionLabel }}
+            {{ busy ? t("dittoPage.busy") : actionLabel }}
           </button>
           <button class="fluent-control" type="button" :disabled="busy" @click="refreshAll">
-            刷新
+            {{ t("common.refresh") }}
           </button>
         </div>
       </div>
 
       <div class="fluent-banner" :class="online ? 'fluent-banner--success' : 'fluent-banner--warning'">
         <span class="fluent-chip" :class="online ? 'fluent-chip--ok' : 'fluent-chip--down'">
-          {{ online ? "在线" : "离线" }}
+          {{ online ? t("dittoPage.online") : t("dittoPage.offline") }}
         </span>
         <p>
-          {{ status?.dittoRunning ? "Ditto 正在运行：请先退出 Ditto 再添加/更新。" : "Ditto 未运行，可以写库。" }}
+          {{ status?.dittoRunning ? t("dittoPage.runningHint") : t("dittoPage.notRunningHint") }}
         </p>
       </div>
 
-      <div class="kv"><span class="kv-key">服务地址</span><span class="kv-value">{{ serviceUrl }}</span></div>
-      <div class="kv"><span class="kv-key">数据库</span><span class="kv-value">{{ status?.dbPath ?? "—" }}</span></div>
-      <div class="kv"><span class="kv-key">本扩展条目</span><span class="kv-value">{{ status?.managedCount ?? 0 }}</span></div>
+      <div class="kv"><span class="kv-key">{{ t("dittoPage.serviceUrl") }}</span><span class="kv-value">{{ serviceUrl }}</span></div>
+      <div class="kv"><span class="kv-key">{{ t("dittoPage.db") }}</span><span class="kv-value">{{ status?.dbPath ?? "—" }}</span></div>
+      <div class="kv"><span class="kv-key">{{ t("dittoPage.managedCountLabel") }}</span><span class="kv-value">{{ status?.managedCount ?? 0 }}</span></div>
       <p v-if="notice" class="notice">{{ notice }}</p>
       <p v-if="error" class="error-text">{{ error }}</p>
     </div>
 
     <div class="fluent-surface card">
-      <h2 class="section-title">Skill 路径（{{ skills.length }}）</h2>
+      <h2 class="section-title">{{ t("dittoPage.skillsTitle", { count: skills.length }) }}</h2>
       <ul v-if="skills.length" class="skill-list">
         <li v-for="skill in skills" :key="skill.path">
           <strong>{{ skill.name }}</strong><span>{{ skill.path }}</span>
         </li>
       </ul>
-      <p v-else class="fluent-page-meta">中央仓库里还没有 Library Skill。</p>
+      <p v-else class="fluent-page-meta">{{ t("dittoPage.noSkills") }}</p>
     </div>
 
     <div class="fluent-surface card">
       <details class="backup-panel" :open="backupsOpen" @toggle="onBackupToggle">
-        <summary>备份列表（{{ backupCount }}）</summary>
+        <summary>{{ t("dittoPage.backupTitle", { count: backupCount }) }}</summary>
         <div v-if="backupCount" class="backup-actions">
           <button
             class="fluent-control"
@@ -237,7 +246,7 @@ onMounted(() => {
             :disabled="busyBackup"
             @click="clearBackups()"
           >
-            全部清除
+            {{ t("dittoPage.clearAll") }}
           </button>
         </div>
         <ul v-if="backupCount" class="backup-list">
@@ -252,11 +261,11 @@ onMounted(() => {
               :disabled="busyBackup"
               @click="clearBackups([backup.name])"
             >
-              清除
+              {{ t("dittoPage.clear") }}
             </button>
           </li>
         </ul>
-        <p v-else class="fluent-page-meta">还没有备份。添加/更新前会自动生成。</p>
+        <p v-else class="fluent-page-meta">{{ t("dittoPage.noBackups") }}</p>
       </details>
     </div>
   </section>

@@ -729,6 +729,7 @@
       "installed": "Installiert",
       "store": "Store",
       "providers": "Anbieter",
+      "resourceGateway": "Ressource-Gateway",
       "config": "Dienstkonfiguration",
       "toolRuntimeHint": "Dieser Bereich wird von einem Feature-Pack bereitgestellt. Unten öffnen oder das Pack im Store installieren.",
       "toolRuntimeOpen": "Tool-Laufzeit öffnen"
@@ -1882,6 +1883,76 @@
     "restore": "Wiederherstellen",
     "restored": "{count} Element(e) wiederhergestellt"
   },
+  "dittoPage": {
+    "title": "Ditto-Zwischenablage-Brücke"
+,
+    "meta": "Schreibt Skill-Pfade aus dem zentralen Repository in Ditto und markiert sie als „nicht automatisch löschen“."
+,
+    "service": "Dienststatus"
+,
+    "startService": "Dienst starten"
+,
+    "busy": "Beschäftigung…"
+,
+    "actionAdd": "Hinzufügen"
+,
+    "actionUpdate": "Aktualisieren"
+,
+    "online": "Online"
+,
+    "offline": "Offline"
+,
+    "runningHint": "Ditto läuft: Beenden Sie Ditto vor Hinzufügen/Aktualisieren."
+,
+    "notRunningHint": "Ditto läuft nicht – Schreiben möglich."
+,
+    "serviceUrl": "Dienst-URL"
+,
+    "db": "Datenbank"
+,
+    "managedCountLabel": "Einträge dieser Erweiterung"
+,
+    "skillsTitle": "Skill-Pfade ({count})"
+,
+    "noSkills": "Noch keine Library-Skills im zentralen Repository."
+,
+    "backupTitle": "Backups ({count})"
+,
+    "clearAll": "Alle löschen"
+,
+    "clear": "Löschen"
+,
+    "noBackups": "Noch keine Backups. Vor Hinzufügen/Aktualisieren wird automatisch eines erstellt."
+,
+    "errServiceDown": "Ditto-Dienst noch nicht gestartet"
+,
+    "errDittoRunning": "Ditto läuft noch – beenden Sie Ditto vollständig (Tray-Symbol → Beenden), bevor Sie dies ausführen."
+,
+    "syncNotice": "Fertig: {added} hinzugefügt, {updated} aktualisiert (insgesamt {total} Skills)"
+,
+    "clearTitleOne": "Backup löschen"
+,
+    "clearTitleAll": "Alle Backups löschen"
+,
+    "clearMessage": "Diese Backups werden in den Papierkorb verschoben (wiederherstellbar):\n{summary}"
+,
+    "moveToRecycle": "In den Papierkorb verschieben"
+,
+    "clearedNotice": "{count} Backup(s) in den Papierkorb verschoben"
+,
+    "cfgServiceUrlTitle": "Ditto-Dienst-URL"
+,
+    "cfgServiceUrlDesc": "Wird mit dem verwalteten Port-Fallback erzeugt; schreibgeschützt."
+,
+    "cfgServiceTokenTitle": "Ditto-Dienst-Token"
+,
+    "cfgServiceTokenDesc": "Optionales Token für Loopback-Aufrufe; ohne Prüfung, wenn leer."
+,
+    "cfgDbPathTitle": "Ditto-Datenbankpfad"
+,
+    "cfgDbPathDesc": "Leer = liest Registry HKCU\\Software\\Ditto\\DBPath3.",
+    "errHttpStatus": "Dienst antwortete mit HTTP {status}"
+  },
 "knowledgePage": {
     "title": "Wissensdatenbank",
     "meta": "Lokaler Markdown-Wissensdienst — Status, Indexwurzel und Vault-Status",
@@ -1901,10 +1972,12 @@
     "vaultConfigured": "Vault konfiguriert",
     "vaultNotConfigured": "Vault nicht konfiguriert",
     "configHint": "Dienst-Token, Datenwurzel und Quell-ID werden in „Dienstkonfiguration“ gepflegt.",
-    "openConfig": "Dienstkonfiguration öffnen"
+    "openConfig": "Dienstkonfiguration öffnen",
+    "configHeading": "Dienstkonfiguration"
   },
   "toolRuntime": {
     "title": "Tool-Laufzeit",
+    "configHeading": "Dienstkonfiguration",
     "meta": "Fähigkeiten über das lokale Tool-Manager-Gateway auflisten und aufrufen",
     "statusReachable": "Gateway verbunden{version}",
     "statusUnreachable": "Gateway nicht erreichbar: {detail}",

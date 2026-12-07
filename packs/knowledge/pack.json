@@ -24,6 +24,7 @@
       "permissions": [
         "managed_dependency_list",
         "managed_dependency_ensure",
+        "managed_dependency_stop",
         "knowledge_service_status",
         "settings_get",
         "settings_set"

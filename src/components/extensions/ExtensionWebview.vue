@@ -38,6 +38,8 @@ const props = defineProps<{
   permissions?: string[];
   /** 清单 `webviews[].events`：允许转发的宿主事件。 */
   events?: string[];
+  /** 宿主打开该页时的路由 query（深链预选），下发给页面填充假路由。 */
+  query?: Record<string, string | (string | null)[] | null>;
 }>();
 
 const frame = ref<HTMLIFrameElement | null>(null);
@@ -62,6 +64,19 @@ const src = computed(() => {
 const allowedCommands = computed(() => props.permissions ?? []);
 const allowedEvents = computed(() => props.events ?? []);
 
+/** 归一化宿主 query：剔除 null，数组去掉 null 项，供页面深链预选读取。 */
+const initQuery = computed<Record<string, string | string[]>>(() => {
+  const out: Record<string, string | string[]> = {};
+  for (const [key, value] of Object.entries(props.query ?? {})) {
+    if (typeof value === "string") out[key] = value;
+    else if (Array.isArray(value)) {
+      const items = value.filter((v): v is string => typeof v === "string");
+      if (items.length) out[key] = items;
+    }
+  }
+  return out;
+});
+
 function postToFrame(message: Record<string, unknown>): void {
   frame.value?.contentWindow?.postMessage(message, "*");
 }
@@ -85,6 +100,7 @@ function sendInit(): void {
     selection: selectedPaths.value,
     permissions: allowedCommands.value,
     events: allowedEvents.value,
+    query: initQuery.value,
   });
 }
 

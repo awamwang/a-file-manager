@@ -47,3 +47,8 @@ export function useRoute(): typeof route {
 export function useRouter(): typeof router {
   return router;
 }
+
+/** 宿主在 `afm:init` 下发的路由 query 注入到页面假路由，供深链预选读取。 */
+export function setRouteQuery(query: Query): void {
+  route.query = { ...query };
+}

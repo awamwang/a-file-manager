@@ -13,17 +13,18 @@
     "sideNav": [],
     "routes": [],
     "commands": [],
-    "extensionsSections": [{ "id": "file-gateway", "labelKey": "extensions.sections.providers", "entry": "webview:awam.file-gateway/main", "order": 60 }],
+    "extensionsSections": [{ "id": "file-gateway", "labelKey": "extensions.sections.resourceGateway", "entry": "webview:awam.file-gateway/main", "order": 60 }],
     "webviews": [{
       "id": "main",
-      "title": "Providers",
-      "titleKey": "extensions.sections.providers",
+      "title": "Resource gateway",
+      "titleKey": "extensions.sections.resourceGateway",
       "entry": "ui/index.html",
       "place": "extensionPage",
       "order": 60,
       "permissions": [
         "managed_dependency_list",
         "managed_dependency_ensure",
+        "managed_dependency_stop",
         "settings_get",
         "settings_set"
       ],

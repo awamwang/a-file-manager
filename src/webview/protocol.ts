@@ -39,6 +39,8 @@ export type HostToPage =
       permissions: string[];
       /** 允许订阅的事件（已按清单过滤）。 */
       events: string[];
+      /** 打开该页面的宿主路由 query（深链预选用）；null 值已在宿主侧剔除。 */
+      query: Record<string, string | string[]>;
     }
   | { type: "afm:invoke-result"; v: number; id: number; ok: true; value: unknown }
   | { type: "afm:invoke-result"; v: number; id: number; ok: false; error: string }

@@ -50,7 +50,9 @@
       {
         "id": "service-url",
         "title": "Ditto 服务地址",
+        "titleKey": "dittoPage.cfgServiceUrlTitle",
         "description": "随托管端口回退生成，只读。",
+        "descriptionKey": "dittoPage.cfgServiceUrlDesc",
         "kind": "string",
         "settingKey": "power.awamDittoServiceUrl",
         "managedReadonly": true,
@@ -59,7 +61,9 @@
       {
         "id": "service-token",
         "title": "Ditto 服务口令",
+        "titleKey": "dittoPage.cfgServiceTokenTitle",
         "description": "本机回环调用的可选口令，留空则不校验。",
+        "descriptionKey": "dittoPage.cfgServiceTokenDesc",
         "kind": "secret",
         "settingKey": "power.awamDittoServiceToken",
         "order": 10
@@ -67,7 +71,9 @@
       {
         "id": "db-path",
         "title": "Ditto 数据库路径",
+        "titleKey": "dittoPage.cfgDbPathTitle",
         "description": "留空则读取注册表 HKCU\\Software\\Ditto\\DBPath3。",
+        "descriptionKey": "dittoPage.cfgDbPathDesc",
         "kind": "string",
         "settingKey": "power.awamDittoDbPath",
         "order": 20

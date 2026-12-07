@@ -729,6 +729,7 @@
       "installed": "インストール済み",
       "store": "ストア",
       "providers": "プロバイダー",
+      "resourceGateway": "リソースゲートウェイ",
       "config": "サービス設定",
       "toolRuntimeHint": "このセクションは機能パックが提供します。以下から開くか、ストアからパックをインストールしてください。",
       "toolRuntimeOpen": "ツールランタイムを開く"
@@ -1882,6 +1883,76 @@
     "restore": "元に戻す",
     "restored": "{count} 項目を元に戻しました"
   },
+  "dittoPage": {
+    "title": "Ditto クリップボードブリッジ"
+,
+    "meta": "セントラルリポジトリの Skill パスを Ditto に書き込み、自動削除禁止としてマークします。"
+,
+    "service": "サービス状態"
+,
+    "startService": "サービスを開始"
+,
+    "busy": "処理中…"
+,
+    "actionAdd": "追加"
+,
+    "actionUpdate": "更新"
+,
+    "online": "オンライン"
+,
+    "offline": "オフライン"
+,
+    "runningHint": "Ditto が実行中です：追加/更新の前に Ditto を終了してください。"
+,
+    "notRunningHint": "Ditto は終了しています。書き込み可能です。"
+,
+    "serviceUrl": "サービス URL"
+,
+    "db": "データベース"
+,
+    "managedCountLabel": "この拡張のエントリ"
+,
+    "skillsTitle": "Skill パス（{count}）"
+,
+    "noSkills": "セントラルリポジトリに Library Skill がまだありません。"
+,
+    "backupTitle": "バックアップ（{count}）"
+,
+    "clearAll": "すべて消去"
+,
+    "clear": "消去"
+,
+    "noBackups": "バックアップはまだありません。追加/更新の前に自動で作成されます。"
+,
+    "errServiceDown": "Ditto サービスがまだ起動していません"
+,
+    "errDittoRunning": "Ditto がまだ実行中です。先に Ditto を完全に終了（トレイアイコン → 終了）してから実行してください。"
+,
+    "syncNotice": "完了：{added} 件追加、{updated} 件更新（Skill 合計 {total} 件）"
+,
+    "clearTitleOne": "バックアップを消去"
+,
+    "clearTitleAll": "すべてのバックアップを消去"
+,
+    "clearMessage": "これらのバックアップはごみ箱に移動されます（復元可能）：\n{summary}"
+,
+    "moveToRecycle": "ごみ箱に移動"
+,
+    "clearedNotice": "{count} 件のバックアップをごみ箱に移動しました"
+,
+    "cfgServiceUrlTitle": "Ditto サービス URL"
+,
+    "cfgServiceUrlDesc": "管理ポートのフォールバックとともに生成されます。読み取り専用。"
+,
+    "cfgServiceTokenTitle": "Ditto サービストークン"
+,
+    "cfgServiceTokenDesc": "ループバック呼び出しの省略可能なトークン。空の場合は検証しません。"
+,
+    "cfgDbPathTitle": "Ditto データベースパス"
+,
+    "cfgDbPathDesc": "空の場合、レジストリ HKCU\\Software\\Ditto\\DBPath3 を読み取ります。",
+    "errHttpStatus": "サービスが HTTP {status} を返しました"
+  },
 "knowledgePage": {
     "title": "ナレッジベース",
     "meta": "ローカル Markdown ナレッジサービス — 状態・インデックスルート・Vault 状態",
@@ -1901,10 +1972,12 @@
     "vaultConfigured": "Vault 設定済み",
     "vaultNotConfigured": "Vault 未設定",
     "configHint": "サービストークン・データルート・ソース ID は「サービス設定」で管理します。",
-    "openConfig": "サービス設定を開く"
+    "openConfig": "サービス設定を開く",
+    "configHeading": "このサービスの設定"
   },
   "toolRuntime": {
     "title": "ツールランタイム",
+    "configHeading": "このサービスの設定",
     "meta": "ローカルのツール管理ゲートウェイ経由で能力を一覧・呼び出し",
     "statusReachable": "ゲートウェイ接続済み{version}",
     "statusUnreachable": "ゲートウェイ未接続：{detail}",

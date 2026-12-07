@@ -1536,6 +1536,7 @@
       "installed": "已安裝",
       "store": "商店",
       "providers": "提供程式",
+      "resourceGateway": "資源閘道",
       "config": "服務配置",
       "toolRuntimeHint": "此分區由一個功能包提供。可在下方開啟，或從商店安裝該功能包。",
       "toolRuntimeOpen": "開啟工具執行時"
@@ -1904,6 +1905,76 @@
     "restore": "還原",
     "restored": "已還原 {count} 項"
   },
+  "dittoPage": {
+    "title": "Ditto 剪貼簿橋"
+,
+    "meta": "把中央倉庫的 Skill 路徑寫入 Ditto，並標記為禁止自動刪除。"
+,
+    "service": "服務狀態"
+,
+    "startService": "啟動服務"
+,
+    "busy": "處理中…"
+,
+    "actionAdd": "新增"
+,
+    "actionUpdate": "更新"
+,
+    "online": "線上"
+,
+    "offline": "離線"
+,
+    "runningHint": "Ditto 正在執行：請先結束 Ditto 再新增/更新。"
+,
+    "notRunningHint": "Ditto 未執行，可以寫入库。"
+,
+    "serviceUrl": "服務位址"
+,
+    "db": "資料庫"
+,
+    "managedCountLabel": "本擴充條目"
+,
+    "skillsTitle": "Skill 路徑（{count}）"
+,
+    "noSkills": "中央倉庫裡還沒有 Library Skill。"
+,
+    "backupTitle": "備份清單（{count}）"
+,
+    "clearAll": "全部清除"
+,
+    "clear": "清除"
+,
+    "noBackups": "還沒有備份。新增/更新前會自動產生。"
+,
+    "errServiceDown": "Ditto 服務尚未啟動"
+,
+    "errDittoRunning": "Ditto 仍在執行，請先完全結束 Ditto（系統匣圖示 → 結束）再執行。"
+,
+    "syncNotice": "完成：新增 {added} 條，更新 {updated} 條（Skill 共 {total} 條）"
+,
+    "clearTitleOne": "清除備份"
+,
+    "clearTitleAll": "清除全部備份"
+,
+    "clearMessage": "以下備份將移至資源回收筒（可復原）：\n{summary}"
+,
+    "moveToRecycle": "移至資源回收筒"
+,
+    "clearedNotice": "已移至資源回收筒 {count} 個備份"
+,
+    "cfgServiceUrlTitle": "Ditto 服務位址"
+,
+    "cfgServiceUrlDesc": "隨託管端口回退產生，唯讀。"
+,
+    "cfgServiceTokenTitle": "Ditto 服務口令"
+,
+    "cfgServiceTokenDesc": "本機環回呼叫的選取口令，留空則不驗證。"
+,
+    "cfgDbPathTitle": "Ditto 資料庫路徑"
+,
+    "cfgDbPathDesc": "留空則讀取註冊 HKCU\\Software\\Ditto\\DBPath3。",
+    "errHttpStatus": "服務返回 {status}"
+  },
   "knowledgePage": {
     "title": "知識庫",
     "meta": "本機 Markdown 知識服務——檢視服務狀態、索引根與金鑰視窗狀態",
@@ -1923,10 +1994,12 @@
     "vaultConfigured": "已設定金鑰",
     "vaultNotConfigured": "未設定金鑰",
     "configHint": "服務 token、資料根與來源 id 在「服務設定」頁維護。",
-    "openConfig": "開啟服務設定"
+    "openConfig": "開啟服務設定",
+    "configHeading": "本服務設定"
   },
   "toolRuntime": {
     "title": "工具執行時",
+    "configHeading": "本服務設定",
     "meta": "經本機工具管理閘道器列出能力並呼叫",
     "statusReachable": "閘道器已連線{version}",
     "statusUnreachable": "閘道器未連線：{detail}",

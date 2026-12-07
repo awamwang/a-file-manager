@@ -729,6 +729,7 @@
       "installed": "Installés",
       "store": "Boutique",
       "providers": "Fournisseurs",
+      "resourceGateway": "Passerelle de ressources",
       "config": "Config. services",
       "toolRuntimeHint": "Cette section est fournie par un pack de fonctionnalités. Ouvrez-la ci-dessous ou installez le pack depuis la boutique.",
       "toolRuntimeOpen": "Ouvrir l'exécuteur d'outils"
@@ -1882,6 +1883,76 @@
     "restore": "Restaurer",
     "restored": "{count} element(s) restaure(s)"
   },
+  "dittoPage": {
+    "title": "Pont de presse-papiers Ditto"
+,
+    "meta": "Écrit les chemins des Skills du dépôt central dans Ditto et les marque comme « suppression automatique désactivée »."
+,
+    "service": "État du service"
+,
+    "startService": "Démarrer le service"
+,
+    "busy": "Traitement…"
+,
+    "actionAdd": "Ajouter"
+,
+    "actionUpdate": "Mettre à jour"
+,
+    "online": "En ligne"
+,
+    "offline": "Hors ligne"
+,
+    "runningHint": "Ditto est en cours : quittez Ditto avant d'ajouter/mettre à jour."
+,
+    "notRunningHint": "Ditto n'est pas en cours — écriture possible."
+,
+    "serviceUrl": "URL du service"
+,
+    "db": "Base de données"
+,
+    "managedCountLabel": "Entrées de cette extension"
+,
+    "skillsTitle": "Chemins des Skills ({count})"
+,
+    "noSkills": "Aucun Skill de bibliothèque dans le dépôt central pour l'instant."
+,
+    "backupTitle": "Sauvegardes ({count})"
+,
+    "clearAll": "Tout effacer"
+,
+    "clear": "Effacer"
+,
+    "noBackups": "Aucune sauvegarde. Une est créée automatiquement avant ajout/mise à jour."
+,
+    "errServiceDown": "Service Ditto pas encore démarré"
+,
+    "errDittoRunning": "Ditto est encore en cours — quittez complètement Ditto (icône de la barre → Quitter) avant d'exécuter ceci."
+,
+    "syncNotice": "Terminé : {added} ajoutés, {updated} mis à jour ({total} Skills au total)"
+,
+    "clearTitleOne": "Effacer la sauvegarde"
+,
+    "clearTitleAll": "Effacer toutes les sauvegardes"
+,
+    "clearMessage": "Ces sauvegardes seront placées dans la corbeille (récupérables) :\n{summary}"
+,
+    "moveToRecycle": "Placer dans la corbeille"
+,
+    "clearedNotice": "{count} sauvegarde(s) placée(s) dans la corbeille"
+,
+    "cfgServiceUrlTitle": "URL du service Ditto"
+,
+    "cfgServiceUrlDesc": "Généré avec le repli de port géré ; lecture seule."
+,
+    "cfgServiceTokenTitle": "Jeton de service Ditto"
+,
+    "cfgServiceTokenDesc": "Jeton optionnel pour les appels en boucle locale ; aucune vérification si vide."
+,
+    "cfgDbPathTitle": "Chemin de la base de données Ditto"
+,
+    "cfgDbPathDesc": "Vide = lit le registre HKCU\\Software\\Ditto\\DBPath3.",
+    "errHttpStatus": "Le service a renvoyé HTTP {status}"
+  },
 "knowledgePage": {
     "title": "Base de connaissances",
     "meta": "Service de connaissances Markdown local — état, racine d’index et coffre",
@@ -1901,10 +1972,12 @@
     "vaultConfigured": "Coffre configuré",
     "vaultNotConfigured": "Coffre non configuré",
     "configHint": "Le jeton du service, la racine de données et l’ID de source se règlent dans « Configuration du service ».",
-    "openConfig": "Ouvrir la configuration du service"
+    "openConfig": "Ouvrir la configuration du service",
+    "configHeading": "Configuration du service"
   },
   "toolRuntime": {
     "title": "Runtime d’outils",
+    "configHeading": "Configuration du service",
     "meta": "Lister et appeler les capacités via la passerelle locale de gestion d’outils",
     "statusReachable": "Passerelle connectée{version}",
     "statusUnreachable": "Passerelle injoignable : {detail}",
