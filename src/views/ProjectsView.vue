@@ -1281,12 +1281,7 @@ onUnmounted(() => {
                 class="fluent-surface path-card path-card--with-action"
                 @contextmenu="openPathMenu($event, link.path)"
               >
-                <button
-                  type="button"
-                  class="path-card-main"
-                  :title="link.path"
-                  @click="openLink(link.path)"
-                >
+                <div class="path-card-main" :title="link.path">
                   <span class="fluent-icon-wash">
                     <FluentIcon name="folder" size="md" />
                   </span>
@@ -1294,8 +1289,17 @@ onUnmounted(() => {
                     <span class="path-card-name">{{ link.label || link.path }}</span>
                     <span class="fluent-page-meta path-card-path">{{ link.path }}</span>
                   </span>
-                </button>
+                </div>
                 <div class="path-card-actions">
+                  <button
+                    type="button"
+                    class="fluent-control path-card-open"
+                    :title="t('projects.openDirectory')"
+                    :aria-label="t('projects.openDirectory')"
+                    @click.stop="openLink(link.path)"
+                  >
+                    <FluentIcon name="folderOpen" size="sm" />
+                  </button>
                   <button
                     type="button"
                     class="fluent-control path-card-copy"

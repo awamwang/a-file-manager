@@ -886,12 +886,7 @@ onUnmounted(() => {
             class="fluent-surface path-card path-card--with-action"
             @contextmenu="openPathMenu($event, path)"
           >
-            <button
-              type="button"
-              class="path-card-main"
-              :title="path"
-              @click="openPathInNavigator(path)"
-            >
+            <div class="path-card-main" :title="path">
               <span class="fluent-icon-wash">
                 <FluentIcon name="folder" size="md" />
               </span>
@@ -899,8 +894,17 @@ onUnmounted(() => {
                 <span class="path-card-name">{{ pathLabel(path) }}</span>
                 <span class="fluent-page-meta path-card-path">{{ path }}</span>
               </span>
-            </button>
+            </div>
             <div class="path-card-actions">
+              <button
+                type="button"
+                class="fluent-control path-card-open"
+                :title="t('projects.openDirectory')"
+                :aria-label="t('projects.openDirectory')"
+                @click.stop="openPathInNavigator(path)"
+              >
+                <FluentIcon name="folderOpen" size="sm" />
+              </button>
               <button
                 type="button"
                 class="fluent-control path-card-copy"
@@ -943,12 +947,7 @@ onUnmounted(() => {
             class="fluent-surface path-card path-card--with-action"
             @contextmenu="openPathMenu($event, tab.path)"
           >
-            <button
-              type="button"
-              class="path-card-main"
-              :title="tab.path"
-              @click="openPathInNavigator(tab.path, activeWorkGroupId)"
-            >
+            <div class="path-card-main" :title="tab.path">
               <span class="fluent-icon-wash">
                 <FluentIcon name="folderOpen" size="md" />
               </span>
@@ -956,8 +955,17 @@ onUnmounted(() => {
                 <span class="path-card-name">{{ tab.name || pathLabel(tab.path) }}</span>
                 <span class="fluent-page-meta path-card-path">{{ tab.path }}</span>
               </span>
-            </button>
+            </div>
             <div class="path-card-actions">
+              <button
+                type="button"
+                class="fluent-control path-card-open"
+                :title="t('projects.openDirectory')"
+                :aria-label="t('projects.openDirectory')"
+                @click.stop="openPathInNavigator(tab.path, activeWorkGroupId)"
+              >
+                <FluentIcon name="folderOpen" size="sm" />
+              </button>
               <button
                 v-if="canBeMember(tab)"
                 type="button"
