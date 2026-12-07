@@ -109,6 +109,8 @@ const loadedOnce = ref(false);
 const checking = ref(false);
 const busyId = ref<string | null>(null);
 const autoStarted = ref(false);
+/** 正在展开「安装来源」选择器的行 id（每行至多一个选择器；null = 无）。 */
+const installSourceFor = ref<string | null>(null);
 
 const FILTERS = ["all", "installed", "available", "updates"] as const;
 type FilterId = (typeof FILTERS)[number];
@@ -388,6 +390,25 @@ function primaryLabel(row: PackRow): string {
   return row.installed ? t("extensions.storeUpdate") : t("extensions.storeInstall");
 }
 
+/** 未安装的行：主按钮先展开来源选择器，而不是直接开装（本地 vs feed 由用户挑）。 */
+function beginInstall(row: PackRow) {
+  installSourceFor.value = row.id;
+}
+
+function cancelInstallSource() {
+  installSourceFor.value = null;
+}
+
+async function installFromFeedChoice(row: PackRow) {
+  installSourceFor.value = null;
+  await installOrUpdateFromFeed(row);
+}
+
+async function installFromLocalChoice(row: PackRow) {
+  installSourceFor.value = null;
+  await installPackFromLocalPath(row.id);
+}
+
 async function setPackEnabled(id: string, enabled: boolean) {
   busyId.value = id;
   error.value = null;
@@ -441,7 +462,7 @@ async function uninstallPack(row: PackRow) {
 }
 
 /** 本地安装（文件夹 / zip）：feed 之外的补充入口，保持「同 id = update」。 */
-async function installPackFromLocalPath() {
+async function installPackFromLocalPath(expectedId?: string) {
   const picked = await open({
     directory: true,
     multiple: false,
@@ -470,15 +491,22 @@ async function installPackFromLocalPath() {
       return;
     }
     const id = result.pack?.id ?? "";
-    toastSuccess(
-      result.updated
-        ? t("extensions.noticePackUpdated", { id, version: result.pack?.version ?? "" })
-        : t("extensions.noticePackInstalled", { id }),
-    );
+    // 从某一行展开的来源选择器进来时，本地文件里其实是另一个 pack → 明确告知，
+    // 不假装装的是用户点的那一行（安装结果仍会作为它自己的新行出现在列表里）。
+    if (expectedId && result.pack && result.pack.id !== expectedId) {
+      toastInfo(
+        t("extensions.installSourceMismatch", { actual: result.pack.id, expected: expectedId }),
+      );
+    } else {
+      toastSuccess(
+        result.updated
+          ? t("extensions.noticePackUpdated", { id, version: result.pack?.version ?? "" })
+          : t("extensions.noticePackInstalled", { id }),
+      );
+    }
     await refresh();
     await reloadContributions();
     if (result.pack?.state === "enabled") {
-      const id = result.pack.id ?? "";
       try {
         await invoke("managed_dependency_ensure", { id });
       } catch (err) {
@@ -549,7 +577,7 @@ onMounted(() => {
           class="fluent-control"
           type="button"
           :disabled="busyId !== null"
-          @click="installPackFromLocalPath"
+          @click="installPackFromLocalPath()"
         >{{ t("extensions.installFromFolder") }}</button>
       </div>
     </div>
@@ -619,12 +647,49 @@ onMounted(() => {
             <span>{{ t("extensions.packEnable") }}</span>
           </label>
           <button
-            v-if="row.status === 'available' || row.status === 'update'"
+            v-if="row.status === 'update'"
             class="fluent-control fluent-control--accent"
             type="button"
             :disabled="busyId !== null"
             @click="primaryAction(row)"
           >{{ primaryLabel(row) }}</button>
+          <div
+            v-else-if="row.status === 'available'"
+            class="install-primary"
+          >
+            <div
+              v-if="installSourceFor === row.id"
+              class="install-source"
+              role="group"
+              :aria-label="t('extensions.installSourceTitle')"
+            >
+              <span class="install-source-hint">{{ t("extensions.installSourceTitle") }}</span>
+              <button
+                class="fluent-control fluent-control--accent"
+                type="button"
+                :disabled="busyId !== null"
+                @click="installFromFeedChoice(row)"
+              >{{ t("extensions.installSourceFeed") }}</button>
+              <button
+                class="fluent-control"
+                type="button"
+                :disabled="busyId !== null"
+                @click="installFromLocalChoice(row)"
+              >{{ t("extensions.installSourceLocal") }}</button>
+              <button
+                class="fluent-control"
+                type="button"
+                @click="cancelInstallSource"
+              >{{ t("common.cancel") }}</button>
+            </div>
+            <button
+              v-else
+              class="fluent-control fluent-control--accent"
+              type="button"
+              :disabled="busyId !== null"
+              @click="beginInstall(row)"
+            >{{ t("extensions.storeInstall") }}</button>
+          </div>
           <button
             v-if="row.installed"
             class="fluent-control"
@@ -739,6 +804,24 @@ onMounted(() => {
 }
 .pack-actions {
   align-items: center;
+}
+.install-primary {
+  display: flex;
+  align-items: center;
+}
+.install-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  padding: var(--fluent-space-xs);
+  border-radius: var(--fluent-radius-md);
+  background: var(--fluent-color-fill-layer-alt);
+}
+.install-source-hint {
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+  margin-right: var(--fluent-space-xs);
 }
 .state-chip {
   min-height: 22px;
