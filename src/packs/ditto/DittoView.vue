@@ -8,6 +8,8 @@ import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { openConfirmDialog } from "../../state/confirmDialog";
+import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
+import { configRowsFor } from "../../state/extensionConfig";
 import type { SkillsLibraryStatus } from "../../ai/types";
 
 const PACK_ID = "awam.ditto";
@@ -52,6 +54,8 @@ const actionLabel = computed(() =>
   status.value?.managedCount ? t("dittoPage.actionUpdate") : t("dittoPage.actionAdd"),
 );
 const backupCount = computed(() => status.value?.backups.length ?? 0);
+/** 本 pack 是否声明了配置项（没有则不渲染配置区块）。 */
+const hasConfig = computed(() => configRowsFor(PACK_ID).length > 0);
 
 async function loadToken(): Promise<void> {
   const doc = await invoke<{ values: Record<string, unknown> }>("settings_get");
@@ -224,6 +228,11 @@ onMounted(() => {
       <div class="kv"><span class="kv-key">{{ t("dittoPage.managedCountLabel") }}</span><span class="kv-value">{{ status?.managedCount ?? 0 }}</span></div>
       <p v-if="notice" class="notice">{{ notice }}</p>
       <p v-if="error" class="error-text">{{ error }}</p>
+    </div>
+
+    <div v-if="hasConfig" class="fluent-surface card">
+      <h2 class="section-title">{{ t("settings.extensions.packConfigHeading") }}</h2>
+      <PackConfigForm :pack-id="PACK_ID" @saved="refreshAll" />
     </div>
 
     <div class="fluent-surface card">

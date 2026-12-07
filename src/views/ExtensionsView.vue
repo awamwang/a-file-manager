@@ -25,7 +25,6 @@ import ExtensionWebview from "../components/extensions/ExtensionWebview.vue";
 import ExtensionsDashboardSection from "../components/extensions/ExtensionsDashboardSection.vue";
 import ExtensionsPacksSection from "../components/extensions/ExtensionsPacksSection.vue";
 import ExtensionsProvidersSection from "../components/extensions/ExtensionsProvidersSection.vue";
-import ExtensionsConfigSection from "../components/extensions/ExtensionsConfigSection.vue";
 
 const { t } = useI18n();
 const route = useRoute();
@@ -40,16 +39,10 @@ type SectionDef = {
   titleText?: string;
 };
 
-/** 静态分区顺序：Dashboard（只读健康）→ Packs（装/管）→ 服务配置 → 提供程序。 */
+/** 静态分区顺序：Dashboard（只读健康）→ Packs（装/管）→ 提供程序。 */
 const STATIC_SECTIONS: SectionDef[] = [
   { id: "dashboard", labelKey: "extensions.sections.dashboard", icon: "viewAll", static: true },
   { id: "packs", labelKey: "extensions.sections.packs", icon: "library", static: true },
-  {
-    id: "config",
-    labelKey: "extensions.sections.config",
-    icon: capabilityIconForSection("config"),
-    static: true,
-  },
   {
     id: "providers",
     labelKey: "extensions.sections.providers",
@@ -295,7 +288,6 @@ watch(() => route.path, syncFromRoute);
           :auto-install="packsAutoInstall"
         />
         <ExtensionsProvidersSection v-else-if="activeSection === 'providers'" />
-        <ExtensionsConfigSection v-else-if="activeSection === 'config'" />
         <!-- v2: Pack 自带的 Webview 页面（ADR 0037） -->
         <ExtensionWebview
           v-else-if="activeWebview"

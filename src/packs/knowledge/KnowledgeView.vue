@@ -6,7 +6,6 @@
  * 托管时服务地址由 feed 固定（只读），凭据类配置统一在「服务配置」页维护。
  */
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { useRouter } from "vue-router";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -23,7 +22,6 @@ const KNOWLEDGE_PACK_ID = "awam.knowledge";
 defineProps<{ embedded?: boolean }>();
 
 const { t } = useI18n();
-const router = useRouter();
 
 type KnowledgeStatus = {
   online: boolean;
@@ -103,10 +101,6 @@ async function startOrAttach() {
   } finally {
     busy.value = false;
   }
-}
-
-function openServiceConfig() {
-  void router.push("/extensions/config");
 }
 
 let unlisten: UnlistenFn | null = null;
@@ -194,13 +188,6 @@ onUnmounted(() => {
       <div class="kv">
         <span class="kv-key">{{ t("knowledgePage.vault") }}</span>
         <span class="kv-value">{{ vaultText }}</span>
-      </div>
-
-      <p class="fluent-page-meta">{{ t("knowledgePage.configHint") }}</p>
-      <div class="actions">
-        <button class="fluent-control" type="button" @click="openServiceConfig">
-          {{ t("knowledgePage.openConfig") }}
-        </button>
       </div>
 
       <p v-if="error" class="error-text">{{ error }}</p>

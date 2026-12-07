@@ -36,13 +36,13 @@ export const SETTINGS_UI_HIDDEN_KEYS = [
   "core.typeCategoryExtensions",
   // Providers 页已有网关地址编辑，避免双入口。
   "power.awamGatewayUrl",
-  // ADR 0016：知识服务地址/令牌编辑入口在设置 → 扩展能力（ExtensionsSettingsPanel）。
+  // ADR 0016：知识服务地址/令牌编辑入口在知识库扩展自带页（KnowledgeView 的 PackConfigForm）。
   "power.awamKnowledgeServiceUrl",
   "power.awamKnowledgeServiceToken",
-  // 知识库工作副本路径/源 id：编辑入口在设置 → 扩展能力。
+  // 知识库工作副本路径/源 id：编辑入口在知识库扩展自带页。
   "power.awamKnowledgeDataRoot",
   "power.awamKnowledgeSourceId",
-  // 保险库三项（脚本路径 / 通道口令 / 源 id）：pack 已声明，编辑入口在设置 → 扩展能力，
+  // 保险库三项（脚本路径 / 通道口令 / 源 id）：pack 已声明，编辑入口在知识库扩展自带页，
   // 通用面板不再重复出现（键仍保留，托管时按 pack env 注入 sidecar）。
   "power.awamKnowledgeSecretScript",
   "power.awamKnowledgeSecretAgentToken",
