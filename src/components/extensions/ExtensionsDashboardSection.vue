@@ -56,6 +56,11 @@ const CAPABILITIES: CapabilityDef[] = [
     nameKey: "extensions.cap.toolRuntime.name",
     descKey: "extensions.cap.toolRuntime.desc",
   },
+  {
+    packId: "awam.ditto",
+    nameKey: "extensions.cap.ditto.name",
+    descKey: "extensions.cap.ditto.desc",
+  },
 ];
 
 const managed = ref<Record<string, ManagedRecord>>({});

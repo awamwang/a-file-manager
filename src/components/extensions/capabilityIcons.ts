@@ -28,6 +28,7 @@ export const CAPABILITY_ICONS: readonly CapabilityIconDef[] = [
   { packId: "awam.file-gateway", sectionId: "providers", icon: "provider" },
   { packId: "awam.knowledge", sectionId: "config", icon: "bookOpen" },
   { packId: "awam.tool-runtime", sectionId: "tool-runtime", icon: "terminal" },
+  { packId: "awam.ditto", sectionId: "ditto", icon: "copy" },
 ];
 
 /** Pack-contributed sections without an entry keep the generic puzzle piece. */

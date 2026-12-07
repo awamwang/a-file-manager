@@ -1546,7 +1546,8 @@
     "cap": {
       "fileGateway": { "name": "文件网关", "desc": "云端、虚拟和网络文件目录" },
       "knowledge": { "name": "知识库", "desc": "内容搜索与知识库索引" },
-      "toolRuntime": { "name": "工具运行时", "desc": "运行外部工具及其能力" }
+      "toolRuntime": { "name": "工具运行时", "desc": "运行外部工具及其能力" },
+      "ditto": { "name": "Ditto", "desc": "把中央仓库的 Skill 路径写入 Ditto 剪贴板" }
     },
     "capMode": {
       "managed": "托管",

@@ -1568,6 +1568,10 @@
       "toolRuntime": {
         "name": "工具執行時",
         "desc": "Tool Runtime — 外部工具呼叫與能力橋接"
+      },
+      "ditto": {
+        "name": "Ditto",
+        "desc": "把中央倉庫的 Skill 路徑寫入 Ditto 剪貼簿"
       }
     },
     "capMode": {

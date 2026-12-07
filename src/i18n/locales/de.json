@@ -752,7 +752,8 @@
     "cap": {
       "fileGateway": { "name": "Datei-Gateway", "desc": "file-Backend — Cloud-, virtuelle und Netzwerk-Dateiquellen" },
       "knowledge": { "name": "Wissen", "desc": "knowledge-Dienst — Inhaltssuche und Wissensbasis-Indexierung" },
-      "toolRuntime": { "name": "Tool-Laufzeit", "desc": "Tool Runtime — Externer Toolaufruf und Capability-Bridge" }
+      "toolRuntime": { "name": "Tool-Laufzeit", "desc": "Tool Runtime — Externer Toolaufruf und Capability-Bridge" },
+      "ditto": { "name": "Ditto", "desc": "Skill-Pfade aus dem zentralen Repository in die Ditto-Zwischenablage" }
     },
     "capMode": {
       "managed": "Verwaltet",

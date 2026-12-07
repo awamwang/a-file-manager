@@ -752,7 +752,8 @@
     "cap": {
       "fileGateway": { "name": "ファイルゲートウェイ", "desc": "file バックエンド — クラウド・仮想・ネットワークファイルソース" },
       "knowledge": { "name": "ナレッジ", "desc": "knowledge サービス — コンテンツ検索とナレッジベースインデックス" },
-      "toolRuntime": { "name": "ツールランタイム", "desc": "Tool Runtime — 外部ツール呼び出しとケイパビリティブリッジ" }
+      "toolRuntime": { "name": "ツールランタイム", "desc": "Tool Runtime — 外部ツール呼び出しとケイパビリティブリッジ" },
+      "ditto": { "name": "Ditto", "desc": "セントラルリポジトリの Skill パスを Ditto クリップボードへ" }
     },
     "capMode": {
       "managed": "マネージド",

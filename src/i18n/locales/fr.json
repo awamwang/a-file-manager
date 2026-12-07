@@ -752,7 +752,8 @@
     "cap": {
       "fileGateway": { "name": "Passerelle de fichiers", "desc": "Backend file — sources de fichiers cloud, virtuelles et réseau" },
       "knowledge": { "name": "Connaissances", "desc": "Service knowledge — recherche de contenu et indexation de base de connaissances" },
-      "toolRuntime": { "name": "Exécuteur d'outils", "desc": "Tool Runtime — invocation d'outils externes et pont de capacités" }
+      "toolRuntime": { "name": "Exécuteur d'outils", "desc": "Tool Runtime — invocation d'outils externes et pont de capacités" },
+      "ditto": { "name": "Ditto", "desc": "Chemins de Skills du dépôt central vers le presse-papiers Ditto" }
     },
     "capMode": {
       "managed": "Géré",
