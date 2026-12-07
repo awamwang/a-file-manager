@@ -1987,8 +1987,6 @@
     "vault": "Vault-Fenster",
     "vaultConfigured": "Vault konfiguriert",
     "vaultNotConfigured": "Vault nicht konfiguriert",
-    "configHint": "Dienst-Token, Datenwurzel und Quell-ID werden in „Dienstkonfiguration“ gepflegt.",
-    "openConfig": "Dienstkonfiguration öffnen",
     "configHeading": "Dienstkonfiguration"
   },
   "toolRuntime": {

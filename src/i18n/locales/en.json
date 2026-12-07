@@ -1954,8 +1954,6 @@
     "vault": "Vault window",
     "vaultConfigured": "Vault configured",
     "vaultNotConfigured": "Vault not configured",
-    "configHint": "Service token, data root and source id are maintained in Service Config.",
-    "openConfig": "Open Service Config",
     "configHeading": "Service configuration"
   },
   "toolRuntime": {

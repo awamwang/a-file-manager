@@ -1987,8 +1987,6 @@
     "vault": "Vault ウィンドウ",
     "vaultConfigured": "Vault 設定済み",
     "vaultNotConfigured": "Vault 未設定",
-    "configHint": "サービストークン・データルート・ソース ID は「サービス設定」で管理します。",
-    "openConfig": "サービス設定を開く",
     "configHeading": "このサービスの設定"
   },
   "toolRuntime": {

@@ -1987,8 +1987,6 @@
     "vault": "Fenêtre du coffre",
     "vaultConfigured": "Coffre configuré",
     "vaultNotConfigured": "Coffre non configuré",
-    "configHint": "Le jeton du service, la racine de données et l’ID de source se règlent dans « Configuration du service ».",
-    "openConfig": "Ouvrir la configuration du service",
     "configHeading": "Configuration du service"
   },
   "toolRuntime": {

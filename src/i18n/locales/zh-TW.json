@@ -2012,8 +2012,6 @@
     "vault": "金鑰視窗",
     "vaultConfigured": "已設定金鑰",
     "vaultNotConfigured": "未設定金鑰",
-    "configHint": "服務 token、資料根與來源 id 在「服務設定」頁維護。",
-    "openConfig": "開啟服務設定",
     "configHeading": "本服務設定"
   },
   "toolRuntime": {

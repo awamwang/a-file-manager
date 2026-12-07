@@ -1987,8 +1987,6 @@
     "vault": "密钥窗口",
     "vaultConfigured": "已配置密钥",
     "vaultNotConfigured": "未配置密钥",
-    "configHint": "服务 token、数据根与源 id 在「服务配置」页维护。",
-    "openConfig": "打开服务配置",
     "configHeading": "本服务配置"
   },
   "toolRuntime": {
