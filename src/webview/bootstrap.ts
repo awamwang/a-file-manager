@@ -16,9 +16,9 @@ import { afm, applyTheme } from "./sdk";
 // 否则打出的包只有组件 scoped 规则、结构类全缺 → 页面有内容却“没样式”。
 import "../styles/fluent-tokens.css";
 import "../styles/base.css";
-import { configExtras } from "./shims/extensionConfig";
-import { selectedPaths } from "./shims/selection";
-import { setRouteQuery } from "./shims/vueRouter";
+import { configExtras } from "../state/extensionConfig";
+import { selectedPaths } from "../state/navigatorSelection";
+import { setRouteQuery } from "vue-router";
 
 type MountOptions = {
   /** 传给根组件的 props（如 `embedded: true`）。 */
