@@ -58,7 +58,11 @@ const src = computed(() => {
   const base = props.installPath.replace(/\\/g, "/").replace(/\/+$/, "");
   const rel = props.entry.replace(/^\/+/, "");
   if (!base) return "";
-  return convertFileSrc(`${base}/${rel}`);
+  // convertFileSrc 把整条路径百分号编码（`/` → `%2F`），于是 index.html 里的相对资源
+  // `./assets/main.js` 会塌成 `http://asset.localhost/assets/main.js`（丢掉目录前缀）→
+  // 落到 asset scope 之外 → 403 白屏。把 `%2F` 还原成字面 `/`：宿主解码后路径不变，但
+  // 相对解析能正确落到 `…/ui/assets/*`（仍在 `$APPDATA/feature-packs/**` 内）。
+  return convertFileSrc(`${base}/${rel}`).replace(/%2F/g, "/");
 });
 
 const allowedCommands = computed(() => props.permissions ?? []);
@@ -87,21 +91,27 @@ function localeMessages(): Record<string, unknown> {
 }
 
 function sendInit(): void {
-  postToFrame({
-    type: "afm:init",
-    v: V,
-    packId: props.packId,
-    webviewId: props.webviewId,
-    locale: locale.value,
-    messages: localeMessages(),
-    cssVars: collectFluentVars(),
-    theme: currentTheme(),
-    configRows: configRowsFor(props.packId),
-    selection: selectedPaths.value,
-    permissions: allowedCommands.value,
-    events: allowedEvents.value,
-    query: initQuery.value,
-  });
+  // 载荷里有 Vue 响应式 Proxy（messages/configRows/selection），postMessage 的结构化
+  // 克隆不接受 Proxy → DataCloneError，init 永远发不出去、页面白屏。深拷成纯数据再发。
+  postToFrame(
+    JSON.parse(
+      JSON.stringify({
+        type: "afm:init",
+        v: V,
+        packId: props.packId,
+        webviewId: props.webviewId,
+        locale: locale.value,
+        messages: localeMessages(),
+        cssVars: collectFluentVars(),
+        theme: currentTheme(),
+        configRows: configRowsFor(props.packId),
+        selection: selectedPaths.value,
+        permissions: allowedCommands.value,
+        events: allowedEvents.value,
+        query: initQuery.value,
+      }),
+    ) as Record<string, unknown>,
+  );
 }
 
 const unlisteners = new Map<string, UnlistenFn>();
