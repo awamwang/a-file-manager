@@ -40,7 +40,7 @@ for (const file of files) {
   const text = readFileSync(join(root, "src/views/ExtensionsView.vue"), "utf8");
   for (const needle of ["fluent-page", "fluent-page-header", "fluent-page-title", "fluent-banner"]) {
     const source = needle === "fluent-banner"
-      ? readFileSync(join(root, "src/components/extensions/ExtensionsInstalledSection.vue"), "utf8")
+      ? readFileSync(join(root, "src/components/extensions/ExtensionsPacksSection.vue"), "utf8")
       : text;
     if (!source.includes(needle)) {
       console.error(`P2 primitives check failed: ExtensionsView (${needle}) missing`);

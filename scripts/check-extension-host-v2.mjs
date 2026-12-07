@@ -389,8 +389,8 @@ assert.ok(
   "the hook button must call invokeExtensionHook (no direct invoke duplication)",
 );
 assert.ok(
-  read("src/components/extensions/ExtensionsInstalledSection.vue").includes("ExtensionActionsPanel"),
-  "installed packs must surface their declared hooks as action buttons",
+  read("src/components/extensions/ExtensionsPacksSection.vue").includes("ExtensionActionsPanel"),
+  "pack rows must surface their declared hooks as action buttons",
 );
 assert.ok(
   read("src/components/settings/ExtensionsSettingsPanel.vue").includes("ExtensionActionsPanel"),
@@ -532,11 +532,11 @@ for (const needle of [
     `the local feed e2e must exercise the real chain, not mocks (${needle})`,
   );
 }
-const storeSource = read("src/components/extensions/ExtensionsStoreSection.vue");
+const storeSource = read("src/components/extensions/ExtensionsPacksSection.vue");
 for (const needle of ["enabled: boolean", 't("extensions.storeEnabled")']) {
   assert.ok(
     storeSource.includes(needle),
-    `the store row must say 已启用 rather than a blanket 已安装 (${needle})`,
+    `the pack row must say 已启用 rather than a blanket 已安装 (${needle})`,
   );
 }
 for (const locale of ["en", "zh-CN", "zh-TW", "ja", "de", "fr"]) {

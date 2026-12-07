@@ -47,16 +47,22 @@ const routes: RouteRecordRaw[] = [
     name: "extensions",
     component: () => import("../views/ExtensionsView.vue"),
   },
-  // overview 即 /extensions 基路径；补重定向，避免无 catch-all 时直接访问 /extensions/overview 空白。
+  // dashboard 即 /extensions 基路径；补重定向，避免无 catch-all 时直接访问 /extensions/dashboard 空白。
+  { path: "/extensions/dashboard", redirect: "/extensions" },
+  // 旧的 overview / installed / store 分区已合并为 Dashboard + Packs；保留重定向，
+  // 并把 `?pack`/`?install` 深链透传到 Packs，避免历史链接落到空白页。
   { path: "/extensions/overview", redirect: "/extensions" },
   {
     path: "/extensions/installed",
-    name: "extensions-installed",
-    component: () => import("../views/ExtensionsView.vue"),
+    redirect: (to) => ({ path: "/extensions/packs", query: to.query }),
   },
   {
     path: "/extensions/store",
-    name: "extensions-store",
+    redirect: (to) => ({ path: "/extensions/packs", query: to.query }),
+  },
+  {
+    path: "/extensions/packs",
+    name: "extensions-packs",
     component: () => import("../views/ExtensionsView.vue"),
   },
   {

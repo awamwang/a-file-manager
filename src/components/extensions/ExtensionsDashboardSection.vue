@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
 /**
- * 扩展总览：每个能力后端一张卡片，显示 mode（managed/config/builtin/absent）+ 健康态 + 主操作。
- * ADR-0023: 统一收口两种扩展形态（安装 Pack vs config mode）。
+ * 扩展 → Dashboard 分区：只读的能力健康面板。
+ * 每张卡片回答「这个能力现在好不好」，不承担安装 / 启用 / 卸载——写操作全部收在 Packs
+ * 分区，同一条路径不再在两个 tab 里出现两遍。
+ * 卡片上唯一的按钮是「查看」，把用户带到 Packs 中对应的行（那里根据状态给出唯一主操作）。
  */
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -36,7 +38,6 @@ type CapabilityDef = {
   packId: string;
   nameKey: string;
   descKey: string;
-  section: string;
 };
 
 const CAPABILITIES: CapabilityDef[] = [
@@ -44,20 +45,16 @@ const CAPABILITIES: CapabilityDef[] = [
     packId: "awam.file-gateway",
     nameKey: "extensions.cap.fileGateway.name",
     descKey: "extensions.cap.fileGateway.desc",
-    // 指向 pack 自己的分区（webview 页），不是合并前的内置 providers/config 页。
-    section: "file-gateway",
   },
   {
     packId: "awam.knowledge",
     nameKey: "extensions.cap.knowledge.name",
     descKey: "extensions.cap.knowledge.desc",
-    section: "knowledge",
   },
   {
     packId: "awam.tool-runtime",
     nameKey: "extensions.cap.toolRuntime.name",
     descKey: "extensions.cap.toolRuntime.desc",
-    section: "tool-runtime",
   },
 ];
 
@@ -73,13 +70,11 @@ type CapStatus = {
 function resolveCapStatus(cap: CapabilityDef): CapStatus {
   const rec = managed.value[cap.packId];
   const pack = packs.value.find((p) => p.id === cap.packId);
-
   if (rec && rec.mode === "managed") {
     const healthy = rec.health === "healthy" || rec.health === "online";
     return { mode: "managed", health: healthy ? "online" : "offline" };
   }
   if (pack && pack.state === "enabled") {
-    // Pack enabled but no managed record → config mode (user runs the service themselves)
     return { mode: "config", health: "unknown" };
   }
   if (rec && rec.mode === "config") {
@@ -118,19 +113,11 @@ function healthChipClass(health: string): string {
 }
 
 /**
- * 卡片主操作。未安装时**只去商店安装页**（带 pack 定位 + 自动开始），
- * 不再跳到那个还没装好的功能分区——用户点「安装」就该看到安装进度，
- * 装完留在原地，而不是被丢到一个空页面再自己找回来。
+ * 卡片上唯一的行为入口：跳到 Packs 中该 pack 对应的行。
+ * 不在这里触发任何写操作——装 / 更新 / 启停在 Packs 那一行就地完成。
  */
-function primaryAction(cap: CapabilityDef, mode: CapStatus["mode"]) {
-  if (mode === "absent") {
-    void router.push({
-      path: "/extensions/store",
-      query: { pack: cap.packId, install: "1" },
-    });
-    return;
-  }
-  void router.push(`/extensions/${cap.section}`);
+function openPack(packId: string) {
+  void router.push({ path: "/extensions/packs", query: { pack: packId } });
 }
 
 async function load() {
@@ -156,6 +143,7 @@ onMounted(() => {
 
 <template>
   <div class="cap-overview">
+    <p class="fluent-page-meta">{{ t("extensions.dashboardMeta") }}</p>
     <p v-if="loading" class="fluent-page-meta">{{ t("common.loading") }}</p>
     <div v-else class="cap-grid">
       <div
@@ -188,9 +176,9 @@ onMounted(() => {
         <button
           class="fluent-control cap-action"
           type="button"
-          @click="primaryAction(cap, cap.status.mode)"
+          @click="openPack(cap.packId)"
         >
-          {{ cap.status.mode === "absent" ? t("extensions.capAction.install") : t("extensions.capAction.manage") }}
+          {{ t("extensions.dashboard.viewPack") }}
         </button>
       </div>
     </div>
@@ -203,43 +191,36 @@ onMounted(() => {
   flex-direction: column;
   gap: var(--fluent-space-md);
 }
-
 .cap-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
   gap: var(--fluent-space-md);
 }
-
 .cap-card {
   display: flex;
   flex-direction: column;
   gap: var(--fluent-space-sm);
   padding: var(--fluent-space-md);
 }
-
 .cap-head {
   display: flex;
   align-items: center;
   gap: var(--fluent-space-sm);
 }
-
 .cap-name {
   font-weight: var(--fluent-font-weight-semibold);
 }
-
 .cap-desc {
   margin: 0;
   font-size: var(--fluent-font-size-caption);
   color: var(--fluent-color-text-secondary);
   line-height: 1.4;
 }
-
 .cap-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--fluent-space-xs);
 }
-
 .cap-action {
   align-self: flex-start;
   margin-top: auto;

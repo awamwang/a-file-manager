@@ -15,7 +15,7 @@ const router = read("src/router/index.ts");
 const registry = read("src/commands/registry.ts");
 const main = read("src/main.ts");
 const reload = read("src/state/uiReload.ts");
-const extensionsInstalled = read("src/components/extensions/ExtensionsInstalledSection.vue");
+const extensionsInstalled = read("src/components/extensions/ExtensionsPacksSection.vue");
 
 assert.ok(
   sideNav.includes("getSideNavExtras"),
@@ -97,16 +97,17 @@ assert.ok(
     "reloadWindow must fall back when pack route is removed",
   );
 }
-// ADR-0023 batch 2: pack enable/disable lives in the installed-section component
-// and refreshes Feature Pack contributions reactively (reloadContributions) so the
-// side nav follows pack state without a full-window remount.
+// ADR-0023 batch 2 + Dashboard/Packs merge: pack enable/disable and local/feed
+// install all live in the merged Packs section, which refreshes Feature Pack
+// contributions reactively (reloadContributions) so the side nav follows pack
+// state without a full-window remount.
 assert.ok(
   extensionsInstalled.includes("reloadContributions"),
-  "ExtensionsInstalledSection must refresh contributions after pack enable/disable",
+  "ExtensionsPacksSection must refresh contributions after pack enable/disable",
 );
 {
   const enableFnStart = extensionsInstalled.indexOf("async function setPackEnabled");
-  assert.ok(enableFnStart >= 0, "ExtensionsInstalledSection must define setPackEnabled");
+  assert.ok(enableFnStart >= 0, "ExtensionsPacksSection must define setPackEnabled");
   const enableFn = extensionsInstalled.slice(
     enableFnStart,
     extensionsInstalled.indexOf("function onPackEnabledChange", enableFnStart),
@@ -116,46 +117,50 @@ assert.ok(
     "setPackEnabled must call reloadContributions so side nav toggles with pack state",
   );
 }
-// 安装入口统一：总览的「安装」只去商店安装页（带 pack 定位 + 自动开始），
-// 不再把用户丢进一个还没装好的功能分区；商店页是唯一安装/更新入口。
-const extensionsOverview = read("src/components/extensions/ExtensionsOverviewSection.vue");
-const extensionsStore = read("src/components/extensions/ExtensionsStoreSection.vue");
+// Dashboard 只读：卡片不再触发安装，唯一入口是把用户带到 Packs 中该 pack 的行；
+// 装 / 更新 / 启停 / 卸载四个写操作在 Packs 就地完成，同一个 pack 只有一行。
+const extensionsOverview = read("src/components/extensions/ExtensionsDashboardSection.vue");
+const extensionsStore = read("src/components/extensions/ExtensionsPacksSection.vue");
 const extensionsView = read("src/views/ExtensionsView.vue");
 {
-  const fn = extensionsOverview.slice(extensionsOverview.indexOf("function primaryAction"));
+  const fn = extensionsOverview.slice(extensionsOverview.indexOf("function openPack"));
   assert.ok(
-    fn.includes('path: "/extensions/store"') && fn.includes('install: "1"'),
-    "overview install must jump to the store page with pack+install params",
+    fn.includes('path: "/extensions/packs"'),
+    "dashboard card must deep-link to the merged Packs list",
   );
   assert.ok(
-    fn.includes("absent"),
-    "only the not-installed card goes to the store; installed ones keep going to their section",
+    !extensionsOverview.includes('"/extensions/store"'),
+    "dashboard must not send users to a separate store page anymore (merged into Packs)",
+  );
+  assert.ok(
+    !extensionsOverview.includes("extension_host_install_pack"),
+    "dashboard must not trigger any install writes (all writes live in Packs)",
   );
 }
 assert.ok(
   extensionsView.includes(":focus-pack-id=") && extensionsView.includes(":auto-install="),
-  "ExtensionsView must pass the store focus/auto-install params down",
+  "ExtensionsView must pass the packs focus/auto-install params down",
 );
 assert.ok(
-  extensionsView.includes("storeFocusPackId") && extensionsView.includes("storeAutoInstall"),
-  "ExtensionsView must read the store focus/auto-install query params",
+  extensionsView.includes("packsFocusPackId") && extensionsView.includes("packsAutoInstall"),
+  "ExtensionsView must read the packs focus/auto-install query params",
 );
 assert.ok(
   extensionsStore.includes("focusPackId") && extensionsStore.includes("autoInstall"),
-  "store section must accept the focus pack id and the one-shot auto-install flag",
+  "packs section must accept the focus pack id and the one-shot auto-install flag",
 );
 // 同 id 再装一次 = update：一个按钮、一个流程，不要求用户先卸载。
 assert.ok(
   extensionsStore.includes("extension_host_install_pack_from_feed"),
-  "store must install/update via the feed command",
+  "packs must install/update via the feed command",
 );
 assert.ok(
   extensionsStore.includes("updated"),
-  "store must branch on `updated` so an in-place replacement reads as an update",
+  "packs must branch on `updated` so an in-place replacement reads as an update",
 );
 assert.ok(
   extensionsStore.includes("storeUpdating") && extensionsStore.includes("noticePackUpdated"),
-  "store must show update-progress copy and an updated toast",
+  "packs must show update-progress copy and an updated toast",
 );
 assert.ok(
   extensionsStore.includes("managed_dependency_ensure"),
@@ -164,7 +169,7 @@ assert.ok(
 {
   const auto = extensionsStore.slice(extensionsStore.indexOf("async function maybeAutoStart"));
   assert.ok(
-    auto.includes('router.replace({ path: "/extensions/store"'),
+    auto.includes('router.replace({ path: "/extensions/packs"'),
     "auto install must consume the one-shot flag so a remount does not install again",
   );
 }

@@ -13,7 +13,7 @@ const checks = [
     "src/views/ExtensionsView.vue",
     ["capabilityIconForSection", "STATIC_SECTIONS", "ext-nav"],
   ],
-  ["src/components/extensions/ExtensionsInstalledSection.vue", ["section-title", 'name="library"']],
+  ["src/components/extensions/ExtensionsPacksSection.vue", ["section-title", 'name="library"']],
   ["src/views/WorkGroupsView.vue", ["group-head", "viewAll", "'home'"]],
   [
     "src/views/ProjectsView.vue",

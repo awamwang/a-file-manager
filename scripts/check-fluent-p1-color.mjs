@@ -18,8 +18,8 @@ const checks = [
   ],
   ["src/components/common/ProviderErrorBanner.vue", ["fluent-banner--error"]],
   [
-    // ADR-0023: pack status chips/banners render in the installed-section component.
-    "src/components/extensions/ExtensionsInstalledSection.vue",
+    // ADR-0023 + Dashboard/Packs merge: unified status chips/banners render in the Packs section.
+    "src/components/extensions/ExtensionsPacksSection.vue",
     ["fluent-chip--down", "fluent-banner--info", "state-chip", "fluent-chip--warn"],
   ],
   [

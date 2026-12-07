@@ -1,0 +1,758 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<script setup lang="ts">
+/**
+ * 扩展 → Packs 分区：把原来的「已安装 (Installed)」与「商店 (Store)」合并为单一列表，
+ * 消除两者在版本 / 安装状态 / 更新入口上的重复展示。
+ *
+ * 数据源 = `extension_host_list_packs`（本机已装）∪ `extension_host_list_installable`
+ * （feed 可安装）∪ `managed_dependency_list`（托管依赖的更新与健康态）。三源在
+ * `packId` 上合成一条行；同一件事只有一个入口：装 / 更新 / 管理都在这一页就地完成。
+ *
+ * 状态用一套词汇：enabled / disabled / installed / crashed / available / update。
+ * 每行右侧只有一个「当前状态下的主操作」，其余次要操作（卸载、从文件更新）收在行内。
+ */
+import { computed, nextTick, onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { invoke } from "@tauri-apps/api/core";
+import { useRouter } from "vue-router";
+import { open } from "@tauri-apps/plugin-dialog";
+import { openConfirmDialog } from "../../state/confirmDialog";
+import { openPromptDialog } from "../../state/promptDialog";
+import { toastError, toastInfo, toastSuccess } from "../../state/toast";
+import { reloadContributions } from "../../state/uiReload";
+import {
+  getHookExtras,
+  hydrateFeaturePackContributions,
+  type FeaturePackHookContribution,
+} from "../../state/featurePack/contributions.ts";
+import FluentIcon from "../icons/FluentIcon.vue";
+import { capabilityIconForPack } from "./capabilityIcons.ts";
+import ExtensionActionsPanel from "./ExtensionActionsPanel.vue";
+
+const props = defineProps<{
+  /** 从仪表盘/侧栏跳来时定位的 pack（高亮并滚到它）。 */
+  focusPackId?: string;
+  /** 置真时到达后直接开始安装这一条，不再让用户点第二次。 */
+  autoInstall?: boolean;
+}>();
+
+const { t } = useI18n();
+const router = useRouter();
+
+type InstalledPack = {
+  id: string;
+  name: string;
+  version: string;
+  state: string;
+  permissions: string[];
+  installPath: string;
+  lastError: string | null;
+};
+
+type InstallablePack = {
+  packId: string;
+  name: string;
+  version: string;
+  installUrl: string;
+  sha256: string;
+  installed: boolean;
+  installedVersion: string | null;
+  /** 已装且当前启用。安装即启用，所以新装完这里就是 true。 */
+  enabled: boolean;
+};
+
+type ManagedDep = {
+  id: string;
+  packId: string;
+  mode: string;
+  health: string;
+  spawnedPid: number | null;
+  declaredVersion: string;
+  installedVersion: string;
+  availableVersion: string;
+};
+
+type PackInstallResult = {
+  success: boolean;
+  pack: { id: string; version: string; state: string } | null;
+  error: string | null;
+  updated: boolean;
+  previousVersion: string | null;
+};
+
+/** 合成后每行统一的运行/安装状态，只此一套措辞。 */
+type PackStatus = "enabled" | "disabled" | "installed" | "crashed" | "available" | "update";
+
+type PackRow = {
+  id: string;
+  name: string;
+  /** 展示版本：已装用本机版本，未装用 feed 版本。 */
+  version: string;
+  installed: boolean;
+  status: PackStatus;
+  /** 有更新的版本号（feed 或托管任一来源）。 */
+  updateTo: string | null;
+  /** 更新走哪条后端：feed 覆盖安装，还是托管升级。 */
+  updateKind: "feed" | "managed" | null;
+  source: "feed" | "local" | "both";
+  installPath: string;
+  lastError: string | null;
+};
+
+const localPacks = ref<InstalledPack[]>([]);
+const feedPacks = ref<InstallablePack[]>([]);
+const managed = ref<Record<string, ManagedDep>>({});
+const feedError = ref<string | null>(null);
+const error = ref<string | null>(null);
+const loading = ref(false);
+const loadedOnce = ref(false);
+const checking = ref(false);
+const busyId = ref<string | null>(null);
+const autoStarted = ref(false);
+
+const FILTERS = ["all", "installed", "available", "updates"] as const;
+type FilterId = (typeof FILTERS)[number];
+const activeFilter = ref<FilterId>("all");
+
+function invokeErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** packId → 该扩展声明的钩子（v2：动作按钮的数据源）。 */
+const hooksByPack = computed<Record<string, FeaturePackHookContribution[]>>(() => {
+  const map: Record<string, FeaturePackHookContribution[]> = {};
+  for (const hook of getHookExtras()) {
+    (map[hook.packId] ??= []).push(hook);
+  }
+  return map;
+});
+
+function hooksFor(packId: string): FeaturePackHookContribution[] {
+  return hooksByPack.value[packId] ?? [];
+}
+
+/** 三源按 packId 合成一张表——这是「去重」的核心：同名包只出现一行。 */
+const rows = computed<PackRow[]>(() => {
+  const byId = new Map<string, PackRow>();
+  const feedById = new Map(feedPacks.value.map((f) => [f.packId, f]));
+
+  for (const pack of localPacks.value) {
+    const feed = feedById.get(pack.id);
+    const rec = managed.value[pack.id];
+    const managedUpgrade = rec && rec.mode === "managed" && rec.availableVersion;
+    const feedUpgrade =
+      feed && feed.installed && feed.installedVersion && feed.installedVersion !== feed.version;
+    let updateKind: PackRow["updateKind"] = null;
+    let updateTo: string | null = null;
+    if (feedUpgrade && feed) {
+      updateKind = "feed";
+      updateTo = feed.version;
+    } else if (managedUpgrade && rec) {
+      updateKind = "managed";
+      updateTo = rec.availableVersion;
+    }
+    const status: PackStatus =
+      pack.state === "crashed"
+        ? "crashed"
+        : updateKind
+          ? "update"
+          : pack.state === "enabled"
+            ? "enabled"
+            : pack.state === "disabled"
+              ? "disabled"
+              : "installed";
+    byId.set(pack.id, {
+      id: pack.id,
+      name: pack.name,
+      version: pack.version,
+      installed: true,
+      status,
+      updateTo,
+      updateKind,
+      source: feed ? "both" : "local",
+      installPath: pack.installPath,
+      lastError: pack.lastError,
+    });
+  }
+
+  for (const feed of feedPacks.value) {
+    if (byId.has(feed.packId)) continue; // 本机已有 → 上面的行已合并 feed 信息
+    byId.set(feed.packId, {
+      id: feed.packId,
+      name: feed.name,
+      version: feed.version,
+      installed: feed.installed,
+      status: feed.installed ? (feed.enabled ? "enabled" : "installed") : "available",
+      updateTo: feed.installed && feed.installedVersion !== feed.version ? feed.version : null,
+      updateKind:
+        feed.installed && feed.installedVersion && feed.installedVersion !== feed.version
+          ? "feed"
+          : null,
+      source: "feed",
+      installPath: "",
+      lastError: null,
+    });
+  }
+
+  // 需要关注（crashed / 有更新）靠前，其次已装，最后是可安装的。
+  const rank: Record<PackStatus, number> = {
+    crashed: 0,
+    update: 1,
+    enabled: 2,
+    disabled: 3,
+    installed: 4,
+    available: 5,
+  };
+  return [...byId.values()].sort(
+    (a, b) => rank[a.status] - rank[b.status] || a.name.localeCompare(b.name),
+  );
+});
+
+const updateCount = computed(() => rows.value.filter((r) => r.status === "update").length);
+
+const filteredRows = computed(() => {
+  switch (activeFilter.value) {
+    case "installed":
+      return rows.value.filter((r) => r.installed);
+    case "available":
+      return rows.value.filter((r) => !r.installed);
+    case "updates":
+      return rows.value.filter((r) => r.status === "update");
+    default:
+      return rows.value;
+  }
+});
+
+const counts = computed(() => ({
+  all: rows.value.length,
+  installed: rows.value.filter((r) => r.installed).length,
+  available: rows.value.filter((r) => !r.installed).length,
+  updates: updateCount.value,
+}));
+
+function isFocused(row: PackRow): boolean {
+  return Boolean(props.focusPackId) && row.id === props.focusPackId;
+}
+
+const busyRow = computed(() => rows.value.find((r) => r.id === busyId.value) ?? null);
+
+function statusLabel(status: PackStatus): string {
+  switch (status) {
+    case "enabled":
+      return t("extensions.storeEnabled");
+    case "disabled":
+      return t("extensions.packState.disabled");
+    case "installed":
+      return t("extensions.storeInstalled");
+    case "crashed":
+      return t("extensions.packState.crashed");
+    case "update":
+      return t("extensions.storeOutdated");
+    case "available":
+      return t("extensions.storeAvailable");
+  }
+}
+
+function statusChipClass(status: PackStatus): string {
+  switch (status) {
+    case "enabled":
+      return "fluent-chip--ok";
+    case "update":
+    case "crashed":
+      return status === "crashed" ? "fluent-chip--down" : "fluent-chip--warn";
+    case "disabled":
+    case "installed":
+    case "available":
+      return "fluent-chip--stub";
+  }
+}
+
+async function refresh() {
+  if (!loadedOnce.value) loading.value = true;
+  error.value = null;
+  try {
+    localPacks.value = await invoke<InstalledPack[]>("extension_host_list_packs");
+  } catch (err) {
+    error.value = invokeErrorMessage(err);
+    localPacks.value = [];
+  }
+  try {
+    feedPacks.value = await invoke<InstallablePack[]>("extension_host_list_installable");
+    feedError.value = null;
+  } catch (err) {
+    feedPacks.value = [];
+    feedError.value = invokeErrorMessage(err);
+  }
+  await loadManaged();
+  loading.value = false;
+  loadedOnce.value = true;
+}
+
+async function loadManaged() {
+  try {
+    const records = await invoke<ManagedDep[]>("managed_dependency_list");
+    const map: Record<string, ManagedDep> = {};
+    for (const r of records) map[r.packId] = r;
+    managed.value = map;
+  } catch {
+    managed.value = {};
+  }
+}
+
+async function checkAllUpdates() {
+  checking.value = true;
+  error.value = null;
+  try {
+    const records = await invoke<ManagedDep[]>("managed_dependency_check_all_updates");
+    const map: Record<string, ManagedDep> = {};
+    for (const r of records) map[r.packId] = r;
+    managed.value = map;
+    // 同时刷新 feed，让「有更新」在托管与商店两个来源都对齐。
+    try {
+      feedPacks.value = await invoke<InstallablePack[]>("extension_host_list_installable");
+      feedError.value = null;
+    } catch (err) {
+      feedError.value = invokeErrorMessage(err);
+    }
+    toastSuccess(t("extensions.noticeCheckedUpdates"));
+  } catch (err) {
+    error.value = invokeErrorMessage(err);
+  } finally {
+    checking.value = false;
+  }
+}
+
+/** 安装 / 更新是同一个动作：feed 里同 id 再装一次由宿主按 update 处理。 */
+async function installOrUpdateFromFeed(row: PackRow) {
+  if (busyId.value) return;
+  busyId.value = row.id;
+  try {
+    const result = await invoke<PackInstallResult>("extension_host_install_pack_from_feed", {
+      packId: row.id,
+    });
+    if (!result.success) {
+      toastError(result.error ?? t("extensions.errorInstallFailed"));
+      return;
+    }
+    const id = result.pack?.id ?? row.id;
+    const version = result.pack?.version ?? row.version;
+    toastSuccess(
+      result.updated
+        ? t("extensions.noticePackUpdated", { id, version })
+        : t("extensions.noticePackInstalled", { id }),
+    );
+    await refresh();
+    await reloadContributions();
+    if (result.pack?.state === "enabled") {
+      try {
+        await invoke("managed_dependency_ensure", { id });
+      } catch (err) {
+        toastInfo(t("extensions.noticePackEnsureDeferred", { error: invokeErrorMessage(err) }));
+      }
+    }
+  } catch (err) {
+    toastError(invokeErrorMessage(err));
+  } finally {
+    busyId.value = null;
+  }
+}
+
+async function upgradeManaged(row: PackRow) {
+  busyId.value = row.id;
+  error.value = null;
+  try {
+    await invoke("managed_dependency_upgrade", { id: row.id });
+    toastSuccess(t("extensions.noticePackUpgraded", { id: row.id }));
+    await loadManaged();
+    await refresh();
+  } catch (err) {
+    error.value = invokeErrorMessage(err);
+  } finally {
+    busyId.value = null;
+  }
+}
+
+/** 主操作按钮：装 / 更新（feed 覆盖）。托管升级也走同一入口，按后端分派。 */
+async function primaryAction(row: PackRow) {
+  if (row.updateKind === "managed") {
+    await upgradeManaged(row);
+    return;
+  }
+  await installOrUpdateFromFeed(row);
+}
+
+function primaryLabel(row: PackRow): string {
+  if (busyId.value === row.id) {
+    return row.installed ? t("extensions.storeUpdating") : t("extensions.storeInstalling");
+  }
+  return row.installed ? t("extensions.storeUpdate") : t("extensions.storeInstall");
+}
+
+async function setPackEnabled(id: string, enabled: boolean) {
+  busyId.value = id;
+  error.value = null;
+  try {
+    await invoke("extension_host_set_pack_enabled", { id, enabled });
+    toastSuccess(
+      enabled ? t("extensions.noticePackEnabled", { id }) : t("extensions.noticePackDisabled", { id }),
+    );
+    await refresh();
+    await reloadContributions();
+    if (enabled) {
+      try {
+        await invoke("managed_dependency_ensure", { id });
+      } catch (err) {
+        toastInfo(t("extensions.noticePackEnsureDeferred", { error: invokeErrorMessage(err) }));
+      }
+    }
+  } catch (err) {
+    error.value = invokeErrorMessage(err);
+  } finally {
+    busyId.value = null;
+  }
+}
+
+function onPackEnabledChange(row: PackRow, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked;
+  void setPackEnabled(row.id, checked);
+}
+
+async function uninstallPack(row: PackRow) {
+  const confirmed = await openConfirmDialog({
+    title: t("extensions.uninstallPackTitle"),
+    message: t("extensions.uninstallPackMessage", { name: row.name, id: row.id }),
+    confirmLabel: t("extensions.uninstall"),
+    cancelLabel: t("common.cancel"),
+    danger: true,
+  });
+  if (!confirmed.confirmed) return;
+  busyId.value = row.id;
+  error.value = null;
+  try {
+    await invoke("extension_host_uninstall_pack", { id: row.id });
+    toastSuccess(t("extensions.noticePackUninstalled", { id: row.id }));
+    await refresh();
+    await reloadContributions();
+  } catch (err) {
+    error.value = invokeErrorMessage(err);
+  } finally {
+    busyId.value = null;
+  }
+}
+
+/** 本地安装（文件夹 / zip）：feed 之外的补充入口，保持「同 id = update」。 */
+async function installPackFromLocalPath() {
+  const picked = await open({
+    directory: true,
+    multiple: false,
+    title: t("extensions.installPathTitle"),
+  });
+  let sourcePath = typeof picked === "string" ? picked.trim() : "";
+  if (!sourcePath) {
+    const prompted = await openPromptDialog({
+      title: t("extensions.installPathTitle"),
+      message: t("extensions.installPathHint"),
+      label: t("extensions.installPathLabel"),
+      placeholder: t("extensions.installPathPlaceholder"),
+      confirmLabel: t("extensions.installFromFolder"),
+      cancelLabel: t("common.cancel"),
+    });
+    if (!prompted.confirmed) return;
+    sourcePath = prompted.value.trim();
+  }
+  if (!sourcePath) return;
+  busyId.value = "__local__";
+  error.value = null;
+  try {
+    const result = await invoke<PackInstallResult>("extension_host_install_pack", { sourcePath });
+    if (!result.success) {
+      error.value = result.error ?? t("extensions.errorInstallFailed");
+      return;
+    }
+    const id = result.pack?.id ?? "";
+    toastSuccess(
+      result.updated
+        ? t("extensions.noticePackUpdated", { id, version: result.pack?.version ?? "" })
+        : t("extensions.noticePackInstalled", { id }),
+    );
+    await refresh();
+    await reloadContributions();
+    if (result.pack?.state === "enabled") {
+      const id = result.pack.id ?? "";
+      try {
+        await invoke("managed_dependency_ensure", { id });
+      } catch (err) {
+        toastInfo(t("extensions.noticePackEnsureDeferred", { error: invokeErrorMessage(err) }));
+      }
+    }
+  } catch (err) {
+    error.value = invokeErrorMessage(err);
+  } finally {
+    busyId.value = null;
+  }
+}
+
+function filterLabel(id: FilterId): string {
+  const base = {
+    all: t("extensions.packsFilterAll"),
+    installed: t("extensions.packsFilterInstalled"),
+    available: t("extensions.packsFilterAvailable"),
+    updates: t("extensions.packsFilterUpdates"),
+  }[id];
+  return id === "updates" && counts.value.updates > 0 ? `${base} (${counts.value.updates})` : base;
+}
+
+function scrollToFocus(): void {
+  if (!props.focusPackId) return;
+  void nextTick(() => {
+    document
+      .querySelector<HTMLElement>(`[data-pack-row="${props.focusPackId}"]`)
+      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  });
+}
+
+/** 「安装」只该发生一次：消费掉 autoInstall 标记，避免返回/重挂载时又跑一遍。 */
+async function maybeAutoStart(): Promise<void> {
+  if (!props.autoInstall || autoStarted.value) return;
+  const row = rows.value.find((r) => r.id === props.focusPackId);
+  if (!row) return;
+  autoStarted.value = true;
+  await router.replace({ path: "/extensions/packs", query: { pack: row.id } });
+  if (!row.installed || row.status === "update") {
+    await primaryAction(row);
+  }
+}
+
+defineExpose({ refresh });
+
+onMounted(() => {
+  void hydrateFeaturePackContributions();
+  void refresh().then(scrollToFocus).then(() => maybeAutoStart());
+});
+</script>
+
+<template>
+  <div class="packs-section">
+    <div class="row-head">
+      <h3 class="section-title">
+        <span class="fluent-icon-wash"><FluentIcon name="library" size="md" /></span>
+        {{ t("extensions.packsTitle") }}
+      </h3>
+      <div class="actions">
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="checking || busyId !== null"
+          @click="checkAllUpdates"
+        >{{ checking ? t("extensions.checkingUpdates") : t("extensions.checkUpdates") }}</button>
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="busyId !== null"
+          @click="installPackFromLocalPath"
+        >{{ t("extensions.installFromFolder") }}</button>
+      </div>
+    </div>
+
+    <p class="fluent-page-meta">{{ t("extensions.packsSectionMeta") }}</p>
+
+    <p v-if="busyRow" class="fluent-banner fluent-banner--info" role="status" aria-live="polite">
+      {{ busyRow.name }} · {{ busyRow.installed ? t("extensions.storeUpdating") : t("extensions.storeInstalling") }}
+    </p>
+    <p v-if="feedError" class="fluent-banner fluent-banner--info">
+      {{ t("extensions.storeUnavailable", { error: feedError }) }}
+    </p>
+
+    <div class="filter-chips" role="tablist" :aria-label="t('extensions.packsTitle')">
+      <button
+        v-for="id in FILTERS"
+        :key="id"
+        type="button"
+        role="tab"
+        class="fluent-chip filter-chip"
+        :class="{ 'filter-chip--active': activeFilter === id }"
+        :aria-selected="activeFilter === id"
+        @click="activeFilter = id"
+      >{{ filterLabel(id) }}</button>
+    </div>
+
+    <p v-if="loading" class="fluent-page-meta">{{ t("common.loading") }}</p>
+    <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+    <p v-else-if="!rows.length" class="fluent-page-meta">{{ t("extensions.noPacks") }}</p>
+    <p v-else-if="!filteredRows.length" class="fluent-page-meta">{{ t("extensions.packsFilterEmpty") }}</p>
+    <ul v-else class="pack-list">
+      <li
+        v-for="row in filteredRows"
+        :key="row.id"
+        :data-pack-row="row.id"
+        :class="{ 'pack-row--focus': isFocused(row) }"
+      >
+        <div class="pack-main">
+          <span class="fluent-icon-wash"><FluentIcon :name="capabilityIconForPack(row.id)" size="md" /></span>
+          <div class="pack-info">
+            <strong>{{ row.name }}</strong>
+            <span class="fluent-page-meta"> {{ row.id }} · v{{ row.version }}</span>
+            <span
+              class="fluent-chip fluent-chip--status state-chip"
+              :class="statusChipClass(row.status)"
+            >{{ statusLabel(row.status) }}</span>
+            <span v-if="row.source === 'feed'" class="fluent-page-meta pack-source">
+              {{ t("extensions.packsFromFeed") }}
+            </span>
+            <p v-if="row.installPath" class="fluent-page-meta pack-path" :title="row.installPath">
+              {{ row.installPath }}
+            </p>
+            <p v-if="row.lastError" class="fluent-banner fluent-banner--error inline">
+              {{ row.lastError }}
+            </p>
+          </div>
+        </div>
+        <div class="actions pack-actions">
+          <label v-if="row.installed && row.status !== 'crashed'" class="pack-toggle">
+            <input
+              type="checkbox"
+              class="fluent-field-check"
+              :checked="row.status === 'enabled'"
+              :disabled="busyId !== null"
+              @change="onPackEnabledChange(row, $event)"
+            />
+            <span>{{ t("extensions.packEnable") }}</span>
+          </label>
+          <button
+            v-if="row.status === 'available' || row.status === 'update'"
+            class="fluent-control fluent-control--accent"
+            type="button"
+            :disabled="busyId !== null"
+            @click="primaryAction(row)"
+          >{{ primaryLabel(row) }}</button>
+          <button
+            v-if="row.installed"
+            class="fluent-control"
+            type="button"
+            :disabled="busyId !== null"
+            @click="uninstallPack(row)"
+          >{{ t("extensions.uninstall") }}</button>
+        </div>
+        <ExtensionActionsPanel
+          v-if="hooksFor(row.id).length"
+          class="pack-hooks"
+          :pack-id="row.id"
+          :hooks="hooksFor(row.id)"
+          :disabled="row.status !== 'enabled'"
+        />
+      </li>
+    </ul>
+  </div>
+</template>
+
+<style scoped>
+.packs-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-md);
+}
+.row-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+  flex-wrap: wrap;
+  align-items: center;
+}
+.section-title {
+  margin: 0;
+  font-size: var(--fluent-font-size-subtitle);
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fluent-space-sm);
+  align-items: center;
+}
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fluent-space-xs);
+}
+.filter-chip {
+  cursor: pointer;
+  border: var(--fluent-stroke-width) solid transparent;
+  background: var(--fluent-color-fill-control);
+}
+.filter-chip:hover {
+  background: var(--fluent-color-fill-control-hover);
+}
+.filter-chip--active {
+  background: var(--fluent-color-fill-selected);
+  border-color: var(--fluent-color-stroke-accent-soft);
+  font-weight: var(--fluent-font-weight-semibold);
+}
+.pack-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-md);
+}
+.pack-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+  flex-wrap: wrap;
+  padding-bottom: var(--fluent-space-md);
+  border-bottom: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+}
+.pack-row--focus {
+  border-radius: var(--fluent-radius-md);
+  box-shadow: inset 3px 0 0 var(--fluent-color-stroke-accent-soft);
+  background: var(--fluent-color-fill-selected);
+}
+.pack-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fluent-space-sm);
+  min-width: 0;
+}
+.pack-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-xs);
+  min-width: 0;
+}
+.pack-source {
+  font-size: var(--fluent-font-size-caption);
+}
+.pack-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 40rem;
+}
+.pack-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+  min-height: var(--fluent-control-height-standard);
+}
+.pack-actions {
+  align-items: center;
+}
+.state-chip {
+  min-height: 22px;
+  pointer-events: none;
+  cursor: default;
+  font-size: var(--fluent-font-size-caption);
+}
+/* 动作面板独占一行：pack 行的左右两栏已占满，hooks 换行显示更易读。 */
+.pack-hooks {
+  flex-basis: 100%;
+  margin-top: var(--fluent-space-sm);
+}
+.inline {
+  margin-top: var(--fluent-space-sm);
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+}
+</style>

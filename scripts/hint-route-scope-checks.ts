@@ -75,7 +75,7 @@ for (const id of ids) {
 
 // Provider hint follows the embedded Extensions section, not the base /extensions page.
 assert.equal(isHintPageActive(BINDINGS.providers, "/extensions"), false);
-assert.equal(isHintPageActive(BINDINGS.providers, "/extensions/store"), false);
+assert.equal(isHintPageActive(BINDINGS.providers, "/extensions/packs"), false);
 assert.equal(isHintPageActive(BINDINGS.providers, "/extensions/providers"), true);
 assert.equal(isHintPageActive(BINDINGS.providers, "/providers"), true);
 

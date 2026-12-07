@@ -22,9 +22,8 @@ import { resolveBuiltinEntry } from "../state/featurePack/builtinEntries.ts";
 
 import { capabilityIconForSection } from "../components/extensions/capabilityIcons.ts";
 import ExtensionWebview from "../components/extensions/ExtensionWebview.vue";
-import ExtensionsOverviewSection from "../components/extensions/ExtensionsOverviewSection.vue";
-import ExtensionsInstalledSection from "../components/extensions/ExtensionsInstalledSection.vue";
-import ExtensionsStoreSection from "../components/extensions/ExtensionsStoreSection.vue";
+import ExtensionsDashboardSection from "../components/extensions/ExtensionsDashboardSection.vue";
+import ExtensionsPacksSection from "../components/extensions/ExtensionsPacksSection.vue";
 import ExtensionsProvidersSection from "../components/extensions/ExtensionsProvidersSection.vue";
 import ExtensionsConfigSection from "../components/extensions/ExtensionsConfigSection.vue";
 
@@ -41,11 +40,10 @@ type SectionDef = {
   titleText?: string;
 };
 
-/** 静态分区顺序：服务配置在提供程序之前；Pack 贡献分区（按商店 bid 排序）排在其后。 */
+/** 静态分区顺序：Dashboard（只读健康）→ Packs（装/管）→ 服务配置 → 提供程序。 */
 const STATIC_SECTIONS: SectionDef[] = [
-  { id: "overview", labelKey: "extensions.sections.overview", icon: "viewAll", static: true },
-  { id: "installed", labelKey: "extensions.sections.installed", icon: "library", static: true },
-  { id: "store", labelKey: "extensions.sections.store", icon: "cloud", static: true },
+  { id: "dashboard", labelKey: "extensions.sections.dashboard", icon: "viewAll", static: true },
+  { id: "packs", labelKey: "extensions.sections.packs", icon: "library", static: true },
   {
     id: "config",
     labelKey: "extensions.sections.config",
@@ -132,17 +130,17 @@ const allSections = computed<SectionDef[]>(() => {
   return [...STATIC_SECTIONS, ...dynamic, ...webviewSections.value];
 });
 
-const activeSection = ref<string>("overview");
+const activeSection = ref<string>("dashboard");
 
 /**
- * 商店分区的跳转参数：总览的「安装」统一跳到这里（`?pack=<id>&install=1`），
- * 由商店页高亮目标行并直接开始安装——不把用户丢进一个还没装好的功能分区。
+ * Packs 分区的跳转参数：仪表盘的「查看」统一跳到这里（`?pack=<id>`）；
+ * 外部深链仍可带 `&install=1` 触发一次性自动安装，由 Packs 消费标记。
  */
-const storeFocusPackId = computed(() => {
+const packsFocusPackId = computed(() => {
   const value = route.query.pack;
   return typeof value === "string" ? value : "";
 });
-const storeAutoInstall = computed(() => route.query.install === "1");
+const packsAutoInstall = computed(() => route.query.install === "1");
 
 const activeDef = computed(
   () => allSections.value.find((s) => s.id === activeSection.value) ?? STATIC_SECTIONS[0],
@@ -181,20 +179,27 @@ function resolveSectionComponents() {
 /** 已知静态 section id 集合，用于路由解析。 */
 const STATIC_IDS = new Set<string>(STATIC_SECTIONS.map((s) => s.id));
 
+/** 旧分区 id → 合并后的新 id（/extensions/installed、/extensions/store 的历史深链）。 */
+const LEGACY_SECTION_MAP: Record<string, string> = {
+  overview: "dashboard",
+  installed: "packs",
+  store: "packs",
+};
+
 function sectionFromPath(path: string): string {
   const seg = path.replace("/extensions", "").replace(/^\//, "");
-  if (!seg || seg === "overview") return "overview";
+  const mapped = LEGACY_SECTION_MAP[seg] ?? seg;
+  if (!mapped || mapped === "dashboard") return "dashboard";
   // Check static IDs first, then Pack-contributed IDs
-  if (STATIC_IDS.has(seg)) return seg;
-  // For Pack sections (like "tool-runtime"), return as-is if it matches a section
-  if (packSections.value.some((ps) => ps.id === seg)) return seg;
-  if (webviewSections.value.some((s) => s.id === seg)) return seg;
-  return "overview";
+  if (STATIC_IDS.has(mapped)) return mapped;
+  if (packSections.value.some((ps) => ps.id === mapped)) return mapped;
+  if (webviewSections.value.some((s) => s.id === mapped)) return mapped;
+  return "dashboard";
 }
 
 function selectSection(id: string) {
   activeSection.value = id;
-  const target = id === "overview" ? "/extensions" : `/extensions/${id}`;
+  const target = id === "dashboard" ? "/extensions" : `/extensions/${id}`;
   // 手动切分区时清掉一次性跳转参数（?pack/&install），避免又触发一次自动安装。
   if (route.path !== target || Object.keys(route.query).length > 0) {
     router.push(target);
@@ -283,12 +288,11 @@ watch(() => route.path, syncFromRoute);
           </div>
         </header>
 
-        <ExtensionsOverviewSection v-if="activeSection === 'overview'" />
-        <ExtensionsInstalledSection v-else-if="activeSection === 'installed'" />
-        <ExtensionsStoreSection
-          v-else-if="activeSection === 'store'"
-          :focus-pack-id="storeFocusPackId"
-          :auto-install="storeAutoInstall"
+        <ExtensionsDashboardSection v-if="activeSection === 'dashboard'" />
+        <ExtensionsPacksSection
+          v-else-if="activeSection === 'packs'"
+          :focus-pack-id="packsFocusPackId"
+          :auto-install="packsAutoInstall"
         />
         <ExtensionsProvidersSection v-else-if="activeSection === 'providers'" />
         <ExtensionsConfigSection v-else-if="activeSection === 'config'" />
@@ -316,8 +320,8 @@ watch(() => route.path, syncFromRoute);
           <button
             class="fluent-control fluent-control--accent"
             type="button"
-            @click="selectSection('store')"
-          >{{ t("extensions.sections.store") }}</button>
+            @click="selectSection('packs')"
+          >{{ t("extensions.sections.packs") }}</button>
         </div>
       </article>
     </div>

@@ -138,16 +138,16 @@ assert.equal(capabilityIconForPack("awam.unknown"), "puzzle", "unknown pack fall
 assert.equal(capabilityIconForSection("unknown"), "puzzle");
 
 const overview = readFileSync(
-  join(root, "src/components/extensions/ExtensionsOverviewSection.vue"),
+  join(root, "src/components/extensions/ExtensionsDashboardSection.vue"),
   "utf8",
 );
 assert.ok(
   overview.includes("capabilityIconForPack(cap.packId)"),
-  "Overview resolves the card glyph from the shared table",
+  "Dashboard resolves the card glyph from the shared table",
 );
 assert.ok(
   !/icon: "(cloud|search|flash)"/.test(overview),
-  "Overview no longer hardcodes a per-card glyph",
+  "Dashboard no longer hardcodes a per-card glyph",
 );
 
 const extensionsView = readFileSync(join(root, "src/views/ExtensionsView.vue"), "utf8");
