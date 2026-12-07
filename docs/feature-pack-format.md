@@ -13,6 +13,18 @@
 > （如 rclone 之类非 Python 依赖）时仍在 feed 侧按 `platform: <os>-<arch>` 分发，客户端精确选择。
 > 详见 `docs/feed-operations-runbook.md` §2.5。
 
+## 官方扩展与使用指南
+
+四个官方扩展（全部 `extensionKind: service`）各自的项目里有一份**统一格式、统一路径**的使用指南
+（`docs/usage.md`，面向「装进 AFM 使用」；项目本身的开发文档见各自 README）：
+
+| 扩展 | pack 目录 | 对应项目 | 使用指南 |
+|------|-----------|----------|----------|
+| `awam.tool-runtime` | `packs/tool-runtime` | `upstream/awam-tool-manager`（子模块） | `upstream/awam-tool-manager/docs/usage.md` |
+| `awam.file-gateway` | `packs/file-gateway` | `upstream/awam-file`（子模块） | `upstream/awam-file/docs/usage.md` |
+| `awam.knowledge` | `packs/knowledge` | `upstream/awam-knowledge`（子模块） | `upstream/awam-knowledge/docs/usage.md` |
+| `awam.ditto` | `packs/ditto` | in-place（`packs/ditto/src`，随本仓） | `packs/ditto/docs/usage.md` |
+
 ## 根字段
 
 | 字段 | 类型 | 必填 | 说明 |
