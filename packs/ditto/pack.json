@@ -25,6 +25,7 @@
       "permissions": [
         "managed_dependency_list",
         "managed_dependency_ensure",
+        "managed_dependency_stop",
         "ai_skills_library_get",
         "settings_get",
         "settings_set"

@@ -247,7 +247,6 @@ function coreShellRoutePaths(): Set<string> {
     "/extensions/dashboard",
     "/extensions/packs",
     "/extensions/providers",
-    "/extensions/config",
     "/extensions/tool-runtime",
   ]);
   if (AI_ADDON_ENABLED) {

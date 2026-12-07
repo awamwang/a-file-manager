@@ -71,11 +71,6 @@ const routes: RouteRecordRaw[] = [
     component: () => import("../views/ExtensionsView.vue"),
   },
   {
-    path: "/extensions/config",
-    name: "extensions-config",
-    component: () => import("../views/ExtensionsView.vue"),
-  },
-  {
     path: "/extensions/tool-runtime",
     name: "extensions-tool-runtime",
     component: () => import("../views/ExtensionsView.vue"),
@@ -115,7 +110,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: "/settings/extensions",
-    redirect: "/extensions/config",
+    redirect: "/extensions",
   },
   {
     path: "/settings/shortcuts",

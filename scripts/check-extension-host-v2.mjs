@@ -394,9 +394,23 @@ assert.ok(
   read("src/components/extensions/ExtensionsPacksSection.vue").includes("ExtensionActionsPanel"),
   "pack rows must surface their declared hooks as action buttons",
 );
+// 配置改由各扩展自带页承载（中心「服务配置」分区已下线）：每个 service pack 页
+// 必须内嵌 PackConfigForm，与中心页共用同一 settings key；同时 ExtensionsView 不得
+// 再出现已退役的 config 分区。
+for (const view of [
+  "src/packs/file-gateway/FileGatewayView.vue",
+  "src/packs/knowledge/KnowledgeView.vue",
+  "src/packs/tool-runtime/ToolRuntimeView.vue",
+  "src/packs/ditto/DittoView.vue",
+]) {
+  assert.ok(
+    read(view).includes("PackConfigForm"),
+    `${view} must host its own PackConfigForm (central 服务配置 page removed)`,
+  );
+}
 assert.ok(
-  read("src/components/settings/ExtensionsSettingsPanel.vue").includes("ExtensionActionsPanel"),
-  "the extension settings page must expose the same actions next to its config",
+  !extensionsView.includes("extensions.sections.config"),
+  "ExtensionsView must not keep the retired central 服务配置 section",
 );
 
 // --- 5. webview asset pipeline ---------------------------------------------------------------
