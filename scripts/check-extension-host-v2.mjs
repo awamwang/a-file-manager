@@ -105,19 +105,20 @@ for (const pack of PACKS) {
       `${dir}/${section.id}: section points at undeclared webview '${m[2]}'`,
     );
   }
-  // file-gateway 贡献的菜单顶替内置 Providers 分区：名字必须也叫 Providers，
-  // 这样用户装包前后看到的是同一个菜单名，由扩展页接管内容（不是多出一条「文件网关」）。
+  // file-gateway pack 现在贡献自己的「Resource Gateway」分区：内置 Providers 承接
+  // config-mode 用户自跑实例的附着兜底，pack 自带的 webview 页接管 awam:// 资源网关。
+  // 两者并列显示、互不遮蔽（见 ExtensionsView.vue 「静态分区始终可见」注释）。
   if (pack === "file-gateway") {
     const fgSection = sections.find((s) => s.id === "file-gateway");
     assert.equal(
       fgSection?.labelKey,
-      "extensions.sections.providers",
-      "file-gateway section labelKey must stay 'extensions.sections.providers' (menu name = Providers)",
+      "extensions.sections.resourceGateway",
+      "file-gateway section labelKey must be 'extensions.sections.resourceGateway' (pack has its own menu entry)",
     );
     assert.equal(
       webviews.find((wv) => wv.id === "main")?.titleKey,
-      "extensions.sections.providers",
-      "file-gateway webview titleKey must match the Providers menu name",
+      "extensions.sections.resourceGateway",
+      "file-gateway webview titleKey must match the pack's own menu name (Resource Gateway)",
     );
   }
   for (const wv of webviews) {
@@ -336,16 +337,17 @@ assert.ok(
   extensionsView.includes("titleText"),
   "webview sections have no i18n key — the nav/panel title must fall back to manifest text",
 );
-// 通用 Providers 只是 file-gateway 的临时替身；pack 装上后必须让它自己的页面接管。
+// Providers（内置 config-mode 兜底）与 pack 自带的 Resource Gateway 分区**并列共存**：
+// ExtensionsView 不再做「装包即隐藏 Providers」的接管，静态分区始终渲染，pack 分区
+// 经 allSections 合并进来（getWebviewExtras 之上），两套菜单互不遮蔽。
 for (const needle of [
-  "fileGatewayInstalled",
-  "visibleStaticSections",
-  'seg === "providers"',
-  "watch(fileGatewayInstalled",
+  "STATIC_SECTIONS",
+  '"providers"',
+  "allSections",
 ]) {
   assert.ok(
     extensionsView.includes(needle),
-    `ExtensionsView must retire the built-in Providers section once file-gateway is installed (${needle})`,
+    `ExtensionsView must keep built-in Providers and pack-contributed sections side by side (${needle})`,
   );
 }
 
