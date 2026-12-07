@@ -411,4 +411,47 @@ mod tests {
         assert!(lookup(&img, 96).is_none(), "cleared entries must not resolve");
         let _ = fs::remove_dir_all(&dir);
     }
+
+    /// End-to-end proof that the oversized-thumbnail fix flows all the way into
+    /// the persistent disk cache — the store that, when left holding ~900 KB
+    /// video frames, starved the frontend 128 MB byte budget and caused the
+    /// "thumbnails reload while scrolling" thrash (F′ regression report).
+    #[test]
+    fn oversized_frame_persists_downscaled_to_disk() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("downscale");
+        set_dir(&dir);
+        ENABLED.store(true, Ordering::Relaxed);
+
+        // A native-resolution video frame the Shell BIGGERSIZEOK fallback can return.
+        let fdir = temp_dir("downscale-src");
+        let source = fdir.join("clip.mp4");
+        fs::write(&source, b"fake-video").unwrap();
+
+        let w = 1920u32;
+        let h = 1080u32;
+        let raw = vec![9u8; (w * h * 4) as usize];
+        // Same code path resolve_icon uses after system_thumbnail().
+        let (fw, fh, fp) = crate::shell_icons::fit_rgba_within(w, h, raw, 96).unwrap();
+        let data_url = crate::shell_icons::encode_rgba_png_data_url(fw, fh, &fp).unwrap();
+
+        // The encoded tile is small, not the ~900 KB pre-fix behemoth.
+        assert!(data_url.len() < 30_000, "downscaled tile too big: {}", data_url.len());
+
+        store(&source, 96, &data_url);
+
+        // On-disk file must be the downscaled PNG bytes, not the original frame.
+        let hash = disk_key(&source, 96).unwrap();
+        let on_disk = dir.join("96").join(format!("{hash}.png"));
+        let persisted = fs::metadata(&on_disk).expect("cached tile must exist").len();
+        assert!(persisted < 20_000, "persisted tile too big: {persisted} bytes");
+
+        // Re-entry (fresh process) reads the small tile back — cheap, no COM replay.
+        let hit = lookup(&source, 96).expect("disk cache must hit");
+        assert_eq!(hit, data_url);
+
+        set_enabled(true);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&fdir);
+    }
 }

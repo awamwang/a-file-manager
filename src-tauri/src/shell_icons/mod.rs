@@ -206,9 +206,37 @@ fn shell_icon_data_url(path: &Path, size: u16) -> Result<String, String> {
 /// Windows Shell cache / handlers live in `platform/windows.rs`; macOS and
 /// other Unix hosts downgrade to the NSWorkspace type icon (7.23). Callers keep
 /// the `thumbnail → file icon` fallback unchanged.
+///
+/// The Shell `GetImage` fallback uses `SIIGBF_BIGGERSIZEOK`, so video / large
+/// media handlers can return a frame at native resolution (e.g. 1920×1080),
+/// NOT the requested `size`. Encoding that verbatim yields a ~900 KB data URL
+/// per tile: with the frontend 128 MB byte budget only ~140 entries fit, so
+/// scrolling a large folder thrashes LRU (evict → re-request → visible reload).
+/// Downscale to fit `size` before encoding so each tile is ~15 KB again.
 fn system_thumbnail_data_url(path: &Path, size: u16) -> Result<String, String> {
     let icon = crate::platform::system_thumbnail(path, size)?;
-    encode_rgba_png_data_url(icon.width, icon.height, &icon.pixels)
+    let (w, h, pixels) = fit_rgba_within(icon.width, icon.height, icon.pixels, u32::from(size))?;
+    encode_rgba_png_data_url(w, h, &pixels)
+}
+
+/// Downscale an RGBA buffer to fit within a `edge`×`edge` box, preserving aspect
+/// and never upscaling. Returns the original untouched when already within the box
+/// (so small type glyphs stay byte-for-byte stable). Kept separate from
+/// `system_thumbnail_data_url` so the geometry is unit-testable without a real Shell.
+fn fit_rgba_within(
+    width: u32,
+    height: u32,
+    pixels: Vec<u8>,
+    edge: u32,
+) -> Result<(u32, u32, Vec<u8>), String> {
+    if edge == 0 || (width <= edge && height <= edge) {
+        return Ok((width, height, pixels));
+    }
+    let img = image::RgbaImage::from_raw(width, height, pixels)
+        .ok_or_else(|| "thumbnail bitmap size mismatch".to_string())?;
+    let thumb = image::DynamicImage::ImageRgba8(img).thumbnail(edge, edge);
+    let rgba = thumb.into_rgba8();
+    Ok((rgba.width(), rgba.height(), rgba.into_raw()))
 }
 
 pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconResult {
@@ -574,5 +602,38 @@ mod tests {
         // Must not use the removed self-decoder path; system or shell icon only.
         assert!(system_thumbnail_data_url(&file, 32).is_ok() || result.data_url.is_some());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fit_rgba_within_downscales_oversized_thumbnail() {
+        // Simulate a native-resolution video frame (1920×1080) returned by the
+        // Shell BIGGERSIZEOK fallback — must collapse to the requested 96px box.
+        let w = 1920u32;
+        let h = 1080u32;
+        let pixels = vec![0u8; (w * h * 4) as usize];
+        let (ow, oh, op) = fit_rgba_within(w, h, pixels, 96).unwrap();
+        assert!(ow <= 96 && oh <= 96, "must fit the box, got {ow}×{oh}");
+        // Aspect preserved: 16:9 → 96×54.
+        assert_eq!((ow, oh), (96, 54));
+        assert_eq!(op.len(), (ow * oh * 4) as usize);
+        // Encoded PNG must be dramatically smaller than a raw 1080p frame.
+        let url = encode_rgba_png_data_url(ow, oh, &op).unwrap();
+        assert!(url.len() < 30_000, "downscaled PNG too large: {} bytes", url.len());
+    }
+
+    #[test]
+    fn fit_rgba_within_does_not_upscale_or_touch_small_icons() {
+        // A 32×32 type glyph requested at 96px must pass through untouched.
+        let pixels = vec![7u8; 32 * 32 * 4];
+        let (ow, oh, op) = fit_rgba_within(32, 32, pixels, 96).unwrap();
+        assert_eq!((ow, oh), (32, 32));
+        assert_eq!(op.as_slice(), &[7u8; 32 * 32 * 4][..]);
+    }
+
+    #[test]
+    fn fit_rgba_within_rejects_size_mismatch() {
+        // Buffer length inconsistent with width*height*4 → explicit error, not panic.
+        let err = fit_rgba_within(10, 10, vec![0u8; 8], 4).unwrap_err();
+        assert!(err.contains("mismatch"));
     }
 }
