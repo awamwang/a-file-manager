@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const localeIds = ["en", "zh-CN", "ja", "de", "fr"];
+const localeIds = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
 const catalogs = Object.fromEntries(
   localeIds.map((id) => [
     id,
@@ -109,8 +109,67 @@ const EXPECTED_KEYS = [
   "health.deps.items.quicklook.warn.fix",
   "health.deps.items.quicklook.unbridged.detail",
   "health.deps.items.quicklook.unbridged.fix",
+  // Base catalog still names Windows Explorer in these rows; AFM's own
+  // Navigator view is not the system file manager, so macOS says so.
+  "nav.navigator",
+  "commands.openNavigator",
+  "navigator.title",
+  "shortcuts.meta",
+  "providers.emptyBackends",
+  "settings.fields.core.startupPage.options.navigator",
+  "settings.fields.core.navigatorViewMode.title",
+  "settings.fields.core.navigatorSortColumn.description",
+  "settings.fields.core.navigatorGroupBy.description",
+  "settings.fields.core.navigatorGroupByType.description",
+  "settings.fields.core.navigatorDrillDepth.description",
+  "settings.fields.experimental.previewPane.description",
+  "settings.fields.power.navigatorLoadSystemView.description",
+  "projects.noticeOpened",
+  "shortcuts.items.navigatorNewTab",
+  "favorites.osVerb",
+  "ai.agents.noticeOpened",
+  "ai.project.dirsHint",
 ];
 const expectedSorted = [...EXPECTED_KEYS].sort();
+
+// Catch *new* Windows wording in the base catalog that has no macOS override.
+// The old gate only compared the override key set with a hand-written list, so
+// freshly added copy could silently show Explorer/Ctrl/Alt on macOS.
+const WINDOWY_BASE = [
+  /Ctrl\+/,
+  /Alt\+/,
+  /\bExplorer\b/i,
+  /资源管理器/,
+  /資源管理器/,
+  /檔案總管/,
+  /エクスプローラー/,
+];
+function baseKeysWithWindowsWording(catalog, prefix = "", hits = []) {
+  for (const [key, value] of Object.entries(catalog)) {
+    if (prefix === "" && key === "platform") continue;
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (typeof value === "string") {
+      if (WINDOWY_BASE.some((pattern) => pattern.test(value))) hits.push(path);
+    } else if (value && typeof value === "object") {
+      baseKeysWithWindowsWording(value, path, hits);
+    }
+  }
+  return hits;
+}
+// Self-check: the scanner itself must actually see new Windows wording and
+// must ignore the `platform` override section.
+assert.deepEqual(baseKeysWithWindowsWording({ foo: { bar: "Open Explorer" } }), ["foo.bar"]);
+assert.deepEqual(baseKeysWithWindowsWording({ platform: { macos: { "x": "Explorer" } } }), []);
+for (const id of localeIds) {
+  const missing = baseKeysWithWindowsWording(catalogs[id]).filter(
+    (path) => !expectedSorted.includes(path),
+  );
+  assert.deepEqual(
+    missing,
+    [],
+    `${id}: base copy with Windows wording needs a platform.macos override (or an explicit allow-list entry)`,
+  );
+}
 
 function lookup(catalog, dotted) {
   return dotted.split(".").reduce((node, part) => {
@@ -234,7 +293,7 @@ for (const id of localeIds) {
   for (const key of ["voice.error.permission", "voice.selftest.permissionHint"]) {
     assert.match(
       macos[key],
-      /System Settings|系统设置|システム設定|Systemeinstellungen|Réglages système/,
+      /System Settings|系统设置|系統設定|システム設定|Systemeinstellungen|Réglages système/,
       `${id}:${key} must point to macOS System Settings`,
     );
   }
@@ -244,7 +303,7 @@ for (const id of localeIds) {
     !/C:\\|%APPDATA%|\.exe/.test(macos["settings.extensions.dataRootPlaceholder"] + macos["settings.openTools.customMeta"]),
     `${id}: extension / opener copy must not use Windows paths or .exe`,
   );
-  assert.match(macos["ai.skills.deployModeJunction"], /symboli|符号|シンボリック/i,
+  assert.match(macos["ai.skills.deployModeJunction"], /symboli|符号|符號|シンボリック/i,
     `${id}: skill deploy mode is a symlink on macOS`);
   for (const status of ["ok", "missing", "warn", "unbridged"]) {
     assert.ok(
