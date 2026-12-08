@@ -11,6 +11,7 @@ mod feed_e2e;
 pub mod engines;
 mod hook_dispatch;
 mod host;
+mod managed_binding;
 pub(crate) mod pack_fs;
 mod permissions;
 pub mod runtime;

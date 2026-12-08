@@ -311,6 +311,18 @@ assert.ok(
   "extension_host_invoke_hook must be registered in lib.rs invoke_handler",
 );
 
+const managedBinding = read("src-tauri/src/extension_host/managed_binding.rs");
+assert.ok(
+  managedBinding.includes("fn decide_enable_binding") &&
+    managedBinding.includes("fn on_pack_enabled") &&
+    managedBinding.includes("fn on_pack_disabled"),
+  "managed binding decisions must live in managed_binding (not inline in ExtensionHost)",
+);
+assert.ok(
+  read("src-tauri/src/extension_host/host.rs").includes("managed_binding::on_pack_enabled"),
+  "set_pack_enabled must delegate managed sync to managed_binding::on_pack_enabled",
+);
+
 // --- 4. frontend: webview pages + hook buttons ----------------------------------------------
 const contributions = read("src/state/featurePack/contributions.ts");
 assert.ok(

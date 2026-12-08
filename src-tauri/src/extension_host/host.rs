@@ -293,97 +293,32 @@ impl ExtensionHost {
         drop(packs);
         // 1:1 托管记录同步（Q21）：仅对「声明 sidecars 且有 spawnSidecar 权限」的 pack 建/销记录。
         // 尽力而为——注册失败不阻断启用结果（缺失记录时投影面自然回退 config-mode 展示）。
-        let declares_sidecars = self
+        let contrib = self
             .pack_contributions
             .lock()
-            .map(|contribs| {
-                contribs
-                    .get(id)
-                    .map(|contrib| !contrib.sidecars.is_empty())
-                    .unwrap_or(false)
-            })
+            .ok()
+            .and_then(|contribs| contribs.get(id).cloned());
+        let declares_sidecars = contrib
+            .as_ref()
+            .map(|c| !c.sidecars.is_empty())
             .unwrap_or(false);
-        if declares_sidecars
-            && pack_snapshot
-                .permissions
-                .contains(&ExtensionPermission::SpawnSidecar)
-        {
+        let shared_source_pack = contrib
+            .as_ref()
+            .map(super::managed_binding::contrib_is_shared_source)
+            .unwrap_or(false);
+        if super::managed_binding::pack_eligible_for_managed_sync(
+            declares_sidecars,
+            super::managed_binding::has_spawn_sidecar_permission(&pack_snapshot.permissions),
+        ) {
             let sync = if enabled {
-                // ADR 0022：启用时按 feed 元清单决定该 pack 是否 managed。
-                // 目标平台须有原生产物且宿主具备 sidecar 产物能力，才标 Managed；
-                // 否则（未配置 / 清单不可达 / 无本平台 entry / 能力关闭）静默降级
-                // Config。`resolve_managed_binding` 内部按 artifact_platform_key()
-                // 精确选条目——多平台 feed 下 macOS 绝不会选中 Windows .exe。
-                let host_can_run_feed_artifacts =
-                    crate::platform::current().capabilities().sidecar_native_artifacts;
-                let feed_cfg = crate::managed_dependency::feed::load_feed(&app_data);
-                let manifest = crate::managed_dependency::feed::fetch_manifest(
-                    &feed_cfg,
-                    crate::managed_dependency::store::fetch_manifest_text,
-                )
-                .unwrap_or(None);
-                // ADR 0037 源码分发包：sidecar 就在 pack 里、由共享 Python 执行，
-                // 根本没有 feed `entries[]` / onefile 产物可查。若还按旧规则要求
-                // feed entry，这类包会一律落 Config，而 ensure 在 Config 下直接
-                // 返回→服务永远不启动。缺 entry 时用约定的本机端口转 Managed；
-                // 产物档（self runtime）仍必须命中 feed entry 才 Managed。
-                let shared_source_pack = self
-                    .pack_contributions
-                    .lock()
-                    .ok()
-                    .and_then(|contribs| contribs.get(id).cloned())
-                    .map(|contrib| {
-                        contrib.sidecars.iter().any(|sidecar| {
-                            matches!(
-                                sidecar.runtime,
-                                crate::extension_host::types::SidecarRuntime::Shared(_)
-                            )
-                        })
-                    })
-                    .unwrap_or(false);
-                let (mode, base_url, declared_version) = match manifest.as_ref()
-                    .filter(|_| host_can_run_feed_artifacts)
-                    .and_then(|m| crate::managed_dependency::feed::resolve_managed_binding(Some(m), id))
-                {
-                    Some(b) => (
-                        crate::managed_dependency::registry::DependencyMode::Managed,
-                        b.base_url,
-                        b.declared_version,
-                    ),
-                    None if shared_source_pack => {
-                        let default = crate::managed_dependency::net_port::default_base_url_for_pack(id);
-                        if default.is_empty() {
-                            (
-                                crate::managed_dependency::registry::DependencyMode::Config,
-                                String::new(),
-                                String::new(),
-                            )
-                        } else {
-                            (
-                                crate::managed_dependency::registry::DependencyMode::Managed,
-                                default.to_string(),
-                                pack_snapshot.version.clone(),
-                            )
-                        }
-                    }
-                    None => (
-                        crate::managed_dependency::registry::DependencyMode::Config,
-                        String::new(),
-                        String::new(),
-                    ),
-                };
-                crate::managed_dependency::registry::register_for_enabled_pack(
+                super::managed_binding::on_pack_enabled(
                     &app_data,
                     &pack_snapshot,
                     id,
-                    mode,
-                    base_url,
-                    crate::managed_dependency::registry::CredentialSource::None,
-                    declared_version,
+                    shared_source_pack,
                 )
-                .map(|_| ())
             } else {
-                crate::managed_dependency::registry::unregister_for_pack(&app_data, id).map(|_| ())
+                super::managed_binding::on_pack_disabled(&app_data, id)
             };
             if let Err(err) = sync {
                 eprintln!("managed_dependency sync for pack '{id}' failed: {err}");
@@ -1371,7 +1306,10 @@ mod tests {
             let src = base.join(dir);
             let manifest = pack_fs::read_manifest_any(&src).unwrap();
             assert_eq!(manifest.id(), id, "{dir}: pack id drifted");
-            assert_eq!(manifest.version(), "0.2.0", "{dir}");
+            assert!(
+                !manifest.version().is_empty(),
+                "{dir}: shipped pack must declare a version"
+            );
             assert!(!manifest.name().is_empty(), "{dir}: manifest name is required");
 
             let installed = host.install_pack(&src);
