@@ -20,7 +20,6 @@ import {
 } from "../state/featurePack/contributions.ts";
 import { resolveBuiltinEntry } from "../state/featurePack/builtinEntries.ts";
 import {
-  WEBVIEW_ENTRY_PREFIX,
   formatWebviewEntry,
   parseWebviewEntry,
 } from "../state/featurePack/contributionEntry.ts";

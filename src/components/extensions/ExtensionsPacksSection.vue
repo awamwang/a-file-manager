@@ -324,8 +324,9 @@ async function checkAllUpdates() {
   }
 }
 
-/** 安装 / 更新是同一个动作：feed 里同 id 再装一次由宿主按 update 处理。 */
-async function installOrUpdateFromFeed(row: PackRow) {
+/** 安装 / 更新是同一个动作：feed 里同 id 再装一次由宿主按 update 处理。
+ * reinstall=true 用于同版本重装（修扩展页损坏等），成功但无版本变化时提示「已重装」。 */
+async function installOrUpdateFromFeed(row: PackRow, reinstall = false) {
   if (busyId.value) return;
   busyId.value = row.id;
   try {
@@ -341,7 +342,9 @@ async function installOrUpdateFromFeed(row: PackRow) {
     toastSuccess(
       result.updated
         ? t("extensions.noticePackUpdated", { id, version })
-        : t("extensions.noticePackInstalled", { id }),
+        : reinstall
+          ? t("extensions.noticePackReinstalled", { id })
+          : t("extensions.noticePackInstalled", { id }),
     );
     await refresh();
     await reloadContributions();
@@ -407,6 +410,16 @@ async function installFromFeedChoice(row: PackRow) {
 async function installFromLocalChoice(row: PackRow) {
   installSourceFor.value = null;
   await installPackFromLocalPath(row.id);
+}
+
+/** 重装：同 id 覆盖安装（宿主会停 sidecar、就地替换目录、保留启用状态）。
+ * feed 里有的包直接重下；纯本地来源的包走文件选择（带 expectedId 校验防装错）。 */
+async function reinstallPack(row: PackRow) {
+  if (row.source === "both") {
+    await installOrUpdateFromFeed(row, true);
+  } else {
+    await installPackFromLocalPath(row.id);
+  }
 }
 
 async function setPackEnabled(id: string, enabled: boolean) {
@@ -690,6 +703,13 @@ onMounted(() => {
               @click="beginInstall(row)"
             >{{ t("extensions.storeInstall") }}</button>
           </div>
+          <button
+            v-if="row.installed && row.updateKind !== 'managed'"
+            class="fluent-control"
+            type="button"
+            :disabled="busyId !== null"
+            @click="reinstallPack(row)"
+          >{{ t("extensions.reinstall") }}</button>
           <button
             v-if="row.installed"
             class="fluent-control"
