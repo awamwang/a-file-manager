@@ -68,5 +68,13 @@ assert.ok(
 );
 assert.ok(view.includes("validateBuildJobForm"), "页内须走共享校验");
 assert.ok(view.includes("browseFolder"), "真源/工作副本须支持目录选取");
+assert.ok(
+  read("vite.webview.config.ts").includes("shims/pluginDialog"),
+  "知识页 webview 构建须使用 dialog shim",
+);
+assert.ok(
+  read("src/webview/shims/pluginDialog.ts").includes("afm.pickDirectory"),
+  "目录选取须经宿主桥",
+);
 
 console.log("check-knowledge-build-job: ok");

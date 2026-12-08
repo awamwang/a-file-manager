@@ -7,6 +7,10 @@ export type BuildJobForm = {
   dataRoot: string;
 };
 
+function pathKey(p: string): string {
+  return p.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+}
+
 export function validateBuildJobForm(form: BuildJobForm): string | null {
   if (!form.sourceId.trim()) {
     return "sourceIdRequired";
@@ -19,6 +23,15 @@ export function validateBuildJobForm(form: BuildJobForm): string | null {
   }
   if (!form.dataRoot.trim()) {
     return "dataRootRequired";
+  }
+  const source = pathKey(form.sourcePath);
+  const dataRoot = pathKey(form.dataRoot);
+  const workCopy = pathKey(form.workCopyPath);
+  if (source && dataRoot && source === dataRoot) {
+    return "sourcePathSameAsDataRoot";
+  }
+  if (source && workCopy && source === workCopy) {
+    return "sourcePathSameAsWorkCopy";
   }
   return null;
 }

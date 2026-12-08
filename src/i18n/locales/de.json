@@ -2009,7 +2009,9 @@
       "sourceIdRequired": "Quell-id erforderlich",
       "sourcePathRequired": "Quellordner wählen",
       "workCopyPathRequired": "Arbeitskopie wählen",
-      "dataRootRequired": "Datenstamm erforderlich"
+      "dataRootRequired": "Datenstamm erforderlich",
+      "sourcePathSameAsDataRoot": "Quellordner darf nicht mit dem Datenstamm identisch sein",
+      "sourcePathSameAsWorkCopy": "Quellordner darf nicht mit dem Arbeitskopie-Ordner identisch sein"
     }
   },
   "packUsageHandbook": {

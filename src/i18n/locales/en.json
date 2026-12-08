@@ -1976,7 +1976,9 @@
       "sourceIdRequired": "Source id is required",
       "sourcePathRequired": "Pick a canonical source folder",
       "workCopyPathRequired": "Pick a work copy folder",
-      "dataRootRequired": "Data root is required"
+      "dataRootRequired": "Data root is required",
+      "sourcePathSameAsDataRoot": "Source folder cannot be the same as the data root",
+      "sourcePathSameAsWorkCopy": "Source folder cannot be the same as the work copy folder"
     }
   },
   "packUsageHandbook": {

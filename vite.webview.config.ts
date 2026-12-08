@@ -35,6 +35,7 @@ const RELATIVE_SHIMS: Array<[suffix: string, target: string]> = [
   // 宿主 extensionConfig 会拉进 contributions → builtinEntries → 所有内置视图；
   // 换成 shim（本地 configExtras），存盘/diff 仍与宿主共用 extensionConfigCore/Persist。
   ["state/extensionConfig", fromRoot("./src/webview/shims/extensionConfig.ts")],
+  ["state/markdownDocument", fromRoot("./src/webview/shims/markdownDocument.ts")],
 ];
 
 function relativeShimPlugin(): Plugin {
@@ -63,6 +64,10 @@ export default defineConfig({
       { find: "@tauri-apps/api/core", replacement: fromRoot("./src/webview/shims/tauriCore.ts") },
       { find: "@tauri-apps/api/event", replacement: fromRoot("./src/webview/shims/tauriEvent.ts") },
       { find: "vue-router", replacement: fromRoot("./src/webview/shims/vueRouter.ts") },
+      {
+        find: "@tauri-apps/plugin-dialog",
+        replacement: fromRoot("./src/webview/shims/pluginDialog.ts"),
+      },
     ],
   },
   // 页面只需要自己被打包的那几个文件，不复制 public/ 里的应用图标等。

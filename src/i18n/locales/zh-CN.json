@@ -2009,7 +2009,9 @@
       "sourceIdRequired": "请填写源 id",
       "sourcePathRequired": "请选择真源目录",
       "workCopyPathRequired": "请选择工作副本目录",
-      "dataRootRequired": "请填写数据根"
+      "dataRootRequired": "请填写数据根",
+      "sourcePathSameAsDataRoot": "真源目录不能与数据根相同",
+      "sourcePathSameAsWorkCopy": "真源目录不能与工作副本目录相同"
     }
   },
   "packUsageHandbook": {

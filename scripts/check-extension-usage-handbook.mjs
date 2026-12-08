@@ -30,6 +30,40 @@ assert.ok(
   "Rust 探测函数",
 );
 
+const webviewApi = read("src-tauri/src/extension_host/webview_api.rs");
+for (const cmd of [
+  "extension_host_pack_usage_handbook_available",
+  "extension_host_read_pack_usage_handbook",
+]) {
+  assert.ok(
+    webviewApi.includes(`"${cmd}"`),
+    `webview ALLOWED_COMMANDS 须包含 ${cmd}`,
+  );
+}
+
+const protocol = read("src/webview/protocol.ts");
+assert.ok(
+  protocol.includes('"afm:open-pack-usage-handbook"'),
+  "协议须声明宿主打开操作手册消息",
+);
+const webviewVue = read("src/components/extensions/ExtensionWebview.vue");
+assert.ok(
+  webviewVue.includes("afm:open-pack-usage-handbook") &&
+    webviewVue.includes("openPackUsageHandbook"),
+  "宿主须经 postMessage 打开 MarkdownDocumentDialog",
+);
+const mdShim = read("src/webview/shims/markdownDocument.ts");
+assert.ok(
+  mdShim.includes("afm.openPackUsageHandbook"),
+  "扩展页手册 shim 须走 afm 桥",
+);
+const viteWebview = read("vite.webview.config.ts");
+assert.ok(
+  viteWebview.includes("state/markdownDocument") &&
+    viteWebview.includes("shims/markdownDocument"),
+  "webview 构建须替换 markdownDocument 为 shim",
+);
+
 const lib = read("src-tauri/src/lib.rs");
 assert.ok(
   lib.includes("extension_host_pack_usage_handbook_available"),
@@ -107,6 +141,13 @@ assert.ok(
 for (const pack of ["knowledge", "tool-runtime", "file-gateway", "ditto"]) {
   const handbookPath = join(root, "packs", pack, "docs", "usage.md");
   assert.ok(existsSync(handbookPath), `${pack} 包须含 docs/usage.md`);
+  const packJson = read(`packs/${pack}/pack.json`);
+  for (const cmd of [
+    "extension_host_pack_usage_handbook_available",
+    "extension_host_read_pack_usage_handbook",
+  ]) {
+    assert.ok(packJson.includes(`"${cmd}"`), `${pack} webview permissions 须声明 ${cmd}`);
+  }
 }
 
 const feed = read("scripts/build_pack_feed.py");

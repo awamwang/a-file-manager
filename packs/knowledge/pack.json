@@ -27,6 +27,8 @@
         "managed_dependency_stop",
         "knowledge_service_status",
         "knowledge_build_job_run",
+        "extension_host_pack_usage_handbook_available",
+        "extension_host_read_pack_usage_handbook",
         "settings_get",
         "settings_set"
       ],

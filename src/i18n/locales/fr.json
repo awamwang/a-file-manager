@@ -2009,7 +2009,9 @@
       "sourceIdRequired": "Id source requis",
       "sourcePathRequired": "Choisissez le dossier source",
       "workCopyPathRequired": "Choisissez la copie de travail",
-      "dataRootRequired": "Racine de données requise"
+      "dataRootRequired": "Racine de données requise",
+      "sourcePathSameAsDataRoot": "Le dossier source ne peut pas être identique à la racine de données",
+      "sourcePathSameAsWorkCopy": "Le dossier source ne peut pas être identique au dossier de copie de travail"
     }
   },
   "packUsageHandbook": {

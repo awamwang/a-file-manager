@@ -47,5 +47,23 @@ assert.equal(
   }),
   null,
 );
+assert.equal(
+  validateBuildJobForm({
+    sourcePath: "C:/data",
+    workCopyPath: "C:/data/work",
+    sourceId: "demo",
+    dataRoot: "C:/data",
+  }),
+  "sourcePathSameAsDataRoot",
+);
+assert.equal(
+  validateBuildJobForm({
+    sourcePath: "C:/same",
+    workCopyPath: "C:/same",
+    sourceId: "demo",
+    dataRoot: "C:/data",
+  }),
+  "sourcePathSameAsWorkCopy",
+);
 
 console.log("knowledge-build-job-checks OK");

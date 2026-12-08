@@ -2034,7 +2034,9 @@
       "sourceIdRequired": "請填寫源 id",
       "sourcePathRequired": "請選擇真源目錄",
       "workCopyPathRequired": "請選擇工作副本目錄",
-      "dataRootRequired": "請填寫資料根"
+      "dataRootRequired": "請填寫資料根",
+      "sourcePathSameAsDataRoot": "真源目錄不能與資料根相同",
+      "sourcePathSameAsWorkCopy": "真源目錄不能與工作副本目錄相同"
     }
   },
   "packUsageHandbook": {
