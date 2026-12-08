@@ -1720,8 +1720,8 @@ onMounted(() => {
   flex-direction: column;
   gap: var(--fluent-space-lg);
   padding-block: var(--fluent-space-xs);
-  /* 表单型分区保留可读行长，避免壳层 88rem 后说明文字被拉成超长行。 */
-  max-width: 64rem;
+  /* 与文件类型页一致：展示区域填满设置内容列，保证各子页面宽度统一。 */
+  max-width: none;
 }
 
 .fields-note {
@@ -2152,7 +2152,8 @@ onMounted(() => {
 
 .field {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  /* 与文件类型页一致：图标 | 说明(flex 1) | 控件(flex 2)，单行不换行。 */
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 2fr);
   gap: var(--fluent-space-md);
   align-items: center;
   padding: var(--fluent-space-md) var(--fluent-space-lg);
@@ -2206,6 +2207,7 @@ onMounted(() => {
 .control {
   display: flex;
   justify-content: flex-end;
+  min-width: 0;
 }
 
 .select,
@@ -2213,15 +2215,19 @@ onMounted(() => {
   width: 100%;
 }
 
-/* 文本/路径控件在同一行内向右加宽（不换行、不增行高）；枚举下拉保留可读上限。 */
+/* 文本/路径控件填满控件列（与文件类型页一致，随列宽变宽，不换行）。 */
 .control .text {
-  min-width: 14rem;
-  max-width: 30rem;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
 }
 
+/* 枚举下拉保留可读上限，开关保持固有宽度。 */
 .control .select {
+  flex: 0 1 auto;
+  width: auto;
   min-width: 12rem;
-  max-width: 18rem;
+  max-width: 24rem;
 }
 
 /* Fluent switch button (from global tokens) — disabled state for this view. */
