@@ -12,10 +12,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { useRouter } from "vue-router";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { capabilityIconForPack } from "./capabilityIcons.ts";
-import { CAPABILITIES, capabilityOrderOf, type CapabilityDef } from "./capabilityOrder.ts";
+import { OFFICIAL_PACKS, officialName, officialSummary } from "./officialPacks.ts";
 import { packSupportedHere } from "../../config/packPlatforms.ts";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 
 type ManagedRecord = {
@@ -45,9 +45,9 @@ type CapStatus = {
   health: "online" | "offline" | "unknown";
 };
 
-function resolveCapStatus(cap: CapabilityDef): CapStatus {
-  const rec = managed.value[cap.packId];
-  const pack = packs.value.find((p) => p.id === cap.packId);
+function resolveCapStatus(packId: string): CapStatus {
+  const rec = managed.value[packId];
+  const pack = packs.value.find((p) => p.id === packId);
   if (rec && rec.mode === "managed") {
     const healthy = rec.health === "healthy" || rec.health === "online";
     return { mode: "managed", health: healthy ? "online" : "offline" };
@@ -62,12 +62,15 @@ function resolveCapStatus(cap: CapabilityDef): CapStatus {
 }
 
 const capStatuses = computed(() =>
-  CAPABILITIES.filter((cap) => packSupportedHere(cap.packId))
-    .sort((a, b) => capabilityOrderOf(a.packId) - capabilityOrderOf(b.packId))
+  OFFICIAL_PACKS
+    .filter((cap) => packSupportedHere(cap.packId))
+    .sort((a, b) => a.order - b.order)
     .map((cap) => ({
-      ...cap,
+      packId: cap.packId,
+      name: officialName(cap.packId, locale.value) ?? cap.name,
+      summary: officialSummary(cap.packId, locale.value) ?? cap.summary,
       icon: capabilityIconForPack(cap.packId),
-      status: resolveCapStatus(cap),
+      status: resolveCapStatus(cap.packId),
     })),
 );
 
@@ -138,9 +141,9 @@ onMounted(() => {
       >
         <div class="cap-head">
           <span class="fluent-icon-wash"><FluentIcon :name="cap.icon" size="md" /></span>
-          <strong class="cap-name">{{ t(cap.nameKey) }}</strong>
+          <strong class="cap-name">{{ cap.name }}</strong>
         </div>
-        <p class="cap-desc">{{ t(cap.descKey) }}</p>
+        <p class="cap-desc">{{ cap.summary }}</p>
         <div class="cap-chips">
           <span class="fluent-chip fluent-chip--status" :class="modeChipClass(cap.status.mode)">
             {{ modeLabel(cap.status.mode) }}

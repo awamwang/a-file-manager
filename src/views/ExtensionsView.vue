@@ -25,12 +25,13 @@ import {
 } from "../state/featurePack/contributionEntry.ts";
 
 import { capabilityIconForSection } from "../components/extensions/capabilityIcons.ts";
+import { officialName } from "../components/extensions/officialPacks.ts";
 import ExtensionWebview from "../components/extensions/ExtensionWebview.vue";
 import ExtensionsDashboardSection from "../components/extensions/ExtensionsDashboardSection.vue";
 import ExtensionsPacksSection from "../components/extensions/ExtensionsPacksSection.vue";
 import ExtensionsProvidersSection from "../components/extensions/ExtensionsProvidersSection.vue";
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 
@@ -87,7 +88,9 @@ const webviewSections = computed<SectionDef[]>(() =>
     .map((wv) => ({
       id: webviewSectionId(wv),
       labelKey: wv.titleKey ?? "",
-      titleText: wv.titleKey ? undefined : wv.title,
+      // 官方 pack 的标题以 pack 声明的名称为准（与仪表盘同源）；第三方回退到 titleKey/title。
+      titleText:
+        officialName(wv.packId ?? "", locale.value) ?? (wv.titleKey ? undefined : wv.title),
       icon: "library" as FluentGlyphId,
       static: false,
     })),
@@ -113,6 +116,8 @@ const allSections = computed<SectionDef[]>(() => {
   const dynamic: SectionDef[] = packSections.value.map((ps) => ({
     id: ps.id,
     labelKey: ps.labelKey,
+    // 官方 pack 分区的名称以 pack 声明为准（与仪表盘同源）；第三方回退到 labelKey。
+    titleText: officialName(ps.packId ?? "", locale.value) ?? undefined,
     icon: capabilityIconForSection(ps.id),
     static: false,
   }));

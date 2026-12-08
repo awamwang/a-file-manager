@@ -1602,24 +1602,6 @@
       "toolRuntimeHint": "This section is provided by a feature pack. Open it below, or install the pack from Packs.",
       "toolRuntimeOpen": "Open Tool Runtime"
     },
-    "cap": {
-      "fileGateway": {
-        "name": "Resource Gateway",
-        "desc": "Unified resource gateway (MCP + local HTTP)"
-      },
-      "knowledge": {
-        "name": "Knowledge",
-        "desc": "Content search and knowledge-base indexing"
-      },
-      "toolRuntime": {
-        "name": "Tool Runtime",
-        "desc": "Run external tools and their capabilities"
-      },
-      "ditto": {
-        "name": "Ditto",
-        "desc": "Bridge central-repo Skill paths into the Ditto clipboard"
-      }
-    },
     "capMode": {
       "managed": "Managed",
       "config": "Config",

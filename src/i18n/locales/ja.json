@@ -775,24 +775,6 @@
       "toolRuntimeHint": "このセクションは機能パックが提供します。以下から開くか、「パック」からインストールしてください。",
       "toolRuntimeOpen": "ツールランタイムを開く"
     },
-    "cap": {
-      "fileGateway": {
-        "name": "リソースゲートウェイ",
-        "desc": "統合リソースゲートウェイ（MCP + ローカル HTTP）"
-      },
-      "knowledge": {
-        "name": "ナレッジ",
-        "desc": "knowledge サービス — コンテンツ検索とナレッジベースインデックス"
-      },
-      "toolRuntime": {
-        "name": "ツールランタイム",
-        "desc": "Tool Runtime — 外部ツール呼び出しとケイパビリティブリッジ"
-      },
-      "ditto": {
-        "name": "Ditto",
-        "desc": "セントラルリポジトリの Skill パスを Ditto クリップボードへ"
-      }
-    },
     "capMode": {
       "managed": "マネージド",
       "config": "設定",

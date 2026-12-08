@@ -31,10 +31,13 @@
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `id` | string | 是 | 扩展标识，`^[A-Za-z0-9._-]+$`（`.` / `..` 被拒） |
-| `name` | string | 是 | 显示名称 |
+| `name` | string | 是 | 显示名称（规范短名，作为各语言缺省回退） |
+| `nameI18n` | object | 否 | 名称的本地化映射，key 为语言码（`zh-CN`/`zh-TW`/`en`/`de`/`fr`/`ja`），缺省语言回退 `name`。名称的**唯一声明源**，见 ADR-0042 |
 | `version` | string | 是 | 扩展版本（semver 字符串） |
 | `apiVersion` | string | 是 | 固定 `afm-extension.1`；其它值安装即拒 |
-| `description` | string | 否 | 简介，默认空 |
+| `description` | string | 否 | 技术说明（长文），默认空 |
+| `summary` | string | 否 | 面向用户的简短简介（仪表盘卡片副标题 / 列表描述），与 `description` 分离 |
+| `summaryI18n` | object | 否 | `summary` 的本地化映射，语言码同 `nameI18n` |
 | `extensionKind` | enum | 否 | `script`（默认）/ `service` / `uiOnly`，见下 |
 | `engines` | object | 否 | `afm`（宿主 API 版本）+ `python`（Python 版本范围） |
 | `permissions` | string[] | 否 | 显式权限声明，安装时展示，见「权限」 |
@@ -42,6 +45,8 @@
 | `main` | string | script/service 必填 | 代码入口（相对包根，如 `src/server.py`） |
 | `contributions` | object | 是 | 见下表 |
 | `gatewayCompat` | object | 否 | `minVersion` / `maxVersion`：被连接方（网关）的版本兼容区间。这是 versionCompat 的**唯一实现**——每次网关 MCP 调用前由 `tool_runtime`（`semver_compat::check_gateway_compat`）用实例上报版本比对；版本未知或非 `x.y.z` 三元组时**降级跳过**（不阻断）。 |
+
+> **名称 / 简介同源（ADR-0042）**：`name` / `nameI18n` / `summary` / `summaryI18n` 是扩展名称与简介的唯一声明源。四个官方扩展的这三项由 `scripts/gen-extension-catalog.mjs` 生成 `src/components/extensions/officialPacks.ts`，仪表盘卡片、扩展页分区菜单、Webview 标题、扩展包列表都按 `packId` 从这里解析当前语言的名称；改名 / 改简介只改 `pack.json` 并重跑该脚本（`check-extension-catalog.mjs` 保证不漂移）。分区 `labelKey` / Webview `titleKey` 保留为第三方扩展的通用机制，对官方扩展不再是显示来源。
 
 ### `extensionKind` 与进程模型
 

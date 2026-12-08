@@ -1,6 +1,23 @@
 {
   "id": "awam.file-gateway",
-  "name": "awam 资源网关",
+  "name": "资源网关",
+  "nameI18n": {
+    "zh-CN": "资源网关",
+    "zh-TW": "資源閘道",
+    "en": "Resource Gateway",
+    "de": "Ressource-Gateway",
+    "fr": "Passerelle de ressources",
+    "ja": "リソースゲートウェイ"
+  },
+  "summary": "统一资源网关（MCP + 本地 HTTP）",
+  "summaryI18n": {
+    "zh-CN": "统一资源网关（MCP + 本地 HTTP）",
+    "zh-TW": "統一資源閘道（MCP + 本機 HTTP）",
+    "en": "Unified resource gateway (MCP + local HTTP)",
+    "de": "Einheitliches Ressource-Gateway (MCP + lokales HTTP)",
+    "fr": "Passerelle de ressources unifiée (MCP + HTTP local)",
+    "ja": "統合リソースゲートウェイ（MCP + ローカル HTTP）"
+  },
   "version": "0.2.2",
   "apiVersion": "afm-extension.1",
   "description": "统一 awam:// 资源网关（MCP + localhost HTTP，默认 18787）后端。源码随 pack 分发（src/ + requirements.txt），由共享 Python 运行时执行（PYTHONPATH=src）。现有 config-mode（providers/gateway）作为连用户自跑实例的附着兜底，二者共用 127.0.0.1:18787。见 ADR 0037 / 0022 / 0013。",

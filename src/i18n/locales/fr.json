@@ -775,24 +775,6 @@
       "toolRuntimeHint": "Cette section est fournie par un pack de fonctionnalités. Ouvrez-la ci-dessous ou installez le pack depuis Packs.",
       "toolRuntimeOpen": "Ouvrir l'exécuteur d'outils"
     },
-    "cap": {
-      "fileGateway": {
-        "name": "Passerelle de ressources",
-        "desc": "Passerelle de ressources unifiée (MCP + HTTP local)"
-      },
-      "knowledge": {
-        "name": "Connaissances",
-        "desc": "Service knowledge — recherche de contenu et indexation de base de connaissances"
-      },
-      "toolRuntime": {
-        "name": "Exécuteur d'outils",
-        "desc": "Tool Runtime — invocation d'outils externes et pont de capacités"
-      },
-      "ditto": {
-        "name": "Ditto",
-        "desc": "Chemins de Skills du dépôt central vers le presse-papiers Ditto"
-      }
-    },
     "capMode": {
       "managed": "Géré",
       "config": "Configuré",

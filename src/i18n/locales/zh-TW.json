@@ -1602,24 +1602,6 @@
       "toolRuntimeHint": "此分區由一個功能包提供。可在下方開啟，或前往「擴充套件包」安裝。",
       "toolRuntimeOpen": "開啟工具執行時"
     },
-    "cap": {
-      "fileGateway": {
-        "name": "資源閘道",
-        "desc": "統一資源閘道（MCP + 本機 HTTP）"
-      },
-      "knowledge": {
-        "name": "知識庫",
-        "desc": "knowledge 服務 — 內容搜尋與知識庫索引"
-      },
-      "toolRuntime": {
-        "name": "工具執行時",
-        "desc": "Tool Runtime — 外部工具呼叫與能力橋接"
-      },
-      "ditto": {
-        "name": "Ditto",
-        "desc": "把中央倉庫的 Skill 路徑寫入 Ditto 剪貼簿"
-      }
-    },
     "capMode": {
       "managed": "託管",
       "config": "配置",

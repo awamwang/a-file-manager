@@ -775,24 +775,6 @@
       "toolRuntimeHint": "Dieser Bereich wird von einem Feature-Pack bereitgestellt. Unten öffnen oder das Pack unter Packs installieren.",
       "toolRuntimeOpen": "Tool-Laufzeit öffnen"
     },
-    "cap": {
-      "fileGateway": {
-        "name": "Ressource-Gateway",
-        "desc": "Einheitliches Ressource-Gateway (MCP + lokales HTTP)"
-      },
-      "knowledge": {
-        "name": "Wissen",
-        "desc": "knowledge-Dienst — Inhaltssuche und Wissensbasis-Indexierung"
-      },
-      "toolRuntime": {
-        "name": "Tool-Laufzeit",
-        "desc": "Tool Runtime — Externer Toolaufruf und Capability-Bridge"
-      },
-      "ditto": {
-        "name": "Ditto",
-        "desc": "Skill-Pfade aus dem zentralen Repository in die Ditto-Zwischenablage"
-      }
-    },
     "capMode": {
       "managed": "Verwaltet",
       "config": "Konfiguriert",

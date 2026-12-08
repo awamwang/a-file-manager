@@ -27,6 +27,7 @@ import {
 } from "../../state/featurePack/contributions.ts";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { capabilityIconForPack } from "./capabilityIcons.ts";
+import { officialName } from "./officialPacks.ts";
 import { packSupportedHere } from "../../config/packPlatforms.ts";
 import ExtensionActionsPanel from "./ExtensionActionsPanel.vue";
 
@@ -37,7 +38,7 @@ const props = defineProps<{
   autoInstall?: boolean;
 }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const router = useRouter();
 
 type InstalledPack = {
@@ -167,7 +168,7 @@ const rows = computed<PackRow[]>(() => {
               : "installed";
     byId.set(pack.id, {
       id: pack.id,
-      name: pack.name,
+      name: officialName(pack.id, locale.value) ?? pack.name,
       version: pack.version,
       installed: true,
       status,
@@ -184,7 +185,7 @@ const rows = computed<PackRow[]>(() => {
     if (byId.has(feed.packId)) continue; // 本机已有 → 上面的行已合并 feed 信息
     byId.set(feed.packId, {
       id: feed.packId,
-      name: feed.name,
+      name: officialName(feed.packId, locale.value) ?? feed.name,
       version: feed.version,
       installed: feed.installed,
       status: feed.installed ? (feed.enabled ? "enabled" : "installed") : "available",
