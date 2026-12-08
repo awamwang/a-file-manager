@@ -460,7 +460,7 @@ mod tests {
         let raw = vec![9u8; (w * h * 4) as usize];
         // Same code path resolve_icon uses after system_thumbnail().
         let (fw, fh, fp) = crate::shell_icons::fit_rgba_within(w, h, raw, 96).unwrap();
-        let data_url = crate::shell_icons::encode_rgba_png_data_url(fw, fh, &fp).unwrap();
+        let data_url = crate::shell_icons::encode_rgba_png_data_url(fw, fh, &fp, 96).unwrap();
 
         // The encoded tile is small, not the ~900 KB pre-fix behemoth.
         assert!(data_url.len() < 30_000, "downscaled tile too big: {}", data_url.len());

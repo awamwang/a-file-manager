@@ -103,12 +103,37 @@ pub struct ShellIconResult {
     pub thumb_miss: Option<&'static str>,
 }
 
-fn encode_rgba_png_data_url(width: u32, height: u32, pixels: &[u8]) -> Result<String, String> {
+/// Encode an RGBA bitmap into a `data:` URL, **clamped to `max_edge` first**.
+///
+/// The clamp lives here instead of in each caller on purpose: the Shell `GetImage`
+/// fallback passes `SIIGBF_BIGGERSIZEOK`, and video / large-media handlers answer
+/// with a native-resolution frame (measured: 720×1280 and 1280×720 tiles, 2.1–2.6 MB
+/// each once PNG-encoded; the `file_icon` fallback returns 240×320 the same way).
+/// Encoding those verbatim starves the frontend byte budget, which then evicts the
+/// *visible* pinned tiles — the "thumbnails reload while scrolling" thrash. Any new
+/// call site is therefore size-safe by default. `max_edge = 0` or `u32::MAX` opts out.
+fn encode_rgba_png_data_url(
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    max_edge: u32,
+) -> Result<String, String> {
+    // Only clone into the resizer when a shrink is actually needed: a 1080p frame
+    // is ~8 MB of RGBA, and the common path (already within the box) must stay free.
+    let fitted = if max_edge > 0 && (width > max_edge || height > max_edge) {
+        Some(fit_rgba_within(width, height, pixels.to_vec(), max_edge)?)
+    } else {
+        None
+    };
+    let (w, h, pixels): (u32, u32, &[u8]) = match &fitted {
+        Some((fw, fh, fp)) => (*fw, *fh, fp.as_slice()),
+        None => (width, height, pixels),
+    };
     let mut png_bytes = Vec::new();
     {
         let encoder = PngEncoder::new(&mut png_bytes);
         encoder
-            .write_image(pixels, width, height, ColorType::Rgba8.into())
+            .write_image(pixels, w, h, ColorType::Rgba8.into())
             .map_err(|err| format!("PNG encode failed: {err}"))?;
     }
     Ok(format!(
@@ -200,7 +225,9 @@ fn icon_source_path(path: &Path) -> PathBuf {
 
 fn shell_icon_data_url(path: &Path, size: u16) -> Result<String, String> {
     let icon = crate::platform::file_icon(path, size)?;
-    encode_rgba_png_data_url(icon.width, icon.height, &icon.pixels)
+    // Same clamp as the thumbnail path: the `file_icon` fallback answered 240×320
+    // for a 96 px request, so this route needed it just as badly.
+    encode_rgba_png_data_url(icon.width, icon.height, &icon.pixels, u32::from(size))
 }
 
 /// Windows Shell cache / handlers live in `platform/windows.rs`; macOS and
@@ -215,8 +242,9 @@ fn shell_icon_data_url(path: &Path, size: u16) -> Result<String, String> {
 /// Downscale to fit `size` before encoding so each tile is ~15 KB again.
 fn system_thumbnail_data_url(path: &Path, size: u16) -> Result<String, String> {
     let icon = crate::platform::system_thumbnail(path, size)?;
-    let (w, h, pixels) = fit_rgba_within(icon.width, icon.height, icon.pixels, u32::from(size))?;
-    encode_rgba_png_data_url(w, h, &pixels)
+    // `encode_rgba_png_data_url` applies the fit now; passing the requested edge
+    // keeps the behaviour identical to the previous explicit `fit_rgba_within` hop.
+    encode_rgba_png_data_url(icon.width, icon.height, &icon.pixels, u32::from(size))
 }
 
 /// Downscale an RGBA buffer to fit within a `edge`×`edge` box, preserving aspect
@@ -617,8 +645,33 @@ mod tests {
         assert_eq!((ow, oh), (96, 54));
         assert_eq!(op.len(), (ow * oh * 4) as usize);
         // Encoded PNG must be dramatically smaller than a raw 1080p frame.
-        let url = encode_rgba_png_data_url(ow, oh, &op).unwrap();
+        let url = encode_rgba_png_data_url(ow, oh, &op, 96).unwrap();
         assert!(url.len() < 30_000, "downscaled PNG too large: {} bytes", url.len());
+    }
+
+    #[test]
+    fn encode_clamps_input_the_caller_forgot_to_fit() {
+        // The clamp now lives inside the encoder, so a route that never calls
+        // fit_rgba_within (the `file_icon` fallback — measured 240×320 for a 96 px
+        // request) still cannot publish a multi-megabyte tile. Incompressible pixels
+        // are required: a flat-colour PNG stays tiny either way and the assertion
+        // would be vacuous.
+        let w = 640u32;
+        let h = 480u32;
+        let pixels: Vec<u8> = (0..(w * h * 4))
+            .map(|i| (i as u32).wrapping_mul(2_654_435_761).rotate_right(13) as u8)
+            .collect();
+        let url = encode_rgba_png_data_url(w, h, &pixels, 96).unwrap();
+        assert!(url.len() < 120_000, "encoder leaked an unclamped tile: {} bytes", url.len());
+        // Same pixels, clamp disabled → far larger. Proves the clamp, not the image
+        // content, is what shrinks the tile above.
+        let unclamped = encode_rgba_png_data_url(w, h, &pixels, u32::MAX).unwrap();
+        assert!(
+            unclamped.len() > url.len() * 3,
+            "clamp had no measurable effect: {} vs {}",
+            unclamped.len(),
+            url.len()
+        );
     }
 
     #[test]
