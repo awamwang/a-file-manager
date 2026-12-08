@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { toastSuccess } from "../state/toast";
+import { openConfirmDialog } from "../state/confirmDialog";
 import {
   aiProvidersList,
   aiProvidersRemove,
@@ -127,6 +128,14 @@ async function addCompatible() {
 
 async function removeSelected() {
   if (!selected.value || selected.value.kind !== "compatible") return;
+  const result = await openConfirmDialog({
+    title: t("ai.providers.removeConfirmTitle"),
+    message: t("ai.providers.removeConfirmMessage", { name: selected.value.displayName }),
+    confirmLabel: t("ai.providers.remove"),
+    cancelLabel: t("common.cancel"),
+    danger: true,
+  });
+  if (!result.confirmed) return;
   error.value = null;
   try {
     document.value = await aiProvidersRemove(selected.value.id);
@@ -157,6 +166,9 @@ onMounted(() => {
     <p class="summary">{{ summary }}</p>
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
     <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+    <p v-else-if="!providers.length" class="fluent-hint">
+      {{ t("ai.providers.emptyHint") }}
+    </p>
 
     <div class="toolbar">
       <button type="button" class="fluent-control" @click="startCompatibleDraft">

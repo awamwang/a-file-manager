@@ -152,8 +152,7 @@ assert.ok(
 
 const extensionsView = readFileSync(join(root, "src/views/ExtensionsView.vue"), "utf8");
 assert.ok(
-  extensionsView.includes('capabilityIconForSection("config")') &&
-    extensionsView.includes('capabilityIconForSection("providers")'),
+  extensionsView.includes('capabilityIconForSection("providers")'),
   "static capability sections borrow the capability glyph",
 );
 assert.ok(

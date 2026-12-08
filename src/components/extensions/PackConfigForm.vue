@@ -353,7 +353,7 @@ watch(
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--fluent-space-2xs, 0.25rem);
+  gap: var(--fluent-space-xs);
   min-width: 0;
 }
 

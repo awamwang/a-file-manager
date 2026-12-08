@@ -63,8 +63,13 @@ onMounted(() => {
       </div>
     </header>
 
-    <p v-if="loading" class="fluent-banner">{{ t("common.loading") }}</p>
-    <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+    <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
+    <p v-else-if="error" class="fluent-banner fluent-banner--error">
+      {{ error }}
+      <button type="button" class="fluent-control ai-error-retry" @click="refresh">
+        {{ t("common.retry") }}
+      </button>
+    </p>
     <p v-else-if="status" class="fluent-banner">
       {{ t("ai.shellStatus", { version: status.shellVersion, layer: status.layer }) }}
     </p>
@@ -115,6 +120,11 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.ai-error-retry {
+  margin-left: var(--fluent-space-sm);
+  font-size: var(--fluent-font-size-caption);
+  padding: 2px var(--fluent-space-sm);
+}
 .ai-layout {
   display: grid;
   grid-template-columns: minmax(18rem, max-content) minmax(0, 1fr);

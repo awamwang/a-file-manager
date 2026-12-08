@@ -101,8 +101,8 @@ const PROJECT_ERROR_KEYS: Record<string, string> = {
   PROJECT_DEFAULT_WORK_GROUP_FORBIDDEN: "projects.errorDefaultWorkGroup",
   PROJECT_UNKNOWN_WORK_GROUP: "projects.errorUnknownWorkGroup",
   PROJECT_UNBOUND: "projects.errorUnbound",
-  PROJECT_WORKSPACE_NOT_FOUND: "projects.errorUnknownWorkGroup",
-  PROJECT_SLUG_CONFLICT: "projects.errorUnknownWorkGroup",
+  PROJECT_WORKSPACE_NOT_FOUND: "projects.errorWorkspaceNotFound",
+  PROJECT_SLUG_CONFLICT: "projects.errorSlugConflict",
   PROJECT_SILENT_SWITCH_SAVE_PROMPT: "workGroups.errorSavePrompt",
 };
 
@@ -249,6 +249,17 @@ function syncBindDraft() {
 }
 
 async function selectProject(id: string) {
+  // 未保存的 Context 草稿不能被切走时静默吞掉 —— 先让用户决定。
+  if (selected.value && id !== selected.value.id && contextDraft.value !== selected.value.context) {
+    const { confirmed } = await openConfirmDialog({
+      title: t("projects.discardContextTitle"),
+      message: t("projects.discardContextMessage"),
+      confirmLabel: t("projects.discardContextConfirm"),
+      cancelLabel: t("common.cancel"),
+      danger: true,
+    });
+    if (!confirmed) return;
+  }
   error.value = null;
   selectedId.value = id;
   syncBindDraft();
@@ -332,11 +343,16 @@ async function onProjectActivate(id: string) {
   await selectProject(id);
 }
 
+const creatingProject = ref(false);
+
 async function createProject() {
+  // 并发建项目会真建出两个目录（slug 后缀递增），必须挡住双击/连按回车。
+  if (creatingProject.value) return;
   error.value = null;
+  creatingProject.value = true;
   try {
     const created = await invoke<{ project: { slug: string } }>("projects_workspace_create", {
-      displayName: newName.value.trim() || "Project",
+      displayName: newName.value.trim() || t("projects.defaultName"),
       description: null,
       slug: null,
       workGroupId: null,
@@ -348,6 +364,8 @@ async function createProject() {
     await selectProject(slug);
   } catch (err) {
     error.value = mapProjectError(err);
+  } finally {
+    creatingProject.value = false;
   }
 }
 
@@ -714,10 +732,14 @@ async function syncMembersFromWorkGroup() {
   }
 }
 
+const copyingProject = ref(false);
+
 async function copyProject(project: UserProject) {
+  if (copyingProject.value) return;
   listMoreOpenId.value = null;
   projectMoreOpen.value = false;
   error.value = null;
+  copyingProject.value = true;
   try {
     const result = await invoke<{
       workspace: { project: { slug: string; displayName: string } };
@@ -736,6 +758,8 @@ async function copyProject(project: UserProject) {
     await selectProject(slug);
   } catch (err) {
     error.value = mapProjectError(err);
+  } finally {
+    copyingProject.value = false;
   }
 }
 
@@ -768,9 +792,12 @@ async function deleteSelected() {
   await deleteProject(selected.value);
 }
 
+const addingLink = ref(false);
+
 async function addLink() {
-  if (!selected.value || !linkPath.value.trim()) return;
+  if (!selected.value || !linkPath.value.trim() || addingLink.value) return;
   error.value = null;
+  addingLink.value = true;
   try {
     await invoke("projects_workspace_member_add", {
       slug: selected.value.id,
@@ -781,6 +808,8 @@ async function addLink() {
     await patchSelectedDetails(selected.value.id);
   } catch (err) {
     error.value = mapProjectError(err);
+  } finally {
+    addingLink.value = false;
   }
 }
 
@@ -829,9 +858,12 @@ function openPathMenu(event: MouseEvent, path: string) {
   };
 }
 
+const savingContext = ref(false);
+
 async function saveContext() {
-  if (!selected.value) return;
+  if (!selected.value || savingContext.value) return;
   error.value = null;
+  savingContext.value = true;
   try {
     await invoke("projects_workspace_context_set", {
       slug: selected.value.id,
@@ -841,6 +873,8 @@ async function saveContext() {
     toastSuccess(t("projects.noticeContextSaved"));
   } catch (err) {
     error.value = mapProjectError(err);
+  } finally {
+    savingContext.value = false;
   }
 }
 
@@ -1002,8 +1036,13 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <p v-if="loading" class="fluent-banner">{{ t("common.loading") }}</p>
-    <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+    <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
+    <p v-else-if="error" class="fluent-banner fluent-banner--error" role="alert">
+      {{ error }}
+      <button type="button" class="fluent-control projects-error-retry" @click="refresh()">
+        {{ t("common.retry") }}
+      </button>
+    </p>
 
     <div v-if="document" class="layout">
       <div
@@ -1018,7 +1057,7 @@ onUnmounted(() => {
             :key="project.id"
             class="fluent-surface group"
             :class="{
-              'group--active': project.id === selectedId,
+              'group--active fluent-accent-edge': project.id === selectedId,
               'group--dragging': listDragFromId === project.id && listDragMoved,
               'group--drop-target': listDragOverId === project.id,
               'group--drop-before':
@@ -1090,7 +1129,11 @@ onUnmounted(() => {
             class="fluent-control"
             :placeholder="t('projects.newNamePlaceholder')"
           />
-          <button class="fluent-control fluent-control--accent" type="submit">
+          <button
+            class="fluent-control fluent-control--accent"
+            type="submit"
+            :disabled="creatingProject"
+          >
             {{ t("common.create") }}
           </button>
         </form>
@@ -1328,7 +1371,11 @@ onUnmounted(() => {
                 class="fluent-control"
                 :placeholder="t('projects.addLinkPlaceholder')"
               />
-              <button class="fluent-control fluent-control--accent" type="submit">
+              <button
+                class="fluent-control fluent-control--accent"
+                type="submit"
+                :disabled="addingLink"
+              >
                 {{ t("projects.addLink") }}
               </button>
             </form>
@@ -1349,7 +1396,12 @@ onUnmounted(() => {
                 rows="4"
                 :placeholder="t('projects.contextPlaceholder')"
               />
-              <button class="fluent-control" type="button" @click="saveContext">
+              <button
+                class="fluent-control"
+                type="button"
+                :disabled="savingContext"
+                @click="saveContext"
+              >
                 {{ t("projects.saveContext") }}
               </button>
             </div>
@@ -1532,18 +1584,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.linkish {
-  border: 0;
-  background: transparent;
-  color: var(--fluent-color-fill-accent);
-  cursor: pointer;
-  font: inherit;
-}
-
-.linkish.danger {
-  color: var(--fluent-color-status-danger);
-}
-
 .fluent-page {
   height: 100%;
   min-height: 0;
@@ -1643,7 +1683,7 @@ onUnmounted(() => {
 .group--active {
   border-color: var(--fluent-color-stroke-accent-soft);
   background: var(--fluent-color-fill-selected);
-  box-shadow: inset 3px 0 0 var(--fluent-color-stroke-accent-soft);
+  /* 左侧强调边由全局 .fluent-accent-edge 原语提供（inset 3px accent-soft）。 */
 }
 
 .group--dragging {
@@ -1925,12 +1965,11 @@ onUnmounted(() => {
   color: var(--fluent-color-status-danger);
 }
 
-.section-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--fluent-space-md);
-  flex-wrap: wrap;
+.projects-error-retry {
+  margin-inline-start: var(--fluent-space-sm);
+  min-height: 1.75rem;
+  padding-block: 0;
+  padding-inline: var(--fluent-space-sm);
 }
 
 .detail h2,

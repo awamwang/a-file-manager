@@ -372,7 +372,9 @@
       "showAll": "すべて表示（他 {count} 件）",
       "collapseList": "よく使うエージェントのみ表示",
       "defaultInProjectsOff": "プロジェクトの既定値：オフ",
-      "defaultInProjectsOn": "プロジェクトの既定値：オン"
+      "defaultInProjectsOn": "プロジェクトの既定値：オン",
+      "removeConfirmTitle": "エージェントターゲットを削除",
+      "removeConfirmMessage": "カスタムエージェントターゲット「{name}」を削除しますか？設定は削除されます。"
     },
     "skills": {
       "skillsManagerReco": "ヒント：Skills Manager を使えば、Skill を一度インストールするだけで、すべてのエージェントに配布できます。",
@@ -429,12 +431,10 @@
       "removeFromProject": "選択したプロジェクトから削除",
       "selectHint": "左側でスキルを選択してください",
       "showTools": "インポート",
-      "toolsTitle": "カタログにインポート",
+      "toolsTitle": "ライブラリにインポート",
       "fromAgent": "Agent からスキャン",
       "fromFile": "mcp.json ファイルから",
       "importFile": "ファイルをインポート",
-      "toolsTitle": "ライブラリにインポート",
-      "fromAgent": "Agent からスキャン",
       "fromFolder": "ローカルフォルダから",
       "tabSettings": "ライブラリ設定",
       "targetProject": "対象プロジェクト"
@@ -516,7 +516,10 @@
       "errorNameEmpty": "Display name cannot be empty",
       "errorUnknown": "Unknown provider",
       "errorBuiltinRemove": "Preset providers cannot be removed",
-      "errorIdConflict": "That id conflicts with a preset provider"
+      "errorIdConflict": "That id conflicts with a preset provider",
+      "removeConfirmTitle": "プロバイダーを削除",
+      "removeConfirmMessage": "プロバイダー「{name}」を削除しますか？設定は削除されます。",
+      "emptyHint": "プロバイダーがまだ設定されていません。Compatible プロバイダーを追加するとカスタムサービスに接続できます。"
     },
     "harvest": {
       "agentsLabel": "取得元 Agent",
@@ -582,7 +585,8 @@
     "refresh": "更新",
     "remove": "削除",
     "yes": "はい",
-    "more": "その他"
+    "more": "その他",
+    "retry": "再試行"
   },
   "dialog": {
     "confirmTitle": "確認",
@@ -692,7 +696,9 @@
     "installSourceLocal": "ローカルのフォルダ / zip から…",
     "installSourceMismatch": "選択したファイルは {expected} ではなく別の拡張（{actual}）です。それぞれの pack としてインストールしました。",
     "dashboardMeta": "各機能バックエンドの健全性。インストールと管理は「パック」で行います。",
-    "dashboard": { "viewPack": "パックで見る" },
+    "dashboard": {
+      "viewPack": "パックで見る"
+    },
     "storeTitle": "フィードからインストール可能",
     "storeMeta": "AFM 独自の feed で配信される Pack（現在はローカル、後にオンライン）。インストールするとすぐに有効化され、バックグラウンドサービスを持つ拡張は続けて起動します。",
     "storeEmpty": "現在のフィードにインストール可能な Pack はありません。",
@@ -752,10 +758,22 @@
       "toolRuntimeOpen": "ツールランタイムを開く"
     },
     "cap": {
-      "fileGateway": { "name": "リソースゲートウェイ", "desc": "統合リソースゲートウェイ（MCP + ローカル HTTP）" },
-      "knowledge": { "name": "ナレッジ", "desc": "knowledge サービス — コンテンツ検索とナレッジベースインデックス" },
-      "toolRuntime": { "name": "ツールランタイム", "desc": "Tool Runtime — 外部ツール呼び出しとケイパビリティブリッジ" },
-      "ditto": { "name": "Ditto", "desc": "セントラルリポジトリの Skill パスを Ditto クリップボードへ" }
+      "fileGateway": {
+        "name": "リソースゲートウェイ",
+        "desc": "統合リソースゲートウェイ（MCP + ローカル HTTP）"
+      },
+      "knowledge": {
+        "name": "ナレッジ",
+        "desc": "knowledge サービス — コンテンツ検索とナレッジベースインデックス"
+      },
+      "toolRuntime": {
+        "name": "ツールランタイム",
+        "desc": "Tool Runtime — 外部ツール呼び出しとケイパビリティブリッジ"
+      },
+      "ditto": {
+        "name": "Ditto",
+        "desc": "セントラルリポジトリの Skill パスを Ditto クリップボードへ"
+      }
     },
     "capMode": {
       "managed": "マネージド",
@@ -765,7 +783,8 @@
     },
     "capHealth": {
       "online": "オンライン",
-      "unknown": "不明"
+      "unknown": "不明",
+      "offline": "オフライン"
     },
     "capAction": {
       "install": "インストール",
@@ -773,9 +792,22 @@
     }
   },
   "managedDep": {
-    "status": { "config": "接続モード", "managed": "AFM 管理" },
-    "action": { "start": "AFM で起動", "stop": "停止", "starting": "起動中…", "stopping": "停止中…", "failed": "操作に失敗しました：{error}" },
-    "failure": { "configOnly": "リモートインスタンスに到達できず、管理対象のローカル成果物も未インストールです。アドレスを確認するか Pack をインストールしてください。", "managedOnly": "AFM はローカル成果物を起動しましたが、ヘルスチェックに失敗しました。少し待ってから更新するか、プロセスログを確認してください。", "both": "リモートインスタンスに到達できず、管理対象の成果物も利用できません。AFM は代わりに起動できません。" }
+    "status": {
+      "config": "接続モード",
+      "managed": "AFM 管理"
+    },
+    "action": {
+      "start": "AFM で起動",
+      "stop": "停止",
+      "starting": "起動中…",
+      "stopping": "停止中…",
+      "failed": "操作に失敗しました：{error}"
+    },
+    "failure": {
+      "configOnly": "リモートインスタンスに到達できず、管理対象のローカル成果物も未インストールです。アドレスを確認するか Pack をインストールしてください。",
+      "managedOnly": "AFM はローカル成果物を起動しましたが、ヘルスチェックに失敗しました。少し待ってから更新するか、プロセスログを確認してください。",
+      "both": "リモートインスタンスに到達できず、管理対象の成果物も利用できません。AFM は代わりに起動できません。"
+    }
   },
   "health": {
     "failed": "ヘルス失敗: {error}",
@@ -1041,7 +1073,13 @@
     "syncMembersEmpty": "紐付け WG に同期するメンバーがありません",
     "syncMembersNone": "プロジェクトメンバーは最新です",
     "toggleSidePanel": "CONTEXT と進捗パネルの表示 / 非表示",
-    "sidePanelTitle": "CONTEXT と進捗"
+    "sidePanelTitle": "CONTEXT と進捗",
+    "defaultName": "プロジェクト",
+    "errorWorkspaceNotFound": "プロジェクトワークスペースが見つかりません——移動または削除された可能性があります。",
+    "errorSlugConflict": "同名のプロジェクトが既に存在します。別の名前を指定してください。",
+    "discardContextTitle": "未保存のコンテキスト",
+    "discardContextMessage": "コンテキストの下書きに未保存の変更があります。プロジェクトを切り替えると破棄されます。",
+    "discardContextConfirm": "変更を破棄"
   },
   "providers": {
     "emptyBackends": "利用可能なプロバイダーはまだありません。ローカル閲覧はエクスプローラーへ。",
@@ -1354,7 +1392,7 @@
           "title": "サムネイルのディスクキャッシュ",
           "description": "生成したサムネイルをディスクに永続化し、再起動後や再訪問時に即表示します。オフにすると永続化したキャッシュも消去されます。"
         },
-"shortcutGuideEnabled": {
+        "shortcutGuideEnabled": {
           "title": "ショートカットガイド",
           "description": "Ctrl を押し続けるとタブに番号を表示し、Alt でワークグループメニューを番号付きで開きます"
         },
@@ -1469,11 +1507,12 @@
       "knowledgeSaving": "保存中…",
       "knowledgeSaved": "ナレッジサービス設定を保存しました",
       "voiceTitle": "音声入力（音声→テキスト）",
-      "voiceMeta": "検索パレットのマイクの背後にある OpenAI 互換の一括文字起こしサービス。リクエストはアプリから直接送信されます。"
+      "voiceMeta": "検索パレットのマイクの背後にある OpenAI 互換の一括文字起こしサービス。リクエストはアプリから直接送信されます。",
+      "toggleApiKeyVisibility": "API キーの表示／非表示"
     },
     "title": "設定",
     "sectionFavorites": "お気に入り",
-"favoritesMeta": "エクスプローラー「AFM のお気に入りに追加」動詞",
+    "favoritesMeta": "エクスプローラー「AFM のお気に入りに追加」動詞",
     "thumbCacheMeta": "サムネイルのディスクキャッシュ",
     "thumbCacheTitle": "永続化されたサムネイル",
     "thumbCacheStats": "{files} 件キャッシュ済み · 上限 {cap} 中 {size}",
@@ -1488,7 +1527,10 @@
       "resetCategory": "リセット",
       "resetAll": "すべて既定に戻す",
       "saveFailed": "ファイルの種類マッピングの保存に失敗しました",
-      "saving": "保存中…"
+      "saving": "保存中…",
+      "resetAllConfirmTitle": "すべて既定に戻しますか？",
+      "resetAllConfirmMessage": "全カテゴリのカスタマイズが消去され、すべて内蔵の既定値に戻ります。",
+      "builtinDefault": "内蔵の既定：{list}"
     },
     "openTools": {
       "meta": "「プログラムから開く」ツール：ドラッグでメニュー順を変更、「有効」にチェック、「設定」で各項目を編集します。パスはまず自動検出、失敗時のみ指定します。",
@@ -1517,7 +1559,11 @@
       "searchPlaceholder": "ツールを検索…",
       "showUnavailable": "未検出の {count} 個を表示",
       "hideUnavailable": "未検出項目を折りたたむ",
-      "fileExtensionsPlaceholder": "拡張子をカンマ区切りで（空欄 = すべて）…"
+      "fileExtensionsPlaceholder": "拡張子をカンマ区切りで（空欄 = すべて）…",
+      "probeFailed": "ツールの検出に失敗しました。以下は内蔵プリセットのプレースホルダーです。「再検出」で再試行できます。",
+      "noMatch": "検索に一致するツールはありません。",
+      "removeConfirmTitle": "カスタムツールを削除",
+      "removeConfirmMessage": "「{name}」を削除しますか？パス・引数・拡張子の設定も一緒に削除されます。"
     },
     "groups": {
       "appearance": "外観",
@@ -1566,7 +1612,9 @@
     "deletedSwitched": "ワークグループを削除し、デフォルトに切り替えました",
     "renameHint": "ダブルクリックで名前変更",
     "dragReorderHint": "ドラッグで並べ替え",
-    "tabsToMembersConfig": "タブ → メンバー設定"
+    "tabsToMembersConfig": "タブ → メンバー設定",
+    "errorSwitchFailed": "ワークグループの切り替えに失敗しました。",
+    "membersSavedFromTabs": "開いているタブをメンバーとして保存しました"
   },
   "voice": {
     "palette": {
@@ -1904,77 +1952,44 @@
     "restored": "{count} 項目を元に戻しました"
   },
   "dittoPage": {
-    "title": "Ditto クリップボードブリッジ"
-,
-    "meta": "セントラルリポジトリの Skill パスを Ditto に書き込み、自動削除禁止としてマークします。"
-,
+    "title": "Ditto クリップボードブリッジ",
+    "meta": "セントラルリポジトリの Skill パスを Ditto に書き込み、自動削除禁止としてマークします。",
     "openUsageHandbook": "操作マニュアル",
-    "service": "サービス状態"
-,
-    "startService": "サービスを開始"
-,
-    "busy": "処理中…"
-,
-    "actionAdd": "追加"
-,
-    "actionUpdate": "更新"
-,
-    "online": "オンライン"
-,
-    "offline": "オフライン"
-,
-    "runningHint": "Ditto が実行中です：追加/更新の前に Ditto を終了してください。"
-,
-    "notRunningHint": "Ditto は終了しています。書き込み可能です。"
-,
-    "serviceUrl": "サービス URL"
-,
-    "db": "データベース"
-,
-    "managedCountLabel": "この拡張のエントリ"
-,
-    "skillsTitle": "Skill パス（{count}）"
-,
-    "noSkills": "セントラルリポジトリに Library Skill がまだありません。"
-,
-    "backupTitle": "バックアップ（{count}）"
-,
-    "clearAll": "すべて消去"
-,
-    "clear": "消去"
-,
-    "noBackups": "バックアップはまだありません。追加/更新の前に自動で作成されます。"
-,
-    "errServiceDown": "Ditto サービスがまだ起動していません"
-,
-    "errDittoRunning": "Ditto がまだ実行中です。先に Ditto を完全に終了（トレイアイコン → 終了）してから実行してください。"
-,
-    "syncNotice": "完了：{added} 件追加、{updated} 件更新（Skill 合計 {total} 件）"
-,
-    "clearTitleOne": "バックアップを消去"
-,
-    "clearTitleAll": "すべてのバックアップを消去"
-,
-    "clearMessage": "これらのバックアップはごみ箱に移動されます（復元可能）：\n{summary}"
-,
-    "moveToRecycle": "ごみ箱に移動"
-,
-    "clearedNotice": "{count} 件のバックアップをごみ箱に移動しました"
-,
-    "cfgServiceUrlTitle": "Ditto サービス URL"
-,
-    "cfgServiceUrlDesc": "管理ポートのフォールバックとともに生成されます。読み取り専用。"
-,
-    "cfgServiceTokenTitle": "Ditto サービストークン"
-,
-    "cfgServiceTokenDesc": "ループバック呼び出しの省略可能なトークン。空の場合は検証しません。"
-,
-    "cfgDbPathTitle": "Ditto データベースパス"
-,
+    "service": "サービス状態",
+    "startService": "サービスを開始",
+    "busy": "処理中…",
+    "actionAdd": "追加",
+    "actionUpdate": "更新",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "runningHint": "Ditto が実行中です：追加/更新の前に Ditto を終了してください。",
+    "notRunningHint": "Ditto は終了しています。書き込み可能です。",
+    "serviceUrl": "サービス URL",
+    "db": "データベース",
+    "managedCountLabel": "この拡張のエントリ",
+    "skillsTitle": "Skill パス（{count}）",
+    "noSkills": "セントラルリポジトリに Library Skill がまだありません。",
+    "backupTitle": "バックアップ（{count}）",
+    "clearAll": "すべて消去",
+    "clear": "消去",
+    "noBackups": "バックアップはまだありません。追加/更新の前に自動で作成されます。",
+    "errServiceDown": "Ditto サービスがまだ起動していません",
+    "errDittoRunning": "Ditto がまだ実行中です。先に Ditto を完全に終了（トレイアイコン → 終了）してから実行してください。",
+    "syncNotice": "完了：{added} 件追加、{updated} 件更新（Skill 合計 {total} 件）",
+    "clearTitleOne": "バックアップを消去",
+    "clearTitleAll": "すべてのバックアップを消去",
+    "clearMessage": "これらのバックアップはごみ箱に移動されます（復元可能）：\n{summary}",
+    "moveToRecycle": "ごみ箱に移動",
+    "clearedNotice": "{count} 件のバックアップをごみ箱に移動しました",
+    "cfgServiceUrlTitle": "Ditto サービス URL",
+    "cfgServiceUrlDesc": "管理ポートのフォールバックとともに生成されます。読み取り専用。",
+    "cfgServiceTokenTitle": "Ditto サービストークン",
+    "cfgServiceTokenDesc": "ループバック呼び出しの省略可能なトークン。空の場合は検証しません。",
+    "cfgDbPathTitle": "Ditto データベースパス",
     "cfgDbPathDesc": "空の場合、レジストリ HKCU\\Software\\Ditto\\DBPath3 を読み取ります。",
     "errHttpStatus": "サービスが HTTP {status} を返しました"
   },
-"knowledgePage": {
+  "knowledgePage": {
     "title": "ナレッジベース",
     "meta": "ローカル Markdown ナレッジサービス — 状態・インデックスルート・Vault 状態",
     "service": "ナレッジサービス",
@@ -2121,168 +2136,167 @@
     },
     "authorTitle": "作者",
     "authorLabel": "開発者"
-  }
-,
-    "help": {
-      "navLabel": "ヘルプ",
-      "title": "ヘルプとガイダンス",
-      "meta": "機能の使い方を調べ、短いヒントを読み、手順つきのデモを再生できます。",
-      "browseTitle": "目的から探す",
-      "browseMeta": "下から機能を選ぶと、ヘルプ記事・ヒント・デモを確認できます。",
-      "quickStartTitle": "はじめての使い方",
-      "category": {
-        "browse": "参照と検索",
-        "organize": "作業の整理",
-        "connect": "接続と拡張",
-        "ai": "AI 機能"
-      },
-      "hintLabel": "はじめてのヒント",
+  },
+  "help": {
+    "navLabel": "ヘルプ",
+    "title": "ヘルプとガイダンス",
+    "meta": "機能の使い方を調べ、短いヒントを読み、手順つきのデモを再生できます。",
+    "browseTitle": "目的から探す",
+    "browseMeta": "下から機能を選ぶと、ヘルプ記事・ヒント・デモを確認できます。",
+    "quickStartTitle": "はじめての使い方",
+    "category": {
+      "browse": "参照と検索",
+      "organize": "作業の整理",
+      "connect": "接続と拡張",
+      "ai": "AI 機能"
+    },
+    "hintLabel": "はじめてのヒント",
     "hintDismiss": "わかりました",
     "hintTryTour": "操作を体験する",
-      "articleLabel": "ヘルプ記事",
-      "tourLabel": "ガイド付き操作",
-      "replay": "この操作を再生",
-      "replayHint": "再生しても記録済みの進捗は変わりません。",
-      "noTour": "この機能の操作デモはまだありません。",
-      "tourDisabled": "この機能ではガイド付き操作がオフです。ヘルプ記事は引き続き読めます。",
-      "openEntry": "この機能のヘルプを開く",
-      "reset": "すべての開始時進捗をリセット",
-      "resetTitle": "開始時進捗のリセット",
-      "resetConfirm": "すべての開始時進捗をリセットしますか？",
-      "resetHint": "表示済みのヒントとデモの記録だけを消します。ファイルや設定には影響しません。",
-      "resetCancel": "キャンセル",
-      "resetConfirmYes": "進捗をリセット",
-      "resetDone": "開始時進捗をリセットしました。",
-      "entries": {
-        "navigator": {
-          "title": "ファイルの参照",
-          "hint": "ここでフォルダーやファイルを参照します。"
-        },
-        "search": {
-          "title": "統合検索",
-          "hint": "検索はファイルやフォルダーなどをまとめて探します。"
-        },
-        "workGroups": {
-          "title": "ワークグループ"
-        },
-        "projects": {
-          "title": "プロジェクト"
-        },
-        "providers": {
-          "title": "Providers（接続先）",
-          "hint": "Providers を使うと、クラウドなどの外部の場所を通常のフォルダーのように参照できます。"
-        },
-        "ai": {
-          "title": "AI 機能"
-        }
-      }
-    },
-    "tour": {
-      "step": "{total} ステップ中 {current}",
-      "skip": "スキップ",
-      "previous": "戻る",
-      "next": "次へ",
-      "finish": "完了",
-      "clickTarget": "ハイライト部分をクリック",
-      "quickStart": {
-        "browse": {
-          "title": "ファイルから始めましょう",
-          "body": "この一覧は現在のフォルダーの中身です。フォルダーをダブルクリックすると入ります。"
-        },
-        "search": {
-          "title": "すばやく探す",
-          "body": "このボタンで統合検索を開きます。数文字入力するだけで探せます。"
-        }
-      },
+    "articleLabel": "ヘルプ記事",
+    "tourLabel": "ガイド付き操作",
+    "replay": "この操作を再生",
+    "replayHint": "再生しても記録済みの進捗は変わりません。",
+    "noTour": "この機能の操作デモはまだありません。",
+    "tourDisabled": "この機能ではガイド付き操作がオフです。ヘルプ記事は引き続き読めます。",
+    "openEntry": "この機能のヘルプを開く",
+    "reset": "すべての開始時進捗をリセット",
+    "resetTitle": "開始時進捗のリセット",
+    "resetConfirm": "すべての開始時進捗をリセットしますか？",
+    "resetHint": "表示済みのヒントとデモの記録だけを消します。ファイルや設定には影響しません。",
+    "resetCancel": "キャンセル",
+    "resetConfirmYes": "進捗をリセット",
+    "resetDone": "開始時進捗をリセットしました。",
+    "entries": {
       "navigator": {
-        "list": {
-          "title": "ファイル一覧",
-          "body": "ここでファイルを選ぶと詳細が表示され、ダブルクリックで開きます。列見出しで並べ替えできます。"
-        },
-        "path": {
-          "title": "現在の場所",
-          "body": "この行に現在のフォルダーが表示されます。上のパスバーをクリックすると別の場所を入力できます。"
-        },
-        "help": {
-          "title": "ヘルプはいつでも近くに",
-          "body": "この疑問符をクリックすれば、いつでも説明を開けます。試しにクリックしてください。"
-        }
+        "title": "ファイルの参照",
+        "hint": "ここでフォルダーやファイルを参照します。"
       },
       "search": {
-        "open": {
-          "title": "一か所で検索",
-          "body": "このボタンで検索パネルを開きます。ヒントに表示されるショートカットでも開けます。"
-        },
-        "input": {
-          "title": "覚えている一部を入力",
-          "body": "名前の一部だけで十分です。ここをクリックして入力を始めてください。"
-        },
-        "scopes": {
-          "title": "検索対象を選ぶ",
-          "body": "これらのタグで検索するソースを切り替えます。不要なタグをオフにすると結果が整理的になります。"
-        }
+        "title": "統合検索",
+        "hint": "検索はファイルやフォルダーなどをまとめて探します。"
       },
       "workGroups": {
-        "list": {
-          "title": "ワークグループ一覧",
-          "body": "左でグループを選ぶとそのフォルダーが読み込まれます。ドラッグで並び替えもできます。"
-        },
-        "create": {
-          "title": "ワークグループを作成",
-          "body": "ここに名前を入力してEnterを押すと新しいグループが作れます。作ったばかりは空なので、フォルダーを追加してください。"
-        },
-        "group": {
-          "title": "グループを切り替える",
-          "body": "グループをクリックすると有効になり、右側にフォルダーが表示されます。ハイライトをクリックしてください。"
-        },
-        "rename": {
-          "title": "自分のものにする",
-          "body": "プリセットの「サンプル ワークグループ 1」はそのまま使えます。ここで名前をダブルクリックして自分の名前に変更すれば、通常のワークグループとして残り続けます。"
-        }
+        "title": "ワークグループ"
       },
       "projects": {
-        "list": {
-          "title": "プロジェクト一覧",
-          "body": "左でプロジェクトを選ぶと詳細を表示します。ドラッグで並び替えられます。"
-        },
-        "create": {
-          "title": "プロジェクトを作成",
-          "body": "ここに名前を入力してEnterを押すと作成できます。その後、作業に関係するフォルダーやタスクを追加しましょう。"
-        },
-        "group": {
-          "title": "プロジェクトを開く",
-          "body": "ここでプロジェクトをクリックすると作業フォルダーとタスクが読み込まれます。ハイライトをクリックしてください。"
-        },
-        "rename": {
-          "title": "自分のものにする",
-          "body": "プリセットの「マイ プロジェクト 1」と「マイ プロジェクト 2」はそのまま使えます。名前をダブルクリックして自分の名前に変更すれば、通常のプロジェクトとして残り続けます。"
-        }
+        "title": "プロジェクト"
       },
       "providers": {
-        "gateway": {
-          "title": "サービスを接続",
-          "body": "ここにサービスの URL を入力して保存し、「更新」で接続を確認します。"
-        },
-        "backends": {
-          "title": "利用できる場所",
-          "body": "これらのカードが参照できるサービスです。クリックするとローカルフォルダーのように開けます。"
-        },
-        "refresh": {
-          "title": "接続を確認",
-          "body": "サービスが使えない見え方のときは「更新」を押してください。状態を再確認するだけでファイルは変わりません。"
-        }
+        "title": "Providers（接続先）",
+        "hint": "Providers を使うと、クラウドなどの外部の場所を通常のフォルダーのように参照できます。"
       },
       "ai": {
-        "nav": {
-          "title": "項目を選ぶ",
-          "body": "左の一覧は AI 機能ごとの設定です。"
-        },
-        "panel": {
-          "title": "設定の前に読む",
-          "body": "ここには選択した機能の用途と必要なサービスが説明されています。"
-        }
+        "title": "AI 機能"
+      }
+    }
+  },
+  "tour": {
+    "step": "{total} ステップ中 {current}",
+    "skip": "スキップ",
+    "previous": "戻る",
+    "next": "次へ",
+    "finish": "完了",
+    "clickTarget": "ハイライト部分をクリック",
+    "quickStart": {
+      "browse": {
+        "title": "ファイルから始めましょう",
+        "body": "この一覧は現在のフォルダーの中身です。フォルダーをダブルクリックすると入ります。"
+      },
+      "search": {
+        "title": "すばやく探す",
+        "body": "このボタンで統合検索を開きます。数文字入力するだけで探せます。"
       }
     },
+    "navigator": {
+      "list": {
+        "title": "ファイル一覧",
+        "body": "ここでファイルを選ぶと詳細が表示され、ダブルクリックで開きます。列見出しで並べ替えできます。"
+      },
+      "path": {
+        "title": "現在の場所",
+        "body": "この行に現在のフォルダーが表示されます。上のパスバーをクリックすると別の場所を入力できます。"
+      },
+      "help": {
+        "title": "ヘルプはいつでも近くに",
+        "body": "この疑問符をクリックすれば、いつでも説明を開けます。試しにクリックしてください。"
+      }
+    },
+    "search": {
+      "open": {
+        "title": "一か所で検索",
+        "body": "このボタンで検索パネルを開きます。ヒントに表示されるショートカットでも開けます。"
+      },
+      "input": {
+        "title": "覚えている一部を入力",
+        "body": "名前の一部だけで十分です。ここをクリックして入力を始めてください。"
+      },
+      "scopes": {
+        "title": "検索対象を選ぶ",
+        "body": "これらのタグで検索するソースを切り替えます。不要なタグをオフにすると結果が整理的になります。"
+      }
+    },
+    "workGroups": {
+      "list": {
+        "title": "ワークグループ一覧",
+        "body": "左でグループを選ぶとそのフォルダーが読み込まれます。ドラッグで並び替えもできます。"
+      },
+      "create": {
+        "title": "ワークグループを作成",
+        "body": "ここに名前を入力してEnterを押すと新しいグループが作れます。作ったばかりは空なので、フォルダーを追加してください。"
+      },
+      "group": {
+        "title": "グループを切り替える",
+        "body": "グループをクリックすると有効になり、右側にフォルダーが表示されます。ハイライトをクリックしてください。"
+      },
+      "rename": {
+        "title": "自分のものにする",
+        "body": "プリセットの「サンプル ワークグループ 1」はそのまま使えます。ここで名前をダブルクリックして自分の名前に変更すれば、通常のワークグループとして残り続けます。"
+      }
+    },
+    "projects": {
+      "list": {
+        "title": "プロジェクト一覧",
+        "body": "左でプロジェクトを選ぶと詳細を表示します。ドラッグで並び替えられます。"
+      },
+      "create": {
+        "title": "プロジェクトを作成",
+        "body": "ここに名前を入力してEnterを押すと作成できます。その後、作業に関係するフォルダーやタスクを追加しましょう。"
+      },
+      "group": {
+        "title": "プロジェクトを開く",
+        "body": "ここでプロジェクトをクリックすると作業フォルダーとタスクが読み込まれます。ハイライトをクリックしてください。"
+      },
+      "rename": {
+        "title": "自分のものにする",
+        "body": "プリセットの「マイ プロジェクト 1」と「マイ プロジェクト 2」はそのまま使えます。名前をダブルクリックして自分の名前に変更すれば、通常のプロジェクトとして残り続けます。"
+      }
+    },
+    "providers": {
+      "gateway": {
+        "title": "サービスを接続",
+        "body": "ここにサービスの URL を入力して保存し、「更新」で接続を確認します。"
+      },
+      "backends": {
+        "title": "利用できる場所",
+        "body": "これらのカードが参照できるサービスです。クリックするとローカルフォルダーのように開けます。"
+      },
+      "refresh": {
+        "title": "接続を確認",
+        "body": "サービスが使えない見え方のときは「更新」を押してください。状態を再確認するだけでファイルは変わりません。"
+      }
+    },
+    "ai": {
+      "nav": {
+        "title": "項目を選ぶ",
+        "body": "左の一覧は AI 機能ごとの設定です。"
+      },
+      "panel": {
+        "title": "設定の前に読む",
+        "body": "ここには選択した機能の用途と必要なサービスが説明されています。"
+      }
+    }
+  },
   "update": {
     "title": "アップデート",
     "current": "バージョン {version}",

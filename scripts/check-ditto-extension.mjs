@@ -17,7 +17,7 @@ assert.equal(manifest.id, "awam.ditto", "pack id");
 assert.equal(manifest.apiVersion, "afm-extension.1", "apiVersion");
 assert.equal(manifest.extensionKind, "service", "extensionKind");
 assert.equal(manifest.main, "src/awam_ditto/__main__.py", "main entry");
-assert.equal(manifest.version, "0.2.0", "version");
+assert.equal(manifest.version, "0.2.2", "version");
 assert.ok(manifest.contributions.sidecars.length === 1, "one sidecar");
 assert.equal(manifest.contributions.sidecars[0].portEnv, "AWAM_DITTO_PORT", "portEnv");
 assert.equal(manifest.contributions.config.length, 3, "three config rows");

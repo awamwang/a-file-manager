@@ -21,6 +21,7 @@ import {
   type SettingsDocument,
 } from "../../state/settingsHydrate";
 import { toastError, toastSuccess } from "../../state/toast";
+import FluentIcon from "../icons/FluentIcon.vue";
 import { AI_ADDON_ENABLED } from "../../config/flavor.ts";
 import {
   initVoiceInput,
@@ -158,6 +159,8 @@ async function onVoiceAutoStartChange(event: Event) {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     toastError(msg);
+    // 持久化失败：回滚开关，UI 必须与磁盘状态一致。
+    voiceAutoStart.value = !checked;
     return;
   }
   if (checked) {
@@ -165,6 +168,8 @@ async function onVoiceAutoStartChange(event: Event) {
     await startSelfTest();
   }
 }
+
+const voiceApiKeyVisible = ref(false);
 
 async function saveVoiceConfig() {
   voiceSaving.value = true;
@@ -357,21 +362,33 @@ const voiceSelfTestNeedsPermissionHint = computed(
         }}</span>
       </label>
 
-      <label class="search-settings-field">
+      <div class="search-settings-field">
         <span class="search-settings-field-label">{{
           t("settings.fields.power.sttApiKey.title")
         }}</span>
-        <input
-          v-model="voiceApiKeyDraft"
-          class="fluent-control"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-        />
+        <div class="search-settings-apikey-row">
+          <input
+            v-model="voiceApiKeyDraft"
+            class="fluent-control"
+            :type="voiceApiKeyVisible ? 'text' : 'password'"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            class="fluent-control search-settings-apikey-reveal"
+            :aria-pressed="voiceApiKeyVisible"
+            :aria-label="t('settings.search.toggleApiKeyVisibility')"
+            :title="t('settings.search.toggleApiKeyVisibility')"
+            @click="voiceApiKeyVisible = !voiceApiKeyVisible"
+          >
+            <FluentIcon :name="voiceApiKeyVisible ? 'eyeOff' : 'eye'" size="sm" />
+          </button>
+        </div>
         <span class="search-settings-desc">{{
           t("settings.fields.power.sttApiKey.description")
         }}</span>
-      </label>
+      </div>
 
       <div>
         <button
@@ -419,7 +436,7 @@ const voiceSelfTestNeedsPermissionHint = computed(
         </p>
         <p
           v-if="selfTestError"
-          class="search-settings-meta"
+          class="search-settings-meta search-settings-error"
           data-selftest-error
         >
           {{ t(voiceErrorMessageKey(selfTestError.code)) }}
@@ -469,6 +486,27 @@ const voiceSelfTestNeedsPermissionHint = computed(
   color: var(--fluent-color-text-secondary);
   font-size: var(--fluent-font-size-caption);
   line-height: 1.45;
+}
+
+/* 自检失败不能与普通说明文字同色 —— 错误要有错误的样子。 */
+.search-settings-error {
+  color: var(--fluent-color-status-danger);
+}
+
+.search-settings-apikey-row {
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+}
+
+.search-settings-apikey-row .fluent-control:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.search-settings-apikey-reveal {
+  flex-shrink: 0;
+  padding-inline: var(--fluent-space-sm);
 }
 
 .search-settings-toggle {

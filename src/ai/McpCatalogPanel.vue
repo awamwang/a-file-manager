@@ -187,9 +187,12 @@ async function saveEntry() {
       displayName: draftName.value,
       serverJson: draftJson.value,
     });
-    selectedId.value =
-      document.value.mcpCatalog?.find((e) => e.displayName === draftName.value.trim())?.id ??
-      selectedId.value;
+    // 优先按 id 定位（displayName 可能重复或为空）；找不到再按名称兜底。
+    const catalog = document.value.mcpCatalog ?? [];
+    const matched =
+      catalog.find((e) => e.id === draftId.value.trim()) ??
+      catalog.find((e) => e.displayName === draftName.value.trim());
+    selectedId.value = matched?.id ?? selectedId.value;
     toastSuccess(t("ai.mcp.noticeSaved"));
   } catch (err) {
     error.value = mapError(err);
@@ -391,15 +394,14 @@ onMounted(() => {
 
     <div v-if="showTools" class="fluent-surface mcp-tools">
       <h3 class="mcp-subhead">{{ t("ai.mcp.toolsTitle") }}</h3>
-      <div class="harvest-segment" role="tablist">
+      <div class="harvest-segment" role="group" :aria-label="t('ai.mcp.toolsTitle')">
         <button
           v-for="opt in sourceOptions"
           :key="opt.source"
           type="button"
           class="fluent-control harvest-segment-item"
           :class="{ 'harvest-segment-item--active': harvestSource === opt.source }"
-          :aria-selected="harvestSource === opt.source"
-          role="tab"
+          :aria-pressed="harvestSource === opt.source"
           @click="harvestSource = opt.source"
         >
           {{ t(opt.labelKey) }}

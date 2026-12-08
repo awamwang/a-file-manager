@@ -108,10 +108,13 @@ async function openPathInNavigator(path: string, workGroupId?: string | null) {
   const targetId = workGroupId === undefined ? (active.value?.id ?? null) : workGroupId;
   const switchCode = await ensureWorkGroupActive(targetId);
   if (switchCode) {
+    // 错误码必须落到用户语言，不能把裸后端码怼到界面上。
     const msg =
       switchCode === "REQUIRE_SAVE_PROMPT"
         ? t("workGroups.errorSavePrompt")
-        : switchCode;
+        : switchCode === "WORK_GROUP_SWITCH_FAILED"
+          ? t("workGroups.errorSwitchFailed")
+          : switchCode;
     error.value = msg;
     toastError(msg);
     return;
@@ -176,29 +179,43 @@ async function refresh() {
   }
 }
 
+const creating = ref(false);
+
 async function createGroup() {
+  // 双击/连按回车不允许并发建组：后端会真的建出两个。
+  if (creating.value) return;
   error.value = null;
-  const result = await invoke<SilentSwitchResult>("work_groups_create", {
-    name: newName.value.trim() || null,
-    liveOpenState: snapshotLeavingOpenState(),
-  });
-  newName.value = "";
-  if (result.requireSavePrompt) {
-    const msg = t("workGroups.errorSavePrompt");
+  creating.value = true;
+  try {
+    const result = await invoke<SilentSwitchResult>("work_groups_create", {
+      name: newName.value.trim() || null,
+      liveOpenState: snapshotLeavingOpenState(),
+    });
+    if (result.requireSavePrompt) {
+      const msg = t("workGroups.errorSavePrompt");
+      error.value = msg;
+      toastError(msg);
+      return;
+    }
+    document.value = result.document;
+    if (result.notice) {
+      toastInfo(
+        t("workGroups.softSync", { paths: result.notice.openedMemberPaths.join(", ") }),
+      );
+    }
+    await restoreWorkGroupOpenState(
+      result.document.activeWorkGroupId,
+      result.openStateToRestore,
+    );
+    // 成功才清空输入：失败时用户输入的名字不该被吞掉。
+    newName.value = "";
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
     error.value = msg;
     toastError(msg);
-    return;
+  } finally {
+    creating.value = false;
   }
-  document.value = result.document;
-  if (result.notice) {
-    toastInfo(
-      t("workGroups.softSync", { paths: result.notice.openedMemberPaths.join(", ") }),
-    );
-  }
-  await restoreWorkGroupOpenState(
-    result.document.activeWorkGroupId,
-    result.openStateToRestore,
-  );
 }
 
 async function reorderGroups(fromId: string, toId: string) {
@@ -312,32 +329,60 @@ async function silentSwitch(targetId: string) {
   }
 }
 
+const addingMember = ref(false);
+
 async function addMember() {
-  if (!active.value || !memberPath.value.trim()) return;
-  const [nextDoc, nextOpen, soft] = await invoke<
-    [UserWorkGroups, WorkGroupOpenState, SoftNotice | null]
-  >("work_groups_add_member", {
-    workGroupId: active.value.id,
-    memberPath: memberPath.value.trim(),
-    // AIA-245：剥离固定标签，避免 pin 组被写入该工作组的 openState 落盘。
-    liveOpenState: snapshotLeavingOpenState(),
-  });
-  document.value = nextDoc;
-  if (soft) {
-    toastInfo(t("workGroups.softSync", { paths: soft.openedMemberPaths.join(", ") }));
+  if (!active.value || !memberPath.value.trim() || addingMember.value) return;
+  error.value = null;
+  addingMember.value = true;
+  try {
+    const [nextDoc, nextOpen, soft] = await invoke<
+      [UserWorkGroups, WorkGroupOpenState, SoftNotice | null]
+    >("work_groups_add_member", {
+      workGroupId: active.value.id,
+      memberPath: memberPath.value.trim(),
+      // AIA-245：剥离固定标签，避免 pin 组被写入该工作组的 openState 落盘。
+      liveOpenState: snapshotLeavingOpenState(),
+    });
+    document.value = nextDoc;
+    if (soft) {
+      toastInfo(t("workGroups.softSync", { paths: soft.openedMemberPaths.join(", ") }));
+    }
+    memberPath.value = "";
+    await restoreWorkGroupOpenState(active.value.id, nextOpen);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    error.value = msg;
+    toastError(msg);
+  } finally {
+    addingMember.value = false;
   }
-  memberPath.value = "";
-  await restoreWorkGroupOpenState(active.value.id, nextOpen);
 }
 
+const savingMembers = ref(false);
+
 async function saveMembersFromTabs() {
-  if (!active.value) return;
-  document.value = await invoke<UserWorkGroups>("work_groups_save_members_from_open_state", {
-    workGroupId: active.value.id,
-    // AIA-245：固定标签属于会话而非工作组，成员表里不收编它
-    // （收编后回到本组会多出一个同路径普通标签）。
-    liveOpenState: snapshotLeavingOpenState(),
-  });
+  if (!active.value || savingMembers.value) return;
+  error.value = null;
+  savingMembers.value = true;
+  try {
+    document.value = await invoke<UserWorkGroups>(
+      "work_groups_save_members_from_open_state",
+      {
+        workGroupId: active.value.id,
+        // AIA-245：固定标签属于会话而非工作组，成员表里不收编它
+        // （收编后回到本组会多出一个同路径普通标签）。
+        liveOpenState: snapshotLeavingOpenState(),
+      },
+    );
+    toastSuccess(t("workGroups.membersSavedFromTabs"));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    error.value = msg;
+    toastError(msg);
+  } finally {
+    savingMembers.value = false;
+  }
 }
 
 /**
@@ -382,11 +427,18 @@ async function addTabToMembers(tab: { id: string; path: string; name?: string })
 
 async function removeMember(path: string) {
   if (!active.value) return;
-  document.value = await invoke<UserWorkGroups>("work_groups_remove_member", {
-    workGroupId: active.value.id,
-    memberPath: path,
-  });
-  toastInfo(t("workGroups.memberRemoved"));
+  error.value = null;
+  try {
+    document.value = await invoke<UserWorkGroups>("work_groups_remove_member", {
+      workGroupId: active.value.id,
+      memberPath: path,
+    });
+    toastInfo(t("workGroups.memberRemoved"));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    error.value = msg;
+    toastError(msg);
+  }
 }
 
 async function copyMemberPath(path: string) {
@@ -503,11 +555,18 @@ async function commitInlineRename() {
   renaming.value = false;
   renameDraft.value = "";
   if (!next || next === active.value.name) return;
-  document.value = await invoke<UserWorkGroups>("work_groups_rename", {
-    workGroupId: active.value.id,
-    name: next,
-  });
-  toastSuccess(t("workGroups.renamed"));
+  error.value = null;
+  try {
+    document.value = await invoke<UserWorkGroups>("work_groups_rename", {
+      workGroupId: active.value.id,
+      name: next,
+    });
+    toastSuccess(t("workGroups.renamed"));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    error.value = msg;
+    toastError(msg);
+  }
 }
 
 function toggleListMore(groupId: string, event: Event) {
@@ -574,11 +633,18 @@ async function commitListRename(groupId: string) {
   listRenamingId.value = null;
   listRenameDraft.value = "";
   if (!group || !next || next === group.name) return;
-  document.value = await invoke<UserWorkGroups>("work_groups_rename", {
-    workGroupId: groupId,
-    name: next,
-  });
-  toastSuccess(t("workGroups.renamed"));
+  error.value = null;
+  try {
+    document.value = await invoke<UserWorkGroups>("work_groups_rename", {
+      workGroupId: groupId,
+      name: next,
+    });
+    toastSuccess(t("workGroups.renamed"));
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    error.value = msg;
+    toastError(msg);
+  }
 }
 
 function onDetailPointerDown(event: PointerEvent) {
@@ -644,9 +710,17 @@ async function deleteGroup(group: WorkGroup) {
   if (!confirmed.confirmed) return;
   listMoreOpenId.value = null;
   moreMenuOpen.value = false;
-  document.value = await invoke<UserWorkGroups>("work_groups_delete", {
-    workGroupId: deletingId,
-  });
+  error.value = null;
+  try {
+    document.value = await invoke<UserWorkGroups>("work_groups_delete", {
+      workGroupId: deletingId,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    error.value = msg;
+    toastError(msg);
+    return;
+  }
   activeWorkGroupId.value = document.value.activeWorkGroupId;
   if (wasActive) {
     const next = document.value.workGroups.find(
@@ -747,7 +821,19 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <p v-if="loading" class="fluent-banner">{{ t("common.loading") }}</p>
+    <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
+
+    <!-- error 只写不渲的时代结束了：页面级横幅 + 重试入口。 -->
+    <p v-if="error" class="fluent-banner fluent-banner--error" role="alert">
+      {{ error }}
+      <button
+        type="button"
+        class="fluent-control wg-error-retry"
+        @click="refresh"
+      >
+        {{ t("common.retry") }}
+      </button>
+    </p>
 
     <div v-if="document" class="layout">
       <div
@@ -762,7 +848,7 @@ onUnmounted(() => {
             :key="group.id"
             class="fluent-surface group"
             :class="{
-              'group--active': group.id === document.activeWorkGroupId,
+              'group--active fluent-accent-edge': group.id === document.activeWorkGroupId,
               'group--dragging': listDragFromId === group.id && listDragMoved,
               'group--drop-target': listDragOverId === group.id,
               'group--drop-before':
@@ -834,7 +920,11 @@ onUnmounted(() => {
             class="fluent-control"
             :placeholder="t('workGroups.newNamePlaceholder')"
           />
-          <button class="fluent-control fluent-control--accent" type="submit">
+          <button
+            class="fluent-control fluent-control--accent"
+            type="submit"
+            :disabled="creating"
+          >
             {{ t("common.create") }}
           </button>
         </form>
@@ -934,7 +1024,11 @@ onUnmounted(() => {
             class="fluent-control"
             :placeholder="t('workGroups.addMemberPlaceholder')"
           />
-          <button class="fluent-control fluent-control--accent" type="submit">
+          <button
+            class="fluent-control fluent-control--accent"
+            type="submit"
+            :disabled="addingMember"
+          >
             {{ t("workGroups.addSync") }}
           </button>
         </form>
@@ -995,6 +1089,7 @@ onUnmounted(() => {
           <button
             class="fluent-control fluent-control--accent"
             type="button"
+            :disabled="savingMembers"
             @click="saveMembersFromTabs"
           >
             {{ t("workGroups.tabsToMembersConfig") }}
@@ -1168,6 +1263,13 @@ onUnmounted(() => {
   margin-bottom: var(--fluent-space-xs);
 }
 
+.wg-error-retry {
+  margin-inline-start: var(--fluent-space-sm);
+  min-height: 1.75rem;
+  padding-block: 0;
+  padding-inline: var(--fluent-space-sm);
+}
+
 .inline-title {
   margin: 0;
   cursor: text;
@@ -1316,7 +1418,7 @@ onUnmounted(() => {
 .group--active {
   border-color: var(--fluent-color-stroke-accent-soft);
   background: var(--fluent-color-fill-selected);
-  box-shadow: inset 3px 0 0 var(--fluent-color-stroke-accent-soft);
+  /* 左侧强调边由全局 .fluent-accent-edge 原语提供（inset 3px accent-soft）。 */
 }
 
 .group--dragging {

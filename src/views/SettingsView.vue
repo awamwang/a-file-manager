@@ -62,6 +62,8 @@ import {
   type ShortcutValidationResult,
 } from "../shortcuts/index.ts";
 import { applyLaunchAtStartupPreference } from "../utils/autostartSync";
+import { toastError } from "../state/toast";
+import { openConfirmDialog } from "../state/confirmDialog";
 import {
   favoritesOsHook,
   loadFavoritesOsHookStatus,
@@ -138,11 +140,16 @@ async function onClearThumbCache(): Promise<void> {
   try {
     await invoke("shell_thumbnail_cache_clear");
     await loadThumbCacheStats();
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
   } finally {
     thumbCacheClearing.value = false;
   }
 }
 function formatCacheBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+  }
   if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${bytes} B`;
@@ -305,6 +312,8 @@ const sections = computed(() => [
 
 const ideApps = ref<IdeAppInfo[]>([]);
 const ideAppsLoading = ref(false);
+/** `ide_list_apps` 探测失败时为 true：fallback 行仅是占位，需与「未安装」区分。 */
+const ideAppsProbeFailed = ref(false);
 /** User-defined open tools parsed from the `core.openTool.custom` setting. */
 const customTools = ref<CustomOpenTool[]>([]);
 
@@ -585,10 +594,12 @@ function openToolPathKey(id: string) {
 
 async function refreshIdeApps() {
   ideAppsLoading.value = true;
+  ideAppsProbeFailed.value = false;
   customTools.value = parseCustomTools(valueOf(CUSTOM_TOOLS_SETTING_KEY));
   try {
     ideApps.value = await listOpenTools();
   } catch {
+    ideAppsProbeFailed.value = true;
     ideApps.value = OPEN_TOOL_IDS.map((id) => {
       const meta = OPEN_TOOL_FALLBACK[id] ?? { name: id, supportsProject: false, fileExtensions: [] };
       return {
@@ -715,8 +726,25 @@ function addCustomTool() {
   ]);
 }
 
-function removeCustomTool(id: string) {
-  void saveCustomTools(customTools.value.filter((tool) => tool.id !== id));
+function removeCustomTool(id: string): Promise<boolean> {
+  // 自定义工具携带用户手输的路径/参数/扩展名配置，删除前必须确认。
+  const tool = customTools.value.find((item) => item.id === id);
+  return openConfirmDialog({
+    title: t("settings.openTools.removeConfirmTitle"),
+    message: t("settings.openTools.removeConfirmMessage", { name: tool?.name ?? id }),
+    danger: true,
+    confirmLabel: t("common.remove"),
+    cancelLabel: t("common.cancel"),
+  }).then((result) => {
+    if (!result.confirmed) return Promise.resolve(false);
+    return saveCustomTools(
+      customTools.value.filter((item) => item.id !== id),
+    ).then(() => true);
+  });
+}
+
+async function onRemoveCustomTool(id: string) {
+  if (await removeCustomTool(id)) closeToolConfig();
 }
 
 function patchCustomTool(id: string, patch: Partial<CustomOpenTool>) {
@@ -737,7 +765,11 @@ async function onToggleOsFavoriteVerb(event: Event) {
   const checked = (event.target as HTMLInputElement).checked;
   try {
     await setFavoritesOsHookEnabled(checked);
-  } catch {
+  } catch (err) {
+    // 回弹开关之外还要把失败原因告诉用户，不能只静默重载状态。
+    toastError(
+      err instanceof Error ? err.message : String(err),
+    );
     await loadFavoritesOsHookStatus().catch(() => undefined);
   }
 }
@@ -826,8 +858,8 @@ async function refreshEffectiveDefaults() {
   });
 }
 
-async function loadAll() {
-  error.value = null;
+async function loadAll(options?: { preserveError?: boolean }) {
+  if (!options?.preserveError) error.value = null;
   const hadCache = paintSettingsFromCache();
   if (!hadCache) loading.value = true;
   try {
@@ -883,7 +915,9 @@ async function patchValue(key: string, value: unknown) {
     applyAppLocaleFromValues(document.value.values);
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
-    await loadAll();
+    // Re-sync the document so failed patches roll back on screen, but keep the
+    // error visible — loadAll must not wipe it in the same tick.
+    await loadAll({ preserveError: true });
   } finally {
     savingKey.value = null;
   }
@@ -961,6 +995,9 @@ onMounted(() => {
     scheduleAfterPaint(() => {
       void loadFavoritesOsHookStatus().catch(() => undefined);
     });
+    // 深链直达 power（如 /settings/favorites 兼容映射）也要加载缩略图缓存，
+    // 否则该行永远显示「不可用」且清理按钮禁用。
+    void loadThumbCacheStats();
   }
 });
 </script>
@@ -978,6 +1015,10 @@ onMounted(() => {
       </p>
     </header>
 
+    <!-- 页面级错误横幅：任何分区（含 openTools/shortcuts/fileTypes）的
+         settings_set 失败都要可见，不挂在单一分支里。 -->
+    <p v-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+
     <div class="settings-layout">
       <nav class="tier-nav fluent-surface" :aria-label="t('settings.title')">
         <button
@@ -991,7 +1032,7 @@ onMounted(() => {
             'tier-item--warning':
               section.id === 'experimental' && activeSection === 'experimental',
           }"
-          :aria-current="activeSection === section.id ? 'true' : undefined"
+          :aria-current="activeSection === section.id ? 'page' : undefined"
           @click="selectSection(section.id)"
         >
           <span class="fluent-icon-wash">
@@ -1031,6 +1072,7 @@ onMounted(() => {
             class="fluent-control text open-tools-search"
             type="text"
             :placeholder="t('settings.openTools.searchPlaceholder')"
+            :aria-label="t('settings.openTools.searchPlaceholder')"
           />
           <button
             type="button"
@@ -1045,6 +1087,18 @@ onMounted(() => {
           </button>
         </div>
         <p v-if="ideAppsLoading" class="fluent-hint">{{ t("settings.loading") }}</p>
+        <p
+          v-else-if="ideAppsProbeFailed"
+          class="fluent-banner fluent-banner--warning open-tools-probe-banner"
+        >
+          {{ t("settings.openTools.probeFailed") }}
+        </p>
+        <p
+          v-else-if="!visibleOpenToolRows.length"
+          class="fluent-hint open-tools-empty"
+        >
+          {{ t("settings.openTools.noMatch") }}
+        </p>
 
         <div
           class="open-tool-order"
@@ -1132,6 +1186,8 @@ onMounted(() => {
               role="dialog"
               aria-modal="true"
               :aria-label="t('settings.openTools.configure')"
+              tabindex="-1"
+              @keydown.escape="closeToolConfig"
             >
               <h3 class="open-tool-config-title">
                 {{ t("settings.openTools.configTitle", { name: configuringApp.name }) }}
@@ -1253,10 +1309,7 @@ onMounted(() => {
                   <button
                     type="button"
                     class="fluent-control open-tool-remove"
-                    @click="
-                      removeCustomTool(configuringCustomTool.id);
-                      closeToolConfig();
-                    "
+                    @click="onRemoveCustomTool(configuringCustomTool.id)"
                   >
                     {{ t("settings.openTools.remove") }}
                   </button>
@@ -1288,6 +1341,7 @@ onMounted(() => {
           </div>
           <input
             type="checkbox"
+            class="fluent-field-check"
             :checked="Boolean(valueOf('power.shortcutGuideEnabled'))"
             :aria-label="t('settings.fields.power.shortcutGuideEnabled.title')"
             @change="onBooleanChange('power.shortcutGuideEnabled', $event)"
@@ -1417,7 +1471,6 @@ onMounted(() => {
 
       <template v-else>
         <p v-if="loading" class="fluent-hint">{{ t("settings.loading") }}</p>
-        <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
 
         <div v-else-if="schema && document" class="fluent-surface fields">
           <p
@@ -1788,7 +1841,7 @@ onMounted(() => {
 .shortcut-guide-toggle-text {
   display: flex;
   flex-direction: column;
-  gap: var(--fluent-space-xxs);
+  gap: var(--fluent-space-xs);
 }
 
 .shortcut-guide-toggle-text .title {
@@ -1831,6 +1884,11 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   max-width: 320px;
+}
+
+.open-tools-probe-banner,
+.open-tools-empty {
+  margin: 0 var(--fluent-space-lg) var(--fluent-space-sm);
 }
 
 .open-tools-unavailable-toggle {
@@ -2108,7 +2166,7 @@ onMounted(() => {
 .array-text {
   min-height: 5rem;
   resize: vertical;
-  font-family: var(--fluent-font-family-monospace, Consolas, monospace);
+  font-family: var(--fluent-font-family-mono);
 }
 
 .readonly {
@@ -2137,8 +2195,9 @@ onMounted(() => {
     justify-content: flex-start;
   }
 
-  .open-tool-row {
-    grid-template-columns: 1fr;
+  .open-tool-order-row {
+    /* 窄窗下允许控件换行到名称下方，避免 flex-shrink:0 把名称列挤没。 */
+    flex-wrap: wrap;
   }
 }
 </style>

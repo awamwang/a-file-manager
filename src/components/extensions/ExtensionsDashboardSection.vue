@@ -175,7 +175,8 @@ onMounted(() => {
             class="fluent-chip fluent-chip--status"
             :class="healthChipClass(cap.status.health)"
           >
-            {{ cap.status.health === "online" ? t("extensions.capHealth.online") : t("extensions.capHealth.unknown") }}
+            <!-- 三态文案与 chip 颜色必须一致：offline 是红 chip 就得说「离线」。 -->
+            {{ t(`extensions.capHealth.${cap.status.health}`) }}
           </span>
         </div>
         <button

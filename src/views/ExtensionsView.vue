@@ -239,8 +239,7 @@ watch(() => route.path, syncFromRoute);
     <header class="fluent-page-header">
       <h1 class="fluent-page-title">{{ t("extensions.title") }}</h1>
       <p class="fluent-page-meta">
-        {{ t("extensions.hostPrefix", { version: status?.apiVersion ?? "feature-pack.1" }) }} ·
-        {{ t("extensions.meta") }}
+        <template v-if="status">{{ t("extensions.hostPrefix", { version: status.apiVersion }) }} · </template>{{ t("extensions.meta") }}
       </p>
     </header>
 

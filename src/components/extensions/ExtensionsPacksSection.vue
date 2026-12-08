@@ -363,6 +363,7 @@ async function installOrUpdateFromFeed(row: PackRow, reinstall = false) {
 }
 
 async function upgradeManaged(row: PackRow) {
+  if (busyId.value) return;
   busyId.value = row.id;
   error.value = null;
   try {
@@ -423,6 +424,7 @@ async function reinstallPack(row: PackRow) {
 }
 
 async function setPackEnabled(id: string, enabled: boolean) {
+  if (busyId.value) return;
   busyId.value = id;
   error.value = null;
   try {
@@ -460,6 +462,7 @@ async function uninstallPack(row: PackRow) {
     danger: true,
   });
   if (!confirmed.confirmed) return;
+  if (busyId.value) return;
   busyId.value = row.id;
   error.value = null;
   try {
@@ -476,6 +479,7 @@ async function uninstallPack(row: PackRow) {
 
 /** 本地安装（文件夹 / zip）：feed 之外的补充入口，保持「同 id = update」。 */
 async function installPackFromLocalPath(expectedId?: string) {
+  if (busyId.value) return;
   const picked = await open({
     directory: true,
     multiple: false,
@@ -600,24 +604,23 @@ onMounted(() => {
     <p v-if="busyRow" class="fluent-banner fluent-banner--info" role="status" aria-live="polite">
       {{ busyRow.name }} · {{ busyRow.installed ? t("extensions.storeUpdating") : t("extensions.storeInstalling") }}
     </p>
-    <p v-if="feedError" class="fluent-banner fluent-banner--info">
+    <p v-if="feedError" class="fluent-banner fluent-banner--warning" role="status">
       {{ t("extensions.storeUnavailable", { error: feedError }) }}
     </p>
 
-    <div class="filter-chips" role="tablist" :aria-label="t('extensions.packsTitle')">
+    <div class="filter-chips" role="group" :aria-label="t('extensions.packsTitle')">
       <button
         v-for="id in FILTERS"
         :key="id"
         type="button"
-        role="tab"
         class="fluent-chip filter-chip"
         :class="{ 'filter-chip--active': activeFilter === id }"
-        :aria-selected="activeFilter === id"
+        :aria-pressed="activeFilter === id"
         @click="activeFilter = id"
       >{{ filterLabel(id) }}</button>
     </div>
 
-    <p v-if="loading" class="fluent-page-meta">{{ t("common.loading") }}</p>
+    <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
     <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
     <p v-else-if="!rows.length" class="fluent-page-meta">{{ t("extensions.noPacks") }}</p>
     <p v-else-if="!filteredRows.length" class="fluent-page-meta">{{ t("extensions.packsFilterEmpty") }}</p>

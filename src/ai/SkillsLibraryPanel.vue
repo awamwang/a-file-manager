@@ -383,13 +383,12 @@ onMounted(() => {
     </div>
 
     <div v-if="showTools" class="fluent-surface skills-tools">
-      <div class="skills-tabs" role="tablist">
+      <div class="skills-tabs" role="group" :aria-label="t('ai.skills.showTools')">
         <button
           type="button"
           class="skills-tab"
           :class="{ 'skills-tab--active': toolTab === 'import' }"
-          role="tab"
-          :aria-selected="toolTab === 'import'"
+          :aria-pressed="toolTab === 'import'"
           @click="toolTab = 'import'"
         >
           {{ t("ai.skills.toolsTitle") }}
@@ -398,8 +397,7 @@ onMounted(() => {
           type="button"
           class="skills-tab"
           :class="{ 'skills-tab--active': toolTab === 'settings' }"
-          role="tab"
-          :aria-selected="toolTab === 'settings'"
+          :aria-pressed="toolTab === 'settings'"
           @click="toolTab = 'settings'"
         >
           {{ t("ai.skills.tabSettings") }}
@@ -407,15 +405,14 @@ onMounted(() => {
       </div>
 
       <div v-if="toolTab === 'import'" class="harvest-block">
-        <div class="harvest-segment" role="tablist">
+        <div class="harvest-segment" role="group" :aria-label="t('ai.skills.toolsTitle')">
           <button
             v-for="opt in sourceOptions"
             :key="opt.source"
             type="button"
             class="fluent-control harvest-segment-item"
             :class="{ 'harvest-segment-item--active': harvestSource === opt.source }"
-            :aria-selected="harvestSource === opt.source"
-            role="tab"
+            :aria-pressed="harvestSource === opt.source"
             @click="harvestSource = opt.source"
           >
             {{ t(opt.labelKey) }}

@@ -110,7 +110,8 @@
     "no": "否",
     "folder": "資料夾",
     "file": "檔案",
-    "more": "更多"
+    "more": "更多",
+    "retry": "重試"
   },
   "dialog": {
     "confirmTitle": "確認",
@@ -426,7 +427,9 @@
       "errorNameEmpty": "顯示名稱不能為空",
       "errorUnknown": "未知 Agent Target",
       "errorBuiltinRemove": "不能刪除內建 Agent Target",
-      "errorIdConflict": "該 id 與內建 Agent Target 衝突"
+      "errorIdConflict": "該 id 與內建 Agent Target 衝突",
+      "removeConfirmTitle": "刪除 Agent 目標",
+      "removeConfirmMessage": "確定刪除自訂 Agent 目標「{name}」？其設定將被移除。"
     },
     "skills": {
       "skillsManagerReco": "推薦用 Skills Manager 安裝 Skill：裝一次，即可分發至各個 Agent。",
@@ -471,12 +474,10 @@
       "pickProject": "選擇一個專案…",
       "filterPlaceholder": "篩選 Skills…",
       "showTools": "匯入",
-      "toolsTitle": "匯入到目錄",
+      "toolsTitle": "匯入到庫",
       "fromAgent": "從 Agent 掃描",
       "fromFile": "從 mcp.json 檔案",
       "importFile": "匯入檔案",
-      "toolsTitle": "匯入到庫",
-      "fromAgent": "從 Agent 掃描",
       "fromFolder": "從本機資料夾",
       "tabSettings": "庫設定",
       "hideTools": "收起工具",
@@ -619,7 +620,10 @@
       "errorNameEmpty": "顯示名稱不能為空",
       "errorUnknown": "未知 Provider",
       "errorBuiltinRemove": "不能刪除預設 Provider",
-      "errorIdConflict": "該 id 與預設 Provider 衝突"
+      "errorIdConflict": "該 id 與預設 Provider 衝突",
+      "removeConfirmTitle": "移除提供者",
+      "removeConfirmMessage": "確定移除提供者「{name}」？其設定將被刪除。",
+      "emptyHint": "尚未設定任何提供者。新增一個 Compatible 提供者即可連接自訂服務。"
     }
   },
   "taskCenter": {
@@ -815,7 +819,8 @@
       "knowledgeSaving": "儲存中…",
       "knowledgeSaved": "知識服務配置已儲存",
       "voiceTitle": "語音輸入（語音轉文字）",
-      "voiceMeta": "搜尋面板麥克風背後的 OpenAI 相容批次轉寫服務；請求由本應用直連所配置的服務。"
+      "voiceMeta": "搜尋面板麥克風背後的 OpenAI 相容批次轉寫服務；請求由本應用直連所配置的服務。",
+      "toggleApiKeyVisibility": "顯示或隱藏 API Key"
     },
     "fields": {
       "core": {
@@ -1056,7 +1061,7 @@
           "title": "縮圖磁碟快取",
           "description": "將產生的縮圖持久化到磁碟，重啟套用或再次進入目錄時秒開。關閉此開關會同時清空已持久化的快取。"
         },
-"shortcutGuideEnabled": {
+        "shortcutGuideEnabled": {
           "title": "快捷鍵引導",
           "description": "按住 Ctrl 在分頁上顯示數字編號；按住 Alt 自動展開工作群組選單並標註編號"
         },
@@ -1150,7 +1155,7 @@
       }
     },
     "sectionFavorites": "收藏",
-"favoritesMeta": "資源管理器右鍵「新增到 AFM 收藏」",
+    "favoritesMeta": "資源管理器右鍵「新增到 AFM 收藏」",
     "thumbCacheMeta": "縮圖磁碟快取",
     "thumbCacheTitle": "已持久化的縮圖",
     "thumbCacheStats": "已快取 {files} 張縮圖 · {size} / 上限 {cap}",
@@ -1165,7 +1170,10 @@
       "resetCategory": "重設",
       "resetAll": "恢復全部預設",
       "saveFailed": "檔案類型對應儲存失敗",
-      "saving": "儲存中…"
+      "saving": "儲存中…",
+      "resetAllConfirmTitle": "恢復全部預設？",
+      "resetAllConfirmMessage": "將清除所有大類的自訂對應，全部恢復為內建預設。",
+      "builtinDefault": "內建預設：{list}"
     },
     "openTools": {
       "meta": "「開啟方式」工具：拖動調整選單順序，勾選「啟用」，點「配置」查看各項設定。路徑優先自動發現，失敗後再手動指定。",
@@ -1194,7 +1202,11 @@
       "searchPlaceholder": "搜尋工具…",
       "showUnavailable": "顯示未安裝的 {count} 個",
       "hideUnavailable": "收起未安裝項",
-      "fileExtensionsPlaceholder": "副檔名，逗號分隔（留空 = 全部）…"
+      "fileExtensionsPlaceholder": "副檔名，逗號分隔（留空 = 全部）…",
+      "probeFailed": "探測開啟方式工具失敗，下方為內建預設佔位；點「重新發現」可重試。",
+      "noMatch": "沒有與搜尋詞相符的開啟方式工具。",
+      "removeConfirmTitle": "刪除自訂工具",
+      "removeConfirmMessage": "確定刪除「{name}」？其路徑、參數與副檔名設定會一併移除。"
     },
     "groups": {
       "appearance": "外觀",
@@ -1393,7 +1405,9 @@
     "deletedSwitched": "工作組已刪除；已切換到預設",
     "renameHint": "雙擊可改名",
     "dragReorderHint": "拖動可調整順序",
-    "tabsToMembersConfig": "開啟標籤 → 成員配置"
+    "tabsToMembersConfig": "開啟標籤 → 成員配置",
+    "errorSwitchFailed": "切換工作群組失敗。",
+    "membersSavedFromTabs": "已把開啟的分頁儲存為成員"
   },
   "projects": {
     "title": "專案",
@@ -1448,7 +1462,13 @@
     "syncMembersEmpty": "繫結工作組沒有可同步的成員",
     "syncMembersNone": "專案成員已與工作組一致",
     "toggleSidePanel": "顯示 / 隱藏 CONTEXT 與進度面板",
-    "sidePanelTitle": "CONTEXT 與進度"
+    "sidePanelTitle": "CONTEXT 與進度",
+    "defaultName": "專案",
+    "errorWorkspaceNotFound": "找不到專案工作區——它可能已被移動或刪除。",
+    "errorSlugConflict": "已存在同名專案，請換一個名稱。",
+    "discardContextTitle": "未儲存的情境",
+    "discardContextMessage": "情境草稿有未儲存的修改，切換專案後將捨棄。",
+    "discardContextConfirm": "捨棄修改"
   },
   "extensions": {
     "title": "擴充套件",
@@ -1477,7 +1497,9 @@
     "installSourceLocal": "從本機資料夾或 zip…",
     "installSourceMismatch": "所選檔案是另一個擴充（{actual}），不是 {expected}。已依其本身的 pack 安裝。",
     "dashboardMeta": "各能力後端的健康狀態。安裝與管理都在 Packs 裡進行。",
-    "dashboard": { "viewPack": "在 Packs 中檢視" },
+    "dashboard": {
+      "viewPack": "在 Packs 中檢視"
+    },
     "storeTitle": "可從 feed 安裝",
     "storeMeta": "由 AFM 自有 feed 發佈的 Pack（目前本機源，後續切線上）。安裝後會直接啟用；帶背景服務的擴充功能會隨後自動啟動。",
     "storeEmpty": "當前 feed 沒有可安裝的 Pack。",
@@ -1586,7 +1608,8 @@
     },
     "capHealth": {
       "online": "線上",
-      "unknown": "未知"
+      "unknown": "未知",
+      "offline": "離線"
     },
     "capAction": {
       "install": "安裝",
@@ -1929,73 +1952,40 @@
     "restored": "已還原 {count} 項"
   },
   "dittoPage": {
-    "title": "Ditto 剪貼簿橋"
-,
-    "meta": "把中央倉庫的 Skill 路徑寫入 Ditto，並標記為禁止自動刪除。"
-,
+    "title": "Ditto 剪貼簿橋",
+    "meta": "把中央倉庫的 Skill 路徑寫入 Ditto，並標記為禁止自動刪除。",
     "openUsageHandbook": "操作手冊",
-    "service": "服務狀態"
-,
-    "startService": "啟動服務"
-,
-    "busy": "處理中…"
-,
-    "actionAdd": "新增"
-,
-    "actionUpdate": "更新"
-,
-    "online": "線上"
-,
-    "offline": "離線"
-,
-    "runningHint": "Ditto 正在執行：請先結束 Ditto 再新增/更新。"
-,
-    "notRunningHint": "Ditto 未執行，可以寫入库。"
-,
-    "serviceUrl": "服務位址"
-,
-    "db": "資料庫"
-,
-    "managedCountLabel": "本擴充條目"
-,
-    "skillsTitle": "Skill 路徑（{count}）"
-,
-    "noSkills": "中央倉庫裡還沒有 Library Skill。"
-,
-    "backupTitle": "備份清單（{count}）"
-,
-    "clearAll": "全部清除"
-,
-    "clear": "清除"
-,
-    "noBackups": "還沒有備份。新增/更新前會自動產生。"
-,
-    "errServiceDown": "Ditto 服務尚未啟動"
-,
-    "errDittoRunning": "Ditto 仍在執行，請先完全結束 Ditto（系統匣圖示 → 結束）再執行。"
-,
-    "syncNotice": "完成：新增 {added} 條，更新 {updated} 條（Skill 共 {total} 條）"
-,
-    "clearTitleOne": "清除備份"
-,
-    "clearTitleAll": "清除全部備份"
-,
-    "clearMessage": "以下備份將移至資源回收筒（可復原）：\n{summary}"
-,
-    "moveToRecycle": "移至資源回收筒"
-,
-    "clearedNotice": "已移至資源回收筒 {count} 個備份"
-,
-    "cfgServiceUrlTitle": "Ditto 服務位址"
-,
-    "cfgServiceUrlDesc": "隨託管端口回退產生，唯讀。"
-,
-    "cfgServiceTokenTitle": "Ditto 服務口令"
-,
-    "cfgServiceTokenDesc": "本機環回呼叫的選取口令，留空則不驗證。"
-,
-    "cfgDbPathTitle": "Ditto 資料庫路徑"
-,
+    "service": "服務狀態",
+    "startService": "啟動服務",
+    "busy": "處理中…",
+    "actionAdd": "新增",
+    "actionUpdate": "更新",
+    "online": "線上",
+    "offline": "離線",
+    "runningHint": "Ditto 正在執行：請先結束 Ditto 再新增/更新。",
+    "notRunningHint": "Ditto 未執行，可以寫入库。",
+    "serviceUrl": "服務位址",
+    "db": "資料庫",
+    "managedCountLabel": "本擴充條目",
+    "skillsTitle": "Skill 路徑（{count}）",
+    "noSkills": "中央倉庫裡還沒有 Library Skill。",
+    "backupTitle": "備份清單（{count}）",
+    "clearAll": "全部清除",
+    "clear": "清除",
+    "noBackups": "還沒有備份。新增/更新前會自動產生。",
+    "errServiceDown": "Ditto 服務尚未啟動",
+    "errDittoRunning": "Ditto 仍在執行，請先完全結束 Ditto（系統匣圖示 → 結束）再執行。",
+    "syncNotice": "完成：新增 {added} 條，更新 {updated} 條（Skill 共 {total} 條）",
+    "clearTitleOne": "清除備份",
+    "clearTitleAll": "清除全部備份",
+    "clearMessage": "以下備份將移至資源回收筒（可復原）：\n{summary}",
+    "moveToRecycle": "移至資源回收筒",
+    "clearedNotice": "已移至資源回收筒 {count} 個備份",
+    "cfgServiceUrlTitle": "Ditto 服務位址",
+    "cfgServiceUrlDesc": "隨託管端口回退產生，唯讀。",
+    "cfgServiceTokenTitle": "Ditto 服務口令",
+    "cfgServiceTokenDesc": "本機環回呼叫的選取口令，留空則不驗證。",
+    "cfgDbPathTitle": "Ditto 資料庫路徑",
     "cfgDbPathDesc": "留空則讀取註冊 HKCU\\Software\\Ditto\\DBPath3。",
     "errHttpStatus": "服務返回 {status}"
   },

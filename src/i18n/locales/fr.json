@@ -372,7 +372,9 @@
       "showAll": "Tout afficher ({count} de plus)",
       "collapseList": "Afficher seulement les agents courants",
       "defaultInProjectsOff": "Valeur par défaut du projet : désactivée",
-      "defaultInProjectsOn": "Valeur par défaut du projet : activée"
+      "defaultInProjectsOn": "Valeur par défaut du projet : activée",
+      "removeConfirmTitle": "Supprimer la cible d'agent",
+      "removeConfirmMessage": "Supprimer la cible d'agent personnalisée « {name} » ? Sa configuration sera supprimée."
     },
     "skills": {
       "skillsManagerReco": "Astuce : avec Skills Manager, installez une compétence une fois et distribuez-la à tous vos agents.",
@@ -429,12 +431,10 @@
       "removeFromProject": "Retirer du projet sélectionné",
       "selectHint": "Sélectionnez un skill à gauche",
       "showTools": "Importer",
-      "toolsTitle": "Importer dans le catalogue",
+      "toolsTitle": "Importer dans la bibliothèque",
       "fromAgent": "Analyser depuis les agents",
       "fromFile": "Depuis un fichier mcp.json",
       "importFile": "Importer le fichier",
-      "toolsTitle": "Importer dans la bibliothèque",
-      "fromAgent": "Analyser depuis les agents",
       "fromFolder": "Depuis un dossier local",
       "tabSettings": "Paramètres de la bibliothèque",
       "targetProject": "Projet cible"
@@ -516,7 +516,10 @@
       "errorNameEmpty": "Display name cannot be empty",
       "errorUnknown": "Unknown provider",
       "errorBuiltinRemove": "Preset providers cannot be removed",
-      "errorIdConflict": "That id conflicts with a preset provider"
+      "errorIdConflict": "That id conflicts with a preset provider",
+      "removeConfirmTitle": "Supprimer le fournisseur",
+      "removeConfirmMessage": "Supprimer le fournisseur « {name} » ? Ses paramètres seront supprimés.",
+      "emptyHint": "Aucun fournisseur configuré pour le moment. Ajoutez un fournisseur Compatible pour connecter un service personnalisé."
     },
     "harvest": {
       "agentsLabel": "Agents sources",
@@ -582,7 +585,8 @@
     "refresh": "Actualiser",
     "remove": "Retirer",
     "yes": "oui",
-    "more": "Plus"
+    "more": "Plus",
+    "retry": "Réessayer"
   },
   "dialog": {
     "confirmTitle": "Confirmer",
@@ -692,7 +696,9 @@
     "installSourceLocal": "Depuis un dossier / zip local…",
     "installSourceMismatch": "Ce fichier est un autre pack ({actual}), pas {expected}. Installé comme son propre pack.",
     "dashboardMeta": "État de santé des backends de capacité. L’installation et la gestion se font dans Packs.",
-    "dashboard": { "viewPack": "Voir dans Packs" },
+    "dashboard": {
+      "viewPack": "Voir dans Packs"
+    },
     "storeTitle": "Installables depuis le flux",
     "storeMeta": "Packs publiés par le feed propre à AFM (local pour l'instant, en ligne ensuite). L'installation active immédiatement le pack ; les extensions avec un service en arrière-plan le démarrent ensuite.",
     "storeEmpty": "Aucun pack installable dans le flux actuel.",
@@ -752,10 +758,22 @@
       "toolRuntimeOpen": "Ouvrir l'exécuteur d'outils"
     },
     "cap": {
-      "fileGateway": { "name": "Passerelle de ressources", "desc": "Passerelle de ressources unifiée (MCP + HTTP local)" },
-      "knowledge": { "name": "Connaissances", "desc": "Service knowledge — recherche de contenu et indexation de base de connaissances" },
-      "toolRuntime": { "name": "Exécuteur d'outils", "desc": "Tool Runtime — invocation d'outils externes et pont de capacités" },
-      "ditto": { "name": "Ditto", "desc": "Chemins de Skills du dépôt central vers le presse-papiers Ditto" }
+      "fileGateway": {
+        "name": "Passerelle de ressources",
+        "desc": "Passerelle de ressources unifiée (MCP + HTTP local)"
+      },
+      "knowledge": {
+        "name": "Connaissances",
+        "desc": "Service knowledge — recherche de contenu et indexation de base de connaissances"
+      },
+      "toolRuntime": {
+        "name": "Exécuteur d'outils",
+        "desc": "Tool Runtime — invocation d'outils externes et pont de capacités"
+      },
+      "ditto": {
+        "name": "Ditto",
+        "desc": "Chemins de Skills du dépôt central vers le presse-papiers Ditto"
+      }
     },
     "capMode": {
       "managed": "Géré",
@@ -765,7 +783,8 @@
     },
     "capHealth": {
       "online": "En ligne",
-      "unknown": "Inconnu"
+      "unknown": "Inconnu",
+      "offline": "Hors ligne"
     },
     "capAction": {
       "install": "Installer",
@@ -773,9 +792,22 @@
     }
   },
   "managedDep": {
-    "status": { "config": "Mode connexion", "managed": "Géré par AFM" },
-    "action": { "start": "Démarrer via AFM", "stop": "Arrêter", "starting": "Démarrage…", "stopping": "Arrêt…", "failed": "Échec de l'opération : {error}" },
-    "failure": { "configOnly": "Instance distante injoignable et aucun artefact géré installé ; vérifiez l'adresse ou installez le pack.", "managedOnly": "AFM a lancé l'artefact local mais le test de santé a échoué ; actualisez brièvement ou consultez le journal du processus.", "both": "Instance distante injoignable et artefact géré indisponible ; AFM ne peut pas le démarrer pour vous." }
+    "status": {
+      "config": "Mode connexion",
+      "managed": "Géré par AFM"
+    },
+    "action": {
+      "start": "Démarrer via AFM",
+      "stop": "Arrêter",
+      "starting": "Démarrage…",
+      "stopping": "Arrêt…",
+      "failed": "Échec de l'opération : {error}"
+    },
+    "failure": {
+      "configOnly": "Instance distante injoignable et aucun artefact géré installé ; vérifiez l'adresse ou installez le pack.",
+      "managedOnly": "AFM a lancé l'artefact local mais le test de santé a échoué ; actualisez brièvement ou consultez le journal du processus.",
+      "both": "Instance distante injoignable et artefact géré indisponible ; AFM ne peut pas le démarrer pour vous."
+    }
   },
   "health": {
     "failed": "Échec de santé : {error}",
@@ -1041,7 +1073,13 @@
     "syncMembersEmpty": "Le groupe lié n’a aucun membre à synchroniser",
     "syncMembersNone": "Les membres du projet sont déjà à jour",
     "toggleSidePanel": "Afficher / masquer le panneau CONTEXT et progression",
-    "sidePanelTitle": "CONTEXT et progression"
+    "sidePanelTitle": "CONTEXT et progression",
+    "defaultName": "Projet",
+    "errorWorkspaceNotFound": "Espace de travail du projet introuvable — il a peut-être été déplacé ou supprimé.",
+    "errorSlugConflict": "Un projet portant ce nom existe déjà. Essayez un autre nom.",
+    "discardContextTitle": "Contexte non enregistré",
+    "discardContextMessage": "Le brouillon de contexte contient des modifications non enregistrées. Changer de projet les perdra.",
+    "discardContextConfirm": "Ignorer les modifications"
   },
   "providers": {
     "emptyBackends": "Aucun fournisseur pour l’instant. La navigation locale reste dans l’Explorateur.",
@@ -1354,7 +1392,7 @@
           "title": "Cache disque des miniatures",
           "description": "Persiste les miniatures générées sur disque pour ouvrir instantanément les dossiers après redémarrage. Désactiver efface aussi le stockage persisté."
         },
-"shortcutGuideEnabled": {
+        "shortcutGuideEnabled": {
           "title": "Guide des raccourcis",
           "description": "Maintenez Ctrl pour numéroter les onglets ; Alt ouvre le menu des groupes de travail avec numéros"
         },
@@ -1469,11 +1507,12 @@
       "knowledgeSaving": "Enregistrement…",
       "knowledgeSaved": "Configuration du service de connaissances enregistrée",
       "voiceTitle": "Saisie vocale (voix vers texte)",
-      "voiceMeta": "Le service de transcription par lots compatible OpenAI derrière le micro de la palette de recherche. Les requêtes vont directement de l'application au service configuré."
+      "voiceMeta": "Le service de transcription par lots compatible OpenAI derrière le micro de la palette de recherche. Les requêtes vont directement de l'application au service configuré.",
+      "toggleApiKeyVisibility": "Afficher ou masquer la clé d'API"
     },
     "title": "Paramètres",
     "sectionFavorites": "Favoris",
-"favoritesMeta": "Verbe Explorer « Ajouter aux favoris AFM »",
+    "favoritesMeta": "Verbe Explorer « Ajouter aux favoris AFM »",
     "thumbCacheMeta": "Cache disque des miniatures",
     "thumbCacheTitle": "Miniatures persistées",
     "thumbCacheStats": "{files} miniatures en cache · {size} sur {cap}",
@@ -1488,7 +1527,10 @@
       "resetCategory": "Réinitialiser",
       "resetAll": "Tout réinitialiser",
       "saveFailed": "Échec de l’enregistrement du mapping des types",
-      "saving": "Enregistrement…"
+      "saving": "Enregistrement…",
+      "resetAllConfirmTitle": "Restaurer toutes les valeurs par défaut ?",
+      "resetAllConfirmMessage": "Vos personnalisations de toutes les catégories seront effacées — tous les champs reviendront aux valeurs par défaut intégrées.",
+      "builtinDefault": "Valeur par défaut intégrée : {list}"
     },
     "openTools": {
       "meta": "Outils d’Ouvrir avec : glissez pour l’ordre du menu, cochez « Activé », ouvrez « Configurer » pour chaque outil. Découverte auto d’abord ; chemin seulement en secours.",
@@ -1517,7 +1559,11 @@
       "searchPlaceholder": "Rechercher un outil…",
       "showUnavailable": "Afficher {count} introuvables",
       "hideUnavailable": "Masquer les introuvables",
-      "fileExtensionsPlaceholder": "Extensions de fichiers, séparées par des virgules (vide = tout)…"
+      "fileExtensionsPlaceholder": "Extensions de fichiers, séparées par des virgules (vide = tout)…",
+      "probeFailed": "Échec de la détection des outils d'ouverture — les lignes ci-dessous sont des espaces réservés intégrés. Cliquez sur « Redétecter » pour réessayer.",
+      "noMatch": "Aucun outil d'ouverture ne correspond à la recherche.",
+      "removeConfirmTitle": "Supprimer l'outil personnalisé",
+      "removeConfirmMessage": "Supprimer « {name} » ? Son chemin, ses arguments et sa configuration d'extensions seront également supprimés."
     },
     "groups": {
       "appearance": "Apparence",
@@ -1566,7 +1612,9 @@
     "deletedSwitched": "Groupe supprimé ; bascule vers le défaut",
     "renameHint": "Double-cliquez pour renommer",
     "dragReorderHint": "Glisser pour réordonner",
-    "tabsToMembersConfig": "Onglets → configuration des membres"
+    "tabsToMembersConfig": "Onglets → configuration des membres",
+    "errorSwitchFailed": "Échec du changement de groupe de travail.",
+    "membersSavedFromTabs": "Onglets ouverts enregistrés comme membres"
   },
   "voice": {
     "palette": {
@@ -1904,77 +1952,44 @@
     "restored": "{count} element(s) restaure(s)"
   },
   "dittoPage": {
-    "title": "Pont de presse-papiers Ditto"
-,
-    "meta": "Écrit les chemins des Skills du dépôt central dans Ditto et les marque comme « suppression automatique désactivée »."
-,
+    "title": "Pont de presse-papiers Ditto",
+    "meta": "Écrit les chemins des Skills du dépôt central dans Ditto et les marque comme « suppression automatique désactivée ».",
     "openUsageHandbook": "Manuel d’utilisation",
-    "service": "État du service"
-,
-    "startService": "Démarrer le service"
-,
-    "busy": "Traitement…"
-,
-    "actionAdd": "Ajouter"
-,
-    "actionUpdate": "Mettre à jour"
-,
-    "online": "En ligne"
-,
-    "offline": "Hors ligne"
-,
-    "runningHint": "Ditto est en cours : quittez Ditto avant d'ajouter/mettre à jour."
-,
-    "notRunningHint": "Ditto n'est pas en cours — écriture possible."
-,
-    "serviceUrl": "URL du service"
-,
-    "db": "Base de données"
-,
-    "managedCountLabel": "Entrées de cette extension"
-,
-    "skillsTitle": "Chemins des Skills ({count})"
-,
-    "noSkills": "Aucun Skill de bibliothèque dans le dépôt central pour l'instant."
-,
-    "backupTitle": "Sauvegardes ({count})"
-,
-    "clearAll": "Tout effacer"
-,
-    "clear": "Effacer"
-,
-    "noBackups": "Aucune sauvegarde. Une est créée automatiquement avant ajout/mise à jour."
-,
-    "errServiceDown": "Service Ditto pas encore démarré"
-,
-    "errDittoRunning": "Ditto est encore en cours — quittez complètement Ditto (icône de la barre → Quitter) avant d'exécuter ceci."
-,
-    "syncNotice": "Terminé : {added} ajoutés, {updated} mis à jour ({total} Skills au total)"
-,
-    "clearTitleOne": "Effacer la sauvegarde"
-,
-    "clearTitleAll": "Effacer toutes les sauvegardes"
-,
-    "clearMessage": "Ces sauvegardes seront placées dans la corbeille (récupérables) :\n{summary}"
-,
-    "moveToRecycle": "Placer dans la corbeille"
-,
-    "clearedNotice": "{count} sauvegarde(s) placée(s) dans la corbeille"
-,
-    "cfgServiceUrlTitle": "URL du service Ditto"
-,
-    "cfgServiceUrlDesc": "Généré avec le repli de port géré ; lecture seule."
-,
-    "cfgServiceTokenTitle": "Jeton de service Ditto"
-,
-    "cfgServiceTokenDesc": "Jeton optionnel pour les appels en boucle locale ; aucune vérification si vide."
-,
-    "cfgDbPathTitle": "Chemin de la base de données Ditto"
-,
+    "service": "État du service",
+    "startService": "Démarrer le service",
+    "busy": "Traitement…",
+    "actionAdd": "Ajouter",
+    "actionUpdate": "Mettre à jour",
+    "online": "En ligne",
+    "offline": "Hors ligne",
+    "runningHint": "Ditto est en cours : quittez Ditto avant d'ajouter/mettre à jour.",
+    "notRunningHint": "Ditto n'est pas en cours — écriture possible.",
+    "serviceUrl": "URL du service",
+    "db": "Base de données",
+    "managedCountLabel": "Entrées de cette extension",
+    "skillsTitle": "Chemins des Skills ({count})",
+    "noSkills": "Aucun Skill de bibliothèque dans le dépôt central pour l'instant.",
+    "backupTitle": "Sauvegardes ({count})",
+    "clearAll": "Tout effacer",
+    "clear": "Effacer",
+    "noBackups": "Aucune sauvegarde. Une est créée automatiquement avant ajout/mise à jour.",
+    "errServiceDown": "Service Ditto pas encore démarré",
+    "errDittoRunning": "Ditto est encore en cours — quittez complètement Ditto (icône de la barre → Quitter) avant d'exécuter ceci.",
+    "syncNotice": "Terminé : {added} ajoutés, {updated} mis à jour ({total} Skills au total)",
+    "clearTitleOne": "Effacer la sauvegarde",
+    "clearTitleAll": "Effacer toutes les sauvegardes",
+    "clearMessage": "Ces sauvegardes seront placées dans la corbeille (récupérables) :\n{summary}",
+    "moveToRecycle": "Placer dans la corbeille",
+    "clearedNotice": "{count} sauvegarde(s) placée(s) dans la corbeille",
+    "cfgServiceUrlTitle": "URL du service Ditto",
+    "cfgServiceUrlDesc": "Généré avec le repli de port géré ; lecture seule.",
+    "cfgServiceTokenTitle": "Jeton de service Ditto",
+    "cfgServiceTokenDesc": "Jeton optionnel pour les appels en boucle locale ; aucune vérification si vide.",
+    "cfgDbPathTitle": "Chemin de la base de données Ditto",
     "cfgDbPathDesc": "Vide = lit le registre HKCU\\Software\\Ditto\\DBPath3.",
     "errHttpStatus": "Le service a renvoyé HTTP {status}"
   },
-"knowledgePage": {
+  "knowledgePage": {
     "title": "Base de connaissances",
     "meta": "Service de connaissances Markdown local — état, racine d’index et coffre",
     "service": "Service de connaissances",
@@ -2121,168 +2136,167 @@
     },
     "authorTitle": "Auteur",
     "authorLabel": "Développé par"
-  }
-,
-    "help": {
-      "navLabel": "Aide",
-      "title": "Aide et accompagnement",
-      "meta": "Consultez le fonctionnement d'une fonctionnalité, lisez un court conseil ou rejouez une démonstration étape par étape.",
-      "browseTitle": "Parcourir par usage",
-      "browseMeta": "Choisissez une fonctionnalité pour lire son article, voir son conseil ou rejouer sa démonstration.",
-      "quickStartTitle": "Premiers pas",
-      "category": {
-        "browse": "Parcourir et chercher",
-        "organize": "Organiser son travail",
-        "connect": "Connecter et étendre",
-        "ai": "Fonctions IA"
-      },
-      "hintLabel": "Conseil de démarrage",
+  },
+  "help": {
+    "navLabel": "Aide",
+    "title": "Aide et accompagnement",
+    "meta": "Consultez le fonctionnement d'une fonctionnalité, lisez un court conseil ou rejouez une démonstration étape par étape.",
+    "browseTitle": "Parcourir par usage",
+    "browseMeta": "Choisissez une fonctionnalité pour lire son article, voir son conseil ou rejouer sa démonstration.",
+    "quickStartTitle": "Premiers pas",
+    "category": {
+      "browse": "Parcourir et chercher",
+      "organize": "Organiser son travail",
+      "connect": "Connecter et étendre",
+      "ai": "Fonctions IA"
+    },
+    "hintLabel": "Conseil de démarrage",
     "hintDismiss": "Compris",
     "hintTryTour": "Guidez-moi pas à pas",
-      "articleLabel": "Article d'aide",
-      "tourLabel": "Démonstration guidée",
-      "replay": "Rejouer cette démonstration",
-      "replayHint": "Le rejeu ne modifie jamais la progression enregistrée.",
-      "noTour": "Aucune démonstration n'est encore disponible pour cette fonctionnalité.",
-      "tourDisabled": "La démonstration guidée est désactivée pour cette fonctionnalité. L'article d'aide reste disponible.",
-      "openEntry": "Ouvrir l'aide de cette fonctionnalité",
-      "reset": "Réinitialiser toute la progression d'accueil",
-      "resetTitle": "Réinitialiser la progression d'accueil",
-      "resetConfirm": "Réinitialiser toute la progression d'accueil ?",
-      "resetHint": "Seuls les conseils et démonstrations déjà vus sont effacés. Vos fichiers et réglages restent inchangés.",
-      "resetCancel": "Annuler",
-      "resetConfirmYes": "Réinitialiser",
-      "resetDone": "La progression d'accueil a été réinitialisée.",
-      "entries": {
-        "navigator": {
-          "title": "Parcourir les fichiers",
-          "hint": "C'est ici que vous parcourez vos dossiers et fichiers."
-        },
-        "search": {
-          "title": "Recherche unifiée",
-          "hint": "La recherche couvre fichiers, dossiers et autres contenus en une seule fois."
-        },
-        "workGroups": {
-          "title": "Groupes de travail"
-        },
-        "projects": {
-          "title": "Projets"
-        },
-        "providers": {
-          "title": "Providers (services connectés)",
-          "hint": "Les Providers permettent de parcourir des lieux externes, comme un stockage cloud, comme des dossiers ordinaires."
-        },
-        "ai": {
-          "title": "Fonctions IA"
-        }
-      }
-    },
-    "tour": {
-      "step": "Étape {current} sur {total}",
-      "skip": "Ignorer",
-      "previous": "Précédent",
-      "next": "Suivant",
-      "finish": "Terminer",
-      "clickTarget": "Cliquez sur la zone surlignée",
-      "quickStart": {
-        "browse": {
-          "title": "Commencez par vos fichiers",
-          "body": "Cette liste montre le contenu du dossier actuel. Double-cliquez sur un dossier pour l'ouvrir."
-        },
-        "search": {
-          "title": "Trouver vite",
-          "body": "Ce bouton ouvre la recherche unifiée. Quelques lettres suffisent pour trouver des fichiers et dossiers."
-        }
-      },
+    "articleLabel": "Article d'aide",
+    "tourLabel": "Démonstration guidée",
+    "replay": "Rejouer cette démonstration",
+    "replayHint": "Le rejeu ne modifie jamais la progression enregistrée.",
+    "noTour": "Aucune démonstration n'est encore disponible pour cette fonctionnalité.",
+    "tourDisabled": "La démonstration guidée est désactivée pour cette fonctionnalité. L'article d'aide reste disponible.",
+    "openEntry": "Ouvrir l'aide de cette fonctionnalité",
+    "reset": "Réinitialiser toute la progression d'accueil",
+    "resetTitle": "Réinitialiser la progression d'accueil",
+    "resetConfirm": "Réinitialiser toute la progression d'accueil ?",
+    "resetHint": "Seuls les conseils et démonstrations déjà vus sont effacés. Vos fichiers et réglages restent inchangés.",
+    "resetCancel": "Annuler",
+    "resetConfirmYes": "Réinitialiser",
+    "resetDone": "La progression d'accueil a été réinitialisée.",
+    "entries": {
       "navigator": {
-        "list": {
-          "title": "La liste de fichiers",
-          "body": "Sélectionnez un fichier pour voir ses détails ou double-cliquez pour l'ouvrir. Les en-têtes de colonne trient la liste."
-        },
-        "path": {
-          "title": "Où vous êtes",
-          "body": "Cette ligne indique le dossier actuel. Cliquez sur la barre de chemin en haut pour saisir un autre emplacement."
-        },
-        "help": {
-          "title": "L'aide est toujours proche",
-          "body": "Ce point d'interrogation rouvre ces explications à tout moment. Cliquez dessus maintenant."
-        }
+        "title": "Parcourir les fichiers",
+        "hint": "C'est ici que vous parcourez vos dossiers et fichiers."
       },
       "search": {
-        "open": {
-          "title": "Une seule recherche",
-          "body": "Ce bouton ouvre le panneau de recherche. Le raccourci est indiqué dans l'infobulle."
-        },
-        "input": {
-          "title": "Saisissez ce dont vous vous souvenez",
-          "body": "Une partie du nom suffit. Cliquez ici et commencez à taper."
-        },
-        "scopes": {
-          "title": "Choisir où chercher",
-          "body": "Ces filtres déterminent les sources interrogées. Désactivez ceux qui vous gênent."
-        }
+        "title": "Recherche unifiée",
+        "hint": "La recherche couvre fichiers, dossiers et autres contenus en une seule fois."
       },
       "workGroups": {
-        "list": {
-          "title": "Vos groupes de travail",
-          "body": "Choisissez un groupe à gauche pour charger ses dossiers. Glissez pour changer l'ordre."
-        },
-        "create": {
-          "title": "Créer un groupe de travail",
-          "body": "Saisissez un nom ici et appuyez sur Entrée. Le nouveau groupe reste vide jusqu'à l'ajout de dossiers."
-        },
-        "group": {
-          "title": "Changer de groupe",
-          "body": "Un clic active le groupe et affiche ses dossiers à droite. Cliquez sur le groupe surligné."
-        },
-        "rename": {
-          "title": "Faites-le vôtre",
-          "body": "Le « Groupe de travail exemple 1 » préinstallé est prêt à l'emploi. Double-cliquez sur le nom ici pour le renommer — il restera ensuite comme un groupe de travail normal."
-        }
+        "title": "Groupes de travail"
       },
       "projects": {
-        "list": {
-          "title": "Vos projets",
-          "body": "Sélectionnez un projet à gauche pour voir ses détails. Glissez pour réordonner."
-        },
-        "create": {
-          "title": "Créer un projet",
-          "body": "Saisissez un nom ici et appuyez sur Entrée, puis ajoutez les dossiers et tâches liés à ce travail."
-        },
-        "group": {
-          "title": "Ouvrir un projet",
-          "body": "Cliquez sur un projet pour charger ses dossiers et ses tâches. Cliquez sur le projet surligné."
-        },
-        "rename": {
-          "title": "Faites-le vôtre",
-          "body": "Les « Mon projet 1 » et « Mon projet 2 » préinstallés sont prêts à l'emploi. Double-cliquez sur le nom pour le renommer — ils resteront ensuite comme des projets normaux."
-        }
+        "title": "Projets"
       },
       "providers": {
-        "gateway": {
-          "title": "Connecter un service",
-          "body": "Saisissez l'adresse du service ici, enregistrez-la, puis utilisez Actualiser pour vérifier la connexion."
-        },
-        "backends": {
-          "title": "Lieux disponibles",
-          "body": "Ces cartes représentent les services que vous pouvez parcourir. Cliquez pour les ouvrir comme un dossier local."
-        },
-        "refresh": {
-          "title": "Vérifier la connexion",
-          "body": "Si un service semble indisponible, cliquez sur Actualiser. Cela ne modifie aucun fichier. Cliquez maintenant."
-        }
+        "title": "Providers (services connectés)",
+        "hint": "Les Providers permettent de parcourir des lieux externes, comme un stockage cloud, comme des dossiers ordinaires."
       },
       "ai": {
-        "nav": {
-          "title": "Choisir une section",
-          "body": "Chaque section à gauche regroupe une fonction IA et ses réglages."
-        },
-        "panel": {
-          "title": "Lire avant de configurer",
-          "body": "La description indique le rôle de la fonction choisie et les services nécessaires."
-        }
+        "title": "Fonctions IA"
+      }
+    }
+  },
+  "tour": {
+    "step": "Étape {current} sur {total}",
+    "skip": "Ignorer",
+    "previous": "Précédent",
+    "next": "Suivant",
+    "finish": "Terminer",
+    "clickTarget": "Cliquez sur la zone surlignée",
+    "quickStart": {
+      "browse": {
+        "title": "Commencez par vos fichiers",
+        "body": "Cette liste montre le contenu du dossier actuel. Double-cliquez sur un dossier pour l'ouvrir."
+      },
+      "search": {
+        "title": "Trouver vite",
+        "body": "Ce bouton ouvre la recherche unifiée. Quelques lettres suffisent pour trouver des fichiers et dossiers."
       }
     },
+    "navigator": {
+      "list": {
+        "title": "La liste de fichiers",
+        "body": "Sélectionnez un fichier pour voir ses détails ou double-cliquez pour l'ouvrir. Les en-têtes de colonne trient la liste."
+      },
+      "path": {
+        "title": "Où vous êtes",
+        "body": "Cette ligne indique le dossier actuel. Cliquez sur la barre de chemin en haut pour saisir un autre emplacement."
+      },
+      "help": {
+        "title": "L'aide est toujours proche",
+        "body": "Ce point d'interrogation rouvre ces explications à tout moment. Cliquez dessus maintenant."
+      }
+    },
+    "search": {
+      "open": {
+        "title": "Une seule recherche",
+        "body": "Ce bouton ouvre le panneau de recherche. Le raccourci est indiqué dans l'infobulle."
+      },
+      "input": {
+        "title": "Saisissez ce dont vous vous souvenez",
+        "body": "Une partie du nom suffit. Cliquez ici et commencez à taper."
+      },
+      "scopes": {
+        "title": "Choisir où chercher",
+        "body": "Ces filtres déterminent les sources interrogées. Désactivez ceux qui vous gênent."
+      }
+    },
+    "workGroups": {
+      "list": {
+        "title": "Vos groupes de travail",
+        "body": "Choisissez un groupe à gauche pour charger ses dossiers. Glissez pour changer l'ordre."
+      },
+      "create": {
+        "title": "Créer un groupe de travail",
+        "body": "Saisissez un nom ici et appuyez sur Entrée. Le nouveau groupe reste vide jusqu'à l'ajout de dossiers."
+      },
+      "group": {
+        "title": "Changer de groupe",
+        "body": "Un clic active le groupe et affiche ses dossiers à droite. Cliquez sur le groupe surligné."
+      },
+      "rename": {
+        "title": "Faites-le vôtre",
+        "body": "Le « Groupe de travail exemple 1 » préinstallé est prêt à l'emploi. Double-cliquez sur le nom ici pour le renommer — il restera ensuite comme un groupe de travail normal."
+      }
+    },
+    "projects": {
+      "list": {
+        "title": "Vos projets",
+        "body": "Sélectionnez un projet à gauche pour voir ses détails. Glissez pour réordonner."
+      },
+      "create": {
+        "title": "Créer un projet",
+        "body": "Saisissez un nom ici et appuyez sur Entrée, puis ajoutez les dossiers et tâches liés à ce travail."
+      },
+      "group": {
+        "title": "Ouvrir un projet",
+        "body": "Cliquez sur un projet pour charger ses dossiers et ses tâches. Cliquez sur le projet surligné."
+      },
+      "rename": {
+        "title": "Faites-le vôtre",
+        "body": "Les « Mon projet 1 » et « Mon projet 2 » préinstallés sont prêts à l'emploi. Double-cliquez sur le nom pour le renommer — ils resteront ensuite comme des projets normaux."
+      }
+    },
+    "providers": {
+      "gateway": {
+        "title": "Connecter un service",
+        "body": "Saisissez l'adresse du service ici, enregistrez-la, puis utilisez Actualiser pour vérifier la connexion."
+      },
+      "backends": {
+        "title": "Lieux disponibles",
+        "body": "Ces cartes représentent les services que vous pouvez parcourir. Cliquez pour les ouvrir comme un dossier local."
+      },
+      "refresh": {
+        "title": "Vérifier la connexion",
+        "body": "Si un service semble indisponible, cliquez sur Actualiser. Cela ne modifie aucun fichier. Cliquez maintenant."
+      }
+    },
+    "ai": {
+      "nav": {
+        "title": "Choisir une section",
+        "body": "Chaque section à gauche regroupe une fonction IA et ses réglages."
+      },
+      "panel": {
+        "title": "Lire avant de configurer",
+        "body": "La description indique le rôle de la fonction choisie et les services nécessaires."
+      }
+    }
+  },
   "update": {
     "title": "Mises à jour",
     "current": "Version {version}",

@@ -13,6 +13,7 @@ import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import FluentIcon from "../icons/FluentIcon.vue";
 import {
+  DEFAULT_CATEGORY_EXTENSIONS,
   EDITABLE_TYPE_CATEGORIES,
   TYPE_CATEGORY_EXTENSIONS_SETTING_KEY,
   applyTypeCategoryOverridesFromValues,
@@ -27,6 +28,7 @@ import {
   rememberSettingsDocument,
   type SettingsDocument,
 } from "../../state/settingsHydrate.ts";
+import { openConfirmDialog } from "../../state/confirmDialog";
 import { toastError } from "../../state/toast";
 
 const { t } = useI18n();
@@ -42,6 +44,8 @@ const drafts = ref<Record<EditableTypeCategory, string>>(
   ) as Record<EditableTypeCategory, string>,
 );
 const saving = ref(false);
+/** 挂载水合完成前禁止编辑 —— 否则用户改的是内置默认，加载后被真实配置覆盖。 */
+const hydrated = ref(false);
 
 /** Categories pinned by the config (badge + per-category Reset visibility). */
 const overriddenCategories = computed(() =>
@@ -80,9 +84,16 @@ async function saveConfig(raw: string): Promise<void> {
         err instanceof Error ? err.message : String(err)
       }`,
     );
+    // 保存失败：把输入框拉回真实持久化状态，UI 不能谎报"已保存"。
+    refreshDrafts();
   } finally {
     saving.value = false;
   }
+}
+
+/** 被自定义行展示内置默认，让"重置会回到什么"一目了然。 */
+function builtinDefaultText(category: EditableTypeCategory): string {
+  return DEFAULT_CATEGORY_EXTENSIONS[category].join(", ");
 }
 
 /** Empty input = remove the pin (fall back to the built-in default list). */
@@ -107,6 +118,14 @@ async function resetCategory(category: EditableTypeCategory): Promise<void> {
 }
 
 async function resetAll(): Promise<void> {
+  const { confirmed } = await openConfirmDialog({
+    title: t("settings.fileTypes.resetAllConfirmTitle"),
+    message: t("settings.fileTypes.resetAllConfirmMessage"),
+    confirmLabel: t("settings.fileTypes.resetAll"),
+    cancelLabel: t("common.cancel"),
+    danger: true,
+  });
+  if (!confirmed) return;
   await saveConfig("");
 }
 
@@ -117,6 +136,7 @@ onMounted(async () => {
   } catch {
     // IPC unavailable (vite-only): drafts keep the built-in defaults.
   }
+  hydrated.value = true;
   refreshDrafts();
 });
 </script>
@@ -130,7 +150,7 @@ onMounted(async () => {
       <button
         type="button"
         class="fluent-control"
-        :disabled="saving || !anyOverridden"
+        :disabled="saving || !hydrated || !anyOverridden"
         @click="resetAll"
       >
         {{ t("settings.fileTypes.resetAll") }}
@@ -161,7 +181,13 @@ onMounted(async () => {
             {{ t("settings.fileTypes.overridden") }}
           </span>
         </label>
-        <p class="file-types-hint">{{ t("settings.fileTypes.categoryHint") }}</p>
+        <p class="file-types-hint">
+          {{ t("settings.fileTypes.categoryHint") }}<template
+            v-if="overriddenCategories.has(category)"
+          >
+            {{ " " }}{{ t("settings.fileTypes.builtinDefault", { list: builtinDefaultText(category) }) }}</template
+          >
+        </p>
       </div>
       <div class="file-types-control">
         <input
@@ -169,7 +195,7 @@ onMounted(async () => {
           class="fluent-control text"
           type="text"
           spellcheck="false"
-          :disabled="saving"
+          :disabled="saving || !hydrated"
           :value="drafts[category]"
           @change="onCategoryChange(category, $event)"
         />

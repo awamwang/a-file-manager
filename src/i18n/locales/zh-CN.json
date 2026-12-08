@@ -110,7 +110,8 @@
     "no": "否",
     "folder": "文件夹",
     "file": "文件",
-    "more": "更多"
+    "more": "更多",
+    "retry": "重试"
   },
   "dialog": {
     "confirmTitle": "确认",
@@ -426,7 +427,9 @@
       "errorNameEmpty": "显示名称不能为空",
       "errorUnknown": "未知 Agent Target",
       "errorBuiltinRemove": "不能删除内置 Agent Target",
-      "errorIdConflict": "该 id 与内置 Agent Target 冲突"
+      "errorIdConflict": "该 id 与内置 Agent Target 冲突",
+      "removeConfirmTitle": "删除 Agent 目标",
+      "removeConfirmMessage": "确定删除自定义 Agent 目标“{name}”？其配置将被移除。"
     },
     "skills": {
       "skillsManagerReco": "推荐用 Skills Manager 安装 Skill：装一次，即可分发到各个 Agent。",
@@ -471,12 +474,10 @@
       "pickProject": "选择一个项目…",
       "filterPlaceholder": "筛选 Skills…",
       "showTools": "导入",
-      "toolsTitle": "导入到目录",
+      "toolsTitle": "导入到库",
       "fromAgent": "从 Agent 扫描",
       "fromFile": "从 mcp.json 文件",
       "importFile": "导入文件",
-      "toolsTitle": "导入到库",
-      "fromAgent": "从 Agent 扫描",
       "fromFolder": "从本地文件夹",
       "tabSettings": "库设置",
       "hideTools": "收起工具",
@@ -619,7 +620,10 @@
       "errorNameEmpty": "显示名称不能为空",
       "errorUnknown": "未知 Provider",
       "errorBuiltinRemove": "不能删除预设 Provider",
-      "errorIdConflict": "该 id 与预设 Provider 冲突"
+      "errorIdConflict": "该 id 与预设 Provider 冲突",
+      "removeConfirmTitle": "移除提供程序",
+      "removeConfirmMessage": "确定移除提供程序“{name}”？其配置将被删除。",
+      "emptyHint": "尚未配置任何提供程序。添加一个 Compatible 提供程序即可接入自定义服务。"
     }
   },
   "taskCenter": {
@@ -815,7 +819,8 @@
       "knowledgeSaving": "保存中…",
       "knowledgeSaved": "知识服务配置已保存",
       "voiceTitle": "语音输入（语音转文字）",
-      "voiceMeta": "搜索面板麦克风背后的 OpenAI 兼容批量转写服务；请求由本应用直连所配置的服务。"
+      "voiceMeta": "搜索面板麦克风背后的 OpenAI 兼容批量转写服务；请求由本应用直连所配置的服务。",
+      "toggleApiKeyVisibility": "显示或隐藏 API Key"
     },
     "fields": {
       "core": {
@@ -1056,7 +1061,7 @@
           "title": "缩略图磁盘缓存",
           "description": "把生成的缩略图持久化到磁盘，重启应用或再次进入目录时秒开。关闭该开关会同时清空已持久化的缓存。"
         },
-"shortcutGuideEnabled": {
+        "shortcutGuideEnabled": {
           "title": "快捷键引导",
           "description": "按住 Ctrl 在标签上显示数字编号；按住 Alt 自动展开工作组菜单并标注编号"
         },
@@ -1150,7 +1155,7 @@
       }
     },
     "sectionFavorites": "收藏",
-"favoritesMeta": "资源管理器右键「添加到 AFM 收藏」",
+    "favoritesMeta": "资源管理器右键「添加到 AFM 收藏」",
     "thumbCacheMeta": "缩略图磁盘缓存",
     "thumbCacheTitle": "已持久化的缩略图",
     "thumbCacheStats": "已缓存 {files} 张缩略图 · {size} / 上限 {cap}",
@@ -1165,7 +1170,10 @@
       "resetCategory": "重置",
       "resetAll": "恢复全部默认",
       "saveFailed": "文件类型映射保存失败",
-      "saving": "保存中…"
+      "saving": "保存中…",
+      "resetAllConfirmTitle": "恢复全部默认？",
+      "resetAllConfirmMessage": "将清除所有大类的自定义映射，全部恢复为内置默认。",
+      "builtinDefault": "内置默认：{list}"
     },
     "openTools": {
       "meta": "「打开方式」工具：拖动调整菜单顺序，勾选「启用」，点「配置」查看各项设置。路径优先自动发现，失败后再手动指定。",
@@ -1194,7 +1202,11 @@
       "searchPlaceholder": "搜索工具…",
       "showUnavailable": "显示未安装的 {count} 个",
       "hideUnavailable": "收起未安装项",
-      "fileExtensionsPlaceholder": "文件扩展名，逗号分隔（留空 = 全部）…"
+      "fileExtensionsPlaceholder": "文件扩展名，逗号分隔（留空 = 全部）…",
+      "probeFailed": "探测打开工具失败，下方为内置预设占位；点「重新发现」可重试。",
+      "noMatch": "没有与搜索词匹配的打开工具。",
+      "removeConfirmTitle": "删除自定义工具",
+      "removeConfirmMessage": "确定删除「{name}」？其路径、参数与扩展名配置会一并移除。"
     },
     "groups": {
       "appearance": "外观",
@@ -1211,9 +1223,22 @@
     "storeBuildAutostartNotice": "开机自启由 Microsoft Store 管理。请到 Windows 设置 > 应用 > 启动 中开启或关闭。"
   },
   "managedDep": {
-    "status": { "config": "连接模式", "managed": "AFM 托管" },
-    "action": { "start": "由 AFM 启动", "stop": "停止", "starting": "启动中…", "stopping": "停止中…", "failed": "操作失败：{error}" },
-    "failure": { "configOnly": "远程实例不可达，且未安装可托管的本地产物；请检查地址或安装 Pack。", "managedOnly": "AFM 已拉起本地产物，但探活未通过；请稍后刷新或查看进程日志。", "both": "远程实例不可达，且 managed 产物不可用；AFM 无法代为启动。" }
+    "status": {
+      "config": "连接模式",
+      "managed": "AFM 托管"
+    },
+    "action": {
+      "start": "由 AFM 启动",
+      "stop": "停止",
+      "starting": "启动中…",
+      "stopping": "停止中…",
+      "failed": "操作失败：{error}"
+    },
+    "failure": {
+      "configOnly": "远程实例不可达，且未安装可托管的本地产物；请检查地址或安装 Pack。",
+      "managedOnly": "AFM 已拉起本地产物，但探活未通过；请稍后刷新或查看进程日志。",
+      "both": "远程实例不可达，且 managed 产物不可用；AFM 无法代为启动。"
+    }
   },
   "health": {
     "title": "健康",
@@ -1380,7 +1405,9 @@
     "deletedSwitched": "工作组已删除；已切换到默认",
     "renameHint": "双击可改名",
     "dragReorderHint": "拖动可调整顺序",
-    "tabsToMembersConfig": "打开标签 → 成员配置"
+    "tabsToMembersConfig": "打开标签 → 成员配置",
+    "errorSwitchFailed": "切换工作组失败。",
+    "membersSavedFromTabs": "已把打开的标签保存为成员"
   },
   "projects": {
     "title": "项目",
@@ -1435,7 +1462,13 @@
     "syncMembersEmpty": "绑定工作组没有可同步的成员",
     "syncMembersNone": "项目成员已与工作组一致",
     "toggleSidePanel": "显示 / 隐藏 CONTEXT 与进度面板",
-    "sidePanelTitle": "CONTEXT 与进度"
+    "sidePanelTitle": "CONTEXT 与进度",
+    "defaultName": "项目",
+    "errorWorkspaceNotFound": "找不到项目工作区——它可能已被移动或删除。",
+    "errorSlugConflict": "已存在同名项目，请换一个名称。",
+    "discardContextTitle": "未保存的上下文",
+    "discardContextMessage": "上下文草稿有未保存的修改，切换项目后将丢弃。",
+    "discardContextConfirm": "丢弃修改"
   },
   "extensions": {
     "title": "扩展",
@@ -1464,7 +1497,9 @@
     "installSourceLocal": "从本地文件夹或 zip…",
     "installSourceMismatch": "所选文件是另一个扩展（{actual}），不是 {expected}。已按它自己的 pack 安装。",
     "dashboardMeta": "各能力后端的健康状态。安装与管理都在 Packs 里进行。",
-    "dashboard": { "viewPack": "在 Packs 中查看" },
+    "dashboard": {
+      "viewPack": "在 Packs 中查看"
+    },
     "storeTitle": "可从 feed 安装",
     "storeMeta": "由 AFM 自有 feed 发布的 Pack（当前本机源，后续切线上）。安装后会直接启用；带后台服务的扩展会在随后自动启动。",
     "storeEmpty": "当前 feed 没有可安装的 Pack。",
@@ -1548,10 +1583,22 @@
       "toolRuntimeOpen": "打开工具运行时"
     },
     "cap": {
-      "fileGateway": { "name": "资源网关", "desc": "统一资源网关（MCP + 本地 HTTP）" },
-      "knowledge": { "name": "知识库", "desc": "内容搜索与知识库索引" },
-      "toolRuntime": { "name": "工具运行时", "desc": "运行外部工具及其能力" },
-      "ditto": { "name": "Ditto", "desc": "把中央仓库的 Skill 路径写入 Ditto 剪贴板" }
+      "fileGateway": {
+        "name": "资源网关",
+        "desc": "统一资源网关（MCP + 本地 HTTP）"
+      },
+      "knowledge": {
+        "name": "知识库",
+        "desc": "内容搜索与知识库索引"
+      },
+      "toolRuntime": {
+        "name": "工具运行时",
+        "desc": "运行外部工具及其能力"
+      },
+      "ditto": {
+        "name": "Ditto",
+        "desc": "把中央仓库的 Skill 路径写入 Ditto 剪贴板"
+      }
     },
     "capMode": {
       "managed": "托管",
@@ -1561,7 +1608,8 @@
     },
     "capHealth": {
       "online": "在线",
-      "unknown": "未知"
+      "unknown": "未知",
+      "offline": "离线"
     },
     "capAction": {
       "install": "安装",
@@ -1904,77 +1952,44 @@
     "restored": "已还原 {count} 项"
   },
   "dittoPage": {
-    "title": "Ditto 剪贴板桥"
-,
-    "meta": "把中央仓库的 Skill 路径写入 Ditto，并标记为禁止自动删除。"
-,
+    "title": "Ditto 剪贴板桥",
+    "meta": "把中央仓库的 Skill 路径写入 Ditto，并标记为禁止自动删除。",
     "openUsageHandbook": "操作手册",
-    "service": "服务状态"
-,
-    "startService": "启动服务"
-,
-    "busy": "处理中…"
-,
-    "actionAdd": "添加"
-,
-    "actionUpdate": "更新"
-,
-    "online": "在线"
-,
-    "offline": "离线"
-,
-    "runningHint": "Ditto 正在运行：请先退出 Ditto 再添加/更新。"
-,
-    "notRunningHint": "Ditto 未运行，可以写库。"
-,
-    "serviceUrl": "服务地址"
-,
-    "db": "数据库"
-,
-    "managedCountLabel": "本扩展条目"
-,
-    "skillsTitle": "Skill 路径（{count}）"
-,
-    "noSkills": "中央仓库里还没有 Library Skill。"
-,
-    "backupTitle": "备份列表（{count}）"
-,
-    "clearAll": "全部清除"
-,
-    "clear": "清除"
-,
-    "noBackups": "还没有备份。添加/更新前会自动生成。"
-,
-    "errServiceDown": "Ditto 服务尚未启动"
-,
-    "errDittoRunning": "Ditto 仍在运行，请先完全退出 Ditto（托盘图标 → 退出）再执行。"
-,
-    "syncNotice": "完成：新增 {added} 条，更新 {updated} 条（Skill 共 {total} 条）"
-,
-    "clearTitleOne": "清除备份"
-,
-    "clearTitleAll": "清除全部备份"
-,
-    "clearMessage": "以下备份将移入回收站（可恢复）：\n{summary}"
-,
-    "moveToRecycle": "移入回收站"
-,
-    "clearedNotice": "已移入回收站 {count} 个备份"
-,
-    "cfgServiceUrlTitle": "Ditto 服务地址"
-,
-    "cfgServiceUrlDesc": "随托管端口回退生成，只读。"
-,
-    "cfgServiceTokenTitle": "Ditto 服务口令"
-,
-    "cfgServiceTokenDesc": "本机回环调用的可选口令，留空则不校验。"
-,
-    "cfgDbPathTitle": "Ditto 数据库路径"
-,
+    "service": "服务状态",
+    "startService": "启动服务",
+    "busy": "处理中…",
+    "actionAdd": "添加",
+    "actionUpdate": "更新",
+    "online": "在线",
+    "offline": "离线",
+    "runningHint": "Ditto 正在运行：请先退出 Ditto 再添加/更新。",
+    "notRunningHint": "Ditto 未运行，可以写库。",
+    "serviceUrl": "服务地址",
+    "db": "数据库",
+    "managedCountLabel": "本扩展条目",
+    "skillsTitle": "Skill 路径（{count}）",
+    "noSkills": "中央仓库里还没有 Library Skill。",
+    "backupTitle": "备份列表（{count}）",
+    "clearAll": "全部清除",
+    "clear": "清除",
+    "noBackups": "还没有备份。添加/更新前会自动生成。",
+    "errServiceDown": "Ditto 服务尚未启动",
+    "errDittoRunning": "Ditto 仍在运行，请先完全退出 Ditto（托盘图标 → 退出）再执行。",
+    "syncNotice": "完成：新增 {added} 条，更新 {updated} 条（Skill 共 {total} 条）",
+    "clearTitleOne": "清除备份",
+    "clearTitleAll": "清除全部备份",
+    "clearMessage": "以下备份将移入回收站（可恢复）：\n{summary}",
+    "moveToRecycle": "移入回收站",
+    "clearedNotice": "已移入回收站 {count} 个备份",
+    "cfgServiceUrlTitle": "Ditto 服务地址",
+    "cfgServiceUrlDesc": "随托管端口回退生成，只读。",
+    "cfgServiceTokenTitle": "Ditto 服务口令",
+    "cfgServiceTokenDesc": "本机回环调用的可选口令，留空则不校验。",
+    "cfgDbPathTitle": "Ditto 数据库路径",
     "cfgDbPathDesc": "留空则读取注册表 HKCU\\Software\\Ditto\\DBPath3。",
     "errHttpStatus": "服务返回 {status}"
   },
-"knowledgePage": {
+  "knowledgePage": {
     "title": "知识库",
     "meta": "本地 Markdown 知识服务——查看服务状态、索引根与密钥窗口状态",
     "service": "知识库服务",
@@ -2121,168 +2136,167 @@
     },
     "authorTitle": "作者",
     "authorLabel": "开发者"
-  }
-,
-    "help": {
-      "navLabel": "帮助",
-      "title": "帮助与导引",
-      "meta": "查询功能怎么用、阅读简短提示，或重播一步步的操作演示。",
-      "browseTitle": "按使用目标浏览",
-      "browseMeta": "选择下面的功能，查看帮助文档、上手提示，或重播教学。",
-      "quickStartTitle": "快速上手",
-      "category": {
-        "browse": "浏览与查找",
-        "organize": "整理工作",
-        "connect": "连接与扩展",
-        "ai": "AI 功能"
-      },
-      "hintLabel": "上手提示",
+  },
+  "help": {
+    "navLabel": "帮助",
+    "title": "帮助与导引",
+    "meta": "查询功能怎么用、阅读简短提示，或重播一步步的操作演示。",
+    "browseTitle": "按使用目标浏览",
+    "browseMeta": "选择下面的功能，查看帮助文档、上手提示，或重播教学。",
+    "quickStartTitle": "快速上手",
+    "category": {
+      "browse": "浏览与查找",
+      "organize": "整理工作",
+      "connect": "连接与扩展",
+      "ai": "AI 功能"
+    },
+    "hintLabel": "上手提示",
     "hintDismiss": "知道了",
     "hintTryTour": "引导我试一试",
-      "articleLabel": "帮助文档",
-      "tourLabel": "引导教学",
-      "replay": "重播此教学",
-      "replayHint": "重播不会改变我们记住的进度。",
-      "noTour": "这个功能暂时还没有教学。",
-      "tourDisabled": "此功能已关闭引导教学，你仍可阅读帮助文档。",
-      "openEntry": "查看此功能的帮助",
-      "reset": "重置所有上手进度",
-      "resetTitle": "重置上手进度",
-      "resetConfirm": "要重置所有上手进度吗？",
-      "resetHint": "只会清除你看过哪些提示和教学，不会改动你的文件和设置。",
-      "resetCancel": "取消",
-      "resetConfirmYes": "重置进度",
-      "resetDone": "上手进度已重置。",
-      "entries": {
-        "navigator": {
-          "title": "浏览文件",
-          "hint": "这里浏览文件夹和文件。"
-        },
-        "search": {
-          "title": "统一搜索",
-          "hint": "搜索会同时查找文件、文件夹和其他内容。"
-        },
-        "workGroups": {
-          "title": "工作组"
-        },
-        "projects": {
-          "title": "项目"
-        },
-        "providers": {
-          "title": "Providers（位置服务）",
-          "hint": "位置服务让你像浏览本地文件夹一样浏览云端等外部位置。"
-        },
-        "ai": {
-          "title": "AI 功能"
-        }
-      }
-    },
-    "tour": {
-      "step": "第 {current} 步，共 {total} 步",
-      "skip": "跳过",
-      "previous": "上一步",
-      "next": "下一步",
-      "finish": "完成",
-      "clickTarget": "点击高亮的位置",
-      "quickStart": {
-        "browse": {
-          "title": "从文件开始",
-          "body": "这个列表显示当前文件夹里的内容。双击文件夹可以继续进入。"
-        },
-        "search": {
-          "title": "快速找到东西",
-          "body": "这个按钮会打开统一搜索。输入几个字就能找到文件和文件夹。"
-        }
-      },
+    "articleLabel": "帮助文档",
+    "tourLabel": "引导教学",
+    "replay": "重播此教学",
+    "replayHint": "重播不会改变我们记住的进度。",
+    "noTour": "这个功能暂时还没有教学。",
+    "tourDisabled": "此功能已关闭引导教学，你仍可阅读帮助文档。",
+    "openEntry": "查看此功能的帮助",
+    "reset": "重置所有上手进度",
+    "resetTitle": "重置上手进度",
+    "resetConfirm": "要重置所有上手进度吗？",
+    "resetHint": "只会清除你看过哪些提示和教学，不会改动你的文件和设置。",
+    "resetCancel": "取消",
+    "resetConfirmYes": "重置进度",
+    "resetDone": "上手进度已重置。",
+    "entries": {
       "navigator": {
-        "list": {
-          "title": "文件列表",
-          "body": "在这里选中文件可以查看详细信息，双击可以打开；点击列标题可以排序。"
-        },
-        "path": {
-          "title": "你所在的位置",
-          "body": "这一行显示当前文件夹。点击顶部的路径栏可以输入其他位置。"
-        },
-        "help": {
-          "title": "帮助一直都在",
-          "body": "随时点击这个问号都能重新打开这些说明。现在请点一下。"
-        }
+        "title": "浏览文件",
+        "hint": "这里浏览文件夹和文件。"
       },
       "search": {
-        "open": {
-          "title": "一个入口搜所有",
-          "body": "这个按钮打开搜索面板，也可以用它提示里显示的快捷键打开。"
-        },
-        "input": {
-          "title": "输入记得的部分",
-          "body": "只需要名字的一部分。点击这里开始输入，就能看到匹配结果。"
-        },
-        "scopes": {
-          "title": "选择搜索范围",
-          "body": "这些标签控制搜索哪些来源。关掉某个标签，它的结果就不会干扰你。"
-        }
+        "title": "统一搜索",
+        "hint": "搜索会同时查找文件、文件夹和其他内容。"
       },
       "workGroups": {
-        "list": {
-          "title": "你的工作组",
-          "body": "在左侧选择一个工作组即可载入它的文件夹；拖动可以调整顺序。"
-        },
-        "create": {
-          "title": "新建工作组",
-          "body": "在这里输入名称并回车即可创建。新建的工作组还是空的，添加文件夹后就能使用了。"
-        },
-        "group": {
-          "title": "切换工作组",
-          "body": "点击某个工作组后会激活它，右侧显示其中的文件夹。现在请点击高亮的工作组。"
-        },
-        "rename": {
-          "title": "改成你自己的",
-          "body": "预置的「示例工作组一」可以直接使用。双击这里的名称就能改成你自己的名字，它会作为正常的工作组一直保留。"
-        }
+        "title": "工作组"
       },
       "projects": {
-        "list": {
-          "title": "你的项目",
-          "body": "在左侧选择项目可以查看细节，也可以拖动调整顺序。"
-        },
-        "create": {
-          "title": "新建项目",
-          "body": "在这里输入名称并回车即可创建，接着添加属于这件事的文件夹和任务。"
-        },
-        "group": {
-          "title": "打开项目",
-          "body": "点击这里的项目即可载入它的工作目录和任务。现在请点击高亮的项目。"
-        },
-        "rename": {
-          "title": "改成你自己的",
-          "body": "预置的「我的项目一」和「我的项目二」可以直接使用。双击这里的名称就能改成你自己的名字，它们会作为正常的项目一直保留。"
-        }
+        "title": "项目"
       },
       "providers": {
-        "gateway": {
-          "title": "连接服务",
-          "body": "在这里填写服务地址并保存，然后用「刷新」检查连接是否正常。"
-        },
-        "backends": {
-          "title": "可用的位置",
-          "body": "这些卡片是可以浏览的服务。点击其中一个，就能像本地文件夹一样打开。"
-        },
-        "refresh": {
-          "title": "检查连接",
-          "body": "服务看起来不可用时点击「刷新」。它只重新检查状态，不会改动文件。现在请点一下。"
-        }
+        "title": "Providers（位置服务）",
+        "hint": "位置服务让你像浏览本地文件夹一样浏览云端等外部位置。"
       },
       "ai": {
-        "nav": {
-          "title": "选择分区",
-          "body": "左侧每个分区对应一种 AI 能力及其设置。"
-        },
-        "panel": {
-          "title": "先读说明再设置",
-          "body": "这里的说明会告诉你所选能力的作用，以及它依赖哪些服务。"
-        }
+        "title": "AI 功能"
+      }
+    }
+  },
+  "tour": {
+    "step": "第 {current} 步，共 {total} 步",
+    "skip": "跳过",
+    "previous": "上一步",
+    "next": "下一步",
+    "finish": "完成",
+    "clickTarget": "点击高亮的位置",
+    "quickStart": {
+      "browse": {
+        "title": "从文件开始",
+        "body": "这个列表显示当前文件夹里的内容。双击文件夹可以继续进入。"
+      },
+      "search": {
+        "title": "快速找到东西",
+        "body": "这个按钮会打开统一搜索。输入几个字就能找到文件和文件夹。"
       }
     },
+    "navigator": {
+      "list": {
+        "title": "文件列表",
+        "body": "在这里选中文件可以查看详细信息，双击可以打开；点击列标题可以排序。"
+      },
+      "path": {
+        "title": "你所在的位置",
+        "body": "这一行显示当前文件夹。点击顶部的路径栏可以输入其他位置。"
+      },
+      "help": {
+        "title": "帮助一直都在",
+        "body": "随时点击这个问号都能重新打开这些说明。现在请点一下。"
+      }
+    },
+    "search": {
+      "open": {
+        "title": "一个入口搜所有",
+        "body": "这个按钮打开搜索面板，也可以用它提示里显示的快捷键打开。"
+      },
+      "input": {
+        "title": "输入记得的部分",
+        "body": "只需要名字的一部分。点击这里开始输入，就能看到匹配结果。"
+      },
+      "scopes": {
+        "title": "选择搜索范围",
+        "body": "这些标签控制搜索哪些来源。关掉某个标签，它的结果就不会干扰你。"
+      }
+    },
+    "workGroups": {
+      "list": {
+        "title": "你的工作组",
+        "body": "在左侧选择一个工作组即可载入它的文件夹；拖动可以调整顺序。"
+      },
+      "create": {
+        "title": "新建工作组",
+        "body": "在这里输入名称并回车即可创建。新建的工作组还是空的，添加文件夹后就能使用了。"
+      },
+      "group": {
+        "title": "切换工作组",
+        "body": "点击某个工作组后会激活它，右侧显示其中的文件夹。现在请点击高亮的工作组。"
+      },
+      "rename": {
+        "title": "改成你自己的",
+        "body": "预置的「示例工作组一」可以直接使用。双击这里的名称就能改成你自己的名字，它会作为正常的工作组一直保留。"
+      }
+    },
+    "projects": {
+      "list": {
+        "title": "你的项目",
+        "body": "在左侧选择项目可以查看细节，也可以拖动调整顺序。"
+      },
+      "create": {
+        "title": "新建项目",
+        "body": "在这里输入名称并回车即可创建，接着添加属于这件事的文件夹和任务。"
+      },
+      "group": {
+        "title": "打开项目",
+        "body": "点击这里的项目即可载入它的工作目录和任务。现在请点击高亮的项目。"
+      },
+      "rename": {
+        "title": "改成你自己的",
+        "body": "预置的「我的项目一」和「我的项目二」可以直接使用。双击这里的名称就能改成你自己的名字，它们会作为正常的项目一直保留。"
+      }
+    },
+    "providers": {
+      "gateway": {
+        "title": "连接服务",
+        "body": "在这里填写服务地址并保存，然后用「刷新」检查连接是否正常。"
+      },
+      "backends": {
+        "title": "可用的位置",
+        "body": "这些卡片是可以浏览的服务。点击其中一个，就能像本地文件夹一样打开。"
+      },
+      "refresh": {
+        "title": "检查连接",
+        "body": "服务看起来不可用时点击「刷新」。它只重新检查状态，不会改动文件。现在请点一下。"
+      }
+    },
+    "ai": {
+      "nav": {
+        "title": "选择分区",
+        "body": "左侧每个分区对应一种 AI 能力及其设置。"
+      },
+      "panel": {
+        "title": "先读说明再设置",
+        "body": "这里的说明会告诉你所选能力的作用，以及它依赖哪些服务。"
+      }
+    }
+  },
   "update": {
     "title": "更新",
     "current": "版本 {version}",

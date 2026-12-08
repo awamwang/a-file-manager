@@ -7,6 +7,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { toastSuccess } from "../state/toast";
+import { openConfirmDialog } from "../state/confirmDialog";
 import {
   aiAgentTargetOpenPath,
   aiAgentTargetsDiscover,
@@ -254,6 +255,14 @@ async function addCustom() {
 
 async function removeSelected() {
   if (!selected.value || selected.value.kind !== "custom") return;
+  const result = await openConfirmDialog({
+    title: t("ai.agents.removeConfirmTitle"),
+    message: t("ai.agents.removeConfirmMessage", { name: selected.value.displayName }),
+    confirmLabel: t("common.delete"),
+    cancelLabel: t("common.cancel"),
+    danger: true,
+  });
+  if (!result.confirmed) return;
   error.value = null;
   try {
     const id = selected.value.id;

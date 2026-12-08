@@ -137,9 +137,10 @@ assert.ok(
 );
 // A host without a published artifact for its platform must not be flipped to
 // Managed mode. Safety now comes from platform-scoped feed lookup, not from
-// disabling the capability on macOS.
+// disabling the capability on macOS. (cdc0fa50 moved the decision into
+// managed_binding.rs — the gate follows the symbol.)
 assert.match(
-  read("src-tauri/src/extension_host/host.rs"),
+  read("src-tauri/src/extension_host/managed_binding.rs"),
   /capabilities\(\)\.sidecar_native_artifacts/,
   "managed-mode decision must be gated by the host artifact capability",
 );

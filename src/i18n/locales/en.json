@@ -110,7 +110,8 @@
     "no": "no",
     "folder": "Folder",
     "file": "File",
-    "more": "More"
+    "more": "More",
+    "retry": "Retry"
   },
   "dialog": {
     "confirmTitle": "Confirm",
@@ -426,7 +427,9 @@
       "errorNameEmpty": "Display name cannot be empty",
       "errorUnknown": "Unknown Agent Target",
       "errorBuiltinRemove": "Built-in Agent Targets cannot be removed",
-      "errorIdConflict": "That id conflicts with a built-in Agent Target"
+      "errorIdConflict": "That id conflicts with a built-in Agent Target",
+      "removeConfirmTitle": "Delete agent target",
+      "removeConfirmMessage": "Delete custom agent target \"{name}\"? Its configuration will be removed."
     },
     "skills": {
       "skillsManagerReco": "Tip: use Skills Manager to install a skill once and distribute it to all your agents.",
@@ -471,12 +474,10 @@
       "pickProject": "Choose a project…",
       "filterPlaceholder": "Filter skills…",
       "showTools": "Import",
-      "toolsTitle": "Import to catalog",
+      "toolsTitle": "Import to library",
       "fromAgent": "Scan from agents",
       "fromFile": "From mcp.json file",
       "importFile": "Import file",
-      "toolsTitle": "Import to library",
-      "fromAgent": "Scan from agents",
       "fromFolder": "From local folder",
       "tabSettings": "Library settings",
       "hideTools": "Hide tools",
@@ -619,7 +620,10 @@
       "errorNameEmpty": "Display name cannot be empty",
       "errorUnknown": "Unknown provider",
       "errorBuiltinRemove": "Preset providers cannot be removed",
-      "errorIdConflict": "That id conflicts with a preset provider"
+      "errorIdConflict": "That id conflicts with a preset provider",
+      "removeConfirmTitle": "Remove provider",
+      "removeConfirmMessage": "Remove provider \"{name}\"? Its settings will be deleted.",
+      "emptyHint": "No providers configured yet. Add a Compatible provider to connect a custom service."
     }
   },
   "taskCenter": {
@@ -815,7 +819,8 @@
       "knowledgeSaving": "Saving…",
       "knowledgeSaved": "Knowledge service configuration saved",
       "voiceTitle": "Voice input (speech-to-text)",
-      "voiceMeta": "The OpenAI-compatible batch transcription service behind the Search Palette microphone. Requests go straight from the app to the configured service."
+      "voiceMeta": "The OpenAI-compatible batch transcription service behind the Search Palette microphone. Requests go straight from the app to the configured service.",
+      "toggleApiKeyVisibility": "Show or hide API key"
     },
     "fields": {
       "core": {
@@ -1056,7 +1061,7 @@
           "title": "Thumbnail disk cache",
           "description": "Persist generated thumbnails to disk so relaunches and revisited folders open instantly. Turning this off also clears the persisted store."
         },
-"shortcutGuideEnabled": {
+        "shortcutGuideEnabled": {
           "title": "Shortcut guide",
           "description": "Hold Ctrl to number tabs, hold Alt to open the work-group menu with numbers"
         },
@@ -1150,7 +1155,7 @@
       }
     },
     "sectionFavorites": "Favorites",
-"favoritesMeta": "Explorer “Add to AFM favorites” verb",
+    "favoritesMeta": "Explorer “Add to AFM favorites” verb",
     "thumbCacheMeta": "Disk thumbnail cache",
     "thumbCacheTitle": "Persisted thumbnails",
     "thumbCacheStats": "{files} thumbnails cached · {size} of {cap} limit",
@@ -1165,7 +1170,10 @@
       "resetCategory": "Reset",
       "resetAll": "Restore all defaults",
       "saveFailed": "Failed to save file types mapping",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "resetAllConfirmTitle": "Restore all defaults?",
+      "resetAllConfirmMessage": "This clears your customizations for every category — all fields go back to the built-in defaults.",
+      "builtinDefault": "Built-in default: {list}"
     },
     "openTools": {
       "meta": "Open with tools: drag to set the menu order, tick “Enabled”, open “Configure” per tool. Paths are discovered automatically; set a path only when discovery fails.",
@@ -1194,7 +1202,11 @@
       "searchPlaceholder": "Search tools…",
       "showUnavailable": "Show {count} unavailable",
       "hideUnavailable": "Hide unavailable",
-      "fileExtensionsPlaceholder": "File extensions, comma-separated (empty = all)…"
+      "fileExtensionsPlaceholder": "File extensions, comma-separated (empty = all)…",
+      "probeFailed": "Failed to detect open tools — rows below are built-in placeholders. Click \"Rediscover\" to retry.",
+      "noMatch": "No open tools match your search.",
+      "removeConfirmTitle": "Remove custom tool",
+      "removeConfirmMessage": "Remove \"{name}\"? Its path, arguments and file-extension configuration will be deleted too."
     },
     "groups": {
       "appearance": "Appearance",
@@ -1211,9 +1223,22 @@
     "storeBuildAutostartNotice": "Startup is managed by Microsoft Store. Open Windows Settings > Apps > Startup to turn it on or off."
   },
   "managedDep": {
-    "status": { "config": "Connect mode", "managed": "AFM-managed" },
-    "action": { "start": "Start via AFM", "stop": "Stop", "starting": "Starting…", "stopping": "Stopping…", "failed": "Operation failed: {error}" },
-    "failure": { "configOnly": "Remote instance unreachable and no managed artifact installed; check the address or install the pack.", "managedOnly": "AFM spawned the local artifact but the health probe failed; refresh shortly or inspect the process log.", "both": "Remote instance unreachable and the managed artifact is unavailable; AFM cannot start it for you." }
+    "status": {
+      "config": "Connect mode",
+      "managed": "AFM-managed"
+    },
+    "action": {
+      "start": "Start via AFM",
+      "stop": "Stop",
+      "starting": "Starting…",
+      "stopping": "Stopping…",
+      "failed": "Operation failed: {error}"
+    },
+    "failure": {
+      "configOnly": "Remote instance unreachable and no managed artifact installed; check the address or install the pack.",
+      "managedOnly": "AFM spawned the local artifact but the health probe failed; refresh shortly or inspect the process log.",
+      "both": "Remote instance unreachable and the managed artifact is unavailable; AFM cannot start it for you."
+    }
   },
   "health": {
     "title": "Health",
@@ -1380,7 +1405,9 @@
     "deletedSwitched": "Work Group deleted; switched to default",
     "renameHint": "Double-click to rename",
     "dragReorderHint": "Drag to reorder",
-    "tabsToMembersConfig": "Open tabs → member config"
+    "tabsToMembersConfig": "Open tabs → member config",
+    "errorSwitchFailed": "Failed to switch work group.",
+    "membersSavedFromTabs": "Open tabs saved as members"
   },
   "projects": {
     "title": "Projects",
@@ -1435,7 +1462,13 @@
     "syncMembersEmpty": "Bound Work Group has no members to sync",
     "syncMembersNone": "Project members are already up to date",
     "toggleSidePanel": "Show / hide CONTEXT & progress panel",
-    "sidePanelTitle": "CONTEXT & progress"
+    "sidePanelTitle": "CONTEXT & progress",
+    "defaultName": "Project",
+    "errorWorkspaceNotFound": "Project workspace not found — it may have been moved or deleted.",
+    "errorSlugConflict": "A project with this name already exists. Try a different name.",
+    "discardContextTitle": "Unsaved context",
+    "discardContextMessage": "The context draft has unsaved changes. Switching projects will discard them.",
+    "discardContextConfirm": "Discard changes"
   },
   "extensions": {
     "title": "Extensions",
@@ -1464,7 +1497,9 @@
     "installSourceLocal": "From local folder or zip…",
     "installSourceMismatch": "That file is a different pack ({actual}), not {expected}. Installed it as its own pack.",
     "dashboardMeta": "Health of each capability backend. Installing and managing packs happens under Packs.",
-    "dashboard": { "viewPack": "View in Packs" },
+    "dashboard": {
+      "viewPack": "View in Packs"
+    },
     "storeTitle": "Installable from feed",
     "storeMeta": "Packs published by AFM's own feed (local now, online later). Installing enables the pack right away; extensions with a background service start it next.",
     "storeEmpty": "No installable packs in the current feed.",
@@ -1548,10 +1583,22 @@
       "toolRuntimeOpen": "Open Tool Runtime"
     },
     "cap": {
-      "fileGateway": { "name": "Resource Gateway", "desc": "Unified resource gateway (MCP + local HTTP)" },
-      "knowledge": { "name": "Knowledge", "desc": "Content search and knowledge-base indexing" },
-      "toolRuntime": { "name": "Tool Runtime", "desc": "Run external tools and their capabilities" },
-      "ditto": { "name": "Ditto", "desc": "Bridge central-repo Skill paths into the Ditto clipboard" }
+      "fileGateway": {
+        "name": "Resource Gateway",
+        "desc": "Unified resource gateway (MCP + local HTTP)"
+      },
+      "knowledge": {
+        "name": "Knowledge",
+        "desc": "Content search and knowledge-base indexing"
+      },
+      "toolRuntime": {
+        "name": "Tool Runtime",
+        "desc": "Run external tools and their capabilities"
+      },
+      "ditto": {
+        "name": "Ditto",
+        "desc": "Bridge central-repo Skill paths into the Ditto clipboard"
+      }
     },
     "capMode": {
       "managed": "Managed",
@@ -1561,7 +1608,8 @@
     },
     "capHealth": {
       "online": "Online",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "offline": "Offline"
     },
     "capAction": {
       "install": "Install",
@@ -1616,7 +1664,7 @@
     "change": "Click to change this chord",
     "items": {
       "commandPanelToggle": "Toggle Search Palette",
-    "voiceToggle": "Toggle voice input (Search Palette)",
+      "voiceToggle": "Toggle voice input (Search Palette)",
       "discoveryGlobalSearch": "Open Discovery search",
       "navigatorFolderSearch": "Search current folder",
       "navigatorGoUp": "Go up one folder",
@@ -1941,7 +1989,7 @@
     "cfgDbPathDesc": "If empty, reads registry HKCU\\Software\\Ditto\\DBPath3.",
     "errHttpStatus": "Service returned HTTP {status}"
   },
-"knowledgePage": {
+  "knowledgePage": {
     "title": "Knowledge",
     "meta": "Local Markdown knowledge service — status, index root and vault state",
     "service": "Knowledge service",
@@ -2088,168 +2136,167 @@
     },
     "authorTitle": "Author",
     "authorLabel": "Developed by"
-  }
-,
-    "help": {
-      "navLabel": "Help",
-      "title": "Help & Guidance",
-      "meta": "Look up how a feature works, read a short tip, or replay a step-by-step walkthrough.",
-      "browseTitle": "Browse by what you do",
-      "browseMeta": "Choose a feature below to read its help article, see its tip, or replay its walkthrough.",
-      "quickStartTitle": "Quick start",
-      "category": {
-        "browse": "Browse & find",
-        "organize": "Organize your work",
-        "connect": "Connect & extend",
-        "ai": "AI features"
-      },
-      "hintLabel": "Getting-started tip",
+  },
+  "help": {
+    "navLabel": "Help",
+    "title": "Help & Guidance",
+    "meta": "Look up how a feature works, read a short tip, or replay a step-by-step walkthrough.",
+    "browseTitle": "Browse by what you do",
+    "browseMeta": "Choose a feature below to read its help article, see its tip, or replay its walkthrough.",
+    "quickStartTitle": "Quick start",
+    "category": {
+      "browse": "Browse & find",
+      "organize": "Organize your work",
+      "connect": "Connect & extend",
+      "ai": "AI features"
+    },
+    "hintLabel": "Getting-started tip",
     "hintDismiss": "Got it",
     "hintTryTour": "Guide me through it",
-      "articleLabel": "Help article",
-      "tourLabel": "Guided tour",
-      "replay": "Replay this walkthrough",
-      "replayHint": "Replaying never changes the progress we remember.",
-      "noTour": "No walkthrough is available for this feature yet.",
-      "tourDisabled": "Guided walkthrough is turned off for this feature. You can still read the help article.",
-      "openEntry": "Open help for this feature",
-      "reset": "Reset all onboarding progress",
-      "resetTitle": "Reset onboarding progress",
-      "resetConfirm": "Reset all onboarding progress?",
-      "resetHint": "This only clears which tips and walkthroughs you have seen. Your files and settings are left alone.",
-      "resetCancel": "Cancel",
-      "resetConfirmYes": "Reset progress",
-      "resetDone": "Onboarding progress has been reset.",
-      "entries": {
-        "navigator": {
-          "title": "Browsing files",
-          "hint": "This is where you browse folders and files."
-        },
-        "search": {
-          "title": "Unified search",
-          "hint": "Search looks across files, folders and other content at once."
-        },
-        "workGroups": {
-          "title": "Work Groups"
-        },
-        "projects": {
-          "title": "Projects"
-        },
-        "providers": {
-          "title": "Providers",
-          "hint": "Providers let you browse places outside this computer, such as cloud storage, just like ordinary folders."
-        },
-        "ai": {
-          "title": "AI features"
-        }
-      }
-    },
-    "tour": {
-      "step": "Step {current} of {total}",
-      "skip": "Skip",
-      "previous": "Previous",
-      "next": "Next",
-      "finish": "Finish",
-      "clickTarget": "Click the highlighted item",
-      "quickStart": {
-        "browse": {
-          "title": "Start with your files",
-          "body": "This list shows what is inside the current folder. Double-click a folder to go deeper."
-        },
-        "search": {
-          "title": "Find anything fast",
-          "body": "This button opens unified search. Type a few letters to find files, folders and more."
-        }
-      },
+    "articleLabel": "Help article",
+    "tourLabel": "Guided tour",
+    "replay": "Replay this walkthrough",
+    "replayHint": "Replaying never changes the progress we remember.",
+    "noTour": "No walkthrough is available for this feature yet.",
+    "tourDisabled": "Guided walkthrough is turned off for this feature. You can still read the help article.",
+    "openEntry": "Open help for this feature",
+    "reset": "Reset all onboarding progress",
+    "resetTitle": "Reset onboarding progress",
+    "resetConfirm": "Reset all onboarding progress?",
+    "resetHint": "This only clears which tips and walkthroughs you have seen. Your files and settings are left alone.",
+    "resetCancel": "Cancel",
+    "resetConfirmYes": "Reset progress",
+    "resetDone": "Onboarding progress has been reset.",
+    "entries": {
       "navigator": {
-        "list": {
-          "title": "The file list",
-          "body": "Select a file here to see its details, or double-click to open it. Column headers let you sort the list."
-        },
-        "path": {
-          "title": "Where you are",
-          "body": "This line shows the current folder. Click the path bar at the top to type a different location."
-        },
-        "help": {
-          "title": "Help is always nearby",
-          "body": "Click this question mark to reopen these explanations at any time. Go ahead and click it now."
-        }
+        "title": "Browsing files",
+        "hint": "This is where you browse folders and files."
       },
       "search": {
-        "open": {
-          "title": "One place to search",
-          "body": "This button opens the search panel. You can also use the shortcut shown in its tooltip."
-        },
-        "input": {
-          "title": "Type what you remember",
-          "body": "A part of a name is enough. Click here and start typing to see matching results."
-        },
-        "scopes": {
-          "title": "Choose where to look",
-          "body": "These tags control which sources are searched. Turn one off to keep its results out of the way."
-        }
+        "title": "Unified search",
+        "hint": "Search looks across files, folders and other content at once."
       },
       "workGroups": {
-        "list": {
-          "title": "Your Work Groups",
-          "body": "Pick a group on the left to load its folders. Drag a group to change the order."
-        },
-        "create": {
-          "title": "Create a Work Group",
-          "body": "Type a name here and press Enter to start a new group. It stays empty until you add folders to it."
-        },
-        "group": {
-          "title": "Switch groups",
-          "body": "Click a group to make it active. Its folders appear in the details on the right. Click the highlighted group now."
-        },
-        "rename": {
-          "title": "Make it yours",
-          "body": "The preset \"Example Work Group 1\" is ready to use. Double-click its name to rename it to something of your own — it becomes a real Work Group you keep."
-        }
+        "title": "Work Groups"
       },
       "projects": {
-        "list": {
-          "title": "Your Projects",
-          "body": "Select a project on the left to see its details. You can drag projects to reorder them."
-        },
-        "create": {
-          "title": "Create a Project",
-          "body": "Type a name here and press Enter. Then add the folders and tasks that belong to this piece of work."
-        },
-        "group": {
-          "title": "Open a project",
-          "body": "Click a project here to load its work directories and tasks. Click the highlighted project now."
-        },
-        "rename": {
-          "title": "Make it yours",
-          "body": "The preset \"My Project 1\" and \"My Project 2\" are ready to use. Double-click the name to rename one to your own — it stays as a normal project you keep."
-        }
+        "title": "Projects"
       },
       "providers": {
-        "gateway": {
-          "title": "Connect a service",
-          "body": "Enter the service address here and save it. Use Refresh to check whether the connection works."
-        },
-        "backends": {
-          "title": "Available locations",
-          "body": "These cards are the services you can browse. Click one to open its files like a local folder."
-        },
-        "refresh": {
-          "title": "Check the connection",
-          "body": "Click Refresh whenever a service looks unavailable. It only re-checks status and does not change your files. Click it now."
-        }
+        "title": "Providers",
+        "hint": "Providers let you browse places outside this computer, such as cloud storage, just like ordinary folders."
       },
       "ai": {
-        "nav": {
-          "title": "Pick a section",
-          "body": "Each section on the left groups one AI capability and its settings."
-        },
-        "panel": {
-          "title": "Read before you configure",
-          "body": "The description here explains what the selected capability does and which services it needs."
-        }
+        "title": "AI features"
+      }
+    }
+  },
+  "tour": {
+    "step": "Step {current} of {total}",
+    "skip": "Skip",
+    "previous": "Previous",
+    "next": "Next",
+    "finish": "Finish",
+    "clickTarget": "Click the highlighted item",
+    "quickStart": {
+      "browse": {
+        "title": "Start with your files",
+        "body": "This list shows what is inside the current folder. Double-click a folder to go deeper."
+      },
+      "search": {
+        "title": "Find anything fast",
+        "body": "This button opens unified search. Type a few letters to find files, folders and more."
       }
     },
+    "navigator": {
+      "list": {
+        "title": "The file list",
+        "body": "Select a file here to see its details, or double-click to open it. Column headers let you sort the list."
+      },
+      "path": {
+        "title": "Where you are",
+        "body": "This line shows the current folder. Click the path bar at the top to type a different location."
+      },
+      "help": {
+        "title": "Help is always nearby",
+        "body": "Click this question mark to reopen these explanations at any time. Go ahead and click it now."
+      }
+    },
+    "search": {
+      "open": {
+        "title": "One place to search",
+        "body": "This button opens the search panel. You can also use the shortcut shown in its tooltip."
+      },
+      "input": {
+        "title": "Type what you remember",
+        "body": "A part of a name is enough. Click here and start typing to see matching results."
+      },
+      "scopes": {
+        "title": "Choose where to look",
+        "body": "These tags control which sources are searched. Turn one off to keep its results out of the way."
+      }
+    },
+    "workGroups": {
+      "list": {
+        "title": "Your Work Groups",
+        "body": "Pick a group on the left to load its folders. Drag a group to change the order."
+      },
+      "create": {
+        "title": "Create a Work Group",
+        "body": "Type a name here and press Enter to start a new group. It stays empty until you add folders to it."
+      },
+      "group": {
+        "title": "Switch groups",
+        "body": "Click a group to make it active. Its folders appear in the details on the right. Click the highlighted group now."
+      },
+      "rename": {
+        "title": "Make it yours",
+        "body": "The preset \"Example Work Group 1\" is ready to use. Double-click its name to rename it to something of your own — it becomes a real Work Group you keep."
+      }
+    },
+    "projects": {
+      "list": {
+        "title": "Your Projects",
+        "body": "Select a project on the left to see its details. You can drag projects to reorder them."
+      },
+      "create": {
+        "title": "Create a Project",
+        "body": "Type a name here and press Enter. Then add the folders and tasks that belong to this piece of work."
+      },
+      "group": {
+        "title": "Open a project",
+        "body": "Click a project here to load its work directories and tasks. Click the highlighted project now."
+      },
+      "rename": {
+        "title": "Make it yours",
+        "body": "The preset \"My Project 1\" and \"My Project 2\" are ready to use. Double-click the name to rename one to your own — it stays as a normal project you keep."
+      }
+    },
+    "providers": {
+      "gateway": {
+        "title": "Connect a service",
+        "body": "Enter the service address here and save it. Use Refresh to check whether the connection works."
+      },
+      "backends": {
+        "title": "Available locations",
+        "body": "These cards are the services you can browse. Click one to open its files like a local folder."
+      },
+      "refresh": {
+        "title": "Check the connection",
+        "body": "Click Refresh whenever a service looks unavailable. It only re-checks status and does not change your files. Click it now."
+      }
+    },
+    "ai": {
+      "nav": {
+        "title": "Pick a section",
+        "body": "Each section on the left groups one AI capability and its settings."
+      },
+      "panel": {
+        "title": "Read before you configure",
+        "body": "The description here explains what the selected capability does and which services it needs."
+      }
+    }
+  },
   "update": {
     "title": "Updates",
     "current": "Version {version}",
