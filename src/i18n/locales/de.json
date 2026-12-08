@@ -1441,6 +1441,7 @@
       "packConfigHeading": "Konfiguration dieses Dienstes",
       "reveal": "Wert anzeigen",
       "hide": "Wert verbergen",
+      "browseFolder": "Durchsuchen…",
       "unsavedChanges": "Nicht gespeicherte Änderungen",
       "reset": "Zurücksetzen",
       "indexUnconfigured": "Verbunden, aber keine Wissensbasis konfiguriert — setzen Sie unten den Datenstamm oder nutzen Sie die settings des Dienstes.",
