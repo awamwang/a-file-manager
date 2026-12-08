@@ -47,6 +47,11 @@ assert.ok(
   "cancelLongTask wires up the backend file_ops_cancel command",
 );
 assert.ok(
+  taskCenter.includes("legacyResultPath(destDir, firstName)") &&
+    !taskCenter.includes("destDir.replace("),
+  "FIL-70 legacy resultPaths must use the platform-aware join, not a hardcoded backslash",
+);
+assert.ok(
   taskCenter.includes("itemsDone") && taskCenter.includes("itemsTotal"),
   "progress payload carries item counters",
 );

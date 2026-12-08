@@ -98,6 +98,13 @@ assert.equal(taskRevealable(mk({ id: "rs", kind: "restore", status: "completed" 
 
 // 6) 可取消集合：copy/move/compress/extract/rename 可取消；delete/restore 后端无 token。
 import { kindCancellable } from "../src/state/taskCenter.ts";
+import { legacyResultPath } from "../src/state/taskCenterPaths.ts";
+
+// 7) FIL-70 历史迁移：POSIX / Windows / UNC 各自用本地分隔符，不写死反斜杠。
+assert.equal(legacyResultPath("/Users/me/Downloads/", "report.md"), "/Users/me/Downloads/report.md");
+assert.equal(legacyResultPath("/Users/me/Downloads", "report.md"), "/Users/me/Downloads/report.md");
+assert.equal(legacyResultPath("C:\\Data\\Out\\", "report.md"), "C:\\Data\\Out\\report.md");
+assert.equal(legacyResultPath("\\\\server\\share\\", "report.md"), "\\\\server\\share\\report.md");
 for (const kind of ["copy", "move", "compress", "extract", "rename"] as LongTaskKind[]) {
   assert.equal(kindCancellable(kind), true, `${kind} must be cancellable`);
 }
