@@ -744,6 +744,17 @@ impl ExtensionHost {
         let packs = self.packs.lock().ok()?;
         packs.get(id).map(|record| record.install_path.clone())
     }
+
+    /// 清单声明的钩子事件名（`contributes.hooks[].event`），供 Hook Dispatcher 白名单校验。
+    pub fn pack_hook_events(&self, id: &str) -> Option<Vec<String>> {
+        let contribs = self.pack_contributions.lock().ok()?;
+        contribs.get(id).map(|c| {
+            c.hooks
+                .iter()
+                .map(|h| h.event.clone())
+                .collect::<Vec<_>>()
+        })
+    }
 }
 
 fn legacy_marker() -> String {

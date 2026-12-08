@@ -267,7 +267,7 @@ assert.ok(
   "sidecar spawn must put the bundled deps dir on PYTHONPATH (deps are invisible otherwise)",
 );
 assert.ok(
-  read("src-tauri/src/extension_host/commands.rs").includes("spawn_with_env"),
+  read("src-tauri/src/extension_host/hook_dispatch.rs").includes("spawn_with_env"),
   "hook dispatch must pass PYTHONPATH too (script plugins share the same deps)",
 );
 assert.ok(
@@ -275,9 +275,26 @@ assert.ok(
     sidecarSrc.includes("deps::pack_venv_python"),
   "sidecar spawn must provision the pack venv and prefer it over the platform interpreter",
 );
+const hookDispatch = read("src-tauri/src/extension_host/hook_dispatch.rs");
 assert.ok(
-  read("src-tauri/src/extension_host/commands.rs").includes("deps::pack_venv_python"),
+  hookDispatch.includes("deps::pack_venv_python"),
   "hook dispatch must run in the pack venv when it exists",
+);
+assert.ok(
+  hookDispatch.includes("fn dispatch") && hookDispatch.includes("event_is_declared"),
+  "hooks must go through the Hook Dispatcher module (dispatch + event allowlist)",
+);
+assert.ok(
+  hookDispatch.includes("is ui-only and has no executable code"),
+  "hooks must reject ui-only extensions",
+);
+assert.ok(
+  hookDispatch.includes("is a service extension"),
+  "hooks must reject service extensions (their main is a long-running server, stdio RPC would hang)",
+);
+assert.ok(
+  hookDispatch.includes("does not declare hook event"),
+  "hooks must reject events absent from contributes.hooks[]",
 );
 
 const commands = read("src-tauri/src/extension_host/commands.rs");
@@ -286,12 +303,8 @@ assert.ok(
   "the hook dispatcher command must exist in commands.rs",
 );
 assert.ok(
-  commands.includes("is ui-only and has no executable code"),
-  "hooks must reject ui-only extensions",
-);
-assert.ok(
-  commands.includes("is a service extension"),
-  "hooks must reject service extensions (their main is a long-running server, stdio RPC would hang)",
+  commands.includes("hook_dispatch::dispatch"),
+  "commands must delegate hook execution to hook_dispatch::dispatch",
 );
 assert.ok(
   read("src-tauri/src/lib.rs").includes("extension_host::extension_host_invoke_hook"),

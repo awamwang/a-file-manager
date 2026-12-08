@@ -9,6 +9,7 @@ pub mod deps;
 #[cfg(test)]
 mod feed_e2e;
 pub mod engines;
+mod hook_dispatch;
 mod host;
 pub(crate) mod pack_fs;
 mod permissions;
