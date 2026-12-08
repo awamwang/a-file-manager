@@ -116,6 +116,28 @@ assert.match(platformRs, /fn make_executable\(&self/, "platform declares exec-bi
 assert.match(platformRs, /fn node_command\(&self/, "platform declares Node interpreter contract");
 assert.match(macosRs, /fn make_executable\(&self/, "macOS implements chmod");
 assert.match(macosRs, /fn node_command\(&self/, "macOS probes Homebrew node");
+// A GUI launch inherits no shell PATH; Python needs the same candidate-list
+// treatment as Node, and range resolution must try all candidates (the packs
+// require >=3.12 while /usr/bin/python3 is much older on current macOS).
+const pythonRs = read("src-tauri/src/platform/python.rs");
+const enginesRs = read("src-tauri/src/extension_host/engines.rs");
+assert.match(platformRs, /fn python_commands\(&self/, "trait declares ordered Python candidates");
+assert.match(platformRs, /pub fn python_commands\(\)/, "platform exposes Python candidates");
+assert.match(macosRs, /fn python_commands\(&self/, "macOS overrides Python candidates");
+assert.match(
+  macosRs,
+  /super::python::best_command\(\)/,
+  "macOS must not hardcode bare python3 as the only interpreter",
+);
+assert.match(pythonRs, /\/opt\/homebrew\/bin/, "Python probes Homebrew prefixes");
+assert.match(pythonRs, /\.local\/bin/, "Python probes user-managed interpreters");
+assert.match(pythonRs, /\.pyenv\/shims/, "Python probes pyenv shims");
+assert.match(enginesRs, /pub fn resolve_python_with</, "range resolution is injectable/testable");
+assert.match(
+  enginesRs,
+  /crate::platform::python_commands\(\)/,
+  "production resolution consumes the platform candidate list",
+);
 assert.match(
   read("src-tauri/src/managed_dependency/store.rs"),
   /platform::make_executable\(&tmp, None\)/,

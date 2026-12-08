@@ -519,8 +519,14 @@ impl Platform for MacosPlatform {
     }
 
     fn python_command(&self) -> &'static str {
-        // macOS ships `python3`; bare `python` may be absent or Python 2.
-        "python3"
+        // A GUI launch has no shell PATH and `/usr/bin/python3` is typically
+        // too old for the packs. Resolve once from the shared candidate list;
+        // never hardcode the bare name here.
+        super::python::best_command()
+    }
+
+    fn python_commands(&self) -> Vec<String> {
+        super::python::available_commands(self.home_dir().as_deref())
     }
 
     fn node_command(&self) -> &'static str {
@@ -1013,8 +1019,20 @@ mod tests {
     }
 
     #[test]
-    fn python_command_is_python3_on_unix() {
-        assert_eq!(MacosPlatform.python_command(), "python3");
+    fn python_command_resolves_a_gui_safe_interpreter() {
+        let cmd = MacosPlatform.python_command();
+        assert!(
+            cmd == "python3" || Path::new(cmd).is_file(),
+            "unexpected interpreter: {cmd}"
+        );
+        let candidates = MacosPlatform.python_commands();
+        assert_eq!(candidates.last().map(String::as_str), Some("python3"));
+        assert!(
+            candidates
+                .iter()
+                .any(|c| c.ends_with("/python3.12") || c.ends_with("/python3.13")),
+            "version-suffixed candidates must be offered: {candidates:?}"
+        );
     }
 
     #[test]

@@ -28,6 +28,10 @@ mod windows;
 // Unix-like fallback. macOS is the first non-Windows target; Linux reuses it.
 #[cfg(not(windows))]
 mod macos;
+// Shared Python-interpreter discovery for the Unix-like adapter. Kept here,
+// not in business modules, so a GUI launch can find interpreters outside PATH.
+#[cfg(not(windows))]
+mod python;
 
 /// Neutral, OS-independent description of a mounted volume. The frontend
 /// contract (`navigator::places::DriveInfo`) is built from this in the
@@ -389,6 +393,12 @@ pub trait Platform: Send + Sync {
     fn kill_process_tree(&self, pid: u32);
     /// Default interpreter for MCP sidecars (`python` on Windows, `python3` on Unix).
     fn python_command(&self) -> &'static str;
+    /// Ordered interpreters to probe for a pack's `engines.python` range.
+    /// The default is the single `python_command`; macOS overrides it with
+    /// GUI-safe absolute candidates (Homebrew, uv/pyenv shims, bare name).
+    fn python_commands(&self) -> Vec<String> {
+        vec![self.python_command().to_string()]
+    }
     /// Default Node interpreter for shared-runtime sidecars. On macOS a GUI
     /// launch does not inherit the shell PATH, so probe the standard Homebrew
     /// locations before falling back to the bare name (7.x follow-up).
@@ -591,6 +601,10 @@ pub fn kill_process_tree(pid: u32) {
 
 pub fn python_command() -> &'static str {
     current().python_command()
+}
+
+pub fn python_commands() -> Vec<String> {
+    current().python_commands()
 }
 
 pub fn node_command() -> &'static str {

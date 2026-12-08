@@ -161,21 +161,54 @@ pub fn decide(
     }
 }
 
-/// 为插件解析实际使用的 Python 解释器。
+/// 为插件解析实际使用的 Python 解释器（可注入候选与探测器，便于离线单测）。
+///
+/// 平台候选按优先级排列：GUI 启动下裸 `python3` 往往是过旧的
+/// `/usr/bin/python3`，因此必须逐个探测，选第一个满足 `engines.python`
+/// 的解释器，而不是只看默认解释器。
+pub fn resolve_python_with<F>(
+    engines: &super::types_v2::Engines,
+    candidates: &[String],
+    probe: F,
+) -> Result<String, String>
+where
+    F: Fn(&str) -> Option<Version>,
+{
+    let range = match engines.python.as_deref() {
+        Some(spec) => Some(VersionRange::parse(spec)?),
+        None => None,
+    };
+    let mut tried = Vec::new();
+    for candidate in candidates {
+        match probe(candidate) {
+            Some(version) if range.as_ref().is_none_or(|r| r.satisfies(version)) => {
+                return Ok(candidate.clone());
+            }
+            Some(version) => tried.push(format!(
+                "{candidate} ({}.{})",
+                version.major, version.minor
+            )),
+            None => tried.push(format!("{candidate} (unavailable)")),
+        }
+    }
+    Err(format!(
+        "no platform Python for required range '{}'; tried: {}; \
+         shared runtime provisioning is not wired yet",
+        engines.python.as_deref().unwrap_or("*"),
+        if tried.is_empty() {
+            "no candidates".to_string()
+        } else {
+            tried.join(", ")
+        }
+    ))
+}
+
+/// 生产入口：候选来自平台适配层，版本探测走真实进程。
 ///
 /// 第一期：平台 Python 满足即用；不满足时报错提示需要共享运行时
 /// （自装 provisioning 尚未接线，见 ADR 0037 §4 与 Open questions）。
 pub fn resolve_python(engines: &super::types_v2::Engines) -> Result<String, String> {
-    let interpreter = crate::platform::python_command();
-    let platform = probe_python_version(interpreter);
-    match decide(engines.python.as_deref(), platform)? {
-        RuntimeDecision::UsePlatform => Ok(interpreter.to_string()),
-        RuntimeDecision::ProvisionShared => Err(format!(
-            "no suitable platform Python for required range '{}'; \
-             shared runtime provisioning is not wired yet",
-            engines.python.as_deref().unwrap_or("*")
-        )),
-    }
+    resolve_python_with(engines, &crate::platform::python_commands(), probe_python_version)
 }
 
 #[cfg(test)]
@@ -257,5 +290,59 @@ mod tests {
             decide(None, platform).unwrap(),
             RuntimeDecision::UsePlatform
         );
+    }
+
+    fn engines_range(range: &str) -> super::super::types_v2::Engines {
+        super::super::types_v2::Engines {
+            python: Some(range.to_string()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn resolve_skips_system_python_that_is_too_old() {
+        let candidates = vec![
+            "python3".to_string(),
+            "/Users/demo/.local/bin/python3.12".to_string(),
+            "/opt/homebrew/bin/python3.13".to_string(),
+        ];
+        let found = resolve_python_with(&engines_range(">=3.12,<4"), &candidates, |cmd| match cmd {
+            "python3" => Some(parse_version("3.9").unwrap()),
+            c if c.ends_with("python3.12") => Some(parse_version("3.12").unwrap()),
+            c if c.ends_with("python3.13") => Some(parse_version("3.13").unwrap()),
+            _ => None,
+        })
+        .unwrap();
+        assert_eq!(found, "/Users/demo/.local/bin/python3.12");
+    }
+
+    #[test]
+    fn resolve_reports_every_rejected_candidate() {
+        let candidates = vec!["python3".to_string(), "/missing/python3.13".to_string()];
+        let err = resolve_python_with(&engines_range(">=3.12,<4"), &candidates, |cmd| {
+            if cmd == "python3" {
+                Some(parse_version("3.9").unwrap())
+            } else {
+                None
+            }
+        })
+        .unwrap_err();
+        assert!(err.contains("3.9"), "{err}");
+        assert!(err.contains("/missing/python3.13 (unavailable)"), "{err}");
+    }
+
+    #[test]
+    fn resolve_without_range_takes_first_runnable_candidate() {
+        let engines = super::super::types_v2::Engines::default();
+        let candidates = vec!["/opt/homebrew/bin/python3".to_string(), "python3".to_string()];
+        let found = resolve_python_with(&engines, &candidates, |cmd| {
+            if cmd.starts_with('/') {
+                Some(parse_version("3.13").unwrap())
+            } else {
+                None
+            }
+        })
+        .unwrap();
+        assert_eq!(found, "/opt/homebrew/bin/python3");
     }
 }
