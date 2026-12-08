@@ -21,6 +21,7 @@ import NameConflictDialogHost from "./NameConflictDialogHost.vue";
 import TransferErrorDialogHost from "./TransferErrorDialogHost.vue";
 import PromptDialogHost from "./PromptDialogHost.vue";
 import KnowledgeDocDialog from "../knowledge/KnowledgeDocDialog.vue";
+import MarkdownDocumentDialog from "../markdown/MarkdownDocumentDialog.vue";
 import FluentIcon from "../icons/FluentIcon.vue";
 import HelpTourHost from "../../help/components/HelpTourHost.vue";
 import FolderTree from "./FolderTree.vue";
@@ -3959,6 +3960,7 @@ onUnmounted(() => {
     <TransferErrorDialogHost />
     <PromptDialogHost />
     <KnowledgeDocDialog />
+    <MarkdownDocumentDialog />
     <ToastHost />
     <TaskCenterHost />
     <ActionTipHost />

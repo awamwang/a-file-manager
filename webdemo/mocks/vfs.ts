@@ -241,6 +241,8 @@ export function handle(cmd: string, a: any = {}): any {
     /* feature packs / extensions (safe empty) */
     case "extension_host_list_contributions": return { sideNav: [], routes: [], commands: [], sidecars: [], config: [], search: [], extensionsSections: [] };
     case "extension_host_list_packs": return [];
+    case "extension_host_pack_usage_handbook_available": return false;
+    case "extension_host_read_pack_usage_handbook": return { pack_id: "", relative_path: "docs/usage.md", content: "# demo\n" };
     case "managed_dependency_list": return [];
     case "managed_dependency_check_all_updates": return [];
     case "ai_addon_status": return null;

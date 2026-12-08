@@ -1990,7 +1990,12 @@
     "vault": "Vault-Fenster",
     "vaultConfigured": "Vault konfiguriert",
     "vaultNotConfigured": "Vault nicht konfiguriert",
-    "configHeading": "Dienstkonfiguration"
+    "configHeading": "Dienstkonfiguration",
+    "openUsageHandbook": "Bedienhandbuch"
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "Bedienhandbuch",
+    "loadError": "Bedienhandbuch konnte nicht geladen werden."
   },
   "toolRuntime": {
     "title": "Tool-Laufzeit",

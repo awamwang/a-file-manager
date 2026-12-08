@@ -1990,7 +1990,12 @@
     "vault": "Vault ウィンドウ",
     "vaultConfigured": "Vault 設定済み",
     "vaultNotConfigured": "Vault 未設定",
-    "configHeading": "このサービスの設定"
+    "configHeading": "このサービスの設定",
+    "openUsageHandbook": "操作マニュアル"
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "操作マニュアル",
+    "loadError": "操作マニュアルを読み込めませんでした。"
   },
   "toolRuntime": {
     "title": "ツールランタイム",

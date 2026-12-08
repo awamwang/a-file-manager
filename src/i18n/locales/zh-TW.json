@@ -2015,7 +2015,12 @@
     "vault": "金鑰視窗",
     "vaultConfigured": "已設定金鑰",
     "vaultNotConfigured": "未設定金鑰",
-    "configHeading": "本服務設定"
+    "configHeading": "本服務設定",
+    "openUsageHandbook": "操作手冊"
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "操作手冊",
+    "loadError": "無法載入操作手冊。"
   },
   "toolRuntime": {
     "title": "工具執行時",
