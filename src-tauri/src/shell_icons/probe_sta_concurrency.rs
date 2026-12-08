@@ -45,7 +45,7 @@ const CONCURRENCY_LEVELS: &[usize] = &[1, 2, 3, 4];
 const ITEM_TIMEOUT_HINT: Duration = Duration::from_secs(15);
 
 /// Minimum plausible PNG size for a 96px thumbnail.
-const MIN_VALID_PNG_BYTES: usize = 512;
+const MIN_VALID_PAYLOAD_BYTES: usize = 512;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -106,14 +106,24 @@ fn probe_one(path: &Path) -> (PathBuf, bool, u64, String) {
 
     let (valid, detail) = match &result.data_url {
         Some(url) => {
-            let b64 = url.strip_prefix("data:image/png;base64,").unwrap_or("");
+            // Both payload formats are valid: opaque tiles are JPEG since the
+            // encoder switch, so a PNG-only probe would flag every healthy
+            // thumbnail as broken and send the next investigation the wrong way.
+            let (b64, magic, label): (&str, &[u8], &str) =
+                if let Some(rest) = url.strip_prefix("data:image/jpeg;base64,") {
+                    (rest, b"\xFF\xD8\xFF", "JPEG")
+                } else if let Some(rest) = url.strip_prefix("data:image/png;base64,") {
+                    (rest, b"\x89PNG\r\n\x1a\n", "PNG")
+                } else {
+                    ("", b"", "unknown")
+                };
             use base64::Engine;
             match base64::engine::general_purpose::STANDARD.decode(b64) {
-                Ok(bytes) if bytes.len() >= MIN_VALID_PNG_BYTES => {
-                    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-                        (true, format!("{} bytes", bytes.len()))
+                Ok(bytes) if bytes.len() >= MIN_VALID_PAYLOAD_BYTES => {
+                    if !magic.is_empty() && bytes.starts_with(magic) {
+                        (true, format!("{label} {} bytes", bytes.len()))
                     } else {
-                        (false, "missing PNG magic".into())
+                        (false, format!("missing {label} magic"))
                     }
                 }
                 Ok(bytes) => (false, format!("too small: {} bytes", bytes.len())),

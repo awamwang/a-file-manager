@@ -7,14 +7,17 @@
 //! instant because its `thumbcache_*.db` is an out-of-process persistent store.
 //!
 //! Design:
-//! - Key = SHA-256(normalized path + size + source mtime) → `thumbs/{size}/{hash}.png`.
+//! - Key = SHA-256(normalized path + size + source mtime) →
+//!   `thumbnails/{size}/{hash}.{jpg|png}`; the extension follows the payload format,
+//!   which is JPEG whenever the tile is fully opaque and PNG otherwise.
 //!   Source mtime inside the key gives automatic invalidation on file change;
 //!   the superseded file becomes an orphan reclaimed by size-cap pruning.
 //! - Only content thumbnails (`want_thumb`, size ≥ `MIN_DISK_CACHED_SIZE`) are
 //!   persisted; small shell icons stay in the in-memory type-icon cache.
 //! - `resolve_icon` consults the disk cache after the in-memory cache misses
-//!   and before the serial COM extraction; a hit reads the PNG + base64
-//!   encodes it (sub-ms) instead of the ~600 ms shell handler round trip.
+//!   and before the serial COM extraction; a hit reads the stored tile + base64
+//!   encodes it (sub-ms) instead of the ~600 ms shell handler round trip. Lookup
+//!   tries JPEG first, so a post-switch tile wins over the legacy PNG of the same key.
 //! - Cleanup: total size cap (`DEFAULT_MAX_BYTES`). `prune` deletes files with
 //!   the oldest cache-file mtime (≈ insertion time, FIFO) until under the cap.
 //!   It runs once on startup and lazily after stores (debounced via an atomic
@@ -52,7 +55,22 @@ static PRUNE_QUEUED: AtomicBool = AtomicBool::new(false);
 /// `shell_thumbnail_cache_set_enabled` (settings_set applies it on change).
 static ENABLED: AtomicBool = AtomicBool::new(true);
 
-const DATA_URL_PREFIX: &str = "data:image/png;base64,";
+const PNG_DATA_URL_PREFIX: &str = "data:image/png;base64,";
+const JPEG_DATA_URL_PREFIX: &str = "data:image/jpeg;base64,";
+/// Persisted payload formats, **in lookup priority order**. JPEG leads so that a
+/// tile regenerated after the opaque→JPEG switch (clamped, ~5–7x smaller) wins over
+/// the pre-switch `.png` stored under the identical hash; the PNG entry stays listed
+/// so legacy tiles still resolve instead of cold-starting every folder the user
+/// already paid to populate.
+const DATA_URL_FORMATS: &[(&str, &str)] = &[(JPEG_DATA_URL_PREFIX, "jpg"), (PNG_DATA_URL_PREFIX, "png")];
+
+/// Resolve which format a data URL persists as: `(payload prefix, file extension)`.
+fn format_for(data_url: &str) -> Option<(&'static str, &'static str)> {
+    DATA_URL_FORMATS
+        .iter()
+        .find(|(prefix, _)| data_url.starts_with(prefix))
+        .copied()
+}
 
 fn dir_slot() -> &'static Mutex<Option<PathBuf>> {
     CACHE_DIR.get_or_init(|| Mutex::new(None))
@@ -127,9 +145,16 @@ pub fn lookup(source: &Path, size: u16) -> Option<String> {
         return None;
     }
     let hash = disk_key(source, size)?;
-    let file = dir.join(size.to_string()).join(format!("{hash}.png"));
-    let bytes = fs::read(&file).ok()?;
-    Some(format!("{DATA_URL_PREFIX}{}", BASE64.encode(&bytes)))
+    let sdir = dir.join(size.to_string());
+    // Walked in priority order, so a post-switch JPEG beats the legacy PNG of the
+    // same key instead of resurrecting the oversized tile.
+    for (prefix, ext) in DATA_URL_FORMATS {
+        let Ok(bytes) = fs::read(sdir.join(format!("{hash}.{ext}"))) else {
+            continue;
+        };
+        return Some(format!("{prefix}{}", BASE64.encode(&bytes)));
+    }
+    None
 }
 
 /// Persist a thumbnail data URL. Best effort: failures never affect callers.
@@ -138,27 +163,43 @@ pub fn store(source: &Path, size: u16, data_url: &str) {
         return;
     }
     let Some(dir) = cache_dir() else { return };
-    if size < MIN_DISK_CACHED_SIZE || !data_url.starts_with(DATA_URL_PREFIX) {
+    if size < MIN_DISK_CACHED_SIZE {
         return;
     }
+    let Some((prefix, ext)) = format_for(data_url) else {
+        return; // unknown payload format: never persist under a misleading extension
+    };
     let Some(hash) = disk_key(source, size) else { return };
-    let Ok(bytes) = BASE64.decode(&data_url[DATA_URL_PREFIX.len()..]) else {
+    let Ok(bytes) = BASE64.decode(&data_url[prefix.len()..]) else {
         return;
     };
     let sdir = dir.join(size.to_string());
     if fs::create_dir_all(&sdir).is_err() {
         return;
     }
-    let file = sdir.join(format!("{hash}.png"));
-    if file.exists() {
-        return; // already persisted for this path/mtime/size
+    let file = sdir.join(format!("{hash}.{ext}"));
+    if !file.exists() {
+        let Ok(mut f) = fs::File::create(&file) else { return };
+        if f.write_all(&bytes).is_err() {
+            let _ = fs::remove_file(&file);
+            return;
+        }
+        LIVE_BYTES.fetch_add(bytes.len() as u64, Ordering::Relaxed);
     }
-    let Ok(mut f) = fs::File::create(&file) else { return };
-    if f.write_all(&bytes).is_err() {
-        let _ = fs::remove_file(&file);
-        return;
+    // Retire the sibling format for the same key. Without this, converting an
+    // existing store from PNG to JPEG leaves both tiles on disk and lets
+    // LIVE_BYTES drift above the real footprint, which then makes prune over-delete.
+    for (_, stale_ext) in DATA_URL_FORMATS.iter().filter(|(_, e)| *e != ext) {
+        let stale = sdir.join(format!("{hash}.{stale_ext}"));
+        let Ok(meta) = fs::metadata(&stale) else { continue };
+        if fs::remove_file(&stale).is_ok() {
+            let _ = LIVE_BYTES.try_update(
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+                |live: u64| Some(live.saturating_sub(meta.len())),
+            );
+        }
     }
-    LIVE_BYTES.fetch_add(bytes.len() as u64, Ordering::Relaxed);
     spawn_prune_if_needed(DEFAULT_MAX_BYTES);
 }
 
@@ -336,7 +377,7 @@ mod tests {
         set_dir(&dir);
         let img = dir.join("img.png");
         fs::write(&img, b"pixels").unwrap();
-        let url = format!("{DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
+        let url = format!("{PNG_DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
 
         // Below the size floor: no persistence, no lookup.
         store(&img, 20, &url);
@@ -392,7 +433,7 @@ mod tests {
         let fdir = temp_dir("toggle-src");
         let img = fdir.join("img.png");
         fs::write(&img, b"pixels").unwrap();
-        let url = format!("{DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
+        let url = format!("{PNG_DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
         ENABLED.store(true, Ordering::Relaxed);
         store(&img, 96, &url);
         assert!(lookup(&img, 96).is_some());
@@ -425,7 +466,7 @@ mod tests {
         let fdir = temp_dir("stats-src");
         let img = fdir.join("img.png");
         fs::write(&img, b"pixels").unwrap();
-        let url = format!("{DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
+        let url = format!("{PNG_DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
         store(&img, 96, &url);
         // Exercises the blocking internals directly: the commands are now thin
         // `spawn_blocking` wrappers (they used to run the sweep on the IPC main
@@ -460,16 +501,19 @@ mod tests {
         let raw = vec![9u8; (w * h * 4) as usize];
         // Same code path resolve_icon uses after system_thumbnail().
         let (fw, fh, fp) = crate::shell_icons::fit_rgba_within(w, h, raw, 96).unwrap();
-        let data_url = crate::shell_icons::encode_rgba_png_data_url(fw, fh, &fp, 96).unwrap();
+        let data_url = crate::shell_icons::encode_rgba_data_url(fw, fh, &fp, 96).unwrap();
 
         // The encoded tile is small, not the ~900 KB pre-fix behemoth.
         assert!(data_url.len() < 30_000, "downscaled tile too big: {}", data_url.len());
 
         store(&source, 96, &data_url);
 
-        // On-disk file must be the downscaled PNG bytes, not the original frame.
+        // On-disk file must be the downscaled tile, not the original frame. The
+        // extension is derived from the payload instead of hardcoded, so this test
+        // cannot pass by accidentally reading a stale PNG after a format change.
         let hash = disk_key(&source, 96).unwrap();
-        let on_disk = dir.join("96").join(format!("{hash}.png"));
+        let (_, ext) = format_for(&data_url).expect("encoded tile must map to a known format");
+        let on_disk = dir.join("96").join(format!("{hash}.{ext}"));
         let persisted = fs::metadata(&on_disk).expect("cached tile must exist").len();
         assert!(persisted < 20_000, "persisted tile too big: {persisted} bytes");
 
@@ -478,6 +522,120 @@ mod tests {
         assert_eq!(hit, data_url);
 
         set_enabled(true);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&fdir);
+    }
+
+    /// A real opaque tile straight from the encoder (photo-like RGB noise, alpha
+    /// pinned to 0xFF), so these exercise the JPEG branch production now takes.
+    fn opaque_tile_url() -> String {
+        let w = 96u32;
+        let h = 96u32;
+        let mut pixels = vec![0u8; (w * h * 4) as usize];
+        for (i, chunk) in pixels.chunks_exact_mut(4).enumerate() {
+            let v = (i as u32).wrapping_mul(2_654_435_761).rotate_right(13) as u8;
+            chunk[0] = v;
+            chunk[1] = v.rotate_left(3);
+            chunk[2] = v.rotate_left(7);
+            chunk[3] = u8::MAX;
+        }
+        crate::shell_icons::encode_rgba_data_url(w, h, &pixels, 96).unwrap()
+    }
+
+    #[test]
+    fn jpeg_tile_persists_as_jpg_and_round_trips() {
+        // The silent-failure mode this change hinged on: had the store kept matching
+        // only the PNG prefix, every JPEG tile would be dropped on the floor and the
+        // disk cache would quietly stop helping anyone — no error, no test red.
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("jpeg");
+        set_dir(&dir);
+        ENABLED.store(true, Ordering::Relaxed);
+        let fdir = temp_dir("jpeg-src");
+        let img = fdir.join("shot.jpg");
+        fs::write(&img, b"photo").unwrap();
+        let url = opaque_tile_url();
+        assert!(url.starts_with(JPEG_DATA_URL_PREFIX), "fixture must be a JPEG tile");
+
+        store(&img, 96, &url);
+        let hash = disk_key(&img, 96).unwrap();
+        assert!(
+            dir.join("96").join(format!("{hash}.jpg")).exists(),
+            "a JPEG payload must be persisted under a .jpg name"
+        );
+        assert_eq!(lookup(&img, 96).as_deref(), Some(url.as_str()));
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&fdir);
+    }
+
+    #[test]
+    fn legacy_png_tile_still_resolves_after_the_switch() {
+        // The other half of the risk: dropping PNG from the lookup order would
+        // cold-regenerate every folder a user already paid to populate on the first
+        // launch after upgrading — precisely the cost this cache exists to avoid.
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("legacy");
+        set_dir(&dir);
+        ENABLED.store(true, Ordering::Relaxed);
+        let fdir = temp_dir("legacy-src");
+        let img = fdir.join("old.jpg");
+        fs::write(&img, b"photo").unwrap();
+        let hash = disk_key(&img, 96).unwrap();
+        let sdir = dir.join("96");
+        fs::create_dir_all(&sdir).unwrap();
+        fs::write(sdir.join(format!("{hash}.png")), b"legacy-png-bytes").unwrap();
+
+        let hit = lookup(&img, 96).expect("legacy PNG tile must still hit");
+        assert!(
+            hit.starts_with(PNG_DATA_URL_PREFIX),
+            "a legacy hit must keep the PNG prefix"
+        );
+        assert_eq!(
+            BASE64.decode(&hit[PNG_DATA_URL_PREFIX.len()..]).unwrap(),
+            b"legacy-png-bytes"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&fdir);
+    }
+
+    #[test]
+    fn jpeg_store_retires_the_legacy_png_sibling() {
+        // One thumbnail must not occupy two files, and the retired bytes have to
+        // leave LIVE_BYTES or prune over-deletes against a phantom footprint.
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("retire");
+        set_dir(&dir);
+        ENABLED.store(true, Ordering::Relaxed);
+        let fdir = temp_dir("retire-src");
+        let img = fdir.join("clip.mp4");
+        fs::write(&img, b"video").unwrap();
+        let hash = disk_key(&img, 96).unwrap();
+        let sdir = dir.join("96");
+        fs::create_dir_all(&sdir).unwrap();
+        let legacy = sdir.join(format!("{hash}.png"));
+        fs::write(&legacy, b"oversized-legacy-frame").unwrap();
+        let legacy_bytes = fs::metadata(&legacy).unwrap().len();
+        LIVE_BYTES.store(legacy_bytes, Ordering::Relaxed);
+
+        let url = opaque_tile_url();
+        store(&img, 96, &url);
+        let tile_bytes = BASE64.decode(&url[JPEG_DATA_URL_PREFIX.len()..]).unwrap().len() as u64;
+
+        assert!(!legacy.exists(), "stale PNG sibling must be retired on write");
+        assert!(sdir.join(format!("{hash}.jpg")).exists());
+        assert_eq!(
+            lookup(&img, 96).as_deref(),
+            Some(url.as_str()),
+            "the JPEG must win over the legacy PNG of the same key"
+        );
+        assert_eq!(
+            LIVE_BYTES.load(Ordering::Relaxed),
+            tile_bytes,
+            "byte accounting must net out the retired sibling"
+        );
+
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&fdir);
     }
