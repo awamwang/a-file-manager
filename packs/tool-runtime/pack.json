@@ -1,7 +1,7 @@
 {
   "id": "awam.tool-runtime",
   "name": "工具管理运行时",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "apiVersion": "afm-extension.1",
   "description": "本机工具管理网关薄客户端。后端为 awam-tool-manager 源码，经共享 Python 运行时执行（不再预构建 onefile），监听 http://127.0.0.1:18778。源码随 pack 分发（src/ + requirements.txt），由 AFM 共享 Python 环境拉起。见 ADR 0037 / 0022。",
   "extensionKind": "service",

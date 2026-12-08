@@ -1,7 +1,7 @@
 {
   "id": "awam.ditto",
   "name": "awam Ditto 剪贴板桥",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "apiVersion": "afm-extension.1",
   "description": "把 AFM 中央仓库的 Library Skill 路径写成本机 Ditto 剪贴板条目，并用 Ditto 原生的「禁止自动删除」属性保护。写库前备份、Ditto 须关闭。页面经宿主 Webview 桥只读 AI 目录（ADR 0039），写库由扩展自身服务完成（ADR 0038）。",
   "extensionKind": "service",

@@ -1,7 +1,7 @@
 {
   "id": "awam.knowledge",
   "name": "awam 知识库",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "apiVersion": "afm-extension.1",
   "description": "本地 Markdown 知识库内容检索后端（Python，stdlib http.server，监听 127.0.0.1:18790）。源码随 pack 分发（src/ + requirements.txt），由共享 Python 运行时执行（PYTHONPATH=src），不再预构建 onefile。KM_SERVICE_TOKEN 由 AFM 设置 power.awamKnowledgeServiceToken 注入（密钥不落 pack.json）。索引根沿用 knowledge 约定（AWAM_INDEX_ROOT/KM_DATA_ROOT/settings.yaml），拒绝真源。AFM 侧知识搜索面板经既有 knowledge_service 客户端对接。见 ADR 0037。",
   "extensionKind": "service",
