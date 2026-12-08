@@ -17,7 +17,23 @@ assert.equal(manifest.id, "awam.ditto", "pack id");
 assert.equal(manifest.apiVersion, "afm-extension.1", "apiVersion");
 assert.equal(manifest.extensionKind, "service", "extensionKind");
 assert.equal(manifest.main, "src/awam_ditto/__main__.py", "main entry");
-assert.equal(manifest.version, "0.2.0", "version");
+// Pin a *minimum* rather than an exact version: the pack ships patch releases
+// independently of this gate, but a rollback below the shipped baseline
+// (ADR 0039 managed lifecycle) must still turn the gate red.
+const compareVersion = (left, right) => {
+  const a = left.split(".").map(Number);
+  const b = right.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+};
+assert.match(manifest.version, /^\d+\.\d+\.\d+$/, "version is semver");
+assert.ok(
+  compareVersion(manifest.version, "0.2.2") >= 0,
+  `ditto pack version must be >= 0.2.2 (got ${manifest.version})`,
+);
 assert.ok(manifest.contributions.sidecars.length === 1, "one sidecar");
 assert.equal(manifest.contributions.sidecars[0].portEnv, "AWAM_DITTO_PORT", "portEnv");
 assert.equal(manifest.contributions.config.length, 3, "three config rows");
@@ -51,6 +67,10 @@ const db = read("packs/ditto/src/awam_ditto/ditto_db.py");
 assert.ok(db.includes('MARKER_PREFIX = "afm:ditto:"'), "managed-entry marker");
 assert.ok(db.includes("lDontAutoDelete"), "must use Ditto's native never-auto-delete field");
 assert.ok(db.includes("crc32_for(path)"), "CRC must be written to Main");
+assert.ok(
+  db.includes("def ansi_bytes_with("),
+  "ANSI code page must be injectable so the captured CRC fixture is testable off Windows",
+);
 assert.ok(db.includes("CF_UNICODETEXT") && db.includes("CF_TEXT"), "both text formats");
 assert.ok(!/stickyClipOrder\s*=\s*[^-\s]/.test(db), "do not turn entries into sticky");
 assert.ok(db.includes("SendToRecycleBin"), "backup clearing must use recycle bin");
