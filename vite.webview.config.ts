@@ -32,8 +32,8 @@ const RELATIVE_SHIMS: Array<[suffix: string, target: string]> = [
   ["state/toast", fromRoot("./src/webview/shims/toast.ts")],
   ["state/confirmDialog", fromRoot("./src/webview/shims/confirm.ts")],
   ["state/navigatorSelection", fromRoot("./src/webview/shims/selection.ts")],
-  // 宿主 extensionConfig 会拉进 contributions → builtinEntries → 所有内置视图，
-  // 页面只需要配置读写这一小块能力，换成自包含 shim。
+  // 宿主 extensionConfig 会拉进 contributions → builtinEntries → 所有内置视图；
+  // 换成 shim（本地 configExtras），存盘/diff 仍与宿主共用 extensionConfigCore/Persist。
   ["state/extensionConfig", fromRoot("./src/webview/shims/extensionConfig.ts")],
 ];
 
