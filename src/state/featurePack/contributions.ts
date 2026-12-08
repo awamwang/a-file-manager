@@ -11,6 +11,7 @@ import type { SideNavItem } from "../../shell/sideNav.ts";
 import { AI_ADDON_ENABLED } from "../../config/flavor.ts";
 import { builtinEntries } from "./builtinEntries.ts";
 import { isPackPageEntry as entryIsPackPage } from "./contributionEntry.ts";
+import { capabilityOrderOf } from "../../components/extensions/capabilityOrder.ts";
 
 /** 宿主已注册的 builtin entry 集合，供入口解析 seam 使用。 */
 const KNOWN_BUILTIN_ENTRIES: ReadonlySet<string> = new Set(Object.keys(builtinEntries));
@@ -327,13 +328,20 @@ export async function invokeExtensionHook(
   return invoke<unknown>("extension_host_invoke_hook", { packId, event, payload });
 }
 
-/** Pack 贡献的扩展页分区（ADR-0023），以清单 `order` 为主键、`id` 为次键稳定排序
- *  （与 getWebviewExtras / sideNav 约定一致，让 order 成为跨 Pack 的控制杆，顺序与
- *  Dashboard 卡片同源，见 capabilityOrder.ts）；已过滤 entry 未注册的项。 */
+/** Pack 贡献的扩展页分区（ADR-0023）：以共享登记表 `capabilityOrderOf(packId)` 为主键排序，
+ *  使菜单顺序与 Dashboard 卡片**同源**（登记表是能力顺序的单一来源，见 capabilityOrder.ts）。
+ *  运行时 order 取自「已安装」清单（`%APPDATA%\feature-packs`），可能滞后于仓库源码，故不能只靠
+ *  清单 `order`——登记表优先，清单 `order`/`id` 仅作未登记能力（第三方 Pack）的兜底。
+ *  已过滤 entry 未注册的项。 */
 export function getExtensionsSectionExtras(): FeaturePackExtensionsSectionContribution[] {
   return cached.value.extensionsSections
     .filter((s) => s.id && s.labelKey && isPackPageEntry(s.entry))
-    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+    .sort((a, b) => {
+      const oa = capabilityOrderOf(a.packId ?? "");
+      const ob = capabilityOrderOf(b.packId ?? "");
+      if (oa !== ob) return oa - ob;
+      return a.order - b.order || a.id.localeCompare(b.id);
+    });
 }
 
 /** 启用 Pack 声明的配置项（已过滤缺 id/settingKey 的脏声明），按 (packId, order, id) 稳定排序。 */
