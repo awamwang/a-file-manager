@@ -37,6 +37,7 @@ import DOMPurify from "dompurify";
 import KnowledgeSecretChip from "./KnowledgeSecretChip.vue";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { resolveKnowledgeAssetPath } from "./assetPath";
+import { knowledgeDocAbsPath } from "./docPath.ts";
 import { renderMarkdownWithLineAnchors } from "./docAnchors";
 import {
   buildFindRegex,
@@ -105,7 +106,7 @@ let loadEpoch = 0;
 
 const absPath = computed(() => {
   if (!docRoot.value || !docRelPath.value) return "";
-  return `${docRoot.value}\\${docRelPath.value.replace(/\//g, "\\")}`;
+  return knowledgeDocAbsPath(docRoot.value, docRelPath.value);
 });
 
 /** ---------- 弹窗内查找（Ctrl+F 查找条） ---------- */

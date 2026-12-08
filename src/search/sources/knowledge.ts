@@ -11,6 +11,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { knowledgeDocAbsPath } from "../../components/knowledge/docPath.ts";
 import { parseChunkLines } from "../../components/knowledge/docFind.ts";
 import { openKnowledgeDoc } from "../../state/knowledgeDoc.ts";
 import { requestShellIcons } from "../../state/shellIcons.ts";
@@ -54,10 +55,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function normalizeHitPath(path: string): string {
-  return path.replace(/\//g, "\\");
-}
-
 /** 索引根：响应 root 优先，回退 index.root。 */
 function responseRoot(result: KnowledgeSearchResponse): string | null {
   return result.root ?? result.index?.root ?? null;
@@ -89,12 +86,11 @@ export function createKnowledgeSource(): SearchSource {
       const root = responseRoot(result);
       const hits = result.hits.slice(0, HIT_LIMIT);
       const absPaths = root
-        ? hits.map((hit) => `${root}\\${normalizeHitPath(hit.path)}`)
+        ? hits.map((hit) => knowledgeDocAbsPath(root, hit.path))
         : [];
       if (absPaths.length) requestShellIcons(absPaths);
       const items: SearchResultItem[] = hits.map((hit) => {
-        const relPath = normalizeHitPath(hit.path);
-        const absPath = root ? `${root}\\${relPath}` : relPath;
+        const absPath = knowledgeDocAbsPath(root, hit.path);
         return {
           key: `knowledge:note:${hit.path}`,
           sourceId: "knowledge",
