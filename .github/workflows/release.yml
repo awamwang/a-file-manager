@@ -211,19 +211,12 @@ jobs:
 
           {
             printf '%s\n\n' "${BODY}"
-            echo "### Packages"
-            echo
-            echo "同一版本号下提供多个安装包（不是三个不同 semver）："
-            echo
-            echo "| Asset | 说明 |"
-            echo "|---|---|"
-            echo "| \`A.File.Manager_${VERSION}_x64-setup.exe\` | **主线版 Mainline**（默认含 ai-addon，= 普通正式版，推荐） |"
-            echo "| \`A.File.Manager_${VERSION}_x64-lite-setup.exe\` | **精简版 Lite**（无 AI Add-on） |"
-            echo "| \`A.File.Manager_${VERSION}_{aarch64|x64}[-lite].dmg\` | **macOS**（Apple Silicon / Intel；主线版无后缀 / 精简版带 \`-lite\`） |"
-            echo "| \`A.File.Manager_${VERSION}_{aarch64|x64}[-lite].app.zip\` | **macOS 应用包**（与对应 DMG 同源） |"
-            echo "| \`A.File.Manager_${VERSION}_macos-install.sh\` | **macOS 安装脚本**（无 Developer ID 版本；需先清除脚本自身隔离再执行，见下方说明） |"
-            echo "| \`A.File.Manager_${VERSION}_feature-pack-*.zip\` | **Feature Pack**（与版本无关，本机 zip 安装） |"
-            echo
+            # 平台 × 版本矩阵（顺序固定：Windows → macOS → Linux，主线 → 精简），
+            # 单个事实源在 scripts/release-notes-packages.mjs（门禁真渲染后断言顺序）。
+            node scripts/release-notes-packages.mjs \
+              --version "${VERSION}" \
+              --repo "${{ github.repository }}" \
+              --tag "${TAG}"
             echo
             if [ "${MAC_SIGNING}" = "true" ]; then
               echo "macOS 包已用 Developer ID 签名并经 Apple 公证（notarized + stapled），可直接双击打开。"
@@ -247,7 +240,7 @@ jobs:
             fi
             echo "### Install"
             echo
-            echo "Download a Windows NSIS \`.exe\`, a macOS \`.dmg\` / \`.app.zip\`, or Feature Pack \`.zip\` below."
+            echo "Download a Windows NSIS \`.exe\`, a macOS \`.dmg\` / \`.app.zip\`, a Linux \`.AppImage\` / \`.deb\`, or Feature Pack \`.zip\` below."
             echo "macOS via Homebrew: \`brew tap awamwang/tap\` then \`brew install --cask awamwang/tap/a-file-manager\` (self-hosted tap)."
             echo
             echo "All builds: https://github.com/${{ github.repository }}/releases"
@@ -575,6 +568,123 @@ jobs:
           gh release upload "${{ needs.prepare.outputs.tag }}" \
             "dist/release/${{ steps.asset.outputs.dmg }}" \
             "dist/release/${{ steps.asset.outputs.app_zip }}" --clobber
+
+  # 7.28: Linux 打包（AppImage + deb）。
+  #
+  # 为什么现在就能加：Linux 走的是 macOS 那条 unix 适配器——`platform/mod.rs`
+  # 明确「macOS is the first non-Windows target; Linux reuses it」，drag 补丁有
+  # gtk 实现，file_icon_provider 也带 linux（gio/gtk）后端。
+  #
+  # 为什么先不阻塞发版：Linux 还没有实机验证，第一次跑真机/CI 才等于第一次
+  # 完整编译。所以这个 job 只负责「打出来 + 传上去」，故意不写进 finalize 的
+  # needs——它红了不会拦 Windows/macOS 发版；等 Linux 跑通后再提升为阻塞项。
+  build-app-linux:
+    needs: prepare
+    if: needs.prepare.outputs.flavor_matrix != '[]'
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.flavor_matrix) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Sync version
+        shell: bash
+        run: node scripts/sync-version.mjs "${{ needs.prepare.outputs.version }}"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # Tauri 2 / Ubuntu 22.04：WebKitGTK 4.1 + GTK3 + AppIndicator。
+      # libasound2-dev 是 ai-addon 里 cpal（语音输入）的编译依赖；patchelf 供
+      # AppImage 改写 RPATH；librsvg2 供图标渲染。
+      - name: Install Linux build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file \
+            libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libasound2-dev \
+            patchelf
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache (flavor scoped)
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+          shared-key: release-linux-${{ matrix.flavor }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Verify Linux bundle contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e "const c=require('./src-tauri/tauri.conf.json'); if (c.bundle?.active !== true) process.exit(1)"
+          npm run test:ci-linux
+
+      - name: Build Linux bundles (${{ matrix.flavor }})
+        env:
+          VITE_AFM_AI_ADDON: ${{ matrix.vite_ai }}
+        shell: bash
+        run: node scripts/build-flavor.mjs "${{ matrix.flavor }}" --bundle
+
+      # Tauri 生成的 AppImage/deb 文件名跟产品名与 Cargo 包名绑定，版本一改就
+      # 可能漂移；这里按扩展名找到真实产物，再改成 release-assets.mjs 里的规范名。
+      - name: Collect canonical assets
+        id: asset
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          FLAVOR: ${{ matrix.flavor }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release
+          BUNDLE="src-tauri/target/release/bundle"
+          APPIMAGE_SRC="$(find "${BUNDLE}/appimage" -maxdepth 1 -name '*.AppImage' -print -quit 2>/dev/null || true)"
+          DEB_SRC="$(find "${BUNDLE}/deb" -maxdepth 1 -name '*.deb' -print -quit 2>/dev/null || true)"
+          if [ -z "${APPIMAGE_SRC}" ] || [ -z "${DEB_SRC}" ]; then
+            echo "Missing Linux bundle artifacts under ${BUNDLE}"
+            ls -la "${BUNDLE}" || true
+            exit 1
+          fi
+          APPIMAGE_DEST="$(node --input-type=module -e "
+            import { appImageAssetName } from './scripts/release-assets.mjs';
+            process.stdout.write(appImageAssetName(process.env.VERSION, process.env.FLAVOR));
+          ")"
+          DEB_DEST="$(node --input-type=module -e "
+            import { debAssetName } from './scripts/release-assets.mjs';
+            process.stdout.write(debAssetName(process.env.VERSION, process.env.FLAVOR));
+          ")"
+          cp "${APPIMAGE_SRC}" "dist/release/${APPIMAGE_DEST}"
+          cp "${DEB_SRC}" "dist/release/${DEB_DEST}"
+          chmod +x "dist/release/${APPIMAGE_DEST}"
+          echo "appimage=${APPIMAGE_DEST}" >> "$GITHUB_OUTPUT"
+          echo "deb=${DEB_DEST}" >> "$GITHUB_OUTPUT"
+          echo "Collected ${APPIMAGE_DEST} and ${DEB_DEST}"
+
+      - name: Upload to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release upload "${{ needs.prepare.outputs.tag }}" \
+            "dist/release/${{ steps.asset.outputs.appimage }}" \
+            "dist/release/${{ steps.asset.outputs.deb }}" --clobber
 
   # 自建 tap：官方 homebrew/cask 不再接受无 Developer ID / 公证的 cask。
   # 这里从 Release 资产 digest 生成 Cask，装完用 postflight + system_command xattr 清隔离。

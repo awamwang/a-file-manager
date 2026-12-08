@@ -13,6 +13,7 @@ import { useRouter } from "vue-router";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { capabilityIconForPack } from "./capabilityIcons.ts";
 import { CAPABILITIES, capabilityOrderOf, type CapabilityDef } from "./capabilityOrder.ts";
+import { packSupportedHere } from "../../config/packPlatforms.ts";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -61,7 +62,7 @@ function resolveCapStatus(cap: CapabilityDef): CapStatus {
 }
 
 const capStatuses = computed(() =>
-  [...CAPABILITIES]
+  CAPABILITIES.filter((cap) => packSupportedHere(cap.packId))
     .sort((a, b) => capabilityOrderOf(a.packId) - capabilityOrderOf(b.packId))
     .map((cap) => ({
       ...cap,

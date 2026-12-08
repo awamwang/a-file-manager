@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
@@ -29,12 +29,28 @@ import { navigateTo } from "../state/navigatorBrowse";
 import { openProviderEntry, PROVIDER_ROOT } from "../state/provider";
 import { hydrateSettings } from "../state/settingsHydrate";
 import PackConfigForm from "../components/extensions/PackConfigForm.vue";
+import { capabilitySectionIds } from "../components/extensions/capabilityIcons.ts";
+import { extensionsSectionExtras } from "../state/featurePack/contributions";
 
 const { t } = useI18n();
 const router = useRouter();
 
 const GATEWAY_URL_SETTING_KEY = "power.awamGatewayUrl";
 const DEFAULT_GATEWAY_URL = "http://127.0.0.1:18787";
+
+/**
+ * 通用 Providers 分区只列后端；本地实例的安装 / 启停与完整配置在能力自带页
+ * （目前是 file-gateway 的「资源网关」）。入口从能力表推导，不写死 pack id 与
+ * 分区名 —— 见 capabilityIcons.ts 的 sectionIds。
+ */
+const packPages = computed(() => {
+  const own = capabilitySectionIds("providers").filter((id) => id !== "providers");
+  return extensionsSectionExtras.value.filter((section) => own.includes(section.id));
+});
+
+function openPackPage(sectionId: string): void {
+  void router.push(`/extensions/${sectionId}`);
+}
 
 type ProviderEntry = {
   name: string;
@@ -335,6 +351,26 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <!-- 指向能力自带页：这里只列后端，实例的安装/启停与完整配置在那边。
+         没有该页（pack 未装）时整条不显示，避免把用户点进兜底页。 -->
+    <p
+      v-if="packPages.length"
+      class="fluent-banner fluent-banner--info providers-pack-hint"
+    >
+      <FluentIcon name="provider" size="sm" />
+      <span class="providers-pack-hint__text">{{ t("providers.packPageHint") }}</span>
+      <button
+        v-for="page in packPages"
+        :key="page.id"
+        type="button"
+        class="fluent-control providers-pack-hint__action"
+        @click="openPackPage(page.id)"
+      >
+        {{ t("providers.packPageOpen", { page: t(page.labelKey) }) }}
+        <FluentIcon name="chevronRight" size="sm" />
+      </button>
+    </p>
+
     <p v-if="!backends.length" class="fluent-banner fluent-banner--info">
       {{ t("providers.emptyBackends") }}
     </p>
@@ -625,6 +661,22 @@ onUnmounted(() => {
 
 .gateway-row {
   margin-block: var(--fluent-space-sm);
+}
+
+.providers-pack-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+  flex-wrap: wrap;
+}
+
+.providers-pack-hint__text {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+}
+
+.providers-pack-hint__action {
+  flex-shrink: 0;
 }
 
 .gateway-status {

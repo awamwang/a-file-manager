@@ -164,6 +164,10 @@ export function isPlatformUnsupportedSetting(
     // "Prefer Everything" is a Windows-only setting; macOS uses Spotlight (7.21).
     case "core.everythingPreferred":
       return caps.globalSearchEngine !== "everything";
+    // Thumbnail disk cache persists `system_thumbnail()` results; macOS has no
+    // provider, so the cache stays empty and the stats/clear UI is misleading.
+    case "power.thumbnailDiskCache":
+      return !caps.systemThumbnails;
     default:
       return false;
   }

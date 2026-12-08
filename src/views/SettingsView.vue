@@ -110,6 +110,11 @@ const showOsFavoriteVerb = computed(() => {
   return !caps.os || caps.os === "windows" || caps.osShellVerb;
 });
 
+/** macOS has no system thumbnail provider → cache never fills; hide stats/clear UI. */
+const showThumbnailDiskCache = computed(
+  () => !isPlatformUnsupportedSetting("power.thumbnailDiskCache", platformCaps.value),
+);
+
 // 缩略图磁盘缓存（power.thumbnailDiskCache 后端 06e45403）：容量统计 + 手动清理入口。
 type ThumbCacheStats = {
   files: number;
@@ -125,6 +130,10 @@ const thumbCacheClearing = ref(false);
 // be rendered as the "unavailable" error copy.
 const thumbCacheLoading = ref(false);
 async function loadThumbCacheStats(): Promise<void> {
+  if (!showThumbnailDiskCache.value) {
+    thumbCacheStats.value = null;
+    return;
+  }
   thumbCacheLoading.value = true;
   try {
     thumbCacheStats.value = await invoke<ThumbCacheStats>("shell_thumbnail_cache_stats");
@@ -1605,7 +1614,7 @@ onMounted(() => {
           </section>
 
           <section
-            v-if="activeSection === 'power'"
+            v-if="activeSection === 'power' && showThumbnailDiskCache"
             class="field-group setting-card thumb-disk-cache"
           >
             <header class="setting-card-head">

@@ -57,9 +57,14 @@ if (isDev) {
 
 if (doBundle) {
   // beforeBuildCommand 会跑 npm run build；环境变量 VITE_AFM_AI_ADDON 传入 vite。
-  // Windows 仍显式 nsis（FIL-63 契约）；macOS 出 app + dmg（7.25 CI 打包）。
+  // Windows 显式 nsis（FIL-63 契约）；macOS 出 app + dmg（7.25）；Linux 出
+  // AppImage（免安装）+ deb（Debian/Ubuntu 包管理）两条线。
   const bundles =
-    process.platform === "win32" ? "nsis" : process.platform === "darwin" ? "app,dmg" : "appimage";
+    process.platform === "win32"
+      ? "nsis"
+      : process.platform === "darwin"
+        ? "app,dmg"
+        : "appimage,deb";
   const args = ["run", "tauri", "--", "build", "--bundles", bundles];
   if (target) args.push("--target", target);
   if (!aiOn) args.push("--", "--no-default-features");
@@ -79,7 +84,7 @@ const cargoHint = aiOn
 
 console.log(`\nFrontend flavor=${flavor} (VITE_AFM_AI_ADDON=${env.VITE_AFM_AI_ADDON}) built.`);
 console.log(`Rust: ${cargoHint}`);
-const hintBundles = process.platform === "win32" ? "nsis" : "app,dmg";
+const hintBundles = process.platform === "win32" ? "nsis" : process.platform === "darwin" ? "app,dmg" : "appimage,deb";
 console.log(
   aiOn
     ? `Tauri package (AI): npm run tauri -- build --bundles ${hintBundles}`

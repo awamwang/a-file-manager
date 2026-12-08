@@ -12,8 +12,8 @@
  *   2. **纯函数**（docFind.ts）：查找/命中词正则构造、chunk 行串解析
  *      （"3" / "3-5"、非法输入拒绝）——真执行断言。
  *   3. **接线**（source needles）：搜索源把 hit.line/lines/查询词传给
- *      openKnowledgeDoc；弹窗 Ctrl+F 查找条 UI / Esc 分层（确认框守卫 →
- *      Ctrl+F → 查找条 Esc/Enter → 关弹窗 Esc）/ 渲染后定位收尾链路；
+ *      openKnowledgeDoc；弹窗查找条 UI / Esc 分层（确认框守卫 → 平台化
+ *      查找键 → 查找条 Esc → 关弹窗 Esc）/ 渲染后定位收尾链路；
  *      6 个语言包的查找条文案键。
  *
  * DOM 标记 / 跳转滚动无法无头执行（无 jsdom，按 ADR 0025 不造假 FE 测试），
@@ -31,6 +31,7 @@ import {
   escapeRegExp,
   parseChunkLines,
 } from "../src/components/knowledge/docFind.ts";
+import { docFindAction } from "../src/components/knowledge/docFindShortcut.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Fold CRLF: keep source needle scans EOL-agnostic.
@@ -302,12 +303,12 @@ assert.ok(
   "查找输入必须防抖，且查找条关闭期间不自动跑查找",
 );
 
-// 3e. 键盘分层顺序（indexOf 钉住先后）：确认/输入框守卫 → Ctrl+F →
+// 3e. 键盘分层顺序（indexOf 钉住先后）：确认/输入框守卫 → 平台化查找键 →
 //     查找条分支（Esc 只关条）→ 关弹窗 Esc。
 const guardAt = dialog.indexOf(
   "if (confirmDialogOpen.value || promptDialogOpen.value) return;",
 );
-const ctrlFAt = dialog.indexOf('event.key.toLowerCase() === "f"');
+const findActionAt = dialog.indexOf("const findAction = docFindAction(");
 const findOpenAt = dialog.indexOf("if (findOpen.value) {");
 const findEscAt = dialog.indexOf(
   'if (event.key === "Escape") {\n      closeFind();',
@@ -316,25 +317,49 @@ const closeDialogAt = dialog.indexOf(
   'if (event.key === "Escape") {\n    closeKnowledgeDoc();',
 );
 assert.ok(guardAt >= 0, "必须有确认/输入框守卫");
-assert.ok(ctrlFAt > guardAt, "Ctrl+F 分支必须在守卫之后");
+assert.ok(findActionAt > guardAt, "查找键判定必须在守卫之后");
 assert.ok(
-  /event\.ctrlKey &&/.test(dialog.slice(guardAt, ctrlFAt)) ||
-    dialog.indexOf("event.ctrlKey &&") > guardAt,
-  "Ctrl+F 必须带 ctrl 修饰键判断",
+  dialog.includes("getCachedPlatformCapabilities().primaryModifier"),
+  "查找键必须按宿主主修饰键判定",
 );
-assert.ok(findOpenAt > ctrlFAt, "查找条分支必须在 Ctrl+F 之后");
+assert.ok(findOpenAt > findActionAt, "查找条分支必须在查找键判定之后");
 assert.ok(findEscAt > findOpenAt, "查找条 Esc 只关查找条");
 assert.ok(closeDialogAt > findEscAt, "关弹窗 Esc 必须在查找条分支之后");
 assert.ok(
-  /openFind\(\);\s*\n\s*event\.preventDefault\(\);\s*\n\s*event\.stopPropagation\(\);/.test(
-    dialog,
-  ),
-  "Ctrl+F 必须打开查找条并阻断全局 folderSearchCtrlF（模态捕获优先）",
+  dialog.indexOf("if (findAction === \"open\") openFind();") > findActionAt &&
+    dialog.indexOf("stepFind(findAction === \"previous\" ? -1 : 1)") > findActionAt,
+  "查找键必须能打开查找条并步进，且阻断全局 folderSearchCtrlF",
 );
 assert.ok(
-  /stepFind\(event\.shiftKey \? -1 : 1\)/.test(dialog),
-  "Enter / F3 步进必须支持 Shift 反向",
+  !dialog.includes('event.key.toLowerCase() === "f"') &&
+    !dialog.includes('event.key === "F3"'),
+  "平台键判定必须收在 docFindShortcut 纯函数里",
 );
+
+// 真执行：Windows 与 macOS 的查找键矩阵。
+const keyEvent = (init) => ({
+  key: "",
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  shiftKey: false,
+  ...init,
+});
+assert.equal(docFindAction(keyEvent({ key: "f", ctrlKey: true }), "ctrl", false), "open");
+assert.equal(docFindAction(keyEvent({ key: "F3" }), "ctrl", true), "next");
+assert.equal(
+  docFindAction(keyEvent({ key: "F3", shiftKey: true }), "ctrl", true),
+  "previous",
+);
+assert.equal(docFindAction(keyEvent({ key: "g", metaKey: true }), "cmd", false), "open");
+assert.equal(docFindAction(keyEvent({ key: "G", metaKey: true }), "cmd", true), "next");
+assert.equal(
+  docFindAction(keyEvent({ key: "g", metaKey: true, shiftKey: true }), "cmd", true),
+  "previous",
+);
+assert.equal(docFindAction(keyEvent({ key: "f", ctrlKey: true }), "cmd", false), "open");
+assert.equal(docFindAction(keyEvent({ key: "F3" }), "cmd", true), null, "F3 on macOS is Mission Control");
+assert.equal(docFindAction(keyEvent({ key: "g", metaKey: true }), "ctrl", false), null);
 
 // 3f. 6 个语言包的查找条文案。
 for (const locale of ["en", "zh-CN", "zh-TW", "ja", "de", "fr"]) {
@@ -353,5 +378,5 @@ for (const locale of ["en", "zh-CN", "zh-TW", "ja", "de", "fr"]) {
 }
 
 console.log(
-  "knowledge-doc-search OK (源码行锚点真渲染 28 锚 + 管线先锚点后消毒；docFind 纯函数断言；搜索源→弹窗定位接线、Ctrl+F 查找条、Esc 分层顺序、6 语言包文案齐全).",
+  "knowledge-doc-search OK (源码行锚点真渲染 28 锚 + 管线先锚点后消毒；docFind 纯函数断言；搜索源→弹窗定位接线、平台化查找键、Esc 分层顺序、6 语言包文案齐全).",
 );

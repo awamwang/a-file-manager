@@ -6,9 +6,9 @@
     知识笔记多为 Logseq 风格「一行一块」，GFM 默认把软换行折成空格会让整段挤成一行；
     渲染产物带源码行锚点（docAnchors.ts，data-afm-line）；
   - 全局搜索命中打开时：滚动跳到命中源码行并闪烁命中块，命中词一次性标记
-    （docFind.ts，data-afm-term）；Ctrl+F 打开弹窗内查找条（Enter/F3 下一个、
-    Shift 上一个、Esc 只关查找条不关弹窗——模态捕获阶段优先于全局
-    folderSearchCtrlF）。
+    （docFind.ts，data-afm-term）；弹窗内查找条按宿主主修饰键打开/步进
+    （Windows Ctrl+F / F3，macOS ⌘G / ⇧⌘G；Esc 只关查找条不关弹窗——模态
+    捕获阶段优先于全局 folderSearchCtrlF）。
   - 文内掩码 token（[REDACTED:label:hash8] / [vault:label:hash8]）→ 私用区占位符 →
     消毒后替换为 chip 槽位，手动挂载 KnowledgeSecretChip（复制 / 5s 短显）。
   - 相对图片（`![](../assets/x.jpg)`）：解析回知识根内绝对路径后用 preview_load
@@ -35,8 +35,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify from "dompurify";
 import KnowledgeSecretChip from "./KnowledgeSecretChip.vue";
+import { docFindAction } from "./docFindShortcut.ts";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { resolveKnowledgeAssetPath } from "./assetPath";
+import { knowledgeDocAbsPath } from "./docPath.ts";
 import { renderMarkdownWithLineAnchors } from "./docAnchors";
 import {
   buildFindRegex,
@@ -46,6 +48,7 @@ import {
   highlightMatches,
   type MarkElement,
 } from "./docFind";
+import { getCachedPlatformCapabilities } from "../../config/platform.ts";
 import { vaultErrorCode } from "../../state/vaultAccess.ts";
 import {
   closeKnowledgeDoc,
@@ -105,7 +108,7 @@ let loadEpoch = 0;
 
 const absPath = computed(() => {
   if (!docRoot.value || !docRelPath.value) return "";
-  return `${docRoot.value}\\${docRelPath.value.replace(/\//g, "\\")}`;
+  return knowledgeDocAbsPath(docRoot.value, docRelPath.value);
 });
 
 /** ---------- 弹窗内查找（Ctrl+F 查找条） ---------- */
@@ -477,15 +480,16 @@ function onKeydown(event: KeyboardEvent): void {
   if (!knowledgeDocOpen.value) return;
   // chip 解锁确认框 / 输入框打开时由各自 Host 优先接管 Esc。
   if (confirmDialogOpen.value || promptDialogOpen.value) return;
-  // Ctrl+F 打开弹窗内查找条：本弹窗为模态，捕获阶段拦截优先于
-  // 全局 folderSearchCtrlF（AppShell 冒泡阶段派发，stopPropagation 阻断）。
-  if (
-    event.ctrlKey &&
-    !event.altKey &&
-    !event.metaKey &&
-    event.key.toLowerCase() === "f"
-  ) {
-    openFind();
+  // 平台化查找键：Windows Ctrl+F / F3，macOS ⌘G / ⇧⌘G（兼容 Ctrl+F）。
+  // 本弹窗为模态，捕获阶段拦截优先于全局 folderSearchCtrlF（冒泡阶段派发）。
+  const findAction = docFindAction(
+    event,
+    getCachedPlatformCapabilities().primaryModifier,
+    findOpen.value,
+  );
+  if (findAction) {
+    if (findAction === "open") openFind();
+    else stepFind(findAction === "previous" ? -1 : 1);
     event.preventDefault();
     event.stopPropagation();
     return;
@@ -493,16 +497,10 @@ function onKeydown(event: KeyboardEvent): void {
   // Alt+Esc 等系统切换组合键会向应用派发带修饰键的 Esc：切换应用不应关掉本弹窗。
   if (event.altKey || event.metaKey || event.ctrlKey) return;
   if (findOpen.value) {
-    // 查找条打开：Esc 只关查找条（不关弹窗）；Enter / F3 下一个匹配，
-    // Shift 组合上一个；其余按键自然落入已聚焦的查找输入框。
+    // 查找条打开：Esc 只关查找条（不关弹窗）；步进已由上方 docFindAction
+    // 统一处理，其余按键自然落入已聚焦的查找输入框。
     if (event.key === "Escape") {
       closeFind();
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    if (event.key === "Enter" || event.key === "F3") {
-      stepFind(event.shiftKey ? -1 : 1);
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -606,7 +604,7 @@ function onDocClick(event: MouseEvent): void {
           {{ t("chrome.close") }}
         </button>
       </header>
-      <!-- 弹窗内查找条（Ctrl+F 打开；Esc 只关查找条不关弹窗）。 -->
+      <!-- 弹窗内查找条（Windows Ctrl+F / macOS ⌘G 打开；Esc 只关查找条）。 -->
       <div v-if="findOpen" class="knowledge-findbar" role="search">
         <FluentIcon name="search" size="sm" class="knowledge-findbar-icon" />
         <input

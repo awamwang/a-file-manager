@@ -7,6 +7,7 @@
  * This script fails when a future change routes around that path again.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,6 +117,28 @@ assert.match(platformRs, /fn make_executable\(&self/, "platform declares exec-bi
 assert.match(platformRs, /fn node_command\(&self/, "platform declares Node interpreter contract");
 assert.match(macosRs, /fn make_executable\(&self/, "macOS implements chmod");
 assert.match(macosRs, /fn node_command\(&self/, "macOS probes Homebrew node");
+// A GUI launch inherits no shell PATH; Python needs the same candidate-list
+// treatment as Node, and range resolution must try all candidates (the packs
+// require >=3.12 while /usr/bin/python3 is much older on current macOS).
+const pythonRs = read("src-tauri/src/platform/python.rs");
+const enginesRs = read("src-tauri/src/extension_host/engines.rs");
+assert.match(platformRs, /fn python_commands\(&self/, "trait declares ordered Python candidates");
+assert.match(platformRs, /pub fn python_commands\(\)/, "platform exposes Python candidates");
+assert.match(macosRs, /fn python_commands\(&self/, "macOS overrides Python candidates");
+assert.match(
+  macosRs,
+  /super::python::best_command\(\)/,
+  "macOS must not hardcode bare python3 as the only interpreter",
+);
+assert.match(pythonRs, /\/opt\/homebrew\/bin/, "Python probes Homebrew prefixes");
+assert.match(pythonRs, /\.local\/bin/, "Python probes user-managed interpreters");
+assert.match(pythonRs, /\.pyenv\/shims/, "Python probes pyenv shims");
+assert.match(enginesRs, /pub fn resolve_python_with</, "range resolution is injectable/testable");
+assert.match(
+  enginesRs,
+  /crate::platform::python_commands\(\)/,
+  "production resolution consumes the platform candidate list",
+);
 assert.match(
   read("src-tauri/src/managed_dependency/store.rs"),
   /platform::make_executable\(&tmp, None\)/,
@@ -137,8 +160,9 @@ assert.ok(
 );
 // A host without a published artifact for its platform must not be flipped to
 // Managed mode. Safety now comes from platform-scoped feed lookup, not from
-// disabling the capability on macOS. (cdc0fa50 moved the decision into
-// managed_binding.rs — the gate follows the symbol.)
+// disabling the capability on macOS.
+// The managed-mode decision moved to `managed_binding.rs` when host selection
+// was split out of `host.rs`; pin the capability where the decision lives now.
 assert.match(
   read("src-tauri/src/extension_host/managed_binding.rs"),
   /capabilities\(\)\.sidecar_native_artifacts/,
@@ -162,5 +186,25 @@ assert.match(commandsRs, /find_host_entry/, "provisioning paths use the host-sco
 assert.match(buildFeedPy, /def artifact_platform_key/, "build script derives Rust-compatible platform keys");
 assert.match(buildFeedPy, /"platform": platform_key/, "build script writes platform into feed entries");
 assert.match(buildFeedPy, /e\.get\("packId"\), e\.get\("platform"\)/, "feed merge dedups by (packId, platform)");
+
+// 8. Thumbnail disk cache is only meaningful when a system thumbnail provider
+// exists. macOS reports systemThumbnails=false, so both the schema row and the
+// stats/clear card must disappear instead of showing a permanently empty cache.
+assert.match(policyRs, /"power\.thumbnailDiskCache"[\s\S]*?system_thumbnails/, "host policy hides the cache row");
+const settingsUiTs = read("src/state/settingsUi.ts");
+assert.match(settingsUiTs, /case "power\.thumbnailDiskCache"[\s\S]*?systemThumbnails/, "FE fallback gates the same row");
+assert.match(
+  settingsView,
+  /activeSection === 'power' && showThumbnailDiskCache/,
+  "stats/clear card must be hidden on hosts without thumbnails",
+);
+const settingsUnit = spawnSync(
+  process.execPath,
+  ["--experimental-strip-types", join(root, "scripts/settings-platform-checks.ts")],
+  { cwd: root, encoding: "utf8" },
+);
+if (settingsUnit.stdout) process.stdout.write(settingsUnit.stdout);
+if (settingsUnit.stderr) process.stderr.write(settingsUnit.stderr);
+if (settingsUnit.status !== 0) process.exit(settingsUnit.status ?? 1);
 
 console.log("Unified platform adaptation OK (schema + preview + health + menu + copy + post-port features + per-platform feed).");

@@ -519,8 +519,14 @@ impl Platform for MacosPlatform {
     }
 
     fn python_command(&self) -> &'static str {
-        // macOS ships `python3`; bare `python` may be absent or Python 2.
-        "python3"
+        // A GUI launch has no shell PATH and `/usr/bin/python3` is typically
+        // too old for the packs. Resolve once from the shared candidate list;
+        // never hardcode the bare name here.
+        super::python::best_command()
+    }
+
+    fn python_commands(&self) -> Vec<String> {
+        super::python::available_commands(self.home_dir().as_deref())
     }
 
     fn node_command(&self) -> &'static str {
@@ -1013,8 +1019,44 @@ mod tests {
     }
 
     #[test]
-    fn python_command_is_python3_on_unix() {
-        assert_eq!(MacosPlatform.python_command(), "python3");
+    fn python_command_resolves_a_gui_safe_interpreter() {
+        let cmd = MacosPlatform.python_command();
+        assert!(
+            cmd == "python3" || Path::new(cmd).is_file(),
+            "unexpected interpreter: {cmd}"
+        );
+        // `available_commands()` drops probes that do not exist on this host, so
+        // only the bare-name floor is host-independent — this module is compiled
+        // for every non-Windows target (Linux reuses the adapter) and the CI
+        // ubuntu job has neither /opt/homebrew nor version-suffixed python3.
+        let candidates = MacosPlatform.python_commands();
+        assert!(!candidates.is_empty(), "at least the PATH interpreter must survive");
+        assert_eq!(candidates.last().map(String::as_str), Some("python3"));
+    }
+
+    /// The candidate *list* is pure, so the ordering contract (Homebrew first,
+    /// version-suffixed before the bare name) is verifiable on every host —
+    /// unlike the probe above, which only sees what is installed locally.
+    #[test]
+    fn python_candidate_list_offers_version_suffixed_interpreters() {
+        let candidates = super::super::python::candidate_commands(None);
+        assert_eq!(candidates.first().map(String::as_str), Some("/opt/homebrew/bin/python3"));
+        assert_eq!(candidates.last().map(String::as_str), Some("python3"));
+        for minor in ["3.13", "3.12"] {
+            assert!(
+                candidates.iter().any(|c| c.ends_with(&format!("/python{minor}"))),
+                "version-suffixed {minor} candidate must be offered: {candidates:?}"
+            );
+        }
+        let first_313 = candidates.iter().position(|c| c.ends_with("/python3.13")).unwrap();
+        let first_312 = candidates.iter().position(|c| c.ends_with("/python3.12")).unwrap();
+        assert!(first_313 < first_312, "newest interpreter must be probed first");
+        let home = Path::new("/Users/example");
+        let with_home = super::super::python::candidate_commands(Some(home));
+        assert!(
+            with_home.iter().any(|c| c == "/Users/example/.local/bin/python3.12"),
+            "user-managed locations follow the Homebrew prefixes: {with_home:?}"
+        );
     }
 
     #[test]

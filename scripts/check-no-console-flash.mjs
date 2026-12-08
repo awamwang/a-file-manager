@@ -50,12 +50,12 @@ assert.ok(
 );
 const pythonFnBody = (source) => {
   const start = source.indexOf("fn python_command(");
-  return start < 0 ? "" : source.slice(start, start + 220);
+  return start < 0 ? "" : source.slice(start, start + 360);
 };
 assert.ok(
   pythonFnBody(windowsAdapter).includes('"python"')
-    && pythonFnBody(macosAdapter).includes('"python3"'),
-  "sidecar interpreter must stay python on Windows and python3 on Unix",
+    && pythonFnBody(macosAdapter).includes("super::python::best_command()"),
+  "Windows keeps python; Unix resolves a GUI-safe interpreter from the platform candidate list",
 );
 assert.ok(
   sidecar.includes("crate::platform::python_command()")

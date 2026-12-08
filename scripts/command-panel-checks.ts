@@ -12,6 +12,7 @@ import {
 } from "../src/commands/fuzzyFilter.ts";
 import { buildAppCommands } from "../src/commands/registry.ts";
 import { isToggleCommandPanelShortcut } from "../src/state/commandPanel.ts";
+import { isAlternateActivate } from "../src/search/activateModifier.ts";
 import type { AppCommand } from "../src/commands/types.ts";
 
 const en = JSON.parse(
@@ -149,6 +150,14 @@ assert.equal(
   isToggleCommandPanelShortcut(keyEvent({ ctrlKey: true, key: "K" })),
   false,
 );
+
+// Enter 备用动作：macOS 认 ⌘（并兼容旧 Ctrl），Windows 只认 Ctrl。
+assert.equal(isAlternateActivate({ ctrlKey: false, metaKey: true }, "cmd"), true);
+assert.equal(isAlternateActivate({ ctrlKey: true, metaKey: false }, "cmd"), true);
+assert.equal(isAlternateActivate({ ctrlKey: false, metaKey: false }, "cmd"), false);
+assert.equal(isAlternateActivate({ ctrlKey: true, metaKey: false }, "ctrl"), true);
+assert.equal(isAlternateActivate({ ctrlKey: false, metaKey: true }, "ctrl"), false);
+assert.equal(isAlternateActivate({ ctrlKey: false, metaKey: false }, "ctrl"), false);
 
 const empty = filterCommands(commands as AppCommand[], "   ");
 assert.equal(empty.length, commands.length);

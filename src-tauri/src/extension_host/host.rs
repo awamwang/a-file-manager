@@ -192,9 +192,19 @@ impl ExtensionHost {
                 )
             })
             .collect();
+        let host_os = crate::platform::current().capabilities().os;
         let packs = manifest.map(|m| m.packs).unwrap_or_default();
         Ok(packs
             .into_iter()
+            // Feed metadata carries the same `platforms` declaration as pack.json;
+            // filter before the row reaches the UI (defence in depth: install_pack
+            // rejects unsupported manifests too).
+            .filter(|p| {
+                super::platform_support::supports_os(
+                    (!p.platforms.is_empty()).then_some(p.platforms.as_slice()),
+                    &host_os,
+                )
+            })
             .map(|p| {
                 let known = installed.get(&p.pack_id);
                 InstallablePack {
@@ -226,6 +236,15 @@ impl ExtensionHost {
             .iter()
             .find(|p| p.pack_id == pack_id)
             .ok_or_else(|| format!("pack '{pack_id}' not in feed manifest"))?;
+        if !super::platform_support::supports_os(
+            (!pack.platforms.is_empty()).then_some(pack.platforms.as_slice()),
+            &crate::platform::current().capabilities().os,
+        ) {
+            return Err(format!(
+                "{}pack '{pack_id}' does not support this host",
+                super::platform_support::UNSUPPORTED_PLATFORM_MARKER,
+            ));
+        }
         let bytes = crate::managed_dependency::store::download_verify_url_with_fallback(
             &pack.install_url,
             pack.install_fallback_url.as_deref(),
@@ -712,6 +731,17 @@ pub struct PackRuntimeMeta {
 fn normalize_manifest(any: pack_fs::AnyManifest) -> Result<NormalizedExtension, String> {
     match any {
         pack_fs::AnyManifest::Current(m) => {
+            // 宿主 OS 门控在归一化层：安装、磁盘加载、启用共用同一判定，
+            // 不兼容的 pack 不能靠旧版本残留或 feed 直链绕过。
+            if !super::platform_support::supports_current_os(m.platforms.as_deref()) {
+                return Err(format!(
+                    "{}{} requires platforms {:?}, host is '{}'",
+                    super::platform_support::UNSUPPORTED_PLATFORM_MARKER,
+                    m.id,
+                    m.platforms.as_deref().unwrap_or(&[]),
+                    crate::platform::current().capabilities().os,
+                ));
+            }
             // 显式权限校验：搜索条目与 Webview 页面都必须声明对应 UI 权限。
             let has_ui_perm = m.permissions.iter().any(|p| {
                 matches!(
@@ -1269,6 +1299,7 @@ mod tests {
             ("knowledge", "awam.knowledge", 1, 8),
             ("ditto", "awam.ditto", 1, 3),
         ];
+        let host_os = crate::platform::current().capabilities().os;
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../packs");
         let tmp = tempfile::tempdir().unwrap();
         let app = tmp.path().join("appdata");
@@ -1284,6 +1315,25 @@ mod tests {
                 "{dir}: shipped pack must declare a version"
             );
             assert!(!manifest.name().is_empty(), "{dir}: manifest name is required");
+
+            // OS-only packs (Ditto) must be refused on this host with the
+            // explicit marker — they cannot contribute a broken entry.
+            let declared_platforms = match &manifest {
+                pack_fs::AnyManifest::Current(m) => m.platforms.as_deref(),
+                pack_fs::AnyManifest::Legacy(_) => None,
+            };
+            if !crate::extension_host::platform_support::supports_os(declared_platforms, &host_os) {
+                let rejected = host.install_pack(&src);
+                assert!(!rejected.success, "{dir}: unsupported pack was installed");
+                assert!(
+                    rejected
+                        .error
+                        .unwrap_or_default()
+                        .contains(crate::extension_host::platform_support::UNSUPPORTED_PLATFORM_MARKER),
+                    "{dir}: rejection must explain the platform mismatch"
+                );
+                continue;
+            }
 
             let installed = host.install_pack(&src);
             assert!(
@@ -1368,12 +1418,19 @@ mod tests {
         // 所有包都启用后，扩展分区必须指向各自的自带 Webview 页面（ADR 0037 §3），
         // 且入口真的声明在 webviews 里——否则界面上会出现一个打不开的分区。
         let aggregated = host.list_contributions().unwrap();
+        let ditto_allowed = crate::extension_host::platform_support::supports_os(
+            Some(&["windows".to_string()]),
+            &host_os,
+        );
         for (pack_id, webview_id) in [
             ("awam.tool-runtime", "main"),
             ("awam.knowledge", "main"),
             ("awam.file-gateway", "main"),
             ("awam.ditto", "main"),
         ] {
+            if pack_id == "awam.ditto" && !ditto_allowed {
+                continue; // Windows-only pack contributes nothing on macOS
+            }
             let entry = format!("webview:{pack_id}/{webview_id}");
             assert!(
                 aggregated

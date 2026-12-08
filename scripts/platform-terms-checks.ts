@@ -46,7 +46,7 @@ assert.equal("platform" in macos, false);
 assert.equal(JSON.stringify(fixture), snapshot, "raw catalog must not be mutated");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-for (const id of ["en", "zh-CN", "ja", "de", "fr"]) {
+for (const id of ["en", "zh-CN", "zh-TW", "ja", "de", "fr"]) {
   const raw = JSON.parse(
     readFileSync(join(root, `src/i18n/locales/${id}.json`), "utf8"),
   ) as Catalog;

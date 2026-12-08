@@ -131,6 +131,10 @@ pub struct AfmExtensionManifest {
     pub engines: Engines,
     #[serde(default)]
     pub permissions: Vec<String>,
+    /// 可选宿主 OS 白名单（如 `["windows"]`）。缺省 = 全平台；宿主在加载与安装时
+    /// 按 `platform_support` 判定，不兼容的 pack 不落盘、不启用、不贡献入口。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platforms: Option<Vec<String>>,
     /// 激活事件，如 `onCommand:x` / `onView:x` / `onStartup`。
     #[serde(default)]
     pub activation_events: Vec<String>,

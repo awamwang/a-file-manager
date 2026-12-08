@@ -11,6 +11,7 @@
 import { computed, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { legacyResultPath } from "./taskCenterPaths.ts";
 
 export type LongTaskKind =
   | "copy"
@@ -317,7 +318,7 @@ export function loadTaskCenter(): void {
       const destDir = task.destDir.trim();
       const firstName = task.firstSourceName.trim();
       if (!destDir || !firstName) continue;
-      task.resultPaths = [`${destDir.replace(/[\\/]+$/, "")}\\${firstName}`];
+      task.resultPaths = [legacyResultPath(destDir, firstName)];
     }
   }
   pruneTasks(now);

@@ -8,6 +8,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ALL_PACK_KINDS,
+  appImageAssetName,
+  appZipAssetName,
+  debAssetName,
+  dmgAssetName,
   featurePackAssetName,
   listFeaturePacks,
   nsisAssetName,
@@ -15,6 +19,7 @@ import {
   PRODUCT_ASSET_PREFIX,
   tauriNsisFileName,
 } from "./release-assets.mjs";
+import { renderPackagesSection } from "./release-notes-packages.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(join(root, rel), "utf8");
@@ -46,7 +51,74 @@ const collectAt = releaseYml.indexOf("Collect canonical asset");
 const uploadAt = releaseYml.indexOf("Upload to GitHub Release");
 assert.ok(signAt > collectAt && signAt < uploadAt, "release.yml 签名步骤须在收集资产后、上传前");
 assert.ok(releaseYml.includes("scripts/sign_file.ps1"), "release.yml 复用统一签名脚本");
-assert.ok(releaseYml.includes("x64-lite-setup.exe"), "release notes 提及精简版资产名");
+
+// --- Release notes 的下载矩阵：顺序与链接（GitHub 资产列表只能按文件名排序，
+//     官方顺序只能落在 notes 里，所以这张表是唯一可控的「排序」手段）---
+const NOTE_VERSION = "9.9.9";
+const NOTE_TAG = "v9.9.9";
+const NOTE_REPO = "awamwang/a-file-manager";
+const notes = renderPackagesSection({ version: NOTE_VERSION, repo: NOTE_REPO, tag: NOTE_TAG });
+
+assert.ok(
+  releaseYml.includes("node scripts/release-notes-packages.mjs") &&
+    releaseYml.includes('--version "${VERSION}"') &&
+    releaseYml.includes('--tag "${TAG}"'),
+  "release notes 必须由 release-notes-packages.mjs 渲染（YAML 里不许再手拼资产名）",
+);
+
+// 行序 = 平台优先级：Windows → macOS(arm→intel) → Linux(AppImage→deb) → Feature Pack
+const platformOrder = [
+  "**Windows** · NSIS 安装器",
+  "**macOS** · Apple Silicon",
+  "**macOS** · Intel",
+  "**Linux** · AppImage",
+  "**Linux** · deb",
+  "**附属文件**",
+];
+let cursor = -1;
+for (const label of platformOrder) {
+  const at = notes.indexOf(label);
+  assert.ok(at > cursor, `notes 平台顺序错乱：「${label}」必须排在上一行之后`);
+  cursor = at;
+}
+assert.ok(
+  notes.indexOf("主线版 Mainline") < notes.indexOf("精简版 Lite"),
+  "notes 列序必须是 主线版 → 精简版（列头）",
+);
+
+// 每个资产都要在表里，且主线版出现在精简版之前；链接必须指向该 tag 的同名资产
+const mainFirstPairs = [
+  [nsisAssetName(NOTE_VERSION, "ai"), nsisAssetName(NOTE_VERSION, "core")],
+  [dmgAssetName(NOTE_VERSION, "ai", "aarch64"), dmgAssetName(NOTE_VERSION, "core", "aarch64")],
+  [appZipAssetName(NOTE_VERSION, "ai", "aarch64"), appZipAssetName(NOTE_VERSION, "core", "aarch64")],
+  [dmgAssetName(NOTE_VERSION, "ai", "x64"), dmgAssetName(NOTE_VERSION, "core", "x64")],
+  [appZipAssetName(NOTE_VERSION, "ai", "x64"), appZipAssetName(NOTE_VERSION, "core", "x64")],
+  [appImageAssetName(NOTE_VERSION, "ai"), appImageAssetName(NOTE_VERSION, "core")],
+  [debAssetName(NOTE_VERSION, "ai"), debAssetName(NOTE_VERSION, "core")],
+];
+for (const [main, lite] of mainFirstPairs) {
+  const mainAt = notes.indexOf(main);
+  const liteAt = notes.indexOf(lite);
+  assert.ok(mainAt >= 0, `notes 缺主线版资产 ${main}`);
+  assert.ok(liteAt >= 0, `notes 缺精简版资产 ${lite}`);
+  assert.ok(mainAt < liteAt, `notes 里 ${main} 必须排在 ${lite} 之前`);
+  assert.ok(
+    notes.includes(`https://github.com/${NOTE_REPO}/releases/download/${NOTE_TAG}/${main}`),
+    `${main} 的直链必须指向该 tag 的同名资产`,
+  );
+}
+for (const suffix of ["macos-install.sh", "macos-open-help.txt", "feature-pack-*.zip"]) {
+  assert.ok(
+    notes.includes(`${PRODUCT_ASSET_PREFIX}_${NOTE_VERSION}_${suffix}`),
+    `notes 附属文件缺 ${suffix}`,
+  );
+}
+assert.ok(
+  notes.indexOf("**附属文件**") > notes.indexOf("**Linux** · deb"),
+  "附属脚本与 Feature Pack 必须排在平台矩阵之后",
+);
+
+assert.ok(notes.includes("x64-lite-setup.exe"), "release notes 提及精简版资产名（素名给主线版，ADR 0024）");
 assert.ok(!releaseYml.includes("x64-ai-setup.exe"), "release notes 不再使用旧的 -ai 后缀名（主线版占用素名）");
 assert.ok(!releaseYml.includes("tauri-apps/tauri-action"), "多包发版不再依赖单包 tauri-action");
 

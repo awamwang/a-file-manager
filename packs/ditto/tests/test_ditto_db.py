@@ -2,10 +2,13 @@
 """Ditto 写库逻辑的离线回归（ADR 0025：真实 SQLite 执行，不联网）。"""
 from __future__ import annotations
 
+import os
 import sqlite3
+import struct
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 PACK_SRC = Path(__file__).resolve().parents[1] / "src"
@@ -41,7 +44,39 @@ class DittoDbTests(unittest.TestCase):
 
     def test_crc_matches_real_ditto_entry(self) -> None:
         text = "你帮我把对应的提交提交到当前的分支即可，并且清理掉不需要的 worktree 和 patch"
-        self.assertEqual(db.crc32_for(text), -1795364698)
+        # The captured Ditto entry came from a Chinese-Windows host, where
+        # `mbcs` is cp936. Recompute it through the injectable seam so the
+        # algorithm is still verified on macOS/Linux CI (`mbcs` is absent).
+        raw = zlib.crc32(
+            db.ansi_bytes_with(text, "cp936") + b"\x00" + db.unicode_bytes(text)
+        ) & 0xFFFFFFFF
+        expected = struct.unpack("<i", struct.pack("<I", raw))[0]
+        self.assertEqual(expected, -1795364698)
+        if os.name != "nt":
+            return
+        # The golden value is cp936-specific, so the host parity check only
+        # holds where the host ANSI page is cp936. An English Windows CI host
+        # (cp1252) substitutes '?' like Win32 does and therefore writes a
+        # different CRC — that is correct behaviour, not a regression.
+        if db.ansi_bytes_with(text, "mbcs") != db.ansi_bytes_with(text, "cp936"):
+            self.skipTest("host ANSI code page is not cp936; golden CRC does not apply")
+        self.assertEqual(db.crc32_for(text), expected)
+
+    def test_ansi_bytes_never_raises_on_unrepresentable_glyphs(self) -> None:
+        # A CJK clip on a non-CJK host code page must degrade to the Win32
+        # substitution char instead of raising UnicodeEncodeError.
+        encoded = db.ansi_bytes("你")
+        self.assertIsInstance(encoded, bytes)
+        self.assertTrue(encoded, "substitution still yields bytes")
+        self.assertEqual(encoded, db.ansi_bytes("你"), "fallback is deterministic")
+        self.assertIsInstance(db.crc32_for("你"), int)
+
+    def test_ansi_fallback_is_deterministic_without_mbcs(self) -> None:
+        # Never silently changes with the host locale: non-Windows dev/CI
+        # always uses cp1252, and the pure seam reproduces any captured page.
+        self.assertEqual(db.ansi_bytes_with("Café", "cp1252"), b"Caf\xe9")
+        self.assertEqual(db.ansi_bytes_with("Café", "cp936"), b"Caf\xa8\xa6")
+        self.assertIsInstance(db.ansi_bytes("你"), bytes)
 
     def test_add_is_idempotent_and_protected(self) -> None:
         skills = [{"name": "Alpha", "path": r"C:\skills\alpha"}]

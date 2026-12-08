@@ -30,12 +30,30 @@ def marker_for(name: str) -> str:
     return MARKER_PREFIX + name.strip().lower()
 
 
+def ansi_bytes_with(text: str, encoding: str) -> bytes:
+    """Ditto CF_TEXT：按指定 ANSI 代码页编码，不含结尾 NUL。
+
+    Pure seam: `mbcs` only exists on Windows, so offline tests on macOS/Linux
+    inject the captured sample's code page (cp936) instead of depending on the
+    host locale.
+    """
+    return text.encode(encoding, errors="replace")
+
+
 def ansi_bytes(text: str) -> bytes:
-    """Ditto CF_TEXT：系统 ANSI 代码页，不含结尾 NUL。"""
+    """Ditto CF_TEXT：系统 ANSI 代码页，不含结尾 NUL。
+
+    `errors="replace"` mirrors Win32 `WideCharToMultiByte`, which substitutes the
+    default char (?) for anything the host code page cannot represent. Without
+    it a CJK clip on an English Windows host (mbcs == cp1252) raises
+    `UnicodeEncodeError` instead of producing the bytes Ditto itself would write.
+    """
     try:
-        return text.encode("mbcs")
+        return text.encode("mbcs", errors="replace")
     except LookupError:
-        return text.encode("cp1252", errors="replace")
+        # Development/CI hosts without mbcs: deterministic fallback. Real
+        # writes only happen on Windows, where mbcs is the system ANSI page.
+        return ansi_bytes_with(text, "cp1252")
 
 
 def unicode_bytes(text: str) -> bytes:
