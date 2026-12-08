@@ -1907,6 +1907,7 @@
 ,
     "meta": "セントラルリポジトリの Skill パスを Ditto に書き込み、自動削除禁止としてマークします。"
 ,
+    "openUsageHandbook": "操作マニュアル",
     "service": "サービス状態"
 ,
     "startService": "サービスを開始"
@@ -2001,6 +2002,7 @@
     "title": "ツールランタイム",
     "configHeading": "このサービスの設定",
     "meta": "ローカルのツール管理ゲートウェイ経由で能力を一覧・呼び出し",
+    "openUsageHandbook": "操作マニュアル",
     "statusReachable": "ゲートウェイ接続済み{version}",
     "statusUnreachable": "ゲートウェイ未接続：{detail}",
     "gatewayUrlLabel": "ゲートウェイ URL",
@@ -2286,6 +2288,7 @@
   "fileGatewayPage": {
     "title": "リソースゲートウェイ",
     "meta": "リソースゲートウェイの統合（MCP + ローカル HTTP）— 状態・アドレス・設定",
+    "openUsageHandbook": "操作マニュアル",
     "service": "ゲートウェイサービス",
     "start": "接続 / 起動",
     "startingNow": "起動中…",

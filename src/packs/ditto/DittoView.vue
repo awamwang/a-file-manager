@@ -17,6 +17,8 @@ import {
   subscribeManagedPackHealth,
   type ManagedPackRecord,
 } from "../../state/packManagedLifecycle";
+import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 import type { SkillsLibraryStatus } from "../../ai/types";
 
 const PACK_ID = "awam.ditto";
@@ -56,6 +58,25 @@ const actionLabel = computed(() =>
 const backupCount = computed(() => status.value?.backups.length ?? 0);
 /** 本 pack 是否声明了配置项（没有则不渲染配置区块）。 */
 const hasConfig = computed(() => configRowsFor(PACK_ID).length > 0);
+const usageHandbookAvailable = ref(false);
+const showUsageHandbookEntry = computed(() =>
+  packUsageHandbookEntryVisible(usageHandbookAvailable.value),
+);
+
+async function refreshUsageHandbookProbe(): Promise<void> {
+  try {
+    usageHandbookAvailable.value = await invoke<boolean>(
+      "extension_host_pack_usage_handbook_available",
+      { packId: PACK_ID },
+    );
+  } catch {
+    usageHandbookAvailable.value = false;
+  }
+}
+
+function openUsageHandbook(): void {
+  openPackUsageHandbook(PACK_ID);
+}
 
 async function loadToken(): Promise<void> {
   const doc = await invoke<{ values: Record<string, unknown> }>("settings_get");
@@ -188,6 +209,7 @@ onMounted(() => {
       token.value = "";
     }
     await refreshAll();
+    await refreshUsageHandbookProbe();
   })();
 });
 
@@ -200,8 +222,20 @@ onUnmounted(() => {
 <template>
   <section class="fluent-page ditto" :class="{ 'fluent-page--embedded': embedded }">
     <header v-if="!embedded" class="fluent-page-header">
-      <h1 class="fluent-page-title">{{ t("dittoPage.title") }}</h1>
-      <p class="fluent-page-meta">{{ t("dittoPage.meta") }}</p>
+      <div class="page-head-row">
+        <div>
+          <h1 class="fluent-page-title">{{ t("dittoPage.title") }}</h1>
+          <p class="fluent-page-meta">{{ t("dittoPage.meta") }}</p>
+        </div>
+        <button
+          v-if="showUsageHandbookEntry"
+          type="button"
+          class="fluent-control"
+          @click="openUsageHandbook"
+        >
+          {{ t("dittoPage.openUsageHandbook") }}
+        </button>
+      </div>
     </header>
 
     <div class="fluent-surface card">
@@ -301,6 +335,15 @@ onUnmounted(() => {
   gap: var(--fluent-space-lg, 16px);
   min-width: 0;
 }
+
+.page-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+}
+
 .card {
   display: flex;
   flex-direction: column;

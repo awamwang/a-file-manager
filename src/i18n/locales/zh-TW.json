@@ -1932,6 +1932,7 @@
 ,
     "meta": "把中央倉庫的 Skill 路徑寫入 Ditto，並標記為禁止自動刪除。"
 ,
+    "openUsageHandbook": "操作手冊",
     "service": "服務狀態"
 ,
     "startService": "啟動服務"
@@ -2026,6 +2027,7 @@
     "title": "工具執行時",
     "configHeading": "本服務設定",
     "meta": "經本機工具管理閘道器列出能力並呼叫",
+    "openUsageHandbook": "操作手冊",
     "statusReachable": "閘道器已連線{version}",
     "statusUnreachable": "閘道器未連線：{detail}",
     "gatewayUrlLabel": "閘道器地址",
@@ -2310,6 +2312,7 @@
   "fileGatewayPage": {
     "title": "資源閘道",
     "meta": "統一資源閘道（MCP + 本機 HTTP）——狀態、位址與設定",
+    "openUsageHandbook": "操作手冊",
     "service": "閘道服務",
     "start": "連線 / 啟動",
     "startingNow": "啟動中…",
