@@ -1904,6 +1904,7 @@
   "dittoPage": {
     "title": "Ditto Clipboard Bridge",
     "meta": "Write Central-Repo Skill paths into Ditto and mark them as no-auto-delete.",
+    "openUsageHandbook": "Usage handbook",
     "service": "Service status",
     "startService": "Start service",
     "busy": "Working…",
@@ -1967,6 +1968,7 @@
     "title": "Tool Runtime",
     "configHeading": "Service configuration",
     "meta": "List and run tools available from the local tools service",
+    "openUsageHandbook": "Usage handbook",
     "statusReachable": "Gateway connected{version}",
     "statusUnreachable": "Gateway unreachable: {detail}",
     "gatewayUrlLabel": "Gateway URL",
@@ -2252,6 +2254,7 @@
   "fileGatewayPage": {
     "title": "Resource Gateway",
     "meta": "Unified resource gateway (MCP + local HTTP) — status, address and configuration",
+    "openUsageHandbook": "Usage handbook",
     "service": "Gateway service",
     "start": "Connect / start",
     "startingNow": "Starting…",

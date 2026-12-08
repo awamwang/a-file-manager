@@ -638,9 +638,9 @@ def check_source_release_ready(name: str, repo: Path, args: argparse.Namespace) 
 #: ``inplace`` 的 pack（ditto）源码随 AFM 本仓库维护在 packs/<name>/src，没有独立
 #: upstream 子模块：跳过来源校验与 pack_src 复制，直接对成形 pack 目录打 zip（同 local-feed）。
 PACK_UPSTREAM = {
-    "tool-runtime": {"repo": "awam-tool-manager", "include": ["data"]},
+    "tool-runtime": {"repo": "awam-tool-manager", "include": ["data", "docs"]},
     "knowledge": {"repo": "awam-knowledge", "include": ["docs"]},
-    "file-gateway": {"repo": "awam-file", "include": []},
+    "file-gateway": {"repo": "awam-file", "include": ["docs"]},
     "ditto": {"inplace": True, "include": []},
 }
 

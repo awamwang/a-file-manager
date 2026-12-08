@@ -3,6 +3,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
+import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 
 /** 本页对应的托管记录 id（= pack id）。 */
@@ -20,6 +21,8 @@ import {
   subscribeManagedPackHealth,
 } from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
+import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 import CapabilityForm from "./CapabilityForm.vue";
 import {
   asRecord,
@@ -73,6 +76,10 @@ const managedBinding = ref<ManagedBinding>({ managed: false, baseUrl: "" });
 const urlLocked = computed(() => managedBinding.value.managed);
 const baseUrlDraft = ref(DEFAULT_BASE_URL);
 const savingBaseUrl = ref(false);
+const usageHandbookAvailable = ref(false);
+const showUsageHandbookEntry = computed(() =>
+  packUsageHandbookEntryVisible(usageHandbookAvailable.value),
+);
 
 const selectedTool = computed(
   () => tools.value.find((item) => item.id === selectedToolId.value) ?? null,
@@ -113,8 +120,24 @@ onMounted(() => {
     await loadConfig();
     await refreshStatus({ loadToolsIfReachable: true });
     await applyRoutePreselect();
+    await refreshUsageHandbookProbe();
   })();
 });
+
+async function refreshUsageHandbookProbe() {
+  try {
+    usageHandbookAvailable.value = await invoke<boolean>(
+      "extension_host_pack_usage_handbook_available",
+      { packId: TOOL_RUNTIME_PACK_ID },
+    );
+  } catch {
+    usageHandbookAvailable.value = false;
+  }
+}
+
+function openUsageHandbook() {
+  openPackUsageHandbook(TOOL_RUNTIME_PACK_ID);
+}
 
 onUnmounted(() => {
   unlistenManagedHealth?.();
@@ -412,8 +435,20 @@ function riskChipClass(risk: string): string {
 <template>
   <section class="fluent-page runtime" :class="{ 'fluent-page--embedded': embedded }">
     <header v-if="!embedded" class="fluent-page-header">
-      <h1 class="fluent-page-title">{{ t("toolRuntime.title") }}</h1>
-      <p class="fluent-page-meta">{{ t("toolRuntime.meta") }}</p>
+      <div class="page-head-row">
+        <div>
+          <h1 class="fluent-page-title">{{ t("toolRuntime.title") }}</h1>
+          <p class="fluent-page-meta">{{ t("toolRuntime.meta") }}</p>
+        </div>
+        <button
+          v-if="showUsageHandbookEntry"
+          type="button"
+          class="fluent-control"
+          @click="openUsageHandbook"
+        >
+          {{ t("toolRuntime.openUsageHandbook") }}
+        </button>
+      </div>
     </header>
 
     <div class="fluent-surface card status-card">
@@ -667,6 +702,14 @@ function riskChipClass(risk: string): string {
   min-width: 0;
   gap: var(--fluent-space-lg);
   overflow: auto;
+}
+
+.page-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
 }
 
 .card {
