@@ -13,10 +13,6 @@ pub struct PackUsageHandbookDoc {
     pub content: String,
 }
 
-pub fn pack_usage_handbook_rel_path() -> &'static str {
-    PACK_USAGE_HANDBOOK_REL
-}
-
 pub fn pack_usage_handbook_file_path(pack_install_dir: &Path) -> PathBuf {
     pack_install_dir.join(PACK_USAGE_HANDBOOK_REL)
 }
@@ -74,7 +70,7 @@ mod tests {
 
     #[test]
     fn handbook_rel_path_is_docs_usage_md() {
-        assert_eq!(pack_usage_handbook_rel_path(), "docs/usage.md");
+        assert_eq!(PACK_USAGE_HANDBOOK_REL, "docs/usage.md");
     }
 
     #[test]
