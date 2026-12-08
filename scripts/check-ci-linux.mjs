@@ -11,7 +11,10 @@
  *   3. 它故意不在 finalize 的 needs 里：Linux 未实机验证前，失败不阻塞 Windows/macOS
  *      发版（第一次 CI 跑通后再提升为阻塞项）；
  *   4. build-flavor.mjs 在非 win/mac 宿主上的 bundle 目标是 appimage,deb；
- *   5. 命名函数与 Windows/macOS 资产不重名，flavor 后缀符合 ADR 0024（ai=素名 / core=-lite）。
+ *   5. 命名函数与 Windows/macOS 资产不重名，flavor 后缀符合 ADR 0024（ai=素名 / core=-lite）；
+ *   6. ci.yml 的矩阵有 ubuntu-22.04 行（PR 阶段就能挡住 Linux 编译回归），它装的系统
+ *      依赖集合必须与 release 的 build-app-linux 完全一致，且 cargo check 排在
+ *      `npm test` 早停链**之前**——否则基线红项会把它挡住，Linux 行就白加了。
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -30,6 +33,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(join(root, rel), "utf8");
 
 const release = read(".github/workflows/release.yml");
+const ci = read(".github/workflows/ci.yml");
 const buildFlavor = read("scripts/build-flavor.mjs");
 const pkg = JSON.parse(read("package.json"));
 
@@ -126,7 +130,63 @@ assert.throws(() => appImageAssetName("0.5.0", "lite"), /未知 Linux flavor/);
 assert.throws(() => debAssetName("0.5.0", "pro"), /未知 Linux flavor/);
 assert.throws(() => linuxAssetName("0.5.0", "ai", "rpm"), /未知 Linux 包格式/);
 
-// 7) 门禁自身必须接入聚合链，否则永远不会跑
+// 7) ci.yml 的 Linux 行：PR 阶段编译回归的第一道防线
+//    只钉「结构」：真能不能编过仍由真跑决定（ADR 0025 不许 e2e）。
+const aptPackages = (text, label) => {
+  const lines = text.split("\n");
+  const head = lines.findIndex((l) => l.includes("apt-get install -y --no-install-recommends"));
+  assert.ok(head >= 0, `${label} 需要 apt-get install 系统依赖块`);
+  const names = [];
+  for (let i = head; i < lines.length; i += 1) {
+    const line = lines[i];
+    const body = i === head ? line.split("--no-install-recommends")[1] : line;
+    names.push(...body.replace(/\\\s*$/, "").split(/\s+/).filter(Boolean));
+    if (!/\\\s*$/.test(line)) break;
+  }
+  return names.sort();
+};
+
+assert.ok(
+  ci.includes("- os: ubuntu-22.04"),
+  "ci.yml 矩阵必须有 ubuntu-22.04 行——PR 阶段就要挡住 Linux 编译回归",
+);
+assert.ok(
+  ci.includes("rust_target: x86_64-unknown-linux-gnu"),
+  "Linux 行必须钉住 x86_64-unknown-linux-gnu target（与 build-app-linux 一致）",
+);
+assert.ok(
+  ci.includes("if: runner.os == 'Linux'"),
+  "apt 依赖步骤必须门控在 Linux 上，别让 macOS/Windows runner 跑 sudo apt-get",
+);
+assert.ok(
+  ci.includes("node-version-file: .nvmrc") && ci.includes("shared-key: ci-${{ matrix.os }}-${{ matrix.rust_target }}"),
+  "Linux 行必须沿用同一套 Node 版本与 OS+target 作用域的 Rust 缓存",
+);
+assert.ok(
+  ci.includes('cargo check --manifest-path src-tauri/Cargo.toml --target ${{ matrix.rust_target }}'),
+  "Linux 行必须保留 cargo check（编译证明才是这一行的存在理由）",
+);
+assert.ok(ci.includes("run: npm test"), "Linux 行不得砍掉全量契约链（只允许调整顺序）");
+
+// 顺序是实质性的：npm test 早停，任何基线红项都会把 cargo check 挡在后面
+const compileStep = ci.indexOf("cargo check --manifest-path src-tauri/Cargo.toml --target");
+const contractStep = ci.indexOf("- name: Full contract + Rust test chain");
+assert.ok(compileStep > 0 && contractStep > 0, "ci.yml 必须同时有编译步骤与契约链步骤");
+assert.ok(
+  compileStep < contractStep,
+  "cargo check 必须在 npm test 之前：否则早停链里的红项会让 Linux 这一行什么都证明不了",
+);
+
+// 依赖集合必须与发版 job 严格一致，否则「CI 编得过、发版编不过」
+const ciDeps = aptPackages(ci, "ci.yml");
+const releaseDeps = aptPackages(job, "release.yml build-app-linux");
+assert.deepEqual(
+  ciDeps,
+  releaseDeps,
+  `CI 与发版的 Linux 系统依赖必须一致\n  ci:      ${ciDeps.join(" ")}\n  release: ${releaseDeps.join(" ")}`,
+);
+
+// 8) 门禁自身必须接入聚合链，否则永远不会跑
 assert.equal(
   pkg.scripts["test:ci-linux"],
   "node scripts/check-ci-linux.mjs",

@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # 构建期门禁：声明的 Node/Rust 工具链 + 前端构建 + 全量契约与 Rust 测试。
 # 7.25: Windows + macOS 双平台矩阵；Windows 专属断言只在该 runner 上跑。
+# 7.28: 加 Linux（ubuntu-22.04）行——它的价值不在重跑 191 个静态门禁，而在于
+# 大小写敏感的 ext4 + 原生 WebKitGTK 头部下真编一遍：Windows/macOS 都是大小写
+# 不敏感文件系统，import 大小写写错只会在 Linux 上暴露。
 name: CI
 
 on:
@@ -27,6 +30,10 @@ jobs:
             rust_target: x86_64-pc-windows-msvc
           - os: macos-latest
             rust_target: aarch64-apple-darwin
+          # 与 release.yml 的 build-app-linux 固定同一个镜像：WebKitGTK 4.1 /
+          # glibc 基线一致，否则「CI 编得过、发版编不过」。
+          - os: ubuntu-22.04
+            rust_target: x86_64-unknown-linux-gnu
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -50,6 +57,21 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      # webkit2gtk-sys / gtk-sys / cpal 的 -sys crate 在 Linux 上必须能找到 pkg-config
+      # 描述文件，否则 cargo check 在 build script 阶段就炸。这份清单与
+      # release.yml 的 build-app-linux 严格一致（test:ci-linux 会比对两边集合）。
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential curl wget file \
+            libwebkit2gtk-4.1-dev libgtk-3-dev \
+            libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev libasound2-dev \
+            patchelf
 
       - name: Install Rust (respects rust-toolchain.toml)
         uses: dtolnay/rust-toolchain@stable
@@ -75,11 +97,14 @@ jobs:
       - name: Frontend typecheck + build
         run: npm run build
 
-      - name: Full contract + Rust test chain
-        run: npm test
-
+      # 编译证明放到契约链之前：npm test 是 191 个门禁的早停链，任何一个是红的
+      # （当前基线红项 test:fluent-icons）都会挡住后面的 cargo check，而「这个平台
+      # 能不能编过」正是 Linux 行存在的唯一理由。只换顺序，不削弱任何断言。
       - name: Adapter compiles for ${{ matrix.rust_target }}
         run: cargo check --manifest-path src-tauri/Cargo.toml --target ${{ matrix.rust_target }}
+
+      - name: Full contract + Rust test chain
+        run: npm test
 
       # WebView2 bootstrapper is meaningless on macOS; keep the assertion on
       # Windows only so the matrix never hides a real Windows regression.
