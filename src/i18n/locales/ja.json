@@ -1991,8 +1991,26 @@
     "vault": "Vault ウィンドウ",
     "vaultConfigured": "Vault 設定済み",
     "vaultNotConfigured": "Vault 未設定",
-    "configHeading": "このサービスの設定",
-    "openUsageHandbook": "操作マニュアル"
+    "configHeading": "索引設定",
+    "openUsageHandbook": "操作マニュアル",
+    "buildJob": {
+      "heading": "建庫ジョブ",
+      "meta": "真源とワークコピーを選び、dry-run の後に apply（既定は増分同期）。下の索引設定とは独立。既存のワークコピーには索引設定のみでも接続できます。",
+      "sourceId": "ソース id",
+      "dataRoot": "データルート",
+      "sourcePath": "真源フォルダ",
+      "workCopyPath": "ワークコピーフォルダ",
+      "dryRun": "Dry-run",
+      "apply": "Apply（建庫）",
+      "running": "実行中…",
+      "dryRunOk": "Dry-run が完了しました。ログを確認してください",
+      "applyOk": "建庫ジョブが完了しました",
+      "failed": "失敗（終了コード {code}）",
+      "sourceIdRequired": "ソース id を入力してください",
+      "sourcePathRequired": "真源フォルダを選択してください",
+      "workCopyPathRequired": "ワークコピーフォルダを選択してください",
+      "dataRootRequired": "データルートを入力してください"
+    }
   },
   "packUsageHandbook": {
     "dialogTitle": "操作マニュアル",

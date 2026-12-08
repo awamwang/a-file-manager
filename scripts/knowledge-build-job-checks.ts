@@ -1,0 +1,51 @@
+/** 建库作业纯逻辑门禁（ADR 0040 / issue #40 S1）。 */
+import assert from "node:assert/strict";
+import { validateBuildJobForm } from "../src/packs/knowledge/knowledgeBuildJob.ts";
+
+assert.equal(
+  validateBuildJobForm({
+    sourcePath: "",
+    workCopyPath: "/w",
+    sourceId: "id",
+    dataRoot: "/d",
+  }),
+  "sourcePathRequired",
+);
+assert.equal(
+  validateBuildJobForm({
+    sourcePath: "/s",
+    workCopyPath: "",
+    sourceId: "id",
+    dataRoot: "/d",
+  }),
+  "workCopyPathRequired",
+);
+assert.equal(
+  validateBuildJobForm({
+    sourcePath: "/s",
+    workCopyPath: "/w",
+    sourceId: "  ",
+    dataRoot: "/d",
+  }),
+  "sourceIdRequired",
+);
+assert.equal(
+  validateBuildJobForm({
+    sourcePath: "/s",
+    workCopyPath: "/w",
+    sourceId: "demo",
+    dataRoot: "",
+  }),
+  "dataRootRequired",
+);
+assert.equal(
+  validateBuildJobForm({
+    sourcePath: "/s",
+    workCopyPath: "/w",
+    sourceId: "demo",
+    dataRoot: "/d",
+  }),
+  null,
+);
+
+console.log("knowledge-build-job-checks OK");

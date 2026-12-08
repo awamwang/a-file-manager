@@ -1991,8 +1991,26 @@
     "vault": "密钥窗口",
     "vaultConfigured": "已配置密钥",
     "vaultNotConfigured": "未配置密钥",
-    "configHeading": "本服务配置",
-    "openUsageHandbook": "操作手册"
+    "configHeading": "索引配置",
+    "openUsageHandbook": "操作手册",
+    "buildJob": {
+      "heading": "建库作业",
+      "meta": "选取真源与工作副本，先试运行再正式建库（默认增量同步）。与下方索引配置相互独立；已有工作副本时仍可只填索引配置。",
+      "sourceId": "源 id",
+      "dataRoot": "数据根",
+      "sourcePath": "真源目录",
+      "workCopyPath": "工作副本目录",
+      "dryRun": "试运行（dry-run）",
+      "apply": "正式建库（apply）",
+      "running": "建库进行中…",
+      "dryRunOk": "试运行完成，请查看输出",
+      "applyOk": "建库作业已完成",
+      "failed": "建库失败（退出码 {code}）",
+      "sourceIdRequired": "请填写源 id",
+      "sourcePathRequired": "请选择真源目录",
+      "workCopyPathRequired": "请选择工作副本目录",
+      "dataRootRequired": "请填写数据根"
+    }
   },
   "packUsageHandbook": {
     "dialogTitle": "操作手册",

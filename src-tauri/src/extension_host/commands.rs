@@ -57,6 +57,13 @@ pub fn extension_host_list_packs() -> Result<Vec<InstalledPackRecord>, String> {
     host().list_packs()
 }
 
+/// 已安装扩展的落盘目录（建库作业等批处理共用）。
+pub fn extension_host_pack_install_dir(pack_id: &str) -> Result<String, String> {
+    host()
+        .install_path(pack_id)
+        .ok_or_else(|| format!("未安装扩展: {pack_id}"))
+}
+
 /// 探测已安装扩展目录下是否存在约定操作手册 `docs/usage.md`。
 #[tauri::command]
 pub fn extension_host_pack_usage_handbook_available(pack_id: String) -> Result<bool, String> {

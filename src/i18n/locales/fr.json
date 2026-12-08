@@ -1991,8 +1991,26 @@
     "vault": "Fenêtre du coffre",
     "vaultConfigured": "Coffre configuré",
     "vaultNotConfigured": "Coffre non configuré",
-    "configHeading": "Configuration du service",
-    "openUsageHandbook": "Manuel d’utilisation"
+    "configHeading": "Configuration d’index",
+    "openUsageHandbook": "Manuel d’utilisation",
+    "buildJob": {
+      "heading": "Tâche de construction",
+      "meta": "Choisir la source canonique et la copie de travail, dry-run puis apply (sync incrémentale par défaut). Indépendant de la configuration d’index ci-dessous.",
+      "sourceId": "Id source",
+      "dataRoot": "Racine de données",
+      "sourcePath": "Dossier source canonique",
+      "workCopyPath": "Dossier copie de travail",
+      "dryRun": "Dry-run",
+      "apply": "Appliquer",
+      "running": "En cours…",
+      "dryRunOk": "Dry-run terminé — consultez le journal",
+      "applyOk": "Tâche terminée",
+      "failed": "Échec (code {code})",
+      "sourceIdRequired": "Id source requis",
+      "sourcePathRequired": "Choisissez le dossier source",
+      "workCopyPathRequired": "Choisissez la copie de travail",
+      "dataRootRequired": "Racine de données requise"
+    }
   },
   "packUsageHandbook": {
     "dialogTitle": "Manuel d’utilisation",

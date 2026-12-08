@@ -1991,8 +1991,26 @@
     "vault": "Vault-Fenster",
     "vaultConfigured": "Vault konfiguriert",
     "vaultNotConfigured": "Vault nicht konfiguriert",
-    "configHeading": "Dienstkonfiguration",
-    "openUsageHandbook": "Bedienhandbuch"
+    "configHeading": "Index-Konfiguration",
+    "openUsageHandbook": "Bedienhandbuch",
+    "buildJob": {
+      "heading": "Build-Job",
+      "meta": "Quellordner und Arbeitskopie wählen, zuerst Dry-run, dann Apply (Standard: inkrementelle Sync). Getrennt von der Index-Konfiguration unten.",
+      "sourceId": "Quell-id",
+      "dataRoot": "Datenstamm",
+      "sourcePath": "Quellordner (kanonisch)",
+      "workCopyPath": "Arbeitskopie-Ordner",
+      "dryRun": "Dry-run",
+      "apply": "Apply",
+      "running": "Läuft…",
+      "dryRunOk": "Dry-run abgeschlossen — Protokoll prüfen",
+      "applyOk": "Build-Job abgeschlossen",
+      "failed": "Fehlgeschlagen (Exit-Code {code})",
+      "sourceIdRequired": "Quell-id erforderlich",
+      "sourcePathRequired": "Quellordner wählen",
+      "workCopyPathRequired": "Arbeitskopie wählen",
+      "dataRootRequired": "Datenstamm erforderlich"
+    }
   },
   "packUsageHandbook": {
     "dialogTitle": "Bedienhandbuch",
