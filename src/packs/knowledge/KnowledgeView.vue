@@ -19,6 +19,8 @@ import {
   subscribeManagedPackHealth,
 } from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
+import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 
 /** 本页对应的托管记录 id（= pack id）。 */
 const KNOWLEDGE_PACK_ID = "awam.knowledge";
@@ -40,6 +42,10 @@ const status = ref<KnowledgeStatus | null>(null);
 const managed = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
+const usageHandbookAvailable = ref(false);
+const showUsageHandbookEntry = computed(() =>
+  packUsageHandbookEntryVisible(usageHandbookAvailable.value),
+);
 /** 本 pack 是否声明了配置项（没有则不渲染配置区块）。 */
 const hasConfig = computed(() => configRowsFor(KNOWLEDGE_PACK_ID).length > 0);
 
@@ -78,6 +84,21 @@ async function refreshStatus() {
   }
 }
 
+async function refreshUsageHandbookProbe() {
+  try {
+    usageHandbookAvailable.value = await invoke<boolean>(
+      "extension_host_pack_usage_handbook_available",
+      { packId: KNOWLEDGE_PACK_ID },
+    );
+  } catch {
+    usageHandbookAvailable.value = false;
+  }
+}
+
+function openUsageHandbook() {
+  openPackUsageHandbook(KNOWLEDGE_PACK_ID);
+}
+
 async function startOrAttach() {
   busy.value = true;
   error.value = null;
@@ -107,6 +128,7 @@ onMounted(() => {
   void (async () => {
     await loadManaged();
     await refreshStatus();
+    await refreshUsageHandbookProbe();
   })();
 });
 
@@ -119,8 +141,20 @@ onUnmounted(() => {
 <template>
   <section class="fluent-page knowledge" :class="{ 'fluent-page--embedded': embedded }">
     <header v-if="!embedded" class="fluent-page-header">
-      <h1 class="fluent-page-title">{{ t("knowledgePage.title") }}</h1>
-      <p class="fluent-page-meta">{{ t("knowledgePage.meta") }}</p>
+      <div class="page-head-row">
+        <div>
+          <h1 class="fluent-page-title">{{ t("knowledgePage.title") }}</h1>
+          <p class="fluent-page-meta">{{ t("knowledgePage.meta") }}</p>
+        </div>
+        <button
+          v-if="showUsageHandbookEntry"
+          type="button"
+          class="fluent-control"
+          @click="openUsageHandbook"
+        >
+          {{ t("knowledgePage.openUsageHandbook") }}
+        </button>
+      </div>
     </header>
 
     <div class="fluent-surface card">
@@ -202,6 +236,14 @@ onUnmounted(() => {
 .knowledge {
   gap: var(--fluent-space-lg);
   min-width: 0;
+}
+
+.page-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
 }
 
 .card {
