@@ -19,6 +19,11 @@ import {
   type FeaturePackWebviewContribution,
 } from "../state/featurePack/contributions.ts";
 import { resolveBuiltinEntry } from "../state/featurePack/builtinEntries.ts";
+import {
+  WEBVIEW_ENTRY_PREFIX,
+  formatWebviewEntry,
+  parseWebviewEntry,
+} from "../state/featurePack/contributionEntry.ts";
 
 import { capabilityIconForSection } from "../components/extensions/capabilityIcons.ts";
 import ExtensionWebview from "../components/extensions/ExtensionWebview.vue";
@@ -61,19 +66,6 @@ function webviewSectionId(wv: FeaturePackWebviewContribution): string {
   return `wv--${wv.packId ?? ""}--${wv.id}`;
 }
 
-/** `extensionsSections[].entry` 的 v2 写法：`webview:<packId>/<webviewId>`。 */
-const WEBVIEW_ENTRY_PREFIX = "webview:";
-
-function parseWebviewEntry(
-  entry: string,
-): { packId: string; webviewId: string } | null {
-  if (!entry.startsWith(WEBVIEW_ENTRY_PREFIX)) return null;
-  const rest = entry.slice(WEBVIEW_ENTRY_PREFIX.length);
-  const slash = rest.indexOf("/");
-  if (slash <= 0 || slash === rest.length - 1) return null;
-  return { packId: rest.slice(0, slash), webviewId: rest.slice(slash + 1) };
-}
-
 function findWebview(packId: string, webviewId: string): FeaturePackWebviewContribution | null {
   return (
     getWebviewExtras().find((wv) => wv.packId === packId && wv.id === webviewId) ?? null
@@ -87,7 +79,12 @@ const sectionWebviewEntries = computed(
 
 const webviewSections = computed<SectionDef[]>(() =>
   getWebviewExtras()
-    .filter((wv) => !sectionWebviewEntries.value.has(`${WEBVIEW_ENTRY_PREFIX}${wv.packId}/${wv.id}`))
+    .filter(
+      (wv) =>
+        !sectionWebviewEntries.value.has(
+          formatWebviewEntry(wv.packId ?? "", wv.id),
+        ),
+    )
     .map((wv) => ({
       id: webviewSectionId(wv),
       labelKey: wv.titleKey ?? "",

@@ -10,6 +10,10 @@ import type { AppCommand } from "../../commands/types.ts";
 import type { SideNavItem } from "../../shell/sideNav.ts";
 import { AI_ADDON_ENABLED } from "../../config/flavor.ts";
 import { builtinEntries } from "./builtinEntries.ts";
+import { isPackPageEntry as entryIsPackPage } from "./contributionEntry.ts";
+
+/** 宿主已注册的 builtin entry 集合，供入口解析 seam 使用。 */
+const KNOWN_BUILTIN_ENTRIES: ReadonlySet<string> = new Set(Object.keys(builtinEntries));
 
 export type FeaturePackSideNavContribution = {
   id: string;
@@ -255,13 +259,9 @@ function coreShellRoutePaths(): Set<string> {
   return paths;
 }
 
-/**
- * Pack 页面入口有两种：老式 `builtin:<id>`（内置 Vue 组件）和 ADR 0037 的
- * `webview:<packId>/<webviewId>`（pack 自带 HTML）。扩展页分区两种都要认——
- * 只认 builtin 会让所有 v2 pack 分区被静默丢弃，页面退化成无路由的 wv-- 分区。
- */
+/** Pack 页面入口解析委托给 contributionEntry module。 */
 function isPackPageEntry(entry: string | null | undefined): boolean {
-  return Boolean(entry && (entry.startsWith("webview:") || builtinEntries[entry]));
+  return entryIsPackPage(entry, KNOWN_BUILTIN_ENTRIES);
 }
 
 /** 核心路由 + 将于 `builtinEntries` 注册的 Pack 路由路径。 */

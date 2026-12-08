@@ -321,11 +321,17 @@ assert.ok(
   contributions.includes("getWebviewExtras") && contributions.includes("getHookExtras"),
   "contributions must expose webview + hook accessors",
 );
-// v2 pack 的分区入口是 webview:<packId>/<id>。只认 builtin: 会把三个 pack 的分区
-// 全过滤掉，退化成 wv-- 分区并 push 到无路由路径，点一下整个扩展页就空了。
+// v2 pack 的分区入口是 webview:<packId>/<id>。解析收在 contributionEntry；
+// contributions 必须委托过去，只认 builtin 会把三个 pack 的分区全过滤掉。
+const contributionEntry = read("src/state/featurePack/contributionEntry.ts");
 assert.ok(
-  contributions.includes('entry.startsWith("webview:")'),
-  "extensions sections must accept webview: entries, not only builtin: ones",
+  contributionEntry.includes('WEBVIEW_ENTRY_PREFIX = "webview:"') &&
+    contributionEntry.includes("export function isPackPageEntry"),
+  "extensions sections must accept webview: entries via contributionEntry",
+);
+assert.ok(
+  contributions.includes('from "./contributionEntry.ts"'),
+  "contributions.ts must delegate pack-page entry checks to contributionEntry",
 );
 assert.ok(
   !contributions.includes("builtinEntries[s.entry]"),
@@ -343,8 +349,9 @@ assert.ok(
   "ExtensionsView must render v2 webview contributions as sections",
 );
 assert.ok(
-  extensionsView.includes("parseWebviewEntry"),
-  "a section entry of `webview:<packId>/<id>` must resolve to that pack's page",
+  extensionsView.includes("parseWebviewEntry") &&
+    extensionsView.includes("contributionEntry.ts"),
+  "a section entry of `webview:<packId>/<id>` must resolve via contributionEntry",
 );
 assert.ok(
   extensionsView.includes("titleText"),
