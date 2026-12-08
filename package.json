@@ -14,6 +14,7 @@
     "build": "vue-tsc --noEmit && vite build",
     "build:pack-ui": "node scripts/build-pack-ui.mjs",
     "dev:pack-ui": "node scripts/dev-pack-ui.mjs",
+    "dev:all": "node scripts/dev-all.mjs",
     "preview": "vite preview",
     "clean:target": "node scripts/prune-cargo-target.mjs",
     "clean:target:apply": "node scripts/prune-cargo-target.mjs --apply",

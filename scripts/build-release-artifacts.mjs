@@ -97,6 +97,9 @@ function main() {
       console.log(`[dry-run] NSIS ai → ${nsisAssetName(ver, "ai")}`);
     }
     if (kinds.includes("feature-pack")) {
+      console.log(
+        "[dry-run] build:pack-ui → packs/*/ui/（feature-pack 打包前会先编译扩展页产物）",
+      );
       packageFeaturePacks({ version: ver, dryRun: true });
     }
     console.log("dry-run 完成（未构建、未改版本文件）");
@@ -122,6 +125,9 @@ function main() {
   }
 
   if (kinds.includes("feature-pack")) {
+    // 扩展 zip 需要 packs/<id>/ui/（构建产物，不入库）——先编，否则 packageFeaturePacks 里
+    // assertWebviewAssets 会因缺 ui/ 直接失败。仅放在本分支，core/ai-only 运行不受影响。
+    run("npm", ["run", "build:pack-ui"]);
     packageFeaturePacks({ version: ver });
   }
 
