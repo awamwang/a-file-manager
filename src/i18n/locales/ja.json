@@ -1441,6 +1441,7 @@
       "packConfigHeading": "このサービスの設定",
       "reveal": "値を表示",
       "hide": "値を隠す",
+      "browseFolder": "フォルダーを選択…",
       "unsavedChanges": "未保存の変更があります",
       "reset": "元に戻す",
       "indexUnconfigured": "接続済みですがナレッジベース未設定 — 下のデータルートを設定するか、サービス自身の settings を使ってください。",

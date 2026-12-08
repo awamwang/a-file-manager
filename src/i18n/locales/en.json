@@ -787,6 +787,7 @@
       "packConfigHeading": "This service's configuration",
       "reveal": "Show value",
       "hide": "Hide value",
+      "browseFolder": "Browse…",
       "unsavedChanges": "Unsaved changes",
       "reset": "Reset changes",
       "indexUnconfigured": "Connected, but no knowledge base is configured — set the storage folder below or in the knowledge service settings.",

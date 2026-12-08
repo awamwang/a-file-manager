@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * contributions.config `folder` kind：宿主 serde 往返 + 通用配置表单目录选取接线。
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => readFileSync(join(root, rel), "utf8");
+
+const unit = spawnSync(
+  process.execPath,
+  ["--experimental-strip-types", join(root, "scripts/extension-config-folder-kind-checks.ts")],
+  { cwd: root, encoding: "utf8" },
+);
+if (unit.stdout) process.stdout.write(unit.stdout);
+if (unit.stderr) process.stderr.write(unit.stderr);
+assert.equal(unit.status, 0, "extension-config-folder-kind behavior checks failed");
+
+const cargo = spawnSync(
+  "cargo",
+  ["test", "folder_kind", "--manifest-path", join(root, "src-tauri/Cargo.toml")],
+  { cwd: root, encoding: "utf8" },
+);
+if (cargo.stdout) process.stdout.write(cargo.stdout);
+if (cargo.stderr) process.stderr.write(cargo.stderr);
+assert.equal(cargo.status, 0, "cargo folder kind tests failed");
+
+const types = read("src-tauri/src/extension_host/types.rs");
+assert.ok(types.includes("Folder,"), "ConfigValueKind must include Folder variant");
+
+const core = read("src/state/extensionConfigCore.ts");
+assert.ok(core.includes('"folder"'), "ConfigKind must include folder");
+
+const contributions = read("src/state/featurePack/contributions.ts");
+assert.ok(contributions.includes('"folder"'), "FeaturePackConfigContribution kind must include folder");
+
+const packForm = read("src/components/extensions/PackConfigForm.vue");
+assert.ok(
+  /row\.kind\s*===\s*['"]folder['"]/.test(packForm),
+  "PackConfigForm must branch on folder kind",
+);
+assert.ok(packForm.includes("@tauri-apps/plugin-dialog"), "PackConfigForm must use dialog plugin");
+assert.ok(packForm.includes("browseFolder"), "PackConfigForm must define browseFolder");
+assert.ok(packForm.includes("directory: true"), "folder picker must request a directory");
+
+const knowledgePack = read("packs/knowledge/pack.json");
+assert.ok(
+  /"id":\s*"data-root"[\s\S]*?"kind":\s*"folder"/.test(knowledgePack),
+  "knowledge data-root must use folder kind",
+);
+
+console.log("check-extension-config-folder-kind: ok");
