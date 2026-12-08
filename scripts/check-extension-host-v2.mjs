@@ -384,22 +384,33 @@ for (const needle of [
 }
 
 const webview = read("src/components/extensions/ExtensionWebview.vue");
+const hostBridge = read("src/webview/hostBridge.ts");
 assert.ok(
   webview.includes("convertFileSrc") && webview.includes("sandbox="),
   "extension pages load through the asset protocol inside a sandboxed iframe",
 );
+assert.ok(
+  hostBridge.includes("export function isCommandAllowed") &&
+    hostBridge.includes("export function buildInitMessage"),
+  "host-side bridge semantics must live in webview/hostBridge",
+);
 // 页面没有 Tauri IPC：宿主必须实现桥（init / invoke / event / theme），
 // 并且**再校验一次**命令白名单——页面可以伪造任意 postMessage。
 for (const needle of [
-  '"afm:init"',
+  "buildInitMessage",
   '"afm:invoke-result"',
-  "allowedCommands.value.includes(command)",
+  "isCommandAllowed",
   'sandbox="allow-scripts',
   "collectFluentVars",
   '@load="sendInit"',
+  'from "../../state/extensionConfig"',
 ]) {
   assert.ok(webview.includes(needle), `ExtensionWebview must implement the bridge (${needle})`);
 }
+assert.ok(
+  !webview.includes('from "../../state/featurePack/contributions"'),
+  "ExtensionWebview must not import contributions directly (use extensionConfig facade)",
+);
 // iframe 命中缓存时可能比 onMounted 更快发出 afm:ready —— message 监听必须
 // 在 setup 阶段同步挂上，否则唯一的握手包丢失，页面永久空白。
 assert.ok(

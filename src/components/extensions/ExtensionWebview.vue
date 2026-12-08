@@ -4,11 +4,11 @@
  * ADR 0037 — 扩展自带页面的 Webview 容器（宿主侧）。
  *
  * 页面跑在 `sandbox="allow-scripts"` 的隔离 iframe 里（opaque origin）：没有 Tauri
- * IPC、拿不到宿主 DOM。宿主这里是唯一出口，负责：
+ * IPC、拿不到宿主 DOM。桥接语义在 `webview/hostBridge`；本组件只接线：
  * - 把 pack 内 HTML 经 asset 协议装进 iframe；
- * - 下发 init 上下文（语言词典、`--fluent-*` 变量、配置声明、选中项）；
- * - 按清单 `permissions` / `events` 代调命令、转发事件（**再校验一次**，不信页面）；
- * - 把 toast / 确认框 / 路由跳转接回宿主，避免页面自造一套。
+ * - 下发 init / 主题；
+ * - 按清单代调命令、转发事件；
+ * - 把 toast / 确认框 / 路由跳转接回宿主。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
@@ -18,10 +18,23 @@ import { useRouter } from "vue-router";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { selectedPaths } from "../../state/navigatorSelection";
-import { configRowsFor } from "../../state/extensionConfig";
-import { configExtras } from "../../state/featurePack/contributions";
+import { configExtras, configRowsFor } from "../../state/extensionConfig";
 import { collectFluentVars, currentTheme } from "../../webview/themeVars";
-import { WEBVIEW_PROTOCOL_VERSION as V, type PageToHost } from "../../webview/protocol";
+import { WEBVIEW_PROTOCOL_VERSION as V } from "../../webview/protocol";
+import {
+  buildInitMessage,
+  buildPackHtmlPath,
+  buildThemeMessage,
+  clampExplicitHeight,
+  cloneForPostMessage,
+  computeFrameHeight,
+  invokeDeniedMessage,
+  isCommandAllowed,
+  isEventAllowed,
+  isPageToHostMessage,
+  normalizeAssetSrc,
+  normalizeInitQuery,
+} from "../../webview/hostBridge";
 
 const { t, locale, messages } = useI18n();
 const router = useRouter();
@@ -52,35 +65,17 @@ const frame = ref<HTMLIFrameElement | null>(null);
 const viewportHeight = ref(typeof window === "undefined" ? 900 : window.innerHeight);
 const explicitHeight = ref<number | null>(null);
 const frameHeight = computed(() =>
-  explicitHeight.value ?? Math.max(420, Math.min(1400, viewportHeight.value - 300)),
+  computeFrameHeight(viewportHeight.value, explicitHeight.value),
 );
 
 const src = computed(() => {
-  const base = props.installPath.replace(/\\/g, "/").replace(/\/+$/, "");
-  const rel = props.entry.replace(/^\/+/, "");
-  if (!base) return "";
-  // convertFileSrc 把整条路径百分号编码（`/` → `%2F`），于是 index.html 里的相对资源
-  // `./assets/main.js` 会塌成 `http://asset.localhost/assets/main.js`（丢掉目录前缀）→
-  // 落到 asset scope 之外 → 403 白屏。把 `%2F` 还原成字面 `/`：宿主解码后路径不变，但
-  // 相对解析能正确落到 `…/ui/assets/*`（仍在 `$APPDATA/feature-packs/**` 内）。
-  return convertFileSrc(`${base}/${rel}`).replace(/%2F/g, "/");
+  const path = buildPackHtmlPath(props.installPath, props.entry);
+  if (!path) return "";
+  return normalizeAssetSrc(convertFileSrc(path));
 });
 
 const allowedCommands = computed(() => props.permissions ?? []);
 const allowedEvents = computed(() => props.events ?? []);
-
-/** 归一化宿主 query：剔除 null，数组去掉 null 项，供页面深链预选读取。 */
-const initQuery = computed<Record<string, string | string[]>>(() => {
-  const out: Record<string, string | string[]> = {};
-  for (const [key, value] of Object.entries(props.query ?? {})) {
-    if (typeof value === "string") out[key] = value;
-    else if (Array.isArray(value)) {
-      const items = value.filter((v): v is string => typeof v === "string");
-      if (items.length) out[key] = items;
-    }
-  }
-  return out;
-});
 
 function postToFrame(message: Record<string, unknown>): void {
   frame.value?.contentWindow?.postMessage(message, "*");
@@ -95,10 +90,8 @@ function sendInit(): void {
   // 载荷里有 Vue 响应式 Proxy（messages/configRows/selection），postMessage 的结构化
   // 克隆不接受 Proxy → DataCloneError，init 永远发不出去、页面白屏。深拷成纯数据再发。
   postToFrame(
-    JSON.parse(
-      JSON.stringify({
-        type: "afm:init",
-        v: V,
+    cloneForPostMessage(
+      buildInitMessage({
         packId: props.packId,
         webviewId: props.webviewId,
         locale: locale.value,
@@ -109,7 +102,7 @@ function sendInit(): void {
         selection: selectedPaths.value,
         permissions: allowedCommands.value,
         events: allowedEvents.value,
-        query: initQuery.value,
+        query: normalizeInitQuery(props.query),
       }),
     ) as Record<string, unknown>,
   );
@@ -119,7 +112,7 @@ const unlisteners = new Map<string, UnlistenFn>();
 
 async function subscribe(event: string): Promise<void> {
   // 页面只能订阅清单声明过的事件；未声明的静默忽略（init 里已告诉它有哪些）。
-  if (!allowedEvents.value.includes(event) || unlisteners.has(event)) return;
+  if (!isEventAllowed(allowedEvents.value, event) || unlisteners.has(event)) return;
   try {
     const off = await listen(event, (payload) => {
       postToFrame({ type: "afm:event", v: V, name: event, payload: payload.payload });
@@ -132,13 +125,13 @@ async function subscribe(event: string): Promise<void> {
 
 async function handleInvoke(id: number, command: string, args: unknown): Promise<void> {
   // 页面可以伪造消息，因此这里必须按清单再校验一次。
-  if (!allowedCommands.value.includes(command)) {
+  if (!isCommandAllowed(allowedCommands.value, command)) {
     postToFrame({
       type: "afm:invoke-result",
       v: V,
       id,
       ok: false,
-      error: `command '${command}' is not permitted for this webview`,
+      error: invokeDeniedMessage(command),
     });
     return;
   }
@@ -167,11 +160,11 @@ async function handleConfirm(id: number, request: Record<string, unknown>): Prom
   postToFrame({ type: "afm:confirm-result", v: V, id, confirmed: result.confirmed });
 }
 
-function onMessage(event: MessageEvent<PageToHost>): void {
+function onMessage(event: MessageEvent): void {
   const frameWindow = frame.value?.contentWindow;
   if (!frameWindow || event.source !== frameWindow) return;
+  if (!isPageToHostMessage(event.data, V)) return;
   const data = event.data;
-  if (!data || typeof data !== "object" || data.v !== V) return;
 
   switch (data.type) {
     case "afm:ready":
@@ -194,11 +187,11 @@ function onMessage(event: MessageEvent<PageToHost>): void {
     case "afm:navigate":
       void router.push(data.path);
       break;
-    case "afm:resize":
-      if (Number.isFinite(data.height) && data.height > 0) {
-        explicitHeight.value = Math.max(240, Math.min(4000, data.height));
-      }
+    case "afm:resize": {
+      const next = clampExplicitHeight(data.height);
+      if (next != null) explicitHeight.value = next;
       break;
+    }
     default:
       break;
   }
@@ -206,12 +199,11 @@ function onMessage(event: MessageEvent<PageToHost>): void {
 
 /** 主题变化时同步给页面（不重新加载，避免页面状态丢失）。 */
 function pushTheme(): void {
-  postToFrame({
-    type: "afm:theme",
-    v: V,
-    cssVars: collectFluentVars(),
-    theme: currentTheme(),
-  });
+  postToFrame(
+    cloneForPostMessage(
+      buildThemeMessage(collectFluentVars(), currentTheme()),
+    ) as Record<string, unknown>,
+  );
 }
 
 let themeObserver: MutationObserver | null = null;
@@ -254,8 +246,7 @@ watch(locale, () => pushTheme());
 
 // 宿主配置声明 hydrate 完成/变化后重发 init：iframe 首帧 sendInit 可能早于
 // configExtras 就绪（尤其 dev 下 Rust 清单加载时序），导致页面拿到空 configRows、
-// 内嵌 PackConfigForm 不出现。这里监听 configExtras，一旦有值就补发一次 init，
-// 页面 onInit 订阅者据此刷新配置声明，无需重载 iframe。
+// 内嵌 PackConfigForm 不出现。经 extensionConfig 门面监听，一旦有值就补发一次 init。
 watch(configExtras, () => {
   if (frame.value) sendInit();
 });
