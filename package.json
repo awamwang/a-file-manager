@@ -227,6 +227,7 @@
     "gen:update-manifest": "node scripts/gen-update-manifest.mjs",
     "test:app-update": "node scripts/check-app-update.mjs",
     "test:release-channels": "node scripts/check-release-channels.mjs",
+    "test:online-feed": "node scripts/check-online-feed.mjs",
     "test:version-sync": "node scripts/check-version-sync.mjs",
     "publish:oss": "node scripts/publish-oss-release.mjs"
   },

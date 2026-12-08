@@ -1103,6 +1103,30 @@ jobs:
           echo "已镜像到 s3://${OSS_BUCKET}/${PREFIX}"
           echo "注：启用回落时，把 AFM feed 的 fallbackManifestUrl 与 OSS 主机 allowHost 配到该镜像地址。"
 
+  # 扩展 feed 线上发版门禁：抓取「线上」那一份 manifest 校验结构 / allow-list / 禁本地 / 预期 pack 齐全。
+  # 只在 feed 实际发布时跑（同 merge-pack-feed 条件），不进 npm test —— 本地 dogfood 指向
+  # 127.0.0.1:8078 是刻意且合法的，联网检查会误伤开发。校验目标来自单一常量
+  # scripts/online-feed-config.mjs。finalize 依赖本 job：线上 feed 坏了就不放行。
+  verify-online-feed:
+    needs: [prepare, merge-pack-feed]
+    if: needs.prepare.outputs.want_feature_pack == 'true' && needs.prepare.outputs.prerelease != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Verify the online extension feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/check-online-feed.mjs
+
   # 把新版本写回 packaging/release-channels.json（awam-software 站点产品 JSON 的单一事实源）。
   # 只有 publish=true 的最终版才写，避免草稿/预发布把站点下载卡指向不存在的版本。
   sync-release-channel-manifest:
@@ -1397,7 +1421,7 @@ jobs:
           [ "$code" = "200" ] || { echo "国内清单端点未返回 200"; exit 1; }
 
   finalize:
-    needs: [prepare, build-app, build-app-macos, publish-homebrew-tap, publish-scoop-bucket, prepare-winget-manifests, sync-release-channel-manifest, build-feature-packs, build-pack-feed, build-pack-feed-intel, merge-pack-feed, publish-oss-mirror]
+    needs: [prepare, build-app, build-app-macos, publish-homebrew-tap, publish-scoop-bucket, prepare-winget-manifests, sync-release-channel-manifest, build-feature-packs, build-pack-feed, build-pack-feed-intel, merge-pack-feed, verify-online-feed, publish-oss-mirror]
     if: always() && needs.prepare.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -1423,6 +1447,7 @@ jobs:
           echo "build-pack-feed=${{ needs.build-pack-feed.result }}"
           echo "build-pack-feed-intel=${{ needs.build-pack-feed-intel.result }}"
           echo "merge-pack-feed=${{ needs.merge-pack-feed.result }}"
+          echo "verify-online-feed=${{ needs.verify-online-feed.result }}"
           echo "publish-oss-mirror=${{ needs.publish-oss-mirror.result }}"
           app="${{ needs.build-app.result }}"
           mac="${{ needs.build-app-macos.result }}"
@@ -1434,6 +1459,7 @@ jobs:
           feed_build="${{ needs.build-pack-feed.result }}"
           feed_intel="${{ needs.build-pack-feed-intel.result }}"
           feed_merge="${{ needs.merge-pack-feed.result }}"
+          online_feed="${{ needs.verify-online-feed.result }}"
           oss_mirror="${{ needs.publish-oss-mirror.result }}"
           ok_app=false
           ok_mac=false
@@ -1443,6 +1469,7 @@ jobs:
           ok_channels=false
           ok_fp=false
           ok_feed=false
+          ok_online=false
           ok_oss=false
           [[ "$app" == "success" || "$app" == "skipped" ]] && ok_app=true
           [[ "$mac" == "success" || "$mac" == "skipped" ]] && ok_mac=true
@@ -1453,6 +1480,8 @@ jobs:
           [[ "$fp" == "success" || "$fp" == "skipped" ]] && ok_fp=true
           # 只在 publish=true 时跑；跳过不算失败，但「失败」必须拦住（否则会正式发布一个不能升级的版本）
           [[ "$oss_mirror" == "success" || "$oss_mirror" == "skipped" ]] && ok_oss=true
+          # 线上扩展 feed 校验：跳过（未发 pack）不算失败；一旦失败必须拦住正式放行。
+          [[ "$online_feed" == "success" || "$online_feed" == "skipped" ]] && ok_online=true
           # 三段 feed 链路都要健康：任一 build 失败时 merge 会被跳过，单看 merge
           # 会把「跳过」误判为正常并发布一个缺产物的 release。
           if [[ ( "$feed_build" == "success" || "$feed_build" == "skipped" ) && \
@@ -1462,7 +1491,8 @@ jobs:
           fi
           if [ "$ok_app" != true ] || [ "$ok_mac" != true ] || [ "$ok_tap" != true ] || \
              [ "$ok_scoop" != true ] || [ "$ok_winget" != true ] || [ "$ok_channels" != true ] || \
-             [ "$ok_fp" != true ] || [ "$ok_feed" != true ] || [ "$ok_oss" != true ]; then
+             [ "$ok_fp" != true ] || [ "$ok_feed" != true ] || [ "$ok_oss" != true ] || \
+             [ "$ok_online" != true ]; then
             echo "One or more build jobs failed; leaving release as draft"
             exit 1
           fi
