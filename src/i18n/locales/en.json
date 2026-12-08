@@ -1963,9 +1963,11 @@
     "openUsageHandbook": "Usage handbook",
     "buildJob": {
       "heading": "Build job",
-      "meta": "Pick canonical source and work copy, dry-run then apply (incremental sync by default). Separate from index configuration below—you can still connect an existing work copy there only.",
+      "meta": "Pick canonical source and work copy, dry-run then apply (incremental sync by default). Source id and data root reuse the index configuration below—do not enter them twice.",
       "sourceId": "Source id",
       "dataRoot": "Data root",
+      "sharedHint": "These two values come from index configuration and refresh when you save it.",
+      "sharedUnset": "(not set in index configuration)",
       "sourcePath": "Canonical source folder",
       "workCopyPath": "Work copy folder",
       "dryRun": "Dry-run",
@@ -1974,10 +1976,10 @@
       "dryRunOk": "Dry-run finished — review the log",
       "applyOk": "Build job finished",
       "failed": "Build failed (exit code {code})",
-      "sourceIdRequired": "Source id is required",
+      "sourceIdRequired": "Set source id in index configuration below first",
       "sourcePathRequired": "Pick a canonical source folder",
       "workCopyPathRequired": "Pick a work copy folder",
-      "dataRootRequired": "Data root is required",
+      "dataRootRequired": "Set data root in index configuration below first",
       "sourcePathSameAsDataRoot": "Source folder cannot be the same as the data root",
       "sourcePathSameAsWorkCopy": "Source folder cannot be the same as the work copy folder"
     }

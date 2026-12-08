@@ -1996,9 +1996,11 @@
     "openUsageHandbook": "操作手册",
     "buildJob": {
       "heading": "建库作业",
-      "meta": "选取真源与工作副本，先试运行再正式建库（默认增量同步）。与下方索引配置相互独立；已有工作副本时仍可只填索引配置。",
+      "meta": "选取真源与工作副本，先试运行再正式建库（默认增量同步）。源 id 与数据根复用下方索引配置，不在此重复填写。",
       "sourceId": "源 id",
       "dataRoot": "数据根",
+      "sharedHint": "以上两项来自索引配置；保存索引配置后会自动同步到本区。",
+      "sharedUnset": "（未在索引配置中填写）",
       "sourcePath": "真源目录",
       "workCopyPath": "工作副本目录",
       "dryRun": "试运行（dry-run）",
@@ -2007,10 +2009,10 @@
       "dryRunOk": "试运行完成，请查看输出",
       "applyOk": "建库作业已完成",
       "failed": "建库失败（退出码 {code}）",
-      "sourceIdRequired": "请填写源 id",
+      "sourceIdRequired": "请先在下方索引配置中填写源 id",
       "sourcePathRequired": "请选择真源目录",
       "workCopyPathRequired": "请选择工作副本目录",
-      "dataRootRequired": "请填写数据根",
+      "dataRootRequired": "请先在下方索引配置中填写数据根",
       "sourcePathSameAsDataRoot": "真源目录不能与数据根相同",
       "sourcePathSameAsWorkCopy": "真源目录不能与工作副本目录相同"
     }

@@ -1996,9 +1996,11 @@
     "openUsageHandbook": "Bedienhandbuch",
     "buildJob": {
       "heading": "Build-Job",
-      "meta": "Quellordner und Arbeitskopie wählen, zuerst Dry-run, dann Apply (Standard: inkrementelle Sync). Getrennt von der Index-Konfiguration unten.",
+      "meta": "Quellordner und Arbeitskopie wählen, zuerst Dry-run, dann Apply (Standard: inkrementelle Sync). Quell-id und Datenstamm kommen aus der Index-Konfiguration unten — nicht doppelt eingeben.",
       "sourceId": "Quell-id",
       "dataRoot": "Datenstamm",
+      "sharedHint": "Diese beiden Werte stammen aus der Index-Konfiguration und werden beim Speichern aktualisiert.",
+      "sharedUnset": "(in der Index-Konfiguration nicht gesetzt)",
       "sourcePath": "Quellordner (kanonisch)",
       "workCopyPath": "Arbeitskopie-Ordner",
       "dryRun": "Dry-run",
@@ -2007,10 +2009,10 @@
       "dryRunOk": "Dry-run abgeschlossen — Protokoll prüfen",
       "applyOk": "Build-Job abgeschlossen",
       "failed": "Fehlgeschlagen (Exit-Code {code})",
-      "sourceIdRequired": "Quell-id erforderlich",
+      "sourceIdRequired": "Zuerst Quell-id in der Index-Konfiguration unten setzen",
       "sourcePathRequired": "Quellordner wählen",
       "workCopyPathRequired": "Arbeitskopie wählen",
-      "dataRootRequired": "Datenstamm erforderlich",
+      "dataRootRequired": "Zuerst Datenstamm in der Index-Konfiguration unten setzen",
       "sourcePathSameAsDataRoot": "Quellordner darf nicht mit dem Datenstamm identisch sein",
       "sourcePathSameAsWorkCopy": "Quellordner darf nicht mit dem Arbeitskopie-Ordner identisch sein"
     }

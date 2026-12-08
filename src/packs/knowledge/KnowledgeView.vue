@@ -13,7 +13,10 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import FluentIcon from "../../components/icons/FluentIcon.vue";
 import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor, loadConfigValues } from "../../state/extensionConfig";
-import { validateBuildJobForm } from "./knowledgeBuildJob.ts";
+import {
+  syncBuildJobFromIndexConfig,
+  validateBuildJobForm,
+} from "./knowledgeBuildJob.ts";
 import {
   ensureManagedPack,
   listManagedPackRecord,
@@ -122,19 +125,24 @@ async function loadBuildJobDefaults() {
   try {
     const rows = configRowsFor(KNOWLEDGE_PACK_ID);
     const loaded = await loadConfigValues(rows);
-    buildSourceId.value = String(loaded["power.awamKnowledgeSourceId"] ?? "").trim();
-    buildDataRoot.value = String(loaded["power.awamKnowledgeDataRoot"] ?? "").trim();
-    if (buildDataRoot.value && buildSourceId.value && !buildWorkCopyPath.value.trim()) {
-      const root = buildDataRoot.value.replace(/[/\\]+$/, "");
-      buildWorkCopyPath.value = `${root}/${buildSourceId.value}`;
-    }
+    const synced = syncBuildJobFromIndexConfig(loaded, {
+      workCopyPath: buildWorkCopyPath.value,
+    });
+    buildSourceId.value = synced.sourceId;
+    buildDataRoot.value = synced.dataRoot;
+    buildWorkCopyPath.value = synced.workCopyPath;
   } catch {
-    /* 索引配置未填时建库区仍可手填 */
+    /* 索引配置未填时建库区仍可手填真源 / 工作副本 */
   }
 }
 
+async function onIndexConfigSaved() {
+  await loadBuildJobDefaults();
+  await refreshStatus();
+}
+
 async function browseFolder(
-  target: "source" | "workCopy" | "dataRoot",
+  target: "source" | "workCopy",
   titleKey: string,
 ): Promise<void> {
   const picked = await open({
@@ -145,8 +153,7 @@ async function browseFolder(
   const path = typeof picked === "string" ? picked.trim() : "";
   if (!path) return;
   if (target === "source") buildSourcePath.value = path;
-  else if (target === "workCopy") buildWorkCopyPath.value = path;
-  else buildDataRoot.value = path;
+  else buildWorkCopyPath.value = path;
 }
 
 type BuildJobInvokeResult = {
@@ -321,35 +328,15 @@ onUnmounted(() => {
       </h2>
       <p class="fluent-page-meta">{{ t("knowledgePage.buildJob.meta") }}</p>
 
-      <label class="field-label" for="build-source-id">{{ t("knowledgePage.buildJob.sourceId") }}</label>
-      <input
-        id="build-source-id"
-        v-model="buildSourceId"
-        class="fluent-control field-input"
-        type="text"
-        spellcheck="false"
-        autocomplete="off"
-      />
-
-      <label class="field-label" for="build-data-root">{{ t("knowledgePage.buildJob.dataRoot") }}</label>
-      <div class="field-row">
-        <input
-          id="build-data-root"
-          v-model="buildDataRoot"
-          class="fluent-control field-input field-input--folder"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-        />
-        <button
-          class="fluent-control"
-          type="button"
-          :disabled="buildJobBusy"
-          @click="browseFolder('dataRoot', 'knowledgePage.buildJob.dataRoot')"
-        >
-          {{ t("settings.extensions.browseFolder") }}
-        </button>
+      <div class="kv">
+        <span class="kv-key">{{ t("knowledgePage.buildJob.sourceId") }}</span>
+        <span class="kv-value">{{ buildSourceId || t("knowledgePage.buildJob.sharedUnset") }}</span>
       </div>
+      <div class="kv">
+        <span class="kv-key">{{ t("knowledgePage.buildJob.dataRoot") }}</span>
+        <span class="kv-value">{{ buildDataRoot || t("knowledgePage.buildJob.sharedUnset") }}</span>
+      </div>
+      <p class="fluent-page-meta">{{ t("knowledgePage.buildJob.sharedHint") }}</p>
 
       <label class="field-label" for="build-source-path">{{ t("knowledgePage.buildJob.sourcePath") }}</label>
       <div class="field-row">
@@ -419,7 +406,7 @@ onUnmounted(() => {
         <span class="fluent-icon-wash"><FluentIcon name="settings" size="md" /></span>
         <span class="section-title-text">{{ t("knowledgePage.configHeading") }}</span>
       </h2>
-      <PackConfigForm pack-id="awam.knowledge" @saved="refreshStatus" />
+      <PackConfigForm pack-id="awam.knowledge" @saved="onIndexConfigSaved" />
     </div>
   </section>
 </template>

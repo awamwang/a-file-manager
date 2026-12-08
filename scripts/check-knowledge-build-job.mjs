@@ -22,6 +22,7 @@ const cargo = spawnSync(
   "cargo",
   [
     "test",
+    "--lib",
     "knowledge_build_job",
     "--manifest-path",
     join(root, "src-tauri/Cargo.toml"),
@@ -67,6 +68,10 @@ assert.ok(
   "索引配置分区仍须保留",
 );
 assert.ok(view.includes("validateBuildJobForm"), "页内须走共享校验");
+assert.ok(view.includes("syncBuildJobFromIndexConfig"), "建库区须从索引配置同步源 id/数据根");
+assert.ok(view.includes("onIndexConfigSaved"), "索引配置保存后须回写建库区");
+assert.ok(!view.includes('id="build-source-id"'), "建库区不得再提供可编辑源 id 输入");
+assert.ok(!view.includes('id="build-data-root"'), "建库区不得再提供可编辑数据根输入");
 assert.ok(view.includes("browseFolder"), "真源/工作副本须支持目录选取");
 assert.ok(
   read("vite.webview.config.ts").includes("shims/pluginDialog"),
@@ -75,6 +80,10 @@ assert.ok(
 assert.ok(
   read("src/webview/shims/pluginDialog.ts").includes("afm.pickDirectory"),
   "目录选取须经宿主桥",
+);
+assert.ok(
+  read("src/packs/knowledge/knowledgeBuildJob.ts").includes("KNOWLEDGE_SOURCE_ID_SETTING"),
+  "共享 setting key 须集中定义",
 );
 
 console.log("check-knowledge-build-job: ok");

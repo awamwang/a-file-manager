@@ -1,6 +1,10 @@
 /** 建库作业纯逻辑门禁（ADR 0040 / issue #40 S1）。 */
 import assert from "node:assert/strict";
-import { validateBuildJobForm } from "../src/packs/knowledge/knowledgeBuildJob.ts";
+import {
+  defaultWorkCopyPath,
+  syncBuildJobFromIndexConfig,
+  validateBuildJobForm,
+} from "../src/packs/knowledge/knowledgeBuildJob.ts";
 
 assert.equal(
   validateBuildJobForm({
@@ -64,6 +68,39 @@ assert.equal(
     dataRoot: "C:/data",
   }),
   "sourcePathSameAsWorkCopy",
+);
+
+assert.equal(defaultWorkCopyPath("G:/Knowledge/data", "logseq-main"), "G:/Knowledge/data/logseq-main");
+assert.equal(defaultWorkCopyPath("G:/Knowledge/data/", "logseq-main"), "G:/Knowledge/data/logseq-main");
+assert.equal(defaultWorkCopyPath("", "logseq-main"), "");
+
+assert.deepEqual(
+  syncBuildJobFromIndexConfig(
+    {
+      "power.awamKnowledgeSourceId": "logseq-main",
+      "power.awamKnowledgeDataRoot": "G:/Knowledge/data",
+    },
+    { workCopyPath: "" },
+  ),
+  {
+    sourceId: "logseq-main",
+    dataRoot: "G:/Knowledge/data",
+    workCopyPath: "G:/Knowledge/data/logseq-main",
+  },
+);
+assert.deepEqual(
+  syncBuildJobFromIndexConfig(
+    {
+      "power.awamKnowledgeSourceId": "logseq-main",
+      "power.awamKnowledgeDataRoot": "G:/Knowledge/data",
+    },
+    { workCopyPath: "G:/custom/work" },
+  ),
+  {
+    sourceId: "logseq-main",
+    dataRoot: "G:/Knowledge/data",
+    workCopyPath: "G:/custom/work",
+  },
 );
 
 console.log("knowledge-build-job-checks OK");

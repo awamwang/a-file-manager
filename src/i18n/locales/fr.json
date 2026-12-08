@@ -1996,9 +1996,11 @@
     "openUsageHandbook": "Manuel d’utilisation",
     "buildJob": {
       "heading": "Tâche de construction",
-      "meta": "Choisir la source canonique et la copie de travail, dry-run puis apply (sync incrémentale par défaut). Indépendant de la configuration d’index ci-dessous.",
+      "meta": "Choisir la source canonique et la copie de travail, dry-run puis apply (sync incrémentale par défaut). L’id source et la racine de données réutilisent la configuration d’index ci-dessous — ne pas les saisir deux fois.",
       "sourceId": "Id source",
       "dataRoot": "Racine de données",
+      "sharedHint": "Ces deux valeurs viennent de la configuration d’index et se rafraîchissent à l’enregistrement.",
+      "sharedUnset": "(non renseigné dans la configuration d’index)",
       "sourcePath": "Dossier source canonique",
       "workCopyPath": "Dossier copie de travail",
       "dryRun": "Dry-run",
@@ -2007,10 +2009,10 @@
       "dryRunOk": "Dry-run terminé — consultez le journal",
       "applyOk": "Tâche terminée",
       "failed": "Échec (code {code})",
-      "sourceIdRequired": "Id source requis",
+      "sourceIdRequired": "Renseignez d’abord l’id source dans la configuration d’index ci-dessous",
       "sourcePathRequired": "Choisissez le dossier source",
       "workCopyPathRequired": "Choisissez la copie de travail",
-      "dataRootRequired": "Racine de données requise",
+      "dataRootRequired": "Renseignez d’abord la racine de données dans la configuration d’index ci-dessous",
       "sourcePathSameAsDataRoot": "Le dossier source ne peut pas être identique à la racine de données",
       "sourcePathSameAsWorkCopy": "Le dossier source ne peut pas être identique au dossier de copie de travail"
     }

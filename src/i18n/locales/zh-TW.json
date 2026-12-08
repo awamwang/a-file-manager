@@ -2021,9 +2021,11 @@
     "openUsageHandbook": "操作手冊",
     "buildJob": {
       "heading": "建庫作業",
-      "meta": "選取真源與工作副本，先試運行再正式建庫（預設增量同步）。與下方索引設定相互獨立；已有工作副本時仍可只填索引設定。",
+      "meta": "選取真源與工作副本，先試運行再正式建庫（預設增量同步）。源 id 與資料根複用下方索引設定，不在此重複填寫。",
       "sourceId": "源 id",
       "dataRoot": "資料根",
+      "sharedHint": "以上兩項來自索引設定；儲存索引設定後會自動同步到本區。",
+      "sharedUnset": "（未在索引設定中填寫）",
       "sourcePath": "真源目錄",
       "workCopyPath": "工作副本目錄",
       "dryRun": "試運行（dry-run）",
@@ -2032,10 +2034,10 @@
       "dryRunOk": "試運行完成，請查看輸出",
       "applyOk": "建庫作業已完成",
       "failed": "建庫失敗（結束代碼 {code}）",
-      "sourceIdRequired": "請填寫源 id",
+      "sourceIdRequired": "請先在下方索引設定中填寫源 id",
       "sourcePathRequired": "請選擇真源目錄",
       "workCopyPathRequired": "請選擇工作副本目錄",
-      "dataRootRequired": "請填寫資料根",
+      "dataRootRequired": "請先在下方索引設定中填寫資料根",
       "sourcePathSameAsDataRoot": "真源目錄不能與資料根相同",
       "sourcePathSameAsWorkCopy": "真源目錄不能與工作副本目錄相同"
     }
