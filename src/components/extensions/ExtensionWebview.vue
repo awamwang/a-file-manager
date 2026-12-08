@@ -15,7 +15,9 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
+import { open } from "@tauri-apps/plugin-dialog";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
+import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { selectedPaths } from "../../state/navigatorSelection";
 import { configExtras, configRowsFor } from "../../state/extensionConfig";
@@ -149,6 +151,20 @@ async function handleInvoke(id: number, command: string, args: unknown): Promise
   }
 }
 
+async function handlePickDirectory(id: number, title?: string): Promise<void> {
+  try {
+    const picked = await open({
+      directory: true,
+      multiple: false,
+      title: title?.trim() || undefined,
+    });
+    const path = typeof picked === "string" ? picked.trim() : null;
+    postToFrame({ type: "afm:pick-directory-result", v: V, id, path: path || null });
+  } catch {
+    postToFrame({ type: "afm:pick-directory-result", v: V, id, path: null });
+  }
+}
+
 async function handleConfirm(id: number, request: Record<string, unknown>): Promise<void> {
   const result = await openConfirmDialog({
     title: String(request.title ?? ""),
@@ -186,6 +202,12 @@ function onMessage(event: MessageEvent): void {
       break;
     case "afm:navigate":
       void router.push(data.path);
+      break;
+    case "afm:open-pack-usage-handbook":
+      openPackUsageHandbook(String(data.packId ?? "").trim());
+      break;
+    case "afm:pick-directory":
+      void handlePickDirectory(data.id, typeof data.title === "string" ? data.title : undefined);
       break;
     case "afm:resize": {
       const next = clampExplicitHeight(data.height);

@@ -47,6 +47,29 @@ assert.ok(packForm.includes("@tauri-apps/plugin-dialog"), "PackConfigForm must u
 assert.ok(packForm.includes("browseFolder"), "PackConfigForm must define browseFolder");
 assert.ok(packForm.includes("directory: true"), "folder picker must request a directory");
 
+const viteWebview = read("vite.webview.config.ts");
+assert.ok(
+  viteWebview.includes("@tauri-apps/plugin-dialog") &&
+    viteWebview.includes("shims/pluginDialog"),
+  "webview 构建须把 plugin-dialog 替换为宿主桥 shim",
+);
+const dialogShim = read("src/webview/shims/pluginDialog.ts");
+assert.ok(
+  dialogShim.includes("afm.pickDirectory"),
+  "dialog shim 须经 afm 目录选取",
+);
+const protocol = read("src/webview/protocol.ts");
+assert.ok(
+  protocol.includes("afm:pick-directory"),
+  "协议须声明目录选取桥接",
+);
+const webviewVue = read("src/components/extensions/ExtensionWebview.vue");
+assert.ok(
+  webviewVue.includes("afm:pick-directory") &&
+    webviewVue.includes("afm:pick-directory-result"),
+  "宿主须处理目录选取往返",
+);
+
 const knowledgePack = read("packs/knowledge/pack.json");
 assert.ok(
   /"id":\s*"data-root"[\s\S]*?"kind":\s*"folder"/.test(knowledgePack),

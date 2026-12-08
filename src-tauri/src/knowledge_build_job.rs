@@ -38,6 +38,24 @@ pub struct ValidatedBuildJob {
     pub apply: bool,
 }
 
+fn normalize_path_key(path: &Path) -> String {
+    path.to_string_lossy()
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase()
+}
+
+/// 两条路径是否指向同一目录（含规范化后比较；无法 canonicalize 时退回字符串键）。
+fn paths_same(a: &Path, b: &Path) -> bool {
+    if normalize_path_key(a) == normalize_path_key(b) {
+        return true;
+    }
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
+    }
+}
+
 /// 校验用户选取的真源、工作副本与源 id。
 pub fn validate_build_job_request(req: &KnowledgeBuildJobRequest) -> Result<ValidatedBuildJob, String> {
     let source_id = req.source_id.trim();
@@ -70,6 +88,12 @@ pub fn validate_build_job_request(req: &KnowledgeBuildJobRequest) -> Result<Vali
     }
     if !data_root.is_dir() {
         return Err(format!("数据根不是有效目录: {}", data_root.display()));
+    }
+    if paths_same(&source_path, &data_root) {
+        return Err("真源目录不能与数据根相同".to_string());
+    }
+    if paths_same(&source_path, &work_copy_path) {
+        return Err("真源目录不能与工作副本目录相同".to_string());
     }
     Ok(ValidatedBuildJob {
         source_path,
@@ -367,6 +391,21 @@ mod tests {
             work_copy_path: dir.path().join("work").to_string_lossy().into_owned(),
             source_id: "a".into(),
             data_root: dir.path().to_string_lossy().into_owned(),
+            apply: false,
+        };
+        assert!(validate_build_job_request(&req).is_err());
+    }
+
+    #[test]
+    fn validate_rejects_source_same_as_data_root() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = dir.path().to_path_buf();
+        fs::create_dir_all(&root).expect("root");
+        let req = KnowledgeBuildJobRequest {
+            source_path: root.to_string_lossy().into_owned(),
+            work_copy_path: dir.path().join("work").to_string_lossy().into_owned(),
+            source_id: "demo".into(),
+            data_root: root.to_string_lossy().into_owned(),
             apply: false,
         };
         assert!(validate_build_job_request(&req).is_err());

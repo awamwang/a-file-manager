@@ -37,6 +37,9 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     // 扩展配置（PackConfigForm 保存走 settings_set）
     "settings_get",
     "settings_set",
+    // 操作手册（扩展页探测 + 弹窗读取包内 docs/usage.md）
+    "extension_host_pack_usage_handbook_available",
+    "extension_host_read_pack_usage_handbook",
 ];
 
 /// 允许转发给扩展页面的宿主事件。
@@ -71,6 +74,8 @@ mod tests {
         assert!(command_allowed("managed_dependency_ensure"));
         assert!(command_allowed("settings_set"));
         assert!(command_allowed("knowledge_build_job_run"));
+        assert!(command_allowed("extension_host_pack_usage_handbook_available"));
+        assert!(command_allowed("extension_host_read_pack_usage_handbook"));
     }
 
     #[test]

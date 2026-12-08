@@ -2009,7 +2009,9 @@
       "sourceIdRequired": "ソース id を入力してください",
       "sourcePathRequired": "真源フォルダを選択してください",
       "workCopyPathRequired": "ワークコピーフォルダを選択してください",
-      "dataRootRequired": "データルートを入力してください"
+      "dataRootRequired": "データルートを入力してください",
+      "sourcePathSameAsDataRoot": "ソースフォルダをデータルートと同じにできません",
+      "sourcePathSameAsWorkCopy": "ソースフォルダを作業コピーフォルダと同じにできません"
     }
   },
   "packUsageHandbook": {
