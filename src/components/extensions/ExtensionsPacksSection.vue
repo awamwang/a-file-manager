@@ -27,6 +27,7 @@ import {
 } from "../../state/featurePack/contributions.ts";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { capabilityIconForPack } from "./capabilityIcons.ts";
+import { packSupportedHere } from "../../config/packPlatforms.ts";
 import ExtensionActionsPanel from "./ExtensionActionsPanel.vue";
 
 const props = defineProps<{
@@ -139,6 +140,7 @@ const rows = computed<PackRow[]>(() => {
   const feedById = new Map(feedPacks.value.map((f) => [f.packId, f]));
 
   for (const pack of localPacks.value) {
+    if (!packSupportedHere(pack.id)) continue; // OS-only pack from a previous build
     const feed = feedById.get(pack.id);
     const rec = managed.value[pack.id];
     const managedUpgrade = rec && rec.mode === "managed" && rec.availableVersion;
@@ -178,6 +180,7 @@ const rows = computed<PackRow[]>(() => {
   }
 
   for (const feed of feedPacks.value) {
+    if (!packSupportedHere(feed.packId)) continue; // 宿主不支持的 OS 专属 pack
     if (byId.has(feed.packId)) continue; // 本机已有 → 上面的行已合并 feed 信息
     byId.set(feed.packId, {
       id: feed.packId,

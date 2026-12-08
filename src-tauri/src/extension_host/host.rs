@@ -192,9 +192,19 @@ impl ExtensionHost {
                 )
             })
             .collect();
+        let host_os = crate::platform::current().capabilities().os;
         let packs = manifest.map(|m| m.packs).unwrap_or_default();
         Ok(packs
             .into_iter()
+            // Feed metadata carries the same `platforms` declaration as pack.json;
+            // filter before the row reaches the UI (defence in depth: install_pack
+            // rejects unsupported manifests too).
+            .filter(|p| {
+                super::platform_support::supports_os(
+                    (!p.platforms.is_empty()).then_some(p.platforms.as_slice()),
+                    &host_os,
+                )
+            })
             .map(|p| {
                 let known = installed.get(&p.pack_id);
                 InstallablePack {
@@ -226,6 +236,15 @@ impl ExtensionHost {
             .iter()
             .find(|p| p.pack_id == pack_id)
             .ok_or_else(|| format!("pack '{pack_id}' not in feed manifest"))?;
+        if !super::platform_support::supports_os(
+            (!pack.platforms.is_empty()).then_some(pack.platforms.as_slice()),
+            &crate::platform::current().capabilities().os,
+        ) {
+            return Err(format!(
+                "{}pack '{pack_id}' does not support this host",
+                super::platform_support::UNSUPPORTED_PLATFORM_MARKER,
+            ));
+        }
         let bytes = crate::managed_dependency::store::download_verify_url_with_fallback(
             &pack.install_url,
             pack.install_fallback_url.as_deref(),
@@ -712,6 +731,17 @@ pub struct PackRuntimeMeta {
 fn normalize_manifest(any: pack_fs::AnyManifest) -> Result<NormalizedExtension, String> {
     match any {
         pack_fs::AnyManifest::Current(m) => {
+            // 宿主 OS 门控在归一化层：安装、磁盘加载、启用共用同一判定，
+            // 不兼容的 pack 不能靠旧版本残留或 feed 直链绕过。
+            if !super::platform_support::supports_current_os(m.platforms.as_deref()) {
+                return Err(format!(
+                    "{}{} requires platforms {:?}, host is '{}'",
+                    super::platform_support::UNSUPPORTED_PLATFORM_MARKER,
+                    m.id,
+                    m.platforms.as_deref().unwrap_or(&[]),
+                    crate::platform::current().capabilities().os,
+                ));
+            }
             // 显式权限校验：搜索条目与 Webview 页面都必须声明对应 UI 权限。
             let has_ui_perm = m.permissions.iter().any(|p| {
                 matches!(

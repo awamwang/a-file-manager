@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useRouter } from "vue-router";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { capabilityIconForPack } from "./capabilityIcons.ts";
+import { packSupportedHere } from "../../config/packPlatforms.ts";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -89,7 +90,7 @@ function resolveCapStatus(cap: CapabilityDef): CapStatus {
 }
 
 const capStatuses = computed(() =>
-  CAPABILITIES.map((cap) => ({
+  CAPABILITIES.filter((cap) => packSupportedHere(cap.packId)).map((cap) => ({
     ...cap,
     icon: capabilityIconForPack(cap.packId),
     status: resolveCapStatus(cap),

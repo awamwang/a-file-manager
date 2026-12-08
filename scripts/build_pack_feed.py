@@ -388,6 +388,10 @@ def pack_dir(args: argparse.Namespace) -> int:
         entry["kind"] = meta["extensionKind"]
     if meta.get("engines"):
         entry["engines"] = meta["engines"]
+    # OS-only packs (e.g. Ditto) are hidden from the installable store on
+    # unsupported hosts; the host re-checks the same declaration at install.
+    if meta.get("platforms"):
+        entry["platforms"] = meta["platforms"]
     fb = getattr(args, "fallback_base_url", "")
     if fb:
         entry["installFallbackUrl"] = pack_url(fb, zip_name, layout)

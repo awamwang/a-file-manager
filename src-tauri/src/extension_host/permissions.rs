@@ -146,6 +146,7 @@ mod tests {
             extension_kind: ExtensionKind::Service,
             engines: Engines::default(),
             permissions: vec!["network".into()],
+            platforms: None,
             activation_events: vec![],
             main: Some("main.py".into()),
             gateway_compat: None,

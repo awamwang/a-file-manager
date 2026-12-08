@@ -68,6 +68,10 @@ pub struct PackEntry {
     /// 可选：对象存储镜像回落地址（主源不可达时按同 SHA 下载）。同样受 allow-list 约束。
     #[serde(default)]
     pub install_fallback_url: Option<String>,
+    /// 可选：该 pack 声明支持的宿主 OS（如 `["windows"]`）。缺省 = 全平台。
+    /// 商店列表按当前宿主过滤，避免 Mac 上出现装了也用不了的 Windows 扩展。
+    #[serde(default)]
+    pub platforms: Vec<String>,
 }
 
 /// 解析并轻校验元清单 JSON（schema 版本、条目必填）。

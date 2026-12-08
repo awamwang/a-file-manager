@@ -13,6 +13,7 @@ mod hook_dispatch;
 mod host;
 mod managed_binding;
 pub(crate) mod pack_fs;
+mod platform_support;
 pub mod usage_handbook;
 mod permissions;
 pub mod runtime;
