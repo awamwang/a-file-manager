@@ -761,10 +761,11 @@ function onCustomFileExtensionsChange(id: string, raw: string) {
   patchCustomTool(id, { fileExtensions: normalizeOpenToolExtensions(raw) });
 }
 
-async function onToggleOsFavoriteVerb(event: Event) {
-  const checked = (event.target as HTMLInputElement).checked;
+/** Fluent switch: flip the OS favorite verb from the current registered state. */
+async function toggleOsFavoriteVerb() {
+  const next = !Boolean(favoritesOsHook.value?.registered);
   try {
-    await setFavoritesOsHookEnabled(checked);
+    await setFavoritesOsHookEnabled(next);
   } catch (err) {
     // 回弹开关之外还要把失败原因告诉用户，不能只静默重载状态。
     toastError(
@@ -926,6 +927,12 @@ async function patchValue(key: string, value: unknown) {
 function onBooleanChange(key: string, event: Event) {
   const checked = (event.target as HTMLInputElement).checked;
   void patchValue(key, checked);
+}
+
+/** Fluent toggle switch (role="switch"): flip the current stored boolean. */
+function onBooleanToggle(key: string) {
+  if (isBooleanDisabled(key)) return;
+  void patchValue(key, !Boolean(valueOf(key)));
 }
 
 function isBooleanDisabled(key: string): boolean {
@@ -1472,7 +1479,7 @@ onMounted(() => {
       <template v-else>
         <p v-if="loading" class="fluent-hint">{{ t("settings.loading") }}</p>
 
-        <div v-else-if="schema && document" class="fluent-surface fields">
+        <div v-else-if="schema && document" class="fields">
           <p
             v-if="platformCaps.storeBuild"
             class="fluent-banner fluent-banner--info store-build-autostart-notice"
@@ -1482,137 +1489,160 @@ onMounted(() => {
           <section
             v-for="group in visibleFieldGroups"
             :key="group.id"
-            class="field-group"
+            class="field-group setting-card"
           >
-            <h2 class="field-group-title">{{ group.label }}</h2>
-            <div
-              v-for="def in group.defs"
-              :key="def.key"
-              class="field"
-              :class="{ 'field--experimental': def.tier === 'experimental' }"
-            >
-              <span class="fluent-icon-wash field-icon">
-                <FluentIcon :name="settingsIconForKey(def.key)" size="md" />
-              </span>
+            <header class="setting-card-head">
+              <h2 class="field-group-title">{{ group.label }}</h2>
+            </header>
+            <div class="setting-card-body fluent-surface">
+              <div
+                v-for="def in group.defs"
+                :key="def.key"
+                class="field"
+                :class="{ 'field--experimental': def.tier === 'experimental' }"
+              >
+                <span class="fluent-icon-wash field-icon">
+                  <FluentIcon :name="settingsIconForKey(def.key)" size="md" />
+                </span>
 
-              <div class="field-text">
-                <label class="title" :for="def.key">{{ fieldTitle(def) }}</label>
-                <p class="desc">{{ fieldDescription(def) }}</p>
-                <code v-if="def.tier === 'experimental'" class="key">{{ def.key }}</code>
-              </div>
+                <div class="field-text">
+                  <label class="title" :for="def.key">{{ fieldTitle(def) }}</label>
+                  <p class="desc">{{ fieldDescription(def) }}</p>
+                  <code v-if="def.tier === 'experimental'" class="key">{{ def.key }}</code>
+                </div>
 
-              <div class="control">
-                <input
-                  v-if="def.valueKind === 'boolean'"
-                  :id="def.key"
-                  type="checkbox"
-                  class="fluent-field-check"
-                  :checked="Boolean(valueOf(def.key))"
-                  :disabled="savingKey === def.key || isBooleanDisabled(def.key)"
-                  @change="onBooleanChange(def.key, $event)"
-                />
-
-                <select
-                  v-else-if="def.valueKind === 'enum'"
-                  :id="def.key"
-                  class="fluent-control select"
-                  :disabled="savingKey === def.key"
-                  :value="String(valueOf(def.key) ?? '')"
-                  @change="onSelectChange(def.key, $event)"
-                >
-                  <option
-                    v-for="option in def.enumValues ?? []"
-                    :key="option"
-                    :value="option"
+                <div class="control">
+                  <button
+                    v-if="def.valueKind === 'boolean'"
+                    :id="def.key"
+                    type="button"
+                    role="switch"
+                    class="fluent-switch"
+                    :class="{ 'fluent-switch--on': Boolean(valueOf(def.key)) }"
+                    :aria-checked="Boolean(valueOf(def.key))"
+                    :aria-label="fieldTitle(def)"
+                    :disabled="savingKey === def.key || isBooleanDisabled(def.key)"
+                    @click="onBooleanToggle(def.key)"
                   >
-                    {{ enumOptionLabel(def.key, option) }}
-                  </option>
-                </select>
+                    <span class="fluent-switch-thumb" />
+                  </button>
 
-                <input
-                  v-else-if="def.valueKind === 'string'"
-                  :id="def.key"
-                  class="fluent-control text"
-                  type="text"
-                  :disabled="savingKey === def.key"
-                  :value="stringFieldDisplayValue(def.key)"
-                  @change="onTextChange(def.key, $event)"
-                />
+                  <select
+                    v-else-if="def.valueKind === 'enum'"
+                    :id="def.key"
+                    class="fluent-control select"
+                    :disabled="savingKey === def.key"
+                    :value="String(valueOf(def.key) ?? '')"
+                    @change="onSelectChange(def.key, $event)"
+                  >
+                    <option
+                      v-for="option in def.enumValues ?? []"
+                      :key="option"
+                      :value="option"
+                    >
+                      {{ enumOptionLabel(def.key, option) }}
+                    </option>
+                  </select>
 
-                <textarea
-                  v-else-if="def.valueKind === 'stringArray'"
-                  :id="def.key"
-                  class="fluent-control text array-text"
-                  rows="4"
-                  :disabled="savingKey === def.key"
-                  :value="stringArrayText(def.key)"
-                  @change="onStringArrayChange(def.key, $event)"
-                />
+                  <input
+                    v-else-if="def.valueKind === 'string'"
+                    :id="def.key"
+                    class="fluent-control text"
+                    type="text"
+                    :disabled="savingKey === def.key"
+                    :value="stringFieldDisplayValue(def.key)"
+                    @change="onTextChange(def.key, $event)"
+                  />
 
-                <span v-else class="readonly">{{ valueOf(def.key) }}</span>
+                  <textarea
+                    v-else-if="def.valueKind === 'stringArray'"
+                    :id="def.key"
+                    class="fluent-control text array-text"
+                    rows="4"
+                    :disabled="savingKey === def.key"
+                    :value="stringArrayText(def.key)"
+                    @change="onStringArrayChange(def.key, $event)"
+                  />
+
+                  <span v-else class="readonly">{{ valueOf(def.key) }}</span>
+                </div>
               </div>
             </div>
           </section>
 
           <section
             v-if="activeSection === 'power' && showOsFavoriteVerb"
-            class="field-group favorites-in-advanced"
+            class="field-group setting-card favorites-in-advanced"
           >
-            <h2 class="field-group-title">{{ t("settings.favoritesMeta") }}</h2>
-            <div class="field">
-              <span class="fluent-icon-wash field-icon">
-                <FluentIcon name="star" size="md" />
-              </span>
-              <div class="field-text">
-                <label class="title" for="favorites-os-hook">{{
-                  t("favorites.osVerb")
-                }}</label>
-                <p v-if="favoritesOsHook?.note" class="desc">{{ favoritesOsHook.note }}</p>
-              </div>
-              <div class="control">
-                <input
-                  id="favorites-os-hook"
-                  type="checkbox"
-                  class="fluent-field-check"
-                  :checked="Boolean(favoritesOsHook?.registered)"
-                  @change="onToggleOsFavoriteVerb"
-                />
+            <header class="setting-card-head">
+              <h2 class="field-group-title">{{ t("settings.favoritesMeta") }}</h2>
+            </header>
+            <div class="setting-card-body fluent-surface">
+              <div class="field">
+                <span class="fluent-icon-wash field-icon">
+                  <FluentIcon name="star" size="md" />
+                </span>
+                <div class="field-text">
+                  <span class="title">{{ t("favorites.osVerb") }}</span>
+                  <p v-if="favoritesOsHook?.note" class="desc">{{ favoritesOsHook.note }}</p>
+                </div>
+                <div class="control">
+                  <button
+                    id="favorites-os-hook"
+                    type="button"
+                    role="switch"
+                    class="fluent-switch"
+                    :class="{ 'fluent-switch--on': Boolean(favoritesOsHook?.registered) }"
+                    :aria-checked="Boolean(favoritesOsHook?.registered)"
+                    :aria-label="t('favorites.osVerb')"
+                    @click="toggleOsFavoriteVerb"
+                  >
+                    <span class="fluent-switch-thumb" />
+                  </button>
+                </div>
               </div>
             </div>
           </section>
 
-          <section v-if="activeSection === 'power'" class="field-group thumb-disk-cache">
-            <h2 class="field-group-title">{{ t("settings.thumbCacheMeta") }}</h2>
-            <div class="field">
-              <span class="fluent-icon-wash field-icon">
-                <FluentIcon name="picture" size="md" />
-              </span>
-              <div class="field-text">
-                <span class="title">{{ t("settings.thumbCacheTitle") }}</span>
-                <p v-if="thumbCacheStats" class="desc">
-                  {{
-                    t("settings.thumbCacheStats", {
-                      files: thumbCacheStats.files,
-                      size: formatCacheBytes(thumbCacheStats.bytes),
-                      cap: formatCacheBytes(thumbCacheStats.max_bytes),
-                    })
-                  }}
-                </p>
-                <p v-else-if="!thumbCacheLoading" class="desc">{{ t("settings.thumbCacheUnavailable") }}</p>
-                <p v-if="thumbCacheStats && !thumbCacheStats.enabled" class="desc">
-                  {{ t("settings.thumbCacheDisabledNote") }}
-                </p>
-                <code v-if="thumbCacheStats?.dir" class="key">{{ thumbCacheStats.dir }}</code>
-              </div>
-              <div class="control">
-                <button
-                  type="button"
-                  class="fluent-control shortcut-action"
-                  :disabled="thumbCacheClearing || !thumbCacheStats || thumbCacheStats.files === 0"
-                  @click="onClearThumbCache"
-                >
-                  {{ t("settings.thumbCacheClear") }}
-                </button>
+          <section
+            v-if="activeSection === 'power'"
+            class="field-group setting-card thumb-disk-cache"
+          >
+            <header class="setting-card-head">
+              <h2 class="field-group-title">{{ t("settings.thumbCacheMeta") }}</h2>
+            </header>
+            <div class="setting-card-body fluent-surface">
+              <div class="field">
+                <span class="fluent-icon-wash field-icon">
+                  <FluentIcon name="picture" size="md" />
+                </span>
+                <div class="field-text">
+                  <span class="title">{{ t("settings.thumbCacheTitle") }}</span>
+                  <p v-if="thumbCacheStats" class="desc">
+                    {{
+                      t("settings.thumbCacheStats", {
+                        files: thumbCacheStats.files,
+                        size: formatCacheBytes(thumbCacheStats.bytes),
+                        cap: formatCacheBytes(thumbCacheStats.max_bytes),
+                      })
+                    }}
+                  </p>
+                  <p v-else-if="!thumbCacheLoading" class="desc">{{ t("settings.thumbCacheUnavailable") }}</p>
+                  <p v-if="thumbCacheStats && !thumbCacheStats.enabled" class="desc">
+                    {{ t("settings.thumbCacheDisabledNote") }}
+                  </p>
+                  <code v-if="thumbCacheStats?.dir" class="key">{{ thumbCacheStats.dir }}</code>
+                </div>
+                <div class="control">
+                  <button
+                    type="button"
+                    class="fluent-control shortcut-action"
+                    :disabled="thumbCacheClearing || !thumbCacheStats || thumbCacheStats.files === 0"
+                    @click="onClearThumbCache"
+                  >
+                    {{ t("settings.thumbCacheClear") }}
+                  </button>
+                </div>
               </div>
             </div>
           </section>
@@ -1689,9 +1719,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--fluent-space-lg);
-  padding-block: var(--fluent-space-md);
+  padding-block: var(--fluent-space-xs);
   /* 表单型分区保留可读行长，避免壳层 88rem 后说明文字被拉成超长行。 */
-  max-width: 52rem;
+  max-width: 58rem;
 }
 
 .fields-note {
@@ -1701,14 +1731,25 @@ onMounted(() => {
 .field-group {
   display: flex;
   flex-direction: column;
+  gap: var(--fluent-space-xs);
   min-width: 0;
 }
 
+/* Win11-style section: title above a bordered card of rows. */
+.setting-card-head {
+  padding: 0 var(--fluent-space-xs);
+}
+
 .field-group-title {
-  margin: 0 var(--fluent-space-lg) var(--fluent-space-sm);
-  font-size: var(--fluent-font-size-caption);
+  margin: 0;
+  font-size: var(--fluent-font-size-body-strong);
   font-weight: var(--fluent-font-weight-semibold);
-  color: var(--fluent-color-text-secondary);
+  color: var(--fluent-color-text-primary);
+}
+
+.setting-card-body {
+  display: flex;
+  flex-direction: column;
 }
 
 .health-slot,
@@ -2111,19 +2152,28 @@ onMounted(() => {
 
 .field {
   display: grid;
-  grid-template-columns: auto 1fr minmax(9rem, 14rem);
+  grid-template-columns: auto 1fr auto;
   gap: var(--fluent-space-md);
   align-items: center;
   padding: var(--fluent-space-md) var(--fluent-space-lg);
   border-bottom: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  transition: background-color 80ms ease;
 }
 
 .field:last-child {
   border-bottom: 0;
 }
 
+.field:hover {
+  background: var(--fluent-color-fill-subtle);
+}
+
 .field--experimental {
   background: color-mix(in srgb, var(--fluent-color-status-warning-bg) 35%, transparent);
+}
+
+.field--experimental:hover {
+  background: color-mix(in srgb, var(--fluent-color-status-warning-bg) 55%, transparent);
 }
 
 .field-icon {
@@ -2161,6 +2211,19 @@ onMounted(() => {
 .select,
 .text {
   width: 100%;
+}
+
+/* Text / enum fields keep a readable control width inside the auto column. */
+.control .select,
+.control .text {
+  min-width: 12rem;
+  max-width: 16rem;
+}
+
+/* Fluent switch button (from global tokens) — disabled state for this view. */
+.fluent-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .array-text {
