@@ -1907,6 +1907,7 @@
 ,
     "meta": "Écrit les chemins des Skills du dépôt central dans Ditto et les marque comme « suppression automatique désactivée »."
 ,
+    "openUsageHandbook": "Manuel d’utilisation",
     "service": "État du service"
 ,
     "startService": "Démarrer le service"
@@ -2019,6 +2020,7 @@
     "title": "Runtime d’outils",
     "configHeading": "Configuration du service",
     "meta": "Lister et appeler les capacités via la passerelle locale de gestion d’outils",
+    "openUsageHandbook": "Manuel d’utilisation",
     "statusReachable": "Passerelle connectée{version}",
     "statusUnreachable": "Passerelle injoignable : {detail}",
     "gatewayUrlLabel": "URL de la passerelle",
@@ -2304,6 +2306,7 @@
   "fileGatewayPage": {
     "title": "Passerelle de ressources",
     "meta": "Passerelle de ressources unifiée (MCP + HTTP local) — état, adresse et configuration",
+    "openUsageHandbook": "Manuel d’utilisation",
     "service": "Service de passerelle",
     "start": "Connecter / démarrer",
     "startingNow": "Démarrage…",

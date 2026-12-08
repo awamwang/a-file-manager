@@ -1907,6 +1907,7 @@
 ,
     "meta": "把中央仓库的 Skill 路径写入 Ditto，并标记为禁止自动删除。"
 ,
+    "openUsageHandbook": "操作手册",
     "service": "服务状态"
 ,
     "startService": "启动服务"
@@ -2019,6 +2020,7 @@
     "title": "工具运行时",
     "configHeading": "本服务配置",
     "meta": "列出并运行本机工具服务提供的工具",
+    "openUsageHandbook": "操作手册",
     "statusReachable": "网关已连接{version}",
     "statusUnreachable": "网关未连接：{detail}",
     "gatewayUrlLabel": "网关地址",
@@ -2304,6 +2306,7 @@
   "fileGatewayPage": {
     "title": "资源网关",
     "meta": "统一资源网关（MCP + 本地 HTTP）——状态、地址与配置",
+    "openUsageHandbook": "操作手册",
     "service": "网关服务",
     "start": "连接 / 启动",
     "startingNow": "启动中…",

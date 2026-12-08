@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * S3 操作手册（ADR 0041）：包根探测、知识页入口、通用 Markdown 弹窗打开通道。
+ * S3 操作手册（ADR 0041）：包根探测、四扩展页入口、通用 Markdown 弹窗打开通道。
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -40,22 +40,36 @@ assert.ok(
   "读取命令已注册",
 );
 
-const knowledgeView = read("src/packs/knowledge/KnowledgeView.vue");
-assert.ok(
-  knowledgeView.includes("extension_host_pack_usage_handbook_available"),
-  "知识页探测已安装包根手册",
+/** @param {string} viewPath @param {string} i18nKey */
+function assertPackPageHandbook(viewPath, i18nKey) {
+  const view = read(viewPath);
+  assert.ok(
+    view.includes("extension_host_pack_usage_handbook_available"),
+    `${viewPath} 探测已安装包根手册`,
+  );
+  assert.ok(view.includes("openPackUsageHandbook"), `${viewPath} 打开手册入口`);
+  assert.ok(view.includes(i18nKey), `${viewPath} 操作手册 i18n 键`);
+}
+
+assertPackPageHandbook(
+  "src/packs/knowledge/KnowledgeView.vue",
+  't("knowledgePage.openUsageHandbook")',
 );
 assert.ok(
-  knowledgeView.includes("openPackUsageHandbook"),
-  "知识页打开手册入口",
-);
-assert.ok(
-  knowledgeView.includes('t("knowledgePage.openUsageHandbook")'),
-  "知识页操作手册 i18n 键",
-);
-assert.ok(
-  !knowledgeView.includes("openKnowledgeDoc"),
+  !read("src/packs/knowledge/KnowledgeView.vue").includes("openKnowledgeDoc"),
   "知识页不得走 openKnowledgeDoc",
+);
+assertPackPageHandbook(
+  "src/packs/tool-runtime/ToolRuntimeView.vue",
+  't("toolRuntime.openUsageHandbook")',
+);
+assertPackPageHandbook(
+  "src/packs/file-gateway/FileGatewayView.vue",
+  't("fileGatewayPage.openUsageHandbook")',
+);
+assertPackPageHandbook(
+  "src/packs/ditto/DittoView.vue",
+  't("dittoPage.openUsageHandbook")',
 );
 
 const mdDialog = read("src/components/markdown/MarkdownDocumentDialog.vue");
@@ -80,13 +94,33 @@ assert.ok(!mdDialog.includes("openKnowledgeDoc"), "手册弹窗负针 openKnowle
 const appShell = read("src/components/shell/AppShell.vue");
 assert.ok(appShell.includes("MarkdownDocumentDialog"), "AppShell 挂载通用弹窗");
 
-const handbookPath = join(root, "packs/knowledge/docs/usage.md");
-assert.ok(existsSync(handbookPath), "knowledge 包须含 docs/usage.md");
+const packsSection = read("src/components/extensions/ExtensionsPacksSection.vue");
+assert.ok(
+  !packsSection.includes("openPackUsageHandbook"),
+  "Packs 列表不得出现操作手册入口",
+);
+assert.ok(
+  !packsSection.includes("extension_host_pack_usage_handbook_available"),
+  "Packs 列表不得探测操作手册",
+);
+
+for (const pack of ["knowledge", "tool-runtime", "file-gateway", "ditto"]) {
+  const handbookPath = join(root, "packs", pack, "docs", "usage.md");
+  assert.ok(existsSync(handbookPath), `${pack} 包须含 docs/usage.md`);
+}
 
 const feed = read("scripts/build_pack_feed.py");
 assert.ok(
+  /"tool-runtime":\s*\{[^}]*"include":\s*\[[^\]]*"docs"/.test(feed),
+  "publish_feed 须把上游 docs 打进 tool-runtime 包",
+);
+assert.ok(
   /"knowledge":\s*\{[^}]*"include":\s*\[[^\]]*"docs"/.test(feed),
   "publish_feed 须把上游 docs 打进 knowledge 包",
+);
+assert.ok(
+  /"file-gateway":\s*\{[^}]*"include":\s*\[[^\]]*"docs"/.test(feed),
+  "publish_feed 须把上游 docs 打进 file-gateway 包",
 );
 
 console.log("check-extension-usage-handbook OK");

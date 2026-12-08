@@ -1907,6 +1907,7 @@
 ,
     "meta": "Schreibt Skill-Pfade aus dem zentralen Repository in Ditto und markiert sie als „nicht automatisch löschen“."
 ,
+    "openUsageHandbook": "Bedienhandbuch",
     "service": "Dienststatus"
 ,
     "startService": "Dienst starten"
@@ -2019,6 +2020,7 @@
     "title": "Tool-Laufzeit",
     "configHeading": "Dienstkonfiguration",
     "meta": "Fähigkeiten über das lokale Tool-Manager-Gateway auflisten und aufrufen",
+    "openUsageHandbook": "Bedienhandbuch",
     "statusReachable": "Gateway verbunden{version}",
     "statusUnreachable": "Gateway nicht erreichbar: {detail}",
     "gatewayUrlLabel": "Gateway-URL",
@@ -2304,6 +2306,7 @@
   "fileGatewayPage": {
     "title": "Ressource-Gateway",
     "meta": "Einheitliches Ressourcen-Gateway (MCP + lokales HTTP) — Status, Adresse und Konfiguration",
+    "openUsageHandbook": "Bedienhandbuch",
     "service": "Gateway-Dienst",
     "start": "Verbinden / Starten",
     "startingNow": "Wird gestartet…",

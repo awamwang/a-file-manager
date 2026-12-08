@@ -9,6 +9,7 @@
  */
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
+import { invoke } from "@tauri-apps/api/core";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import FluentIcon from "../../components/icons/FluentIcon.vue";
 import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
@@ -20,6 +21,8 @@ import {
   type ManagedPackRecord,
 } from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
+import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 
 const PACK_ID = "awam.file-gateway";
 
@@ -31,6 +34,10 @@ const record = ref<ManagedPackRecord | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const hasConfig = computed(() => configRowsFor(PACK_ID).length > 0);
+const usageHandbookAvailable = ref(false);
+const showUsageHandbookEntry = computed(() =>
+  packUsageHandbookEntryVisible(usageHandbookAvailable.value),
+);
 
 const online = computed(() => record.value?.health === "healthy");
 const managed = computed(() => record.value?.mode === "managed");
@@ -67,8 +74,24 @@ onMounted(() => {
       void loadManaged();
     }, "any");
     await loadManaged();
+    await refreshUsageHandbookProbe();
   })();
 });
+
+async function refreshUsageHandbookProbe() {
+  try {
+    usageHandbookAvailable.value = await invoke<boolean>(
+      "extension_host_pack_usage_handbook_available",
+      { packId: PACK_ID },
+    );
+  } catch {
+    usageHandbookAvailable.value = false;
+  }
+}
+
+function openUsageHandbook() {
+  openPackUsageHandbook(PACK_ID);
+}
 
 onUnmounted(() => {
   unlisten?.();
@@ -79,8 +102,20 @@ onUnmounted(() => {
 <template>
   <section class="fluent-page gateway" :class="{ 'fluent-page--embedded': embedded }">
     <header v-if="!embedded" class="fluent-page-header">
-      <h1 class="fluent-page-title">{{ t("fileGatewayPage.title") }}</h1>
-      <p class="fluent-page-meta">{{ t("fileGatewayPage.meta") }}</p>
+      <div class="page-head-row">
+        <div>
+          <h1 class="fluent-page-title">{{ t("fileGatewayPage.title") }}</h1>
+          <p class="fluent-page-meta">{{ t("fileGatewayPage.meta") }}</p>
+        </div>
+        <button
+          v-if="showUsageHandbookEntry"
+          type="button"
+          class="fluent-control"
+          @click="openUsageHandbook"
+        >
+          {{ t("fileGatewayPage.openUsageHandbook") }}
+        </button>
+      </div>
     </header>
 
     <div class="fluent-surface card">
@@ -153,6 +188,14 @@ onUnmounted(() => {
 .gateway {
   gap: var(--fluent-space-lg);
   min-width: 0;
+}
+
+.page-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
 }
 
 .card {
