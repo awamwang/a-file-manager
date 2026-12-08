@@ -52,8 +52,24 @@ class DittoDbTests(unittest.TestCase):
         ) & 0xFFFFFFFF
         expected = struct.unpack("<i", struct.pack("<I", raw))[0]
         self.assertEqual(expected, -1795364698)
-        if os.name == "nt":
-            self.assertEqual(db.crc32_for(text), expected)
+        if os.name != "nt":
+            return
+        # The golden value is cp936-specific, so the host parity check only
+        # holds where the host ANSI page is cp936. An English Windows CI host
+        # (cp1252) substitutes '?' like Win32 does and therefore writes a
+        # different CRC — that is correct behaviour, not a regression.
+        if db.ansi_bytes_with(text, "mbcs") != db.ansi_bytes_with(text, "cp936"):
+            self.skipTest("host ANSI code page is not cp936; golden CRC does not apply")
+        self.assertEqual(db.crc32_for(text), expected)
+
+    def test_ansi_bytes_never_raises_on_unrepresentable_glyphs(self) -> None:
+        # A CJK clip on a non-CJK host code page must degrade to the Win32
+        # substitution char instead of raising UnicodeEncodeError.
+        encoded = db.ansi_bytes("你")
+        self.assertIsInstance(encoded, bytes)
+        self.assertTrue(encoded, "substitution still yields bytes")
+        self.assertEqual(encoded, db.ansi_bytes("你"), "fallback is deterministic")
+        self.assertIsInstance(db.crc32_for("你"), int)
 
     def test_ansi_fallback_is_deterministic_without_mbcs(self) -> None:
         # Never silently changes with the host locale: non-Windows dev/CI

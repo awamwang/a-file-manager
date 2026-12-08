@@ -41,9 +41,15 @@ def ansi_bytes_with(text: str, encoding: str) -> bytes:
 
 
 def ansi_bytes(text: str) -> bytes:
-    """Ditto CF_TEXT：系统 ANSI 代码页，不含结尾 NUL。"""
+    """Ditto CF_TEXT：系统 ANSI 代码页，不含结尾 NUL。
+
+    `errors="replace"` mirrors Win32 `WideCharToMultiByte`, which substitutes the
+    default char (?) for anything the host code page cannot represent. Without
+    it a CJK clip on an English Windows host (mbcs == cp1252) raises
+    `UnicodeEncodeError` instead of producing the bytes Ditto itself would write.
+    """
     try:
-        return text.encode("mbcs")
+        return text.encode("mbcs", errors="replace")
     except LookupError:
         # Development/CI hosts without mbcs: deterministic fallback. Real
         # writes only happen on Windows, where mbcs is the system ANSI page.
