@@ -1957,8 +1957,26 @@
     "vault": "Vault window",
     "vaultConfigured": "Vault configured",
     "vaultNotConfigured": "Vault not configured",
-    "configHeading": "Service configuration",
-    "openUsageHandbook": "Usage handbook"
+    "configHeading": "Index configuration",
+    "openUsageHandbook": "Usage handbook",
+    "buildJob": {
+      "heading": "Build job",
+      "meta": "Pick canonical source and work copy, dry-run then apply (incremental sync by default). Separate from index configuration below—you can still connect an existing work copy there only.",
+      "sourceId": "Source id",
+      "dataRoot": "Data root",
+      "sourcePath": "Canonical source folder",
+      "workCopyPath": "Work copy folder",
+      "dryRun": "Dry-run",
+      "apply": "Apply build",
+      "running": "Running…",
+      "dryRunOk": "Dry-run finished — review the log",
+      "applyOk": "Build job finished",
+      "failed": "Build failed (exit code {code})",
+      "sourceIdRequired": "Source id is required",
+      "sourcePathRequired": "Pick a canonical source folder",
+      "workCopyPathRequired": "Pick a work copy folder",
+      "dataRootRequired": "Data root is required"
+    }
   },
   "packUsageHandbook": {
     "dialogTitle": "Usage handbook",

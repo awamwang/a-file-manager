@@ -2015,8 +2015,26 @@
     "vault": "金鑰視窗",
     "vaultConfigured": "已設定金鑰",
     "vaultNotConfigured": "未設定金鑰",
-    "configHeading": "本服務設定",
-    "openUsageHandbook": "操作手冊"
+    "configHeading": "索引設定",
+    "openUsageHandbook": "操作手冊",
+    "buildJob": {
+      "heading": "建庫作業",
+      "meta": "選取真源與工作副本，先試運行再正式建庫（預設增量同步）。與下方索引設定相互獨立；已有工作副本時仍可只填索引設定。",
+      "sourceId": "源 id",
+      "dataRoot": "資料根",
+      "sourcePath": "真源目錄",
+      "workCopyPath": "工作副本目錄",
+      "dryRun": "試運行（dry-run）",
+      "apply": "正式建庫（apply）",
+      "running": "建庫進行中…",
+      "dryRunOk": "試運行完成，請查看輸出",
+      "applyOk": "建庫作業已完成",
+      "failed": "建庫失敗（結束代碼 {code}）",
+      "sourceIdRequired": "請填寫源 id",
+      "sourcePathRequired": "請選擇真源目錄",
+      "workCopyPathRequired": "請選擇工作副本目錄",
+      "dataRootRequired": "請填寫資料根"
+    }
   },
   "packUsageHandbook": {
     "dialogTitle": "操作手冊",
