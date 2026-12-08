@@ -110,6 +110,17 @@ async function browseFolder(row: ConfigRow): Promise<void> {
   if (path) values.value[row.settingKey] = path;
 }
 
+async function browseFile(row: ConfigRow): Promise<void> {
+  if (isReadonly(row)) return;
+  const picked = await open({
+    directory: false,
+    multiple: false,
+    title: fieldLabel(row),
+  });
+  const path = typeof picked === "string" ? picked.trim() : "";
+  if (path) values.value[row.settingKey] = path;
+}
+
 /** 已知服务的生效值探测：只对「空值 + 服务自己有默认」的字段做，避免重复展示已填内容。 */
 async function probeEffective(all: ConfigRow[]) {
   const next: Record<string, string> = {};
@@ -209,6 +220,28 @@ watch(
             @click="browseFolder(row)"
           >
             {{ t("settings.extensions.browseFolder") }}
+          </button>
+        </div>
+
+        <!-- 文件：可手输路径，右侧内嵌选取按钮 -->
+        <div v-else-if="row.kind === 'file'" class="field__control">
+          <input
+            :id="`cfg-${row.settingKey}`"
+            v-model="values[row.settingKey]"
+            class="fluent-control field__input field__input--folder"
+            type="text"
+            :readonly="isReadonly(row)"
+            spellcheck="false"
+            autocomplete="off"
+            @keydown.enter.prevent="save"
+          />
+          <button
+            class="field__browse"
+            type="button"
+            :disabled="isReadonly(row)"
+            @click="browseFile(row)"
+          >
+            {{ t("settings.extensions.browseFile") }}
           </button>
         </div>
 

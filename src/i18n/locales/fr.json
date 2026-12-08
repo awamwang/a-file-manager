@@ -1442,6 +1442,7 @@
       "reveal": "Afficher la valeur",
       "hide": "Masquer la valeur",
       "browseFolder": "Parcourir…",
+      "browseFile": "Choisir un fichier…",
       "unsavedChanges": "Modifications non enregistrées",
       "reset": "Réinitialiser",
       "indexUnconfigured": "Connecté, mais aucune base de connaissances configurée — définissez la racine de données ci-dessous ou via le settings du service.",

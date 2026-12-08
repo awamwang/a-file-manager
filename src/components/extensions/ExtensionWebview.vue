@@ -165,6 +165,20 @@ async function handlePickDirectory(id: number, title?: string): Promise<void> {
   }
 }
 
+async function handlePickFile(id: number, title?: string): Promise<void> {
+  try {
+    const picked = await open({
+      directory: false,
+      multiple: false,
+      title: title?.trim() || undefined,
+    });
+    const path = typeof picked === "string" ? picked.trim() : null;
+    postToFrame({ type: "afm:pick-file-result", v: V, id, path: path || null });
+  } catch {
+    postToFrame({ type: "afm:pick-file-result", v: V, id, path: null });
+  }
+}
+
 async function handleConfirm(id: number, request: Record<string, unknown>): Promise<void> {
   const result = await openConfirmDialog({
     title: String(request.title ?? ""),
@@ -208,6 +222,9 @@ function onMessage(event: MessageEvent): void {
       break;
     case "afm:pick-directory":
       void handlePickDirectory(data.id, typeof data.title === "string" ? data.title : undefined);
+      break;
+    case "afm:pick-file":
+      void handlePickFile(data.id, typeof data.title === "string" ? data.title : undefined);
       break;
     case "afm:resize": {
       const next = clampExplicitHeight(data.height);

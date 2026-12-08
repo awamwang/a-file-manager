@@ -47,6 +47,7 @@ export type HostToPage =
   | { type: "afm:event"; v: number; name: string; payload: unknown }
   | { type: "afm:confirm-result"; v: number; id: number; confirmed: boolean }
   | { type: "afm:pick-directory-result"; v: number; id: number; path: string | null }
+  | { type: "afm:pick-file-result"; v: number; id: number; path: string | null }
   | { type: "afm:theme"; v: number; cssVars: Record<string, string>; theme: "light" | "dark" };
 
 /** 页面 → 宿主。 */
@@ -59,7 +60,8 @@ export type PageToHost =
   | { type: "afm:navigate"; v: number; path: string }
   | { type: "afm:resize"; v: number; height: number }
   | { type: "afm:open-pack-usage-handbook"; v: number; packId: string }
-  | { type: "afm:pick-directory"; v: number; id: number; title?: string };
+  | { type: "afm:pick-directory"; v: number; id: number; title?: string }
+  | { type: "afm:pick-file"; v: number; id: number; title?: string };
 
 /** 页面初始化上下文（`afm:init` 去掉消息包装后的部分）。 */
 export type WebviewInit = Omit<Extract<HostToPage, { type: "afm:init" }>, "type" | "v">;

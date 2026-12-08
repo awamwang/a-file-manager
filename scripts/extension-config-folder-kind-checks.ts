@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/** Pack 配置 folder kind：与 string 相同的 coerce / normalize / 空值语义。 */
+/** Pack 配置 folder/file kind：与 string 相同的 coerce / normalize / 空值语义。 */
 import assert from "node:assert/strict";
 import {
   coerceForInput,
@@ -31,5 +31,19 @@ assert.deepEqual(
   ),
   ["power.awamKnowledgeDataRoot"],
 );
+
+const fileRow: ConfigRowLike = {
+  id: "db-path",
+  kind: "file",
+  settingKey: "power.awamDittoDbPath",
+  packId: "awam.ditto",
+  packName: "ditto",
+};
+
+assert.equal(coerceForInput(fileRow, "C:\\Ditto\\Ditto.db"), "C:\\Ditto\\Ditto.db");
+assert.equal(coerceForInput(fileRow, null), "");
+assert.equal(normalizeForSave(fileRow, "  C:\\Ditto\\Ditto.db  "), "C:\\Ditto\\Ditto.db");
+assert.equal(isEmptyValue(fileRow, "   "), true);
+assert.equal(isEmptyValue(fileRow, "C:\\Ditto\\Ditto.db"), false);
 
 console.log("extension-config-folder-kind-checks OK");

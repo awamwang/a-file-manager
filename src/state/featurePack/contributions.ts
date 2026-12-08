@@ -94,7 +94,7 @@ export type FeaturePackConfigContribution = {
   titleKey?: string | null;
   description: string;
   descriptionKey?: string | null;
-  kind: "string" | "secret" | "folder" | "number" | "boolean" | "enum";
+  kind: "string" | "secret" | "folder" | "file" | "number" | "boolean" | "enum";
   enumValues?: string[] | null;
   required: boolean;
   managedReadonly: boolean;

@@ -4,7 +4,14 @@
  * 宿主 facade 与 webview shim 共用，避免两份 implementation。
  */
 
-export type ConfigKind = "string" | "secret" | "folder" | "number" | "boolean" | "enum";
+export type ConfigKind =
+  | "string"
+  | "secret"
+  | "folder"
+  | "file"
+  | "number"
+  | "boolean"
+  | "enum";
 
 /** 配置读写所需的最小行形状（声明展示字段可选）。 */
 export type ConfigRowLike = {

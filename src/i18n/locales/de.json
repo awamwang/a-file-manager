@@ -1442,6 +1442,7 @@
       "reveal": "Wert anzeigen",
       "hide": "Wert verbergen",
       "browseFolder": "Durchsuchen…",
+      "browseFile": "Datei wählen…",
       "unsavedChanges": "Nicht gespeicherte Änderungen",
       "reset": "Zurücksetzen",
       "indexUnconfigured": "Verbunden, aber keine Wissensbasis konfiguriert — setzen Sie unten den Datenstamm oder nutzen Sie die settings des Dienstes.",
