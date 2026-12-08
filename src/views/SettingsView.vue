@@ -178,13 +178,9 @@ function enumOptionLabel(settingKey: string, option: string): string {
   return te(path) ? String(t(path)) : option;
 }
 
-/**
- * 主题优先导航（IA 试验）：一级 = settingsUi 主题分组 + 功能分区。
- * 旧的 core/power tier 轴被拆散进各主题；experimental 作为「实验性」分区单独保留。
- */
+type SettingsTier = "core" | "power" | "experimental";
 type SettingsSection =
-  | SettingsUiGroupId
-  | "experimental"
+  | SettingsTier
   | "health"
   | "search"
   | "fileTypes"
@@ -260,23 +256,10 @@ const OPEN_TOOL_FALLBACK: Record<
 
 type SettingDefinition = SettingsSchemaManifest["definitions"][number];
 
-const SECTION_ICONS: Partial<Record<SettingsSection, FluentGlyphId>> = {
-  appearance: "color",
-  startup: "flash",
-  files: "folder",
-  projects: "board",
-  features: "puzzle",
-  safety: "shield",
-  preview: "eye",
-  advanced: "tune",
-  other: "list",
-  search: "search",
-  fileTypes: "filter",
-  openTools: "code",
-  shortcuts: "commands",
-  health: "heartPulse",
+const TIER_ICONS: Record<SettingsTier, FluentGlyphId> = {
+  core: "settings",
+  power: "flash",
   experimental: "bug",
-  about: "globe",
 };
 
 const loading = ref(true);
@@ -284,69 +267,48 @@ const savingKey = ref<string | null>(null);
 const error = ref<string | null>(null);
 const schema = ref<SettingsSchemaManifest | null>(null);
 const document = ref<SettingsDocument | null>(null);
-const activeSection = ref<SettingsSection>("appearance");
+const activeSection = ref<SettingsSection>("core");
 
-/** 功能/特殊分区：内容自渲染面板，不走通用字段列表。 */
-const SPECIAL_SECTIONS: ReadonlySet<SettingsSection> = new Set<SettingsSection>([
-  "health",
-  "search",
-  "fileTypes",
-  "shortcuts",
-  "openTools",
-  "about",
+/** Common-use first; experimental always last. */
+const sections = computed(() => [
+  { id: "core" as const, label: t("settings.tierCore"), icon: TIER_ICONS.core },
+  {
+    id: "search" as const,
+    label: t("settings.sectionSearch"),
+    icon: "search" as FluentGlyphId,
+  },
+  {
+    id: "fileTypes" as const,
+    label: t("settings.sectionFileTypes"),
+    icon: "filter" as FluentGlyphId,
+  },
+  {
+    id: "openTools" as const,
+    label: t("settings.sectionOpenTools"),
+    icon: "puzzle" as FluentGlyphId,
+  },
+  {
+    id: "shortcuts" as const,
+    label: t("settings.sectionShortcuts"),
+    icon: "commands" as FluentGlyphId,
+  },
+  { id: "power" as const, label: t("settings.tierPower"), icon: TIER_ICONS.power },
+  {
+    id: "health" as const,
+    label: t("settings.sectionHealth"),
+    icon: "heartPulse" as FluentGlyphId,
+  },
+  {
+    id: "experimental" as const,
+    label: t("settings.tierExperimental"),
+    icon: TIER_ICONS.experimental,
+  },
+  {
+    id: "about" as const,
+    label: t("settings.sectionAbout"),
+    icon: "globe" as FluentGlyphId,
+  },
 ]);
-
-function sectionLabel(id: SettingsSection): string {
-  switch (id) {
-    case "search":
-      return t("settings.sectionSearch");
-    case "fileTypes":
-      return t("settings.sectionFileTypes");
-    case "openTools":
-      return t("settings.sectionOpenTools");
-    case "shortcuts":
-      return t("settings.sectionShortcuts");
-    case "health":
-      return t("settings.sectionHealth");
-    case "experimental":
-      return t("settings.tierExperimental");
-    case "about":
-      return t("settings.sectionAbout");
-    default:
-      return t(settingsUiGroupMessagePath(id));
-  }
-}
-
-/** 主题优先：常用主题在前，功能分区居中，健康/实验性/关于殿后；空主题自动隐藏。 */
-const sections = computed(() => {
-  const order: SettingsSection[] = [
-    "appearance",
-    "files",
-    "startup",
-    "projects",
-    "search",
-    "fileTypes",
-    "openTools",
-    "shortcuts",
-    "features",
-    "safety",
-    "preview",
-    "advanced",
-    "other",
-    "health",
-    "experimental",
-    "about",
-  ];
-  return order
-    .filter((id) => {
-      if (id === "experimental") {
-        return eligibleDefs.value.some((def) => def.tier === "experimental");
-      }
-      if (SPECIAL_SECTIONS.has(id)) return true;
-      return groupHasVisibleDefs.value.has(id as SettingsUiGroupId);
-    })
-    .map((id) => ({ id, label: sectionLabel(id), icon: SECTION_ICONS[id] ?? "settings" }));
-});
 
 const ideApps = ref<IdeAppInfo[]>([]);
 const ideAppsLoading = ref(false);
@@ -527,48 +489,31 @@ onUnmounted(() => {
   disposeOpenToolReorder();
 });
 
-/**
- * 所有可展示的定义（隐藏键 / 平台不支持 / openTool 子键已剔除）。
- * Host policy is authoritative: settings_schema_get already narrowed enum
- * options/defaults and marked OS-only rows; the capability fallback below only
- * matters for a cached/vite-only schema that predates that field.
- */
-const eligibleDefs = computed(() =>
+const visibleDefs = computed(() =>
   (schema.value?.definitions ?? [])
     .filter(
       (def) =>
+        activeSection.value !== "health" &&
+        activeSection.value !== "search" &&
+        activeSection.value !== "fileTypes" &&
+        activeSection.value !== "shortcuts" &&
+        activeSection.value !== "openTools" &&
+        activeSection.value !== "about" &&
+        def.tier === activeSection.value &&
         // Open tools has its own section UI.
         !def.key.startsWith("core.openTool.") &&
         // FIL-59：过时/双入口项默认隐藏（键仍在 schema）。
         !isSettingsUiHiddenKey(def.key) &&
+        // Host policy is authoritative: settings_schema_get already narrowed
+        // enum options/defaults and marked OS-only rows (preview Peek on macOS,
+        // Everything, HKCU autostart...). The capability fallback below only
+        // matters for a cached/vite-only schema that predates that field.
         !def.hidden &&
         !isPlatformUnsupportedSetting(def.key, platformCaps.value),
     )
     .slice()
     .sort((a, b) => compareSettingsUiKeys(a.key, b.key)),
 );
-
-/** 各主题分组是否有可见的非实验性字段（决定导航项是否显示）。 */
-const groupHasVisibleDefs = computed(() => {
-  const set = new Set<SettingsUiGroupId>();
-  for (const def of eligibleDefs.value) {
-    if (def.tier !== "experimental") set.add(settingsUiGroupForKey(def.key));
-  }
-  return set;
-});
-
-/** 当前分区要渲染的字段：主题=该组非实验性字段；实验性=所有实验性字段；功能分区=无。 */
-const visibleDefs = computed(() => {
-  if (SPECIAL_SECTIONS.has(activeSection.value)) return [];
-  if (activeSection.value === "experimental") {
-    return eligibleDefs.value.filter((def) => def.tier === "experimental");
-  }
-  return eligibleDefs.value.filter(
-    (def) =>
-      def.tier !== "experimental" &&
-      settingsUiGroupForKey(def.key) === activeSection.value,
-  );
-});
 
 type SettingsFieldGroup = {
   id: SettingsUiGroupId;
@@ -621,15 +566,21 @@ function syncSectionFromRoute() {
   } else if (route.path.endsWith("/shortcuts")) {
     activeSection.value = "shortcuts";
   } else if (route.path.endsWith("/favorites")) {
-    // FIL-65：收藏配置并入「高级」主题；保留深链兼容。
-    activeSection.value = "advanced";
+    // FIL-65：收藏配置并入高级；保留深链兼容。
+    activeSection.value = "power";
   } else if (route.path.endsWith("/open-tools")) {
     activeSection.value = "openTools";
   } else if (route.path.endsWith("/about")) {
     activeSection.value = "about";
-  } else if (SPECIAL_SECTIONS.has(activeSection.value) || activeSection.value === "experimental") {
-    // 深链回到 /settings：功能/实验性分区落回首个主题。
-    activeSection.value = "appearance";
+  } else if (
+    activeSection.value === "health" ||
+    activeSection.value === "search" ||
+    activeSection.value === "fileTypes" ||
+    activeSection.value === "shortcuts" ||
+    activeSection.value === "openTools" ||
+    activeSection.value === "about"
+  ) {
+    activeSection.value = "core";
   }
 }
 
@@ -824,33 +775,51 @@ async function toggleOsFavoriteVerb() {
   }
 }
 
-const SECTION_ROUTES: Partial<Record<SettingsSection, string>> = {
-  health: "/settings/health",
-  search: "/settings/discovery",
-  fileTypes: "/settings/file-types",
-  shortcuts: "/settings/shortcuts",
-  openTools: "/settings/open-tools",
-  about: "/settings/about",
-};
-
 function selectSection(section: SettingsSection) {
   activeSection.value = section;
-  const target = SECTION_ROUTES[section];
-  if (target) {
-    if (route.path !== target) {
-      void router.push(target);
+  if (section === "health") {
+    if (route.path !== "/settings/health") {
+      void router.push("/settings/health");
     }
-    if (section === "openTools") void refreshIdeApps();
     return;
   }
-  // 主题 / 实验性分区：清除特殊深链，回到 /settings。
-  if (isSpecialSettingsPath(route.path)) {
-    void router.push("/settings");
+  if (section === "search") {
+    if (route.path !== "/settings/discovery") {
+      void router.push("/settings/discovery");
+    }
+    return;
   }
-  // 「高级」主题收纳收藏 OS 动词与缩略图缓存，进入时才加载（AIA-276）。
-  if (section === "advanced") {
+  if (section === "fileTypes") {
+    if (route.path !== "/settings/file-types") {
+      void router.push("/settings/file-types");
+    }
+    return;
+  }
+  if (section === "shortcuts") {
+    if (route.path !== "/settings/shortcuts") {
+      void router.push("/settings/shortcuts");
+    }
+    return;
+  }
+  if (section === "openTools") {
+    if (route.path !== "/settings/open-tools") {
+      void router.push("/settings/open-tools");
+    }
+    void refreshIdeApps();
+    return;
+  }
+  if (section === "about") {
+    if (route.path !== "/settings/about") {
+      void router.push("/settings/about");
+    }
+    return;
+  }
+  if (section === "power") {
     void loadFavoritesOsHookStatus().catch(() => undefined);
     void loadThumbCacheStats();
+  }
+  if (isSpecialSettingsPath(route.path)) {
+    void router.push("/settings");
   }
 }
 
@@ -1028,12 +997,12 @@ onMounted(() => {
       void refreshIdeApps();
     }
   });
-  // FIL-65：收藏 OS 动词在「高级」主题 — 仅进入时加载（AIA-276）。
-  if (activeSection.value === "advanced") {
+  // FIL-65：收藏 OS 动词在高级分区 — 仅进入时加载（AIA-276）。
+  if (activeSection.value === "power") {
     scheduleAfterPaint(() => {
       void loadFavoritesOsHookStatus().catch(() => undefined);
     });
-    // 深链直达高级（如 /settings/favorites 兼容映射）也要加载缩略图缓存，
+    // 深链直达 power（如 /settings/favorites 兼容映射）也要加载缩略图缓存，
     // 否则该行永远显示「不可用」且清理按钮禁用。
     void loadThumbCacheStats();
   }
@@ -1602,7 +1571,7 @@ onMounted(() => {
           </section>
 
           <section
-            v-if="activeSection === 'advanced' && showOsFavoriteVerb"
+            v-if="activeSection === 'power' && showOsFavoriteVerb"
             class="field-group setting-card favorites-in-advanced"
           >
             <header class="setting-card-head">
@@ -1636,7 +1605,7 @@ onMounted(() => {
           </section>
 
           <section
-            v-if="activeSection === 'advanced'"
+            v-if="activeSection === 'power'"
             class="field-group setting-card thumb-disk-cache"
           >
             <header class="setting-card-head">
@@ -1751,8 +1720,8 @@ onMounted(() => {
   flex-direction: column;
   gap: var(--fluent-space-lg);
   padding-block: var(--fluent-space-xs);
-  /* 表单型分区放宽行长：让文本/路径控件向右占满，避免右侧大片空白。 */
-  max-width: 76rem;
+  /* 表单型分区保留可读行长，避免壳层 88rem 后说明文字被拉成超长行。 */
+  max-width: 58rem;
 }
 
 .fields-note {
@@ -2183,9 +2152,8 @@ onMounted(() => {
 
 .field {
   display: grid;
-  /* 图标 | 说明（弹性，可读上限） | 控件（弹性，向右扩展吃掉空白） */
-  grid-template-columns: auto minmax(0, minmax(18rem, 30fr)) minmax(0, 46fr);
-  gap: var(--fluent-space-lg);
+  grid-template-columns: auto 1fr auto;
+  gap: var(--fluent-space-md);
   align-items: center;
   padding: var(--fluent-space-md) var(--fluent-space-lg);
   border-bottom: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
@@ -2238,7 +2206,6 @@ onMounted(() => {
 .control {
   display: flex;
   justify-content: flex-end;
-  min-width: 0;
 }
 
 .select,
@@ -2246,17 +2213,11 @@ onMounted(() => {
   width: 100%;
 }
 
-/* 文本/路径控件占满控件列向右扩展；枚举下拉保留可读上限，开关保持固有宽度。 */
+/* Text / enum fields keep a readable control width inside the auto column. */
+.control .select,
 .control .text {
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-}
-
-.control .select {
-  flex: 0 1 auto;
   min-width: 12rem;
-  max-width: 24rem;
+  max-width: 16rem;
 }
 
 /* Fluent switch button (from global tokens) — disabled state for this view. */
