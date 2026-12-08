@@ -18,7 +18,15 @@ import "../styles/fluent-tokens.css";
 import "../styles/base.css";
 import { configExtras } from "../state/extensionConfig";
 import { selectedPaths } from "../state/navigatorSelection";
-import { setRouteQuery } from "vue-router";
+// 裸 "vue-router" 说明符是刻意的：打包期 vite.webview.config 用 alias 把它换成
+// shims/vueRouter.ts，与页面组件 `useRoute()` 命中同一模块实例（深链注入才生效）。
+// shim 额外导出的 `setRouteQuery` 不属于真实 vue-router 类型，且根 tsconfig 的 vue-tsc
+// 不走 alias——用命名空间导入 + 调用处局部类型读取，既保留同一实例，又避免给全局
+// vue-router 加 ambient 声明污染宿主类型面。
+import * as vueRouter from "vue-router";
+
+/** 打包期 shim（shims/vueRouter）注入的深链写入，宿主真实 vue-router 无此导出。 */
+type SetRouteQuery = (query: Record<string, string | string[]>) => void;
 
 type MountOptions = {
   /** 传给根组件的 props（如 `embedded: true`）。 */
@@ -36,6 +44,7 @@ export async function mountPackWebview(
   configExtras.value = init.configRows as typeof configExtras.value;
   selectedPaths.value = init.selection;
   // 深链预选：宿主把打开该页时的 route.query 带进来，视图内 useRoute().query 即可读到。
+  const setRouteQuery = (vueRouter as unknown as { setRouteQuery: SetRouteQuery }).setRouteQuery;
   setRouteQuery(init.query ?? {});
   // 宿主 hydrate 可能晚于首帧（dev 下 Rust 清单/配置就绪时序）：订阅后续 init，
   // 配置声明一到就刷新 shim configExtras，页内 PackConfigForm 随即出现，无需重载 iframe。
