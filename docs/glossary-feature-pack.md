@@ -49,8 +49,42 @@ _Avoid_: 工具、Feature Pack、MCP 服务器、IDE 预设（已不限于 IDE�
 ## 托管依赖词汇（ADR 0019 / 0020）
 
 **托管依赖 / ManagedDependency**：
-awam-file、awam-tool-manager、awam-knowledge 三个**常驻服务**依赖的统一 Core 抽象；一条记录声明两种模式、连接参数与 credential 来源，并持有进程/健康态（与 `InstalledPackRecord` 分离，且与其 1:1）。运行时启停归 Health/deps_probe，包/商店/版本归 ExtensionHost。knowledge-desensitization 不属此列（无常驻进程）。
-_Avoid_: 依赖项（仅指 deps_probe 只读行时）、sidecar（仅指 spawn 贡献项时）、Provider、插件、脱敏 pipeline（批处理，非依赖服务）
+awam-file、awam-tool-manager、awam-knowledge 三个**常驻服务**依赖的统一 Core 抽象；一条记录声明两种模式、连接参数与 credential 来源，并持有进程/健康态（与 `InstalledPackRecord` 分离，且与其 1:1）。运行时启停归 Health/deps_probe，包/商店/版本归 ExtensionHost。建库作业不属此列（无常驻进程）。
+_Avoid_: 依赖项（仅指 deps_probe 只读行时）、sidecar（仅指 spawn 贡献项时）、Provider、插件、建库作业、脱敏 pipeline（批处理，非依赖服务）
+
+## 知识建库与扩展手册（ADR 0040 / 0041）
+
+**真源**：
+知识建库时只读的原始笔记/语料目录；由建库作业配置，不经检索服务改写。
+_Avoid_: 源目录（易与 SourceId / 索引配置混淆）、索引根
+
+**工作副本**：
+对真源做同步与脱敏后、可供检索服务索引的目录（通常为 `data_root/<id>`）。
+_Avoid_: 目标目录、索引根（检索侧用语）、真源
+
+**建库作业**：
+在知识扩展页触发的批处理：选真源与工作副本，经 sync→sanitize→materials→index（默认同步即增量；可 dry-run / apply）；不是托管依赖、不是常驻 sidecar。
+_Avoid_: 脱敏服务、托管依赖、CLI 管道（触发面已迁 GUI）、索引配置
+
+**索引配置**：
+指向**已有**工作副本与检索服务的连接项（如 dataRoot、SourceId、URL、token、vault 路径）；不含选真源与跑脱敏。
+_Avoid_: 建库作业、真源、源目录
+
+**操作手册**：
+扩展安装包根下约定路径 `docs/usage.md`；面向「装进 AFM 使用」。存在则扩展自有页展示入口并用通用 Markdown 文档弹窗打开；不存在则不展示入口。
+_Avoid_: RUNBOOK、开发 README、帮助中心文章（应用内帮助是另一上下文）、知识库文档（索引语料）
+
+**通用 Markdown 文档弹窗**：
+与知识文档弹窗同阅读体验的宿主 UI；可打开扩展操作手册等本机/包内 md。手册场景纯渲染，不走 vault chip / 解锁。
+_Avoid_: KnowledgeDocDialog（仅知识服务索引根）、外置浏览器
+
+**网关 sidecar**：
+file-gateway 扩展由托管依赖拉起或附着的 `awam-resource-gateway` 常驻进程。
+_Avoid_: 后端（歧义）、Gateway adapter、外部 App
+
+**Gateway adapter**：
+资源网关内发现的数据源实现（如 rclone、Prowlarr、Docker）；多数依赖本机另装的外部 App，不进托管依赖 feed。
+_Avoid_: 网关 sidecar、托管服务、file-gateway 后端（单称）
 
 **config-mode / 连接模式**：
 托管依赖的一种模式：连接远程或本机已有实例、不拉起进程。默认入口，现有能力保留；Settings→高级 退化为此模式的「连已有实例」。其远程地址**不受 allow-list 限制**（有意不对称：allow-list 只约束 managed-mode 产物来源）。

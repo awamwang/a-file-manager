@@ -36,3 +36,6 @@
 - **Extension Host v2 ↔ 共享运行时**：脚本型插件优先用平台 Python（含版本自检），不满足才 AFM 自装固定版本；服务型插件继续沿用 `runtime: self`/`shared` 档（ADR 0022）。共享运行时是版本适配的载体。
 - **Extension Host v2 ↔ 三种旧扩展**：不向后兼容——AFM 升级后检测旧扩展并引导重装；Feature Pack → 三档之一，AI Add-on（Skills/MCP）→ 新宿主下配置分发，Open tools → 声明式贡献点。
 - **Extension Host v2 ↔ Webview / 钩子**：页面用 Webview 隔离实现（仅扩展自己的页面 + 扩展设置页），经 postMessage → Extension Host → RPC → 宿主 API；钩子是宿主定义的事件点、插件订阅，与「激活事件」不是同一概念。
+- **Feature Pack ↔ 建库作业**：知识扩展页可触发建库作业（真源→工作副本）；作业不是托管依赖。检索仍走搜索面板知识内容源，只消费工作副本。
+- **Feature Pack ↔ 操作手册**：安装包根 `docs/usage.md` 为操作手册；扩展自有页可开通用 Markdown 文档弹窗。与帮助与导引上下文、知识库语料文档分开。
+- **file-gateway 网关 sidecar ↔ Gateway adapter**：前者托管启停；后者（rclone 等）是真外部 App，不进托管 feed。

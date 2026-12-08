@@ -45,8 +45,8 @@ _Avoid_: 动态搜索源、Pack 查询
 _Avoid_: 全局搜索（易与搜索面板混淆）、文件搜索面板
 
 **知识内容源（Knowledge Search Source）**：
-源 id `knowledge`，显示名「知识内容」；经 awam-knowledge HTTP 服务（`power.awamKnowledgeServiceUrl` + token）对脱敏知识副本做 BM25 内容检索，命中行 Enter 打开 .md、Ctrl+Enter 在资源管理器定位。索引根由服务端配置决定（恒为脱敏副本），AFM 不感知具体路径。
-_Avoid_: 全文搜索、RAG、知识库浏览（那是 `awam://knowledge` provider 的职责）
+源 id `knowledge`，显示名「知识内容」；经 awam-knowledge HTTP 服务（`power.awamKnowledgeServiceUrl` + token）对**工作副本**做 BM25 内容检索，命中行 Enter 打开 .md、Ctrl+Enter 在资源管理器定位。检索路径仍由服务端索引根决定；选真源与跑建库作业属知识扩展页，不属本搜索源。
+_Avoid_: 全文搜索、RAG、知识库浏览（那是 `awam://knowledge` provider 的职责）、建库作业
 
 **密钥行（Vault Ref Row）**：
 知识命中块中提取的 `[vault:<label>:<hash8>]` / `[REDACTED:…]` 引用在面板中的专属结果行（vault 紫 + 锁图标）：默认掩码，Enter 复制（明文由 Rust 直写剪贴板，不过 Vue/AI/日志），Ctrl+Enter 短显 5 秒自动回掩码。明文取用走服务端人机通道，要求解锁窗口开启并留审计。
