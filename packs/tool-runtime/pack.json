@@ -10,14 +10,14 @@
   "activationEvents": ["onStartup"],
   "main": "src/server.py",
   "contributions": {
-    "extensionsSections": [{ "id": "tool-runtime", "labelKey": "nav.toolRuntime", "entry": "webview:awam.tool-runtime/main", "order": 50 }],
+    "extensionsSections": [{ "id": "tool-runtime", "labelKey": "nav.toolRuntime", "entry": "webview:awam.tool-runtime/main", "order": 30 }],
     "webviews": [{
       "id": "main",
       "title": "Tool Runtime",
       "titleKey": "nav.toolRuntime",
       "entry": "ui/index.html",
       "place": "extensionPage",
-      "order": 50,
+      "order": 30,
       "permissions": [
         "managed_dependency_list",
         "managed_dependency_ensure",

@@ -13,14 +13,14 @@
     "sideNav": [],
     "routes": [],
     "commands": [{ "id": "knowledge.open", "labelKey": "cmd.knowledgeOpen", "route": "/extensions/knowledge" }],
-    "extensionsSections": [{ "id": "knowledge", "labelKey": "nav.knowledge", "entry": "webview:awam.knowledge/main", "order": 40 }],
+    "extensionsSections": [{ "id": "knowledge", "labelKey": "nav.knowledge", "entry": "webview:awam.knowledge/main", "order": 20 }],
     "webviews": [{
       "id": "main",
       "title": "Knowledge",
       "titleKey": "nav.knowledge",
       "entry": "ui/index.html",
       "place": "extensionPage",
-      "order": 40,
+      "order": 20,
       "permissions": [
         "managed_dependency_list",
         "managed_dependency_ensure",

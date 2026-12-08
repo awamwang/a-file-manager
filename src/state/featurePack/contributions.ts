@@ -327,17 +327,13 @@ export async function invokeExtensionHook(
   return invoke<unknown>("extension_host_invoke_hook", { packId, event, payload });
 }
 
-/** Pack 贡献的扩展页分区（ADR-0023），按来源 Pack id（商店 bid）排序，其次按 `order`；
- *  已过滤 entry 未注册的项。 */
+/** Pack 贡献的扩展页分区（ADR-0023），以清单 `order` 为主键、`id` 为次键稳定排序
+ *  （与 getWebviewExtras / sideNav 约定一致，让 order 成为跨 Pack 的控制杆，顺序与
+ *  Dashboard 卡片同源，见 capabilityOrder.ts）；已过滤 entry 未注册的项。 */
 export function getExtensionsSectionExtras(): FeaturePackExtensionsSectionContribution[] {
   return cached.value.extensionsSections
     .filter((s) => s.id && s.labelKey && isPackPageEntry(s.entry))
-    .sort((a, b) => {
-      const pa = a.packId ?? "";
-      const pb = b.packId ?? "";
-      if (pa !== pb) return pa.localeCompare(pb);
-      return a.order - b.order;
-    });
+    .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
 
 /** 启用 Pack 声明的配置项（已过滤缺 id/settingKey 的脏声明），按 (packId, order, id) 稳定排序。 */

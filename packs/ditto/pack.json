@@ -14,14 +14,14 @@
     "routes": [],
     "commands": [],
     "extensionsSections": [
-      { "id": "ditto", "labelKey": "nav.ditto", "entry": "webview:awam.ditto/main", "order": 50 }
+      { "id": "ditto", "labelKey": "nav.ditto", "entry": "webview:awam.ditto/main", "order": 40 }
     ],
     "webviews": [{
       "id": "main",
       "title": "Ditto",
       "entry": "ui/index.html",
       "place": "extensionPage",
-      "order": 50,
+      "order": 40,
       "permissions": [
         "managed_dependency_list",
         "managed_dependency_ensure",

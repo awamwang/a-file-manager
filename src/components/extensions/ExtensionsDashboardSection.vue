@@ -12,6 +12,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useRouter } from "vue-router";
 import FluentIcon from "../icons/FluentIcon.vue";
 import { capabilityIconForPack } from "./capabilityIcons.ts";
+import { CAPABILITIES, capabilityOrderOf, type CapabilityDef } from "./capabilityOrder.ts";
 
 const { t } = useI18n();
 const router = useRouter();
@@ -33,35 +34,6 @@ type InstalledPack = {
   version: string;
   state: string;
 };
-
-type CapabilityDef = {
-  packId: string;
-  nameKey: string;
-  descKey: string;
-};
-
-const CAPABILITIES: CapabilityDef[] = [
-  {
-    packId: "awam.file-gateway",
-    nameKey: "extensions.cap.fileGateway.name",
-    descKey: "extensions.cap.fileGateway.desc",
-  },
-  {
-    packId: "awam.knowledge",
-    nameKey: "extensions.cap.knowledge.name",
-    descKey: "extensions.cap.knowledge.desc",
-  },
-  {
-    packId: "awam.tool-runtime",
-    nameKey: "extensions.cap.toolRuntime.name",
-    descKey: "extensions.cap.toolRuntime.desc",
-  },
-  {
-    packId: "awam.ditto",
-    nameKey: "extensions.cap.ditto.name",
-    descKey: "extensions.cap.ditto.desc",
-  },
-];
 
 const managed = ref<Record<string, ManagedRecord>>({});
 const packs = ref<InstalledPack[]>([]);
@@ -89,11 +61,13 @@ function resolveCapStatus(cap: CapabilityDef): CapStatus {
 }
 
 const capStatuses = computed(() =>
-  CAPABILITIES.map((cap) => ({
-    ...cap,
-    icon: capabilityIconForPack(cap.packId),
-    status: resolveCapStatus(cap),
-  })),
+  [...CAPABILITIES]
+    .sort((a, b) => capabilityOrderOf(a.packId) - capabilityOrderOf(b.packId))
+    .map((cap) => ({
+      ...cap,
+      icon: capabilityIconForPack(cap.packId),
+      status: resolveCapStatus(cap),
+    })),
 );
 
 function modeLabel(mode: string): string {
