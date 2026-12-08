@@ -178,3 +178,15 @@ Default five roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 ### Domain docs
 
 Root `GLOSSARY-MAP.md` points at per-area glossaries; ADRs in `docs/adr/`. See `docs/agents/domain.md`.
+
+## awam-workflow
+
+本项目接入 awam-workflow 八阶段技能体系（ideation → architecture → design → develop ⇄ ai-agents → testing → release → growth）。
+
+- 仓库路径：`G:\Projects\19AI\skills\awam-workflow`；入口 `INDEX.md`
+- 接到开发任务：先读该仓库 `INDEX.md` 判定阶段，再读阶段 `INDEX.md` 按「何时使用」选技能
+- 不确定用什么：用该仓库 `ask-code-all` 技能
+- 有效做法要固化：说「沉淀」，走该仓库 `sediment` 技能（写入发生在 awam-workflow 仓库，不是本项目）
+- 活跃阶段：全阶段。本项目为 Tauri 桌面应用（Vue/TS 前端 + Rust 后端）——
+  - **testing** 依本仓 No-e2e 策略裁掉端到端 / UI 浏览器走查类技能，仅保留 `baseline`、`tdd`、确定性门禁；
+  - **ai-agents** 激活（产品含 AI/Agent 能力：`src-tauri/src/ai`、MCP 分发、技能开发与评测）。
