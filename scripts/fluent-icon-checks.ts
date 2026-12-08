@@ -150,15 +150,53 @@ assert.ok(
   "Dashboard no longer hardcodes a per-card glyph",
 );
 
+// --- extensions nav: static sections resolve capability glyphs from the table ---
+// 不钉具体分区名（21040e8 下线了 config 分区，字符串断言就空转成红项），改钉不变量：
+// 凡是 capability 绑定的静态分区，图标必须来自 capabilityIconForSection()；其余分区
+// 的字面量必须是目录里真实存在的 glyph，且不得硬编码 capability 图标。
 const extensionsView = readFileSync(join(root, "src/views/ExtensionsView.vue"), "utf8");
-assert.ok(
-  extensionsView.includes('capabilityIconForSection("config")') &&
-    extensionsView.includes('capabilityIconForSection("providers")'),
-  "static capability sections borrow the capability glyph",
+const staticStart = extensionsView.indexOf("const STATIC_SECTIONS");
+assert.ok(staticStart >= 0, "ExtensionsView must declare STATIC_SECTIONS");
+const staticEnd = extensionsView.indexOf("\n];", staticStart);
+assert.ok(staticEnd > staticStart, "STATIC_SECTIONS literal must be locatable");
+const staticBlock = extensionsView.slice(staticStart, staticEnd);
+
+const capabilityBackedStatic = CAPABILITY_ICONS.filter((cap) =>
+  staticBlock.includes(`id: "${cap.sectionId}"`),
 );
 assert.ok(
+  capabilityBackedStatic.length >= 1,
+  "at least one static section must be capability-backed (Providers), else this check is vacuous",
+);
+for (const cap of capabilityBackedStatic) {
+  assert.ok(
+    staticBlock.includes(`capabilityIconForSection("${cap.sectionId}")`),
+    `${cap.sectionId} is capability-backed: its nav icon must come from the capability table`,
+  );
+}
+for (const match of staticBlock.matchAll(/icon:\s*"([A-Za-z]+)"/g)) {
+  assert.ok(FLUENT_GLYPHS[match[1] as FluentGlyphId], `static section uses unknown glyph ${match[1]}`);
+}
+for (const cap of CAPABILITY_ICONS) {
+  assert.ok(
+    !staticBlock.includes(`icon: "${cap.icon}"`),
+    `static section must not hardcode ${cap.icon} — capability glyphs come from the table (${cap.packId})`,
+  );
+}
+assert.ok(
   extensionsView.includes("capabilityIconForSection(ps.id)"),
-  "Pack-contributed sections (tool runtime) borrow the capability glyph too",
+  "Pack-contributed sections (tool runtime / ditto) borrow the capability glyph too",
+);
+
+// 合并后的落点是 Packs 的行（Dashboard 卡片唯一入口跳这里），所以卡片图标与行图标
+// 必须同源，否则用户点 bookOpen 落到 library —— ADR-0023 的 one-glyph-per-capability。
+const packsSection = readFileSync(
+  join(root, "src/components/extensions/ExtensionsPacksSection.vue"),
+  "utf8",
+);
+assert.ok(
+  packsSection.includes("capabilityIconForPack(row.id)"),
+  "Packs rows resolve their glyph from the same table as the Dashboard cards",
 );
 
 console.log(`fluent-icon-checks: ok (${ids.length} glyphs)`);
