@@ -323,6 +323,29 @@ assert.ok(
   "set_pack_enabled must delegate managed sync to managed_binding::on_pack_enabled",
 );
 
+const permissionsGate = read("src-tauri/src/extension_host/permissions.rs");
+assert.ok(
+  permissionsGate.includes("fn map_v2_permission_token") &&
+    permissionsGate.includes("fn resolve_v2_permissions") &&
+    permissionsGate.includes("Unknown permission"),
+  "v2 permissions must reject unknown tokens via the Permission Gate",
+);
+assert.ok(
+  permissionsGate.includes("fn webview_command_allowed") &&
+    permissionsGate.includes("webview_api::command_allowed"),
+  "webview command allowlist must be reached through the Permission Gate",
+);
+assert.ok(
+  read("src-tauri/src/extension_host/host.rs").includes("permissions::resolve_v2_permissions"),
+  "normalize_manifest must resolve v2 permissions through the Permission Gate",
+);
+assert.ok(
+  read("src-tauri/src/extension_host/types_v2.rs").includes(
+    "permissions::webview_command_allowed",
+  ),
+  "webview contribution validation must go through the Permission Gate",
+);
+
 // --- 4. frontend: webview pages + hook buttons ----------------------------------------------
 const contributions = read("src/state/featurePack/contributions.ts");
 assert.ok(

@@ -206,7 +206,7 @@ impl AfmExtensionManifest {
             }
             // 权限必须在宿主白名单内：装的时候拒绝，好过跑起来才发现被拦。
             for command in &webview.permissions {
-                if !super::webview_api::command_allowed(command) {
+                if !super::permissions::webview_command_allowed(command) {
                     return Err(format!(
                         "extension '{}' webview '{}' requests unknown host command '{}'",
                         self.id, webview.id, command
@@ -214,7 +214,7 @@ impl AfmExtensionManifest {
                 }
             }
             for event in &webview.events {
-                if !super::webview_api::event_allowed(event) {
+                if !super::permissions::webview_event_allowed(event) {
                     return Err(format!(
                         "extension '{}' webview '{}' subscribes to unknown host event '{}'",
                         self.id, webview.id, event

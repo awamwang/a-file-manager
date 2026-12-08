@@ -8,7 +8,7 @@ use super::types::{
     InstallablePack, InstalledPackRecord, PackInstallResult, FEATURE_PACK_API_VERSION,
 };
 use super::types_v2::{
-    AfmExtensionManifest, Engines, ExtensionContributionsV2, ExtensionKind, ManifestGeneration,
+    Engines, ExtensionContributionsV2, ExtensionKind, ManifestGeneration,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -730,7 +730,7 @@ fn normalize_manifest(any: pack_fs::AnyManifest) -> Result<NormalizedExtension, 
                         .to_string(),
                 );
             }
-            let permissions = map_v2_permissions(&m);
+            let permissions = super::permissions::resolve_v2_permissions(&m)?;
             Ok(NormalizedExtension {
                 id: m.id,
                 name: m.name,
@@ -777,33 +777,6 @@ fn normalize_manifest(any: pack_fs::AnyManifest) -> Result<NormalizedExtension, 
             })
         }
     }
-}
-
-/// v2 权限字符串 → 旧 `ExtensionPermission` 枚举（新语义项暂无对应，忽略）。
-/// service 档自动补 `SpawnSidecar`（要用它拉起独立服务进程）；
-/// 声明 webviews 自动补 `UiCommands`（要渲染页面）。
-fn map_v2_permissions(m: &AfmExtensionManifest) -> Vec<ExtensionPermission> {
-    let mut out: Vec<ExtensionPermission> = Vec::new();
-    let mut push = |perm: ExtensionPermission| {
-        if !out.contains(&perm) {
-            out.push(perm);
-        }
-    };
-    for perm in &m.permissions {
-        match perm.as_str() {
-            "uiCommands" | "ui_commands" | "commands" | "ui.webview" => {
-                push(ExtensionPermission::UiCommands)
-            }
-            "fsProvider" | "fs_provider" => push(ExtensionPermission::FsProvider),
-            "network" => push(ExtensionPermission::Network),
-            "spawnSidecar" | "spawn_sidecar" => push(ExtensionPermission::SpawnSidecar),
-            _ => {}
-        }
-    }
-    if m.extension_kind == ExtensionKind::Service {
-        push(ExtensionPermission::SpawnSidecar);
-    }
-    out
 }
 
 fn validate_pack_permissions(
