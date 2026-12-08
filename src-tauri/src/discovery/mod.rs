@@ -95,6 +95,8 @@ pub fn discovery_set_blacklist(
                 .collect(),
         ),
     );
-    crate::settings::settings_set(app, patch)?;
+    // Sync variant: this patch only carries `core.discoveryBlacklist`, so it can
+    // never hit the thumbnail-store wipe that made the command form go async.
+    crate::settings::settings_set_blocking(app, patch)?;
     Ok(DISCOVERY.status())
 }

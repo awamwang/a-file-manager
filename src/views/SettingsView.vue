@@ -118,11 +118,18 @@ type ThumbCacheStats = {
 };
 const thumbCacheStats = ref<ThumbCacheStats | null>(null);
 const thumbCacheClearing = ref(false);
+// The stats walk is now off the main thread, so it *takes time* instead of
+// blocking: while it is in flight `thumbCacheStats` is still null, which must not
+// be rendered as the "unavailable" error copy.
+const thumbCacheLoading = ref(false);
 async function loadThumbCacheStats(): Promise<void> {
+  thumbCacheLoading.value = true;
   try {
     thumbCacheStats.value = await invoke<ThumbCacheStats>("shell_thumbnail_cache_stats");
   } catch {
     thumbCacheStats.value = null;
+  } finally {
+    thumbCacheLoading.value = false;
   }
 }
 async function onClearThumbCache(): Promise<void> {
@@ -1538,7 +1545,7 @@ onMounted(() => {
                     })
                   }}
                 </p>
-                <p v-else class="desc">{{ t("settings.thumbCacheUnavailable") }}</p>
+                <p v-else-if="!thumbCacheLoading" class="desc">{{ t("settings.thumbCacheUnavailable") }}</p>
                 <p v-if="thumbCacheStats && !thumbCacheStats.enabled" class="desc">
                   {{ t("settings.thumbCacheDisabledNote") }}
                 </p>

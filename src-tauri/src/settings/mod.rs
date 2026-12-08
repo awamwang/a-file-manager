@@ -75,7 +75,20 @@ pub fn settings_get(app: AppHandle) -> Result<SettingsDocument, String> {
 }
 
 #[tauri::command]
-pub fn settings_set(
+pub async fn settings_set(
+    app: AppHandle,
+    patch: BTreeMap<String, Value>,
+) -> Result<SettingsDocument, String> {
+    // Every branch below touches disk, and `power.thumbnailDiskCache=off` wipes the
+    // entire persisted thumbnail store (observed 3187 files / 512 MB). As a *sync*
+    // command that ran on the IPC main thread and froze the whole UI during a plain
+    // "save settings", so the body is handed to a blocking thread.
+    tauri::async_runtime::spawn_blocking(move || settings_set_blocking(app, patch))
+        .await
+        .unwrap_or_else(|err| Err(format!("settings_set failed: {err}")))
+}
+
+pub(crate) fn settings_set_blocking(
     app: AppHandle,
     patch: BTreeMap<String, Value>,
 ) -> Result<SettingsDocument, String> {

@@ -63,7 +63,14 @@ fn cache_dir() -> Option<PathBuf> {
 }
 
 /// Runtime enable/disable. Disabling also clears the persisted store
-/// (the switch doubles as the privacy escape hatch).
+/// (the switch doubles as the privacy escape hatch) and this function **waits**
+/// for the sweep: "off means the thumbnails are gone" must hold when the caller
+/// returns, so a re-launch cannot resurrect a store the user just cleared.
+///
+/// Consequence for callers: never run this on the IPC main thread. It is reached
+/// from `settings_set` and from the switch command below, both of which now hop
+/// through `spawn_blocking` — inline on the main thread this froze the whole UI
+/// for the size of the store (observed: 3187 files / 512 MB).
 pub fn set_enabled(enabled: bool) {
     let was = ENABLED.swap(enabled, Ordering::AcqRel);
     if was && !enabled {
@@ -216,7 +223,7 @@ pub fn prune(max_bytes: u64) {
 }
 
 /// Aggregate stats for the settings surface.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Default)]
 pub struct ThumbnailCacheStats {
     pub files: u64,
     pub bytes: u64,
@@ -226,7 +233,15 @@ pub struct ThumbnailCacheStats {
 }
 
 #[tauri::command]
-pub fn shell_thumbnail_cache_stats() -> ThumbnailCacheStats {
+pub async fn shell_thumbnail_cache_stats() -> ThumbnailCacheStats {
+    // Walks the whole store: kept off the IPC main thread so mounting the settings
+    // page over a populated cache cannot freeze the UI.
+    tauri::async_runtime::spawn_blocking(collect_stats)
+        .await
+        .unwrap_or_default()
+}
+
+fn collect_stats() -> ThumbnailCacheStats {
     let enabled = ENABLED.load(Ordering::Relaxed);
     let Some(dir) = cache_dir() else {
         return ThumbnailCacheStats {
@@ -258,15 +273,24 @@ pub fn shell_thumbnail_cache_stats() -> ThumbnailCacheStats {
 
 /// Delete every persisted thumbnail (manual cleanup entry point).
 #[tauri::command]
-pub fn shell_thumbnail_cache_clear() -> u64 {
-    clear_store()
+pub async fn shell_thumbnail_cache_clear() -> u64 {
+    tauri::async_runtime::spawn_blocking(clear_store)
+        .await
+        .unwrap_or(0)
 }
 
 /// Apply the persisted `power.thumbnailDiskCache` setting at runtime.
 #[tauri::command]
-pub fn shell_thumbnail_cache_set_enabled(enabled: bool) -> bool {
-    set_enabled(enabled);
-    enabled
+pub async fn shell_thumbnail_cache_set_enabled(enabled: bool) -> bool {
+    // Awaited on purpose: the switch must not report success before the store is
+    // really gone. Hopping to a blocking thread keeps the sweep off the WebView's
+    // main thread, which is what used to freeze the settings page.
+    tauri::async_runtime::spawn_blocking(move || {
+        set_enabled(enabled);
+        enabled
+    })
+    .await
+    .unwrap_or(enabled)
 }
 
 fn clear_store() -> u64 {
@@ -379,7 +403,7 @@ mod tests {
         assert!(!dir.join("256").exists(), "disabled store must not write");
         assert!(!dir.join("96").join("anything.png").exists());
         assert_eq!(
-            shell_thumbnail_cache_stats().files,
+            collect_stats().files,
             0,
             "disable must have cleared the persisted files"
         );
@@ -403,11 +427,14 @@ mod tests {
         fs::write(&img, b"pixels").unwrap();
         let url = format!("{DATA_URL_PREFIX}{}", BASE64.encode(b"pixels"));
         store(&img, 96, &url);
-        let st = shell_thumbnail_cache_stats();
+        // Exercises the blocking internals directly: the commands are now thin
+        // `spawn_blocking` wrappers (they used to run the sweep on the IPC main
+        // thread and froze the settings page), and a sync test cannot await them.
+        let st = collect_stats();
         assert_eq!(st.files, 1);
         assert_eq!(st.bytes, 6);
-        assert_eq!(shell_thumbnail_cache_clear(), 1);
-        assert_eq!(shell_thumbnail_cache_stats().files, 0);
+        assert_eq!(clear_store(), 1);
+        assert_eq!(collect_stats().files, 0);
         assert!(lookup(&img, 96).is_none(), "cleared entries must not resolve");
         let _ = fs::remove_dir_all(&dir);
     }

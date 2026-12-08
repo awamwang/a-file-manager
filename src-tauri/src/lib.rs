@@ -154,11 +154,20 @@ pub fn run() {
             // Taskbar icon: Tauri set_icon only sets ICON_SMALL; also apply PE ICON_BIG (AIA-271).
             let app_icon = system_tray::load_app_icon(app.handle());
             shell_icons::disk_cache::init(app.handle());
-            shell_icons::disk_cache::set_enabled(settings::read_bool_setting_or(
+            // Same freeze family as the settings page: when the persisted switch
+            // reads "off" but a store is still on disk, set_enabled() deletes the
+            // whole thing (observed 3187 files / 512 MB). Doing that inline here
+            // delays window creation, so hand it to a blocking thread. No thumbnail
+            // request can land before the first render, so the flag flip racing the
+            // background sweep is harmless.
+            let thumbnail_disk_cache = settings::read_bool_setting_or(
                 app.handle(),
                 "power.thumbnailDiskCache",
                 true,
-            ));
+            );
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                shell_icons::disk_cache::set_enabled(thumbnail_disk_cache)
+            });
             if let Some(window) = app.get_webview_window("main") {
                 window.create_overlay_titlebar_with_height(snap_chrome::TITLEBAR_HEIGHT_PX)?;
                 if let Some(icon) = app_icon.clone() {
