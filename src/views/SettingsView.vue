@@ -1721,7 +1721,7 @@ onMounted(() => {
   gap: var(--fluent-space-lg);
   padding-block: var(--fluent-space-xs);
   /* 表单型分区保留可读行长，避免壳层 88rem 后说明文字被拉成超长行。 */
-  max-width: 58rem;
+  max-width: 64rem;
 }
 
 .fields-note {
@@ -2213,11 +2213,15 @@ onMounted(() => {
   width: 100%;
 }
 
-/* Text / enum fields keep a readable control width inside the auto column. */
-.control .select,
+/* 文本/路径控件在同一行内向右加宽（不换行、不增行高）；枚举下拉保留可读上限。 */
 .control .text {
+  min-width: 14rem;
+  max-width: 30rem;
+}
+
+.control .select {
   min-width: 12rem;
-  max-width: 16rem;
+  max-width: 18rem;
 }
 
 /* Fluent switch button (from global tokens) — disabled state for this view. */
