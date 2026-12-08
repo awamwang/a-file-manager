@@ -25,6 +25,7 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     "tool_runtime_set_config",
     // 知识库（knowledge 页面 + 配置表单的生效值探测）
     "knowledge_service_status",
+    "knowledge_build_job_run",
     // AI 目录只读获取（ADR 0039）：只读取，不写配置/不部署/不导入。
     "ai_addon_status",
     "ai_agent_targets_list",
@@ -36,6 +37,9 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     // 扩展配置（PackConfigForm 保存走 settings_set）
     "settings_get",
     "settings_set",
+    // 操作手册（扩展页探测 + 弹窗读取包内 docs/usage.md）
+    "extension_host_pack_usage_handbook_available",
+    "extension_host_read_pack_usage_handbook",
 ];
 
 /// 允许转发给扩展页面的宿主事件。
@@ -69,6 +73,9 @@ mod tests {
         }
         assert!(command_allowed("managed_dependency_ensure"));
         assert!(command_allowed("settings_set"));
+        assert!(command_allowed("knowledge_build_job_run"));
+        assert!(command_allowed("extension_host_pack_usage_handbook_available"));
+        assert!(command_allowed("extension_host_read_pack_usage_handbook"));
     }
 
     #[test]

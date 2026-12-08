@@ -36,7 +36,12 @@ pub fn effective_setting_key(pack_id: &str, contrib: &ConfigContribution) -> Str
 
 fn value_kind_from_config(kind: ConfigValueKind) -> SettingValueKind {
     match kind {
-        ConfigValueKind::String | ConfigValueKind::Secret => SettingValueKind::String,
+        ConfigValueKind::String
+        | ConfigValueKind::Secret
+        | ConfigValueKind::Folder
+        | ConfigValueKind::File => {
+            SettingValueKind::String
+        }
         ConfigValueKind::Number => SettingValueKind::Number,
         ConfigValueKind::Boolean => SettingValueKind::Boolean,
         ConfigValueKind::Enum => SettingValueKind::Enum,
@@ -60,7 +65,10 @@ fn default_value_from_config(kind: ConfigValueKind, raw: Option<&str>) -> Value 
             // 默认值必须是候选之一，否则回退首个候选 / 空串。
             raw.map(|text| Value::String(text.to_string())).unwrap_or_else(|| json!(""))
         }
-        ConfigValueKind::String | ConfigValueKind::Secret => {
+        ConfigValueKind::String
+        | ConfigValueKind::Secret
+        | ConfigValueKind::Folder
+        | ConfigValueKind::File => {
             raw.map(|text| Value::String(text.to_string())).unwrap_or_else(|| json!(""))
         }
     }
@@ -163,5 +171,33 @@ mod tests {
         let mut boolean = contrib("b", ConfigValueKind::Boolean, None);
         boolean.default = Some("true".to_string());
         assert_eq!(definition_from_config("p", &boolean).default, json!(true));
+    }
+
+    #[test]
+    fn folder_kind_overlay_maps_to_string_schema() {
+        let mut folder = contrib(
+            "data-root",
+            ConfigValueKind::Folder,
+            Some("power.awamKnowledgeDataRoot"),
+        );
+        folder.default = Some(r"C:\data\knowledge".to_string());
+        let folder_def = definition_from_config("awam.knowledge", &folder);
+        assert_eq!(folder_def.value_kind, SettingValueKind::String);
+        assert_eq!(folder_def.default, json!("C:\\data\\knowledge"));
+        assert!(folder_def.hidden);
+    }
+
+    #[test]
+    fn file_kind_overlay_maps_to_string_schema() {
+        let mut file = contrib(
+            "db-path",
+            ConfigValueKind::File,
+            Some("power.awamDittoDbPath"),
+        );
+        file.default = Some(r"C:\Ditto\Ditto.db".to_string());
+        let file_def = definition_from_config("awam.ditto", &file);
+        assert_eq!(file_def.value_kind, SettingValueKind::String);
+        assert_eq!(file_def.default, json!("C:\\Ditto\\Ditto.db"));
+        assert!(file_def.hidden);
     }
 }

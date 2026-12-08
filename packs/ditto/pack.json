@@ -27,6 +27,8 @@
         "managed_dependency_ensure",
         "managed_dependency_stop",
         "ai_skills_library_get",
+        "extension_host_pack_usage_handbook_available",
+        "extension_host_read_pack_usage_handbook",
         "settings_get",
         "settings_set"
       ],
@@ -75,7 +77,7 @@
         "titleKey": "dittoPage.cfgDbPathTitle",
         "description": "留空则读取注册表 HKCU\\Software\\Ditto\\DBPath3。",
         "descriptionKey": "dittoPage.cfgDbPathDesc",
-        "kind": "string",
+        "kind": "file",
         "settingKey": "power.awamDittoDbPath",
         "order": 20
       }

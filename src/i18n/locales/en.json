@@ -787,6 +787,8 @@
       "packConfigHeading": "This service's configuration",
       "reveal": "Show value",
       "hide": "Hide value",
+      "browseFolder": "Browse…",
+      "browseFile": "Browse file…",
       "unsavedChanges": "Unsaved changes",
       "reset": "Reset changes",
       "indexUnconfigured": "Connected, but no knowledge base is configured — set the storage folder below or in the knowledge service settings.",
@@ -1904,6 +1906,7 @@
   "dittoPage": {
     "title": "Ditto Clipboard Bridge",
     "meta": "Write Central-Repo Skill paths into Ditto and mark them as no-auto-delete.",
+    "openUsageHandbook": "Usage handbook",
     "service": "Service status",
     "startService": "Start service",
     "busy": "Working…",
@@ -1956,12 +1959,38 @@
     "vault": "Vault window",
     "vaultConfigured": "Vault configured",
     "vaultNotConfigured": "Vault not configured",
-    "configHeading": "Service configuration"
+    "configHeading": "Index configuration",
+    "openUsageHandbook": "Usage handbook",
+    "buildJob": {
+      "heading": "Build job",
+      "meta": "Pick canonical source and work copy, dry-run then apply (incremental sync by default). Separate from index configuration below—you can still connect an existing work copy there only.",
+      "sourceId": "Source id",
+      "dataRoot": "Data root",
+      "sourcePath": "Canonical source folder",
+      "workCopyPath": "Work copy folder",
+      "dryRun": "Dry-run",
+      "apply": "Apply build",
+      "running": "Running…",
+      "dryRunOk": "Dry-run finished — review the log",
+      "applyOk": "Build job finished",
+      "failed": "Build failed (exit code {code})",
+      "sourceIdRequired": "Source id is required",
+      "sourcePathRequired": "Pick a canonical source folder",
+      "workCopyPathRequired": "Pick a work copy folder",
+      "dataRootRequired": "Data root is required",
+      "sourcePathSameAsDataRoot": "Source folder cannot be the same as the data root",
+      "sourcePathSameAsWorkCopy": "Source folder cannot be the same as the work copy folder"
+    }
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "Usage handbook",
+    "loadError": "Could not load the usage handbook."
   },
   "toolRuntime": {
     "title": "Tool Runtime",
     "configHeading": "Service configuration",
     "meta": "List and run tools available from the local tools service",
+    "openUsageHandbook": "Usage handbook",
     "statusReachable": "Gateway connected{version}",
     "statusUnreachable": "Gateway unreachable: {detail}",
     "gatewayUrlLabel": "Gateway URL",
@@ -2247,6 +2276,7 @@
   "fileGatewayPage": {
     "title": "Resource Gateway",
     "meta": "Unified resource gateway (MCP + local HTTP) — status, address and configuration",
+    "openUsageHandbook": "Usage handbook",
     "service": "Gateway service",
     "start": "Connect / start",
     "startingNow": "Starting…",

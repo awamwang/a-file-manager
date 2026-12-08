@@ -1441,6 +1441,8 @@
       "packConfigHeading": "Konfiguration dieses Dienstes",
       "reveal": "Wert anzeigen",
       "hide": "Wert verbergen",
+      "browseFolder": "Durchsuchen…",
+      "browseFile": "Datei wählen…",
       "unsavedChanges": "Nicht gespeicherte Änderungen",
       "reset": "Zurücksetzen",
       "indexUnconfigured": "Verbunden, aber keine Wissensbasis konfiguriert — setzen Sie unten den Datenstamm oder nutzen Sie die settings des Dienstes.",
@@ -1906,6 +1908,7 @@
 ,
     "meta": "Schreibt Skill-Pfade aus dem zentralen Repository in Ditto und markiert sie als „nicht automatisch löschen“."
 ,
+    "openUsageHandbook": "Bedienhandbuch",
     "service": "Dienststatus"
 ,
     "startService": "Dienst starten"
@@ -1989,12 +1992,38 @@
     "vault": "Vault-Fenster",
     "vaultConfigured": "Vault konfiguriert",
     "vaultNotConfigured": "Vault nicht konfiguriert",
-    "configHeading": "Dienstkonfiguration"
+    "configHeading": "Index-Konfiguration",
+    "openUsageHandbook": "Bedienhandbuch",
+    "buildJob": {
+      "heading": "Build-Job",
+      "meta": "Quellordner und Arbeitskopie wählen, zuerst Dry-run, dann Apply (Standard: inkrementelle Sync). Getrennt von der Index-Konfiguration unten.",
+      "sourceId": "Quell-id",
+      "dataRoot": "Datenstamm",
+      "sourcePath": "Quellordner (kanonisch)",
+      "workCopyPath": "Arbeitskopie-Ordner",
+      "dryRun": "Dry-run",
+      "apply": "Apply",
+      "running": "Läuft…",
+      "dryRunOk": "Dry-run abgeschlossen — Protokoll prüfen",
+      "applyOk": "Build-Job abgeschlossen",
+      "failed": "Fehlgeschlagen (Exit-Code {code})",
+      "sourceIdRequired": "Quell-id erforderlich",
+      "sourcePathRequired": "Quellordner wählen",
+      "workCopyPathRequired": "Arbeitskopie wählen",
+      "dataRootRequired": "Datenstamm erforderlich",
+      "sourcePathSameAsDataRoot": "Quellordner darf nicht mit dem Datenstamm identisch sein",
+      "sourcePathSameAsWorkCopy": "Quellordner darf nicht mit dem Arbeitskopie-Ordner identisch sein"
+    }
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "Bedienhandbuch",
+    "loadError": "Bedienhandbuch konnte nicht geladen werden."
   },
   "toolRuntime": {
     "title": "Tool-Laufzeit",
     "configHeading": "Dienstkonfiguration",
     "meta": "Fähigkeiten über das lokale Tool-Manager-Gateway auflisten und aufrufen",
+    "openUsageHandbook": "Bedienhandbuch",
     "statusReachable": "Gateway verbunden{version}",
     "statusUnreachable": "Gateway nicht erreichbar: {detail}",
     "gatewayUrlLabel": "Gateway-URL",
@@ -2280,6 +2309,7 @@
   "fileGatewayPage": {
     "title": "Ressource-Gateway",
     "meta": "Einheitliches Ressourcen-Gateway (MCP + lokales HTTP) — Status, Adresse und Konfiguration",
+    "openUsageHandbook": "Bedienhandbuch",
     "service": "Gateway-Dienst",
     "start": "Verbinden / Starten",
     "startingNow": "Wird gestartet…",

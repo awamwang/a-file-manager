@@ -28,6 +28,8 @@
         "tool_runtime_call_capability",
         "tool_runtime_get_config",
         "tool_runtime_set_config",
+        "extension_host_pack_usage_handbook_available",
+        "extension_host_read_pack_usage_handbook",
         "settings_get",
         "settings_set"
       ],

@@ -8,10 +8,12 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import FluentIcon from "../../components/icons/FluentIcon.vue";
 import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
-import { configRowsFor } from "../../state/extensionConfig";
+import { configRowsFor, loadConfigValues } from "../../state/extensionConfig";
+import { validateBuildJobForm } from "./knowledgeBuildJob.ts";
 import {
   ensureManagedPack,
   listManagedPackRecord,
@@ -19,6 +21,8 @@ import {
   subscribeManagedPackHealth,
 } from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
+import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 
 /** 本页对应的托管记录 id（= pack id）。 */
 const KNOWLEDGE_PACK_ID = "awam.knowledge";
@@ -40,6 +44,27 @@ const status = ref<KnowledgeStatus | null>(null);
 const managed = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
+const usageHandbookAvailable = ref(false);
+const showUsageHandbookEntry = computed(() =>
+  packUsageHandbookEntryVisible(usageHandbookAvailable.value),
+);
+
+const buildSourcePath = ref("");
+const buildWorkCopyPath = ref("");
+const buildSourceId = ref("");
+const buildDataRoot = ref("");
+const buildJobBusy = ref(false);
+const buildJobError = ref<string | null>(null);
+const buildJobLog = ref<string | null>(null);
+
+const buildJobFormValid = computed(
+  () => validateBuildJobForm({
+    sourcePath: buildSourcePath.value,
+    workCopyPath: buildWorkCopyPath.value,
+    sourceId: buildSourceId.value,
+    dataRoot: buildDataRoot.value,
+  }) === null,
+);
 /** 本 pack 是否声明了配置项（没有则不渲染配置区块）。 */
 const hasConfig = computed(() => configRowsFor(KNOWLEDGE_PACK_ID).length > 0);
 
@@ -78,6 +103,97 @@ async function refreshStatus() {
   }
 }
 
+async function refreshUsageHandbookProbe() {
+  try {
+    usageHandbookAvailable.value = await invoke<boolean>(
+      "extension_host_pack_usage_handbook_available",
+      { packId: KNOWLEDGE_PACK_ID },
+    );
+  } catch {
+    usageHandbookAvailable.value = false;
+  }
+}
+
+function openUsageHandbook() {
+  openPackUsageHandbook(KNOWLEDGE_PACK_ID);
+}
+
+async function loadBuildJobDefaults() {
+  try {
+    const rows = configRowsFor(KNOWLEDGE_PACK_ID);
+    const loaded = await loadConfigValues(rows);
+    buildSourceId.value = String(loaded["power.awamKnowledgeSourceId"] ?? "").trim();
+    buildDataRoot.value = String(loaded["power.awamKnowledgeDataRoot"] ?? "").trim();
+    if (buildDataRoot.value && buildSourceId.value && !buildWorkCopyPath.value.trim()) {
+      const root = buildDataRoot.value.replace(/[/\\]+$/, "");
+      buildWorkCopyPath.value = `${root}/${buildSourceId.value}`;
+    }
+  } catch {
+    /* 索引配置未填时建库区仍可手填 */
+  }
+}
+
+async function browseFolder(
+  target: "source" | "workCopy" | "dataRoot",
+  titleKey: string,
+): Promise<void> {
+  const picked = await open({
+    directory: true,
+    multiple: false,
+    title: t(titleKey),
+  });
+  const path = typeof picked === "string" ? picked.trim() : "";
+  if (!path) return;
+  if (target === "source") buildSourcePath.value = path;
+  else if (target === "workCopy") buildWorkCopyPath.value = path;
+  else buildDataRoot.value = path;
+}
+
+type BuildJobInvokeResult = {
+  success: boolean;
+  apply: boolean;
+  exitCode: number;
+  log: string;
+};
+
+async function runBuildJob(apply: boolean) {
+  const code = validateBuildJobForm({
+    sourcePath: buildSourcePath.value,
+    workCopyPath: buildWorkCopyPath.value,
+    sourceId: buildSourceId.value,
+    dataRoot: buildDataRoot.value,
+  });
+  if (code) {
+    buildJobError.value = t(`knowledgePage.buildJob.${code}`);
+    return;
+  }
+  buildJobBusy.value = true;
+  buildJobError.value = null;
+  try {
+    const result = await invoke<BuildJobInvokeResult>("knowledge_build_job_run", {
+      sourcePath: buildSourcePath.value.trim(),
+      workCopyPath: buildWorkCopyPath.value.trim(),
+      sourceId: buildSourceId.value.trim(),
+      dataRoot: buildDataRoot.value.trim(),
+      apply,
+    });
+    buildJobLog.value = result.log?.trim() || null;
+    if (!result.success) {
+      buildJobError.value = t("knowledgePage.buildJob.failed", { code: result.exitCode });
+    } else if (apply) {
+      toastSuccess(t("knowledgePage.buildJob.applyOk"));
+      await refreshStatus();
+    } else {
+      toastSuccess(t("knowledgePage.buildJob.dryRunOk"));
+    }
+  } catch (err) {
+    buildJobError.value = err instanceof Error ? err.message : String(err);
+    buildJobLog.value = null;
+  } finally {
+    buildJobBusy.value = false;
+  }
+}
+
 async function startOrAttach() {
   busy.value = true;
   error.value = null;
@@ -107,6 +223,8 @@ onMounted(() => {
   void (async () => {
     await loadManaged();
     await refreshStatus();
+    await refreshUsageHandbookProbe();
+    await loadBuildJobDefaults();
   })();
 });
 
@@ -119,8 +237,20 @@ onUnmounted(() => {
 <template>
   <section class="fluent-page knowledge" :class="{ 'fluent-page--embedded': embedded }">
     <header v-if="!embedded" class="fluent-page-header">
-      <h1 class="fluent-page-title">{{ t("knowledgePage.title") }}</h1>
-      <p class="fluent-page-meta">{{ t("knowledgePage.meta") }}</p>
+      <div class="page-head-row">
+        <div>
+          <h1 class="fluent-page-title">{{ t("knowledgePage.title") }}</h1>
+          <p class="fluent-page-meta">{{ t("knowledgePage.meta") }}</p>
+        </div>
+        <button
+          v-if="showUsageHandbookEntry"
+          type="button"
+          class="fluent-control"
+          @click="openUsageHandbook"
+        >
+          {{ t("knowledgePage.openUsageHandbook") }}
+        </button>
+      </div>
     </header>
 
     <div class="fluent-surface card">
@@ -184,6 +314,106 @@ onUnmounted(() => {
       <p v-if="error" class="error-text">{{ error }}</p>
     </div>
 
+    <div class="fluent-surface card">
+      <h2 class="section-title">
+        <span class="fluent-icon-wash"><FluentIcon name="folderOpen" size="md" /></span>
+        <span class="section-title-text">{{ t("knowledgePage.buildJob.heading") }}</span>
+      </h2>
+      <p class="fluent-page-meta">{{ t("knowledgePage.buildJob.meta") }}</p>
+
+      <label class="field-label" for="build-source-id">{{ t("knowledgePage.buildJob.sourceId") }}</label>
+      <input
+        id="build-source-id"
+        v-model="buildSourceId"
+        class="fluent-control field-input"
+        type="text"
+        spellcheck="false"
+        autocomplete="off"
+      />
+
+      <label class="field-label" for="build-data-root">{{ t("knowledgePage.buildJob.dataRoot") }}</label>
+      <div class="field-row">
+        <input
+          id="build-data-root"
+          v-model="buildDataRoot"
+          class="fluent-control field-input field-input--folder"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+        />
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="buildJobBusy"
+          @click="browseFolder('dataRoot', 'knowledgePage.buildJob.dataRoot')"
+        >
+          {{ t("settings.extensions.browseFolder") }}
+        </button>
+      </div>
+
+      <label class="field-label" for="build-source-path">{{ t("knowledgePage.buildJob.sourcePath") }}</label>
+      <div class="field-row">
+        <input
+          id="build-source-path"
+          v-model="buildSourcePath"
+          class="fluent-control field-input field-input--folder"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+        />
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="buildJobBusy"
+          @click="browseFolder('source', 'knowledgePage.buildJob.sourcePath')"
+        >
+          {{ t("settings.extensions.browseFolder") }}
+        </button>
+      </div>
+
+      <label class="field-label" for="build-work-copy">{{ t("knowledgePage.buildJob.workCopyPath") }}</label>
+      <div class="field-row">
+        <input
+          id="build-work-copy"
+          v-model="buildWorkCopyPath"
+          class="fluent-control field-input field-input--folder"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+        />
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="buildJobBusy"
+          @click="browseFolder('workCopy', 'knowledgePage.buildJob.workCopyPath')"
+        >
+          {{ t("settings.extensions.browseFolder") }}
+        </button>
+      </div>
+
+      <div class="actions">
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="buildJobBusy || !buildJobFormValid"
+          @click="runBuildJob(false)"
+        >
+          {{ buildJobBusy ? t("knowledgePage.buildJob.running") : t("knowledgePage.buildJob.dryRun") }}
+        </button>
+        <button
+          class="fluent-control fluent-control--accent"
+          type="button"
+          :disabled="buildJobBusy || !buildJobFormValid"
+          @click="runBuildJob(true)"
+        >
+          {{ buildJobBusy ? t("knowledgePage.buildJob.running") : t("knowledgePage.buildJob.apply") }}
+        </button>
+      </div>
+
+      <pre v-if="buildJobLog" class="job-log">{{ buildJobLog }}</pre>
+      <p v-if="buildJobError" class="error-text">{{ buildJobError }}</p>
+    </div>
+
     <div v-if="hasConfig" class="fluent-surface card">
       <h2 class="section-title">
         <span class="fluent-icon-wash"><FluentIcon name="settings" size="md" /></span>
@@ -202,6 +432,14 @@ onUnmounted(() => {
 .knowledge {
   gap: var(--fluent-space-lg);
   min-width: 0;
+}
+
+.page-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
 }
 
 .card {
@@ -268,5 +506,41 @@ onUnmounted(() => {
   margin: 0;
   color: var(--fluent-color-text-critical);
   word-break: break-word;
+}
+
+.field-label {
+  margin: 0;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+}
+
+.field-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.field-input--folder {
+  flex: 1 1 auto;
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fluent-space-sm);
+  align-items: center;
+}
+
+.job-log {
+  margin: 0;
+  padding: var(--fluent-space-md);
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--fluent-font-family-mono, ui-monospace, monospace);
+  font-size: var(--fluent-font-size-caption);
+  background: var(--fluent-color-fill-subtle);
+  border-radius: var(--fluent-radius-md);
 }
 </style>

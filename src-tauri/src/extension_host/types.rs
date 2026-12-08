@@ -136,6 +136,10 @@ pub enum ConfigValueKind {
     #[default]
     String,
     Secret,
+    /// 目录路径；落 settings 仍为字符串，配置表单用系统目录选取器。
+    Folder,
+    /// 文件路径；落 settings 仍为字符串，配置表单用系统文件选取器。
+    File,
     Number,
     Boolean,
     Enum,
@@ -438,5 +442,61 @@ mod tests {
         assert!(re_json.contains("\"labelKey\""));
         assert!(re_json.contains("\"workingDirRel\""));
         assert!(re_json.contains("\"gatewayCompat\""));
+    }
+
+    #[test]
+    fn folder_kind_enum_round_trips_camel_case() {
+        let kind = ConfigValueKind::Folder;
+        let json = serde_json::to_string(&kind).expect("serialize folder kind");
+        assert_eq!(json, "\"folder\"");
+        let back: ConfigValueKind = serde_json::from_str(&json).expect("deserialize folder kind");
+        assert_eq!(back, ConfigValueKind::Folder);
+    }
+
+    #[test]
+    fn folder_kind_manifest_contribution_round_trips() {
+        let json = r#"{
+            "id": "data-root",
+            "title": "Data root",
+            "kind": "folder",
+            "settingKey": "power.awamKnowledgeDataRoot",
+            "order": 20
+        }"#;
+        let parsed: ConfigContribution =
+            serde_json::from_str(json).expect("deserialize folder config contribution");
+        assert_eq!(parsed.kind, ConfigValueKind::Folder);
+        let re_json = serde_json::to_string(&parsed).expect("serialize folder config contribution");
+        assert!(re_json.contains("\"folder\""));
+        let round_trip: ConfigContribution =
+            serde_json::from_str(&re_json).expect("re-deserialize folder config contribution");
+        assert_eq!(parsed, round_trip);
+    }
+
+    #[test]
+    fn file_kind_enum_round_trips_camel_case() {
+        let kind = ConfigValueKind::File;
+        let json = serde_json::to_string(&kind).expect("serialize file kind");
+        assert_eq!(json, "\"file\"");
+        let back: ConfigValueKind = serde_json::from_str(&json).expect("deserialize file kind");
+        assert_eq!(back, ConfigValueKind::File);
+    }
+
+    #[test]
+    fn file_kind_manifest_contribution_round_trips() {
+        let json = r#"{
+            "id": "db-path",
+            "title": "DB path",
+            "kind": "file",
+            "settingKey": "power.awamDittoDbPath",
+            "order": 20
+        }"#;
+        let parsed: ConfigContribution =
+            serde_json::from_str(json).expect("deserialize file config contribution");
+        assert_eq!(parsed.kind, ConfigValueKind::File);
+        let re_json = serde_json::to_string(&parsed).expect("serialize file config contribution");
+        assert!(re_json.contains("\"file\""));
+        let round_trip: ConfigContribution =
+            serde_json::from_str(&re_json).expect("re-deserialize file config contribution");
+        assert_eq!(parsed, round_trip);
     }
 }

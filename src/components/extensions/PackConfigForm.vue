@@ -17,6 +17,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import {
   configRowsFor,
   diffChangedKeys,
@@ -96,6 +97,28 @@ function toggleReveal(row: ConfigRow): void {
 function toggleBoolean(row: ConfigRow): void {
   if (isReadonly(row)) return;
   values.value[row.settingKey] = values.value[row.settingKey] !== true;
+}
+
+async function browseFolder(row: ConfigRow): Promise<void> {
+  if (isReadonly(row)) return;
+  const picked = await open({
+    directory: true,
+    multiple: false,
+    title: fieldLabel(row),
+  });
+  const path = typeof picked === "string" ? picked.trim() : "";
+  if (path) values.value[row.settingKey] = path;
+}
+
+async function browseFile(row: ConfigRow): Promise<void> {
+  if (isReadonly(row)) return;
+  const picked = await open({
+    directory: false,
+    multiple: false,
+    title: fieldLabel(row),
+  });
+  const path = typeof picked === "string" ? picked.trim() : "";
+  if (path) values.value[row.settingKey] = path;
 }
 
 /** 已知服务的生效值探测：只对「空值 + 服务自己有默认」的字段做，避免重复展示已填内容。 */
@@ -178,9 +201,53 @@ watch(
       >
         <label class="field__label" :for="`cfg-${row.settingKey}`">{{ fieldLabel(row) }}</label>
 
+        <!-- 目录：可手输路径，右侧内嵌选取按钮 -->
+        <div v-if="row.kind === 'folder'" class="field__control">
+          <input
+            :id="`cfg-${row.settingKey}`"
+            v-model="values[row.settingKey]"
+            class="fluent-control field__input field__input--folder"
+            type="text"
+            :readonly="isReadonly(row)"
+            spellcheck="false"
+            autocomplete="off"
+            @keydown.enter.prevent="save"
+          />
+          <button
+            class="field__browse"
+            type="button"
+            :disabled="isReadonly(row)"
+            @click="browseFolder(row)"
+          >
+            {{ t("settings.extensions.browseFolder") }}
+          </button>
+        </div>
+
+        <!-- 文件：可手输路径，右侧内嵌选取按钮 -->
+        <div v-else-if="row.kind === 'file'" class="field__control">
+          <input
+            :id="`cfg-${row.settingKey}`"
+            v-model="values[row.settingKey]"
+            class="fluent-control field__input field__input--folder"
+            type="text"
+            :readonly="isReadonly(row)"
+            spellcheck="false"
+            autocomplete="off"
+            @keydown.enter.prevent="save"
+          />
+          <button
+            class="field__browse"
+            type="button"
+            :disabled="isReadonly(row)"
+            @click="browseFile(row)"
+          >
+            {{ t("settings.extensions.browseFile") }}
+          </button>
+        </div>
+
         <!-- 文本 / 密钥 / 数字：密钥的显隐是输入框内嵌的文字按钮 -->
         <div
-          v-if="row.kind === 'string' || row.kind === 'secret' || row.kind === 'number'"
+          v-else-if="row.kind === 'string' || row.kind === 'secret' || row.kind === 'number'"
           class="field__control"
         >
           <input
@@ -313,6 +380,44 @@ watch(
 /* 给内嵌的文字显隐按钮留位，长密钥不会被按钮盖住。 */
 .field__input--secret {
   padding-inline-end: 4.5rem;
+}
+
+.field__input--folder {
+  padding-inline-end: 5.5rem;
+}
+
+.field__browse {
+  position: absolute;
+  inset-block: 3px;
+  inset-inline-end: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--fluent-space-sm);
+  min-inline-size: 4.5rem;
+  border: 0;
+  border-radius: var(--fluent-radius-sm);
+  background: transparent;
+  color: var(--fluent-color-text-secondary);
+  font: inherit;
+  font-size: var(--fluent-font-size-caption);
+  cursor: pointer;
+  transition: background-color 80ms ease, color 80ms ease;
+}
+
+.field__browse:hover:not(:disabled) {
+  background: var(--fluent-color-fill-control-hover);
+  color: var(--fluent-color-text-primary);
+}
+
+.field__browse:focus-visible {
+  outline: 2px solid var(--fluent-color-stroke-focus);
+  outline-offset: -2px;
+}
+
+.field__browse:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .field__reveal {

@@ -38,11 +38,16 @@ const DOMAINS = {
     "managed_dependency_check_all_updates", "managed_dependency_set_feed",
     "managed_dependency_get_feed",
   ] },
+  "knowledge_build_job": { module: "knowledge_build_job::", cmds: [
+    "knowledge_build_job_run",
+  ] },
   "extension_host": { module: "extension_host::", cmds: [
     "extension_host_status", "extension_host_install_pack", "extension_host_list_installable",
     "extension_host_install_pack_from_feed", "extension_host_list_packs",
     "extension_host_set_pack_enabled", "extension_host_uninstall_pack",
     "extension_host_list_contributions", "extension_host_invoke_hook",
+    "extension_host_pack_usage_handbook_available",
+    "extension_host_read_pack_usage_handbook",
   ] },
 };
 

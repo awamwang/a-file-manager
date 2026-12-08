@@ -15,6 +15,7 @@ mod visit_stats;
 mod file_ops;
 mod folder_view;
 mod knowledge_service;
+mod knowledge_build_job;
 mod managed_dependency;
 mod navigator;
 mod perf_log;
@@ -432,6 +433,7 @@ pub fn run() {
                     knowledge_service::knowledge_service_copy,
                     knowledge_service::knowledge_service_unlock,
                     knowledge_service::knowledge_service_lock,
+                    knowledge_build_job::knowledge_build_job_run,
                     #[cfg(feature = "ai-addon")]
                     voice::voice_start,
                     #[cfg(feature = "ai-addon")]
@@ -578,6 +580,8 @@ pub fn run() {
                     extension_host::extension_host_uninstall_pack,
                     extension_host::extension_host_list_contributions,
                     extension_host::extension_host_invoke_hook,
+                    extension_host::extension_host_pack_usage_handbook_available,
+                    extension_host::extension_host_read_pack_usage_handbook,
                     shell_menu::shell_show_context_menu,
                     shell_menu::shell_get_context_menu,
                     shell_menu::shell_invoke_context_menu_item,

@@ -1441,6 +1441,8 @@
       "packConfigHeading": "このサービスの設定",
       "reveal": "値を表示",
       "hide": "値を隠す",
+      "browseFolder": "フォルダーを選択…",
+      "browseFile": "ファイルを選択…",
       "unsavedChanges": "未保存の変更があります",
       "reset": "元に戻す",
       "indexUnconfigured": "接続済みですがナレッジベース未設定 — 下のデータルートを設定するか、サービス自身の settings を使ってください。",
@@ -1906,6 +1908,7 @@
 ,
     "meta": "セントラルリポジトリの Skill パスを Ditto に書き込み、自動削除禁止としてマークします。"
 ,
+    "openUsageHandbook": "操作マニュアル",
     "service": "サービス状態"
 ,
     "startService": "サービスを開始"
@@ -1989,12 +1992,38 @@
     "vault": "Vault ウィンドウ",
     "vaultConfigured": "Vault 設定済み",
     "vaultNotConfigured": "Vault 未設定",
-    "configHeading": "このサービスの設定"
+    "configHeading": "索引設定",
+    "openUsageHandbook": "操作マニュアル",
+    "buildJob": {
+      "heading": "建庫ジョブ",
+      "meta": "真源とワークコピーを選び、dry-run の後に apply（既定は増分同期）。下の索引設定とは独立。既存のワークコピーには索引設定のみでも接続できます。",
+      "sourceId": "ソース id",
+      "dataRoot": "データルート",
+      "sourcePath": "真源フォルダ",
+      "workCopyPath": "ワークコピーフォルダ",
+      "dryRun": "Dry-run",
+      "apply": "Apply（建庫）",
+      "running": "実行中…",
+      "dryRunOk": "Dry-run が完了しました。ログを確認してください",
+      "applyOk": "建庫ジョブが完了しました",
+      "failed": "失敗（終了コード {code}）",
+      "sourceIdRequired": "ソース id を入力してください",
+      "sourcePathRequired": "真源フォルダを選択してください",
+      "workCopyPathRequired": "ワークコピーフォルダを選択してください",
+      "dataRootRequired": "データルートを入力してください",
+      "sourcePathSameAsDataRoot": "ソースフォルダをデータルートと同じにできません",
+      "sourcePathSameAsWorkCopy": "ソースフォルダを作業コピーフォルダと同じにできません"
+    }
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "操作マニュアル",
+    "loadError": "操作マニュアルを読み込めませんでした。"
   },
   "toolRuntime": {
     "title": "ツールランタイム",
     "configHeading": "このサービスの設定",
     "meta": "ローカルのツール管理ゲートウェイ経由で能力を一覧・呼び出し",
+    "openUsageHandbook": "操作マニュアル",
     "statusReachable": "ゲートウェイ接続済み{version}",
     "statusUnreachable": "ゲートウェイ未接続：{detail}",
     "gatewayUrlLabel": "ゲートウェイ URL",
@@ -2280,6 +2309,7 @@
   "fileGatewayPage": {
     "title": "リソースゲートウェイ",
     "meta": "リソースゲートウェイの統合（MCP + ローカル HTTP）— 状態・アドレス・設定",
+    "openUsageHandbook": "操作マニュアル",
     "service": "ゲートウェイサービス",
     "start": "接続 / 起動",
     "startingNow": "起動中…",

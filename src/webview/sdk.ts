@@ -39,6 +39,8 @@ class AfmBridge {
   private nextInvokeId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly confirmPending = new Map<number, (ok: boolean) => void>();
+  private readonly pickDirPending = new Map<number, (path: string | null) => void>();
+  private readonly pickFilePending = new Map<number, (path: string | null) => void>();
   private readonly listeners = new Map<string, Set<(payload: unknown) => void>>();
   private subscribed = new Set<string>();
   private started = false;
@@ -113,6 +115,39 @@ class AfmBridge {
     post({ type: "afm:navigate", v: V, path });
   }
 
+  /** 让宿主打开某扩展的包内操作手册（AppShell Markdown 弹窗）。 */
+  openPackUsageHandbook(packId: string): void {
+    const id = packId.trim();
+    if (!id) return;
+    post({ type: "afm:open-pack-usage-handbook", v: V, packId: id });
+  }
+
+  /** 宿主弹出原生目录选择框。 */
+  async pickDirectory(title?: string): Promise<string | null> {
+    const id = this.nextInvokeId++;
+    return new Promise<string | null>((resolve) => {
+      this.pickDirPending.set(id, resolve);
+      post(
+        title
+          ? { type: "afm:pick-directory", v: V, id, title }
+          : { type: "afm:pick-directory", v: V, id },
+      );
+    });
+  }
+
+  /** 宿主弹出原生文件选择框。 */
+  async pickFile(title?: string): Promise<string | null> {
+    const id = this.nextInvokeId++;
+    return new Promise<string | null>((resolve) => {
+      this.pickFilePending.set(id, resolve);
+      post(
+        title
+          ? { type: "afm:pick-file", v: V, id, title }
+          : { type: "afm:pick-file", v: V, id },
+      );
+    });
+  }
+
   /**
    * 告诉宿主页面需要多高（px）。
    *
@@ -182,6 +217,20 @@ class AfmBridge {
         if (!resolve) return;
         this.confirmPending.delete(data.id);
         resolve(data.confirmed);
+        break;
+      }
+      case "afm:pick-directory-result": {
+        const resolve = this.pickDirPending.get(data.id);
+        if (!resolve) return;
+        this.pickDirPending.delete(data.id);
+        resolve(data.path);
+        break;
+      }
+      case "afm:pick-file-result": {
+        const resolve = this.pickFilePending.get(data.id);
+        if (!resolve) return;
+        this.pickFilePending.delete(data.id);
+        resolve(data.path);
         break;
       }
       case "afm:theme":

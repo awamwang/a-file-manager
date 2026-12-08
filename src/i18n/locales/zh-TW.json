@@ -787,6 +787,8 @@
       "packConfigHeading": "本服務設定",
       "reveal": "顯示內容",
       "hide": "隱藏內容",
+      "browseFolder": "選擇資料夾…",
+      "browseFile": "選擇檔案…",
       "unsavedChanges": "有未儲存的變更",
       "reset": "重設",
       "indexUnconfigured": "已連線，但未配置知識庫——請在下方設定資料根，或用知識服務自身的 settings。",
@@ -1931,6 +1933,7 @@
 ,
     "meta": "把中央倉庫的 Skill 路徑寫入 Ditto，並標記為禁止自動刪除。"
 ,
+    "openUsageHandbook": "操作手冊",
     "service": "服務狀態"
 ,
     "startService": "啟動服務"
@@ -2014,12 +2017,38 @@
     "vault": "金鑰視窗",
     "vaultConfigured": "已設定金鑰",
     "vaultNotConfigured": "未設定金鑰",
-    "configHeading": "本服務設定"
+    "configHeading": "索引設定",
+    "openUsageHandbook": "操作手冊",
+    "buildJob": {
+      "heading": "建庫作業",
+      "meta": "選取真源與工作副本，先試運行再正式建庫（預設增量同步）。與下方索引設定相互獨立；已有工作副本時仍可只填索引設定。",
+      "sourceId": "源 id",
+      "dataRoot": "資料根",
+      "sourcePath": "真源目錄",
+      "workCopyPath": "工作副本目錄",
+      "dryRun": "試運行（dry-run）",
+      "apply": "正式建庫（apply）",
+      "running": "建庫進行中…",
+      "dryRunOk": "試運行完成，請查看輸出",
+      "applyOk": "建庫作業已完成",
+      "failed": "建庫失敗（結束代碼 {code}）",
+      "sourceIdRequired": "請填寫源 id",
+      "sourcePathRequired": "請選擇真源目錄",
+      "workCopyPathRequired": "請選擇工作副本目錄",
+      "dataRootRequired": "請填寫資料根",
+      "sourcePathSameAsDataRoot": "真源目錄不能與資料根相同",
+      "sourcePathSameAsWorkCopy": "真源目錄不能與工作副本目錄相同"
+    }
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "操作手冊",
+    "loadError": "無法載入操作手冊。"
   },
   "toolRuntime": {
     "title": "工具執行時",
     "configHeading": "本服務設定",
     "meta": "經本機工具管理閘道器列出能力並呼叫",
+    "openUsageHandbook": "操作手冊",
     "statusReachable": "閘道器已連線{version}",
     "statusUnreachable": "閘道器未連線：{detail}",
     "gatewayUrlLabel": "閘道器地址",
@@ -2304,6 +2333,7 @@
   "fileGatewayPage": {
     "title": "資源閘道",
     "meta": "統一資源閘道（MCP + 本機 HTTP）——狀態、位址與設定",
+    "openUsageHandbook": "操作手冊",
     "service": "閘道服務",
     "start": "連線 / 啟動",
     "startingNow": "啟動中…",

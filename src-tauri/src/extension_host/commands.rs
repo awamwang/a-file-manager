@@ -5,6 +5,7 @@ use super::types::{
     AggregatedContributions, ExtensionHostStatus, InstallablePack, InstalledPackRecord,
     PackInstallResult,
 };
+use super::usage_handbook::{read_pack_usage_handbook, PackUsageHandbookDoc, pack_usage_handbook_exists};
 use std::path::Path;
 use std::sync::OnceLock;
 
@@ -54,6 +55,33 @@ pub async fn extension_host_install_pack_from_feed(
 #[tauri::command]
 pub fn extension_host_list_packs() -> Result<Vec<InstalledPackRecord>, String> {
     host().list_packs()
+}
+
+/// 已安装扩展的落盘目录（建库作业等批处理共用）。
+pub fn extension_host_pack_install_dir(pack_id: &str) -> Result<String, String> {
+    host()
+        .install_path(pack_id)
+        .ok_or_else(|| format!("未安装扩展: {pack_id}"))
+}
+
+/// 探测已安装扩展目录下是否存在约定操作手册 `docs/usage.md`。
+#[tauri::command]
+pub fn extension_host_pack_usage_handbook_available(pack_id: String) -> Result<bool, String> {
+    let install_path = host()
+        .install_path(&pack_id)
+        .ok_or_else(|| format!("未安装扩展: {pack_id}"))?;
+    Ok(pack_usage_handbook_exists(Path::new(&install_path)))
+}
+
+/// 读取已安装扩展包内的操作手册全文（纯本机文件，不走知识服务索引）。
+#[tauri::command]
+pub fn extension_host_read_pack_usage_handbook(
+    pack_id: String,
+) -> Result<PackUsageHandbookDoc, String> {
+    let install_path = host()
+        .install_path(&pack_id)
+        .ok_or_else(|| format!("未安装扩展: {pack_id}"))?;
+    read_pack_usage_handbook(&pack_id, Path::new(&install_path))
 }
 
 /// 启用/停用 pack：host 内部会拉 feed 元清单决定 managed 切换（网络 I/O）→ 不得占用 Tauri 同步命令线程。

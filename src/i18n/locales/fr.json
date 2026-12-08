@@ -1441,6 +1441,8 @@
       "packConfigHeading": "Configuration de ce service",
       "reveal": "Afficher la valeur",
       "hide": "Masquer la valeur",
+      "browseFolder": "Parcourir…",
+      "browseFile": "Choisir un fichier…",
       "unsavedChanges": "Modifications non enregistrées",
       "reset": "Réinitialiser",
       "indexUnconfigured": "Connecté, mais aucune base de connaissances configurée — définissez la racine de données ci-dessous ou via le settings du service.",
@@ -1906,6 +1908,7 @@
 ,
     "meta": "Écrit les chemins des Skills du dépôt central dans Ditto et les marque comme « suppression automatique désactivée »."
 ,
+    "openUsageHandbook": "Manuel d’utilisation",
     "service": "État du service"
 ,
     "startService": "Démarrer le service"
@@ -1989,12 +1992,38 @@
     "vault": "Fenêtre du coffre",
     "vaultConfigured": "Coffre configuré",
     "vaultNotConfigured": "Coffre non configuré",
-    "configHeading": "Configuration du service"
+    "configHeading": "Configuration d’index",
+    "openUsageHandbook": "Manuel d’utilisation",
+    "buildJob": {
+      "heading": "Tâche de construction",
+      "meta": "Choisir la source canonique et la copie de travail, dry-run puis apply (sync incrémentale par défaut). Indépendant de la configuration d’index ci-dessous.",
+      "sourceId": "Id source",
+      "dataRoot": "Racine de données",
+      "sourcePath": "Dossier source canonique",
+      "workCopyPath": "Dossier copie de travail",
+      "dryRun": "Dry-run",
+      "apply": "Appliquer",
+      "running": "En cours…",
+      "dryRunOk": "Dry-run terminé — consultez le journal",
+      "applyOk": "Tâche terminée",
+      "failed": "Échec (code {code})",
+      "sourceIdRequired": "Id source requis",
+      "sourcePathRequired": "Choisissez le dossier source",
+      "workCopyPathRequired": "Choisissez la copie de travail",
+      "dataRootRequired": "Racine de données requise",
+      "sourcePathSameAsDataRoot": "Le dossier source ne peut pas être identique à la racine de données",
+      "sourcePathSameAsWorkCopy": "Le dossier source ne peut pas être identique au dossier de copie de travail"
+    }
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "Manuel d’utilisation",
+    "loadError": "Impossible de charger le manuel d’utilisation."
   },
   "toolRuntime": {
     "title": "Runtime d’outils",
     "configHeading": "Configuration du service",
     "meta": "Lister et appeler les capacités via la passerelle locale de gestion d’outils",
+    "openUsageHandbook": "Manuel d’utilisation",
     "statusReachable": "Passerelle connectée{version}",
     "statusUnreachable": "Passerelle injoignable : {detail}",
     "gatewayUrlLabel": "URL de la passerelle",
@@ -2280,6 +2309,7 @@
   "fileGatewayPage": {
     "title": "Passerelle de ressources",
     "meta": "Passerelle de ressources unifiée (MCP + HTTP local) — état, adresse et configuration",
+    "openUsageHandbook": "Manuel d’utilisation",
     "service": "Service de passerelle",
     "start": "Connecter / démarrer",
     "startingNow": "Démarrage…",

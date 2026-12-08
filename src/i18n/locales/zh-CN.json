@@ -787,6 +787,8 @@
       "packConfigHeading": "本服务配置",
       "reveal": "显示内容",
       "hide": "隐藏内容",
+      "browseFolder": "选择文件夹…",
+      "browseFile": "选择文件…",
       "unsavedChanges": "有未保存的更改",
       "reset": "重置",
       "indexUnconfigured": "已连接，但未配置知识库——请在下方设置存储目录，或到知识服务设置中配置。",
@@ -1906,6 +1908,7 @@
 ,
     "meta": "把中央仓库的 Skill 路径写入 Ditto，并标记为禁止自动删除。"
 ,
+    "openUsageHandbook": "操作手册",
     "service": "服务状态"
 ,
     "startService": "启动服务"
@@ -1989,12 +1992,38 @@
     "vault": "密钥窗口",
     "vaultConfigured": "已配置密钥",
     "vaultNotConfigured": "未配置密钥",
-    "configHeading": "本服务配置"
+    "configHeading": "索引配置",
+    "openUsageHandbook": "操作手册",
+    "buildJob": {
+      "heading": "建库作业",
+      "meta": "选取真源与工作副本，先试运行再正式建库（默认增量同步）。与下方索引配置相互独立；已有工作副本时仍可只填索引配置。",
+      "sourceId": "源 id",
+      "dataRoot": "数据根",
+      "sourcePath": "真源目录",
+      "workCopyPath": "工作副本目录",
+      "dryRun": "试运行（dry-run）",
+      "apply": "正式建库（apply）",
+      "running": "建库进行中…",
+      "dryRunOk": "试运行完成，请查看输出",
+      "applyOk": "建库作业已完成",
+      "failed": "建库失败（退出码 {code}）",
+      "sourceIdRequired": "请填写源 id",
+      "sourcePathRequired": "请选择真源目录",
+      "workCopyPathRequired": "请选择工作副本目录",
+      "dataRootRequired": "请填写数据根",
+      "sourcePathSameAsDataRoot": "真源目录不能与数据根相同",
+      "sourcePathSameAsWorkCopy": "真源目录不能与工作副本目录相同"
+    }
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "操作手册",
+    "loadError": "无法加载操作手册。"
   },
   "toolRuntime": {
     "title": "工具运行时",
     "configHeading": "本服务配置",
     "meta": "列出并运行本机工具服务提供的工具",
+    "openUsageHandbook": "操作手册",
     "statusReachable": "网关已连接{version}",
     "statusUnreachable": "网关未连接：{detail}",
     "gatewayUrlLabel": "网关地址",
@@ -2280,6 +2309,7 @@
   "fileGatewayPage": {
     "title": "资源网关",
     "meta": "统一资源网关（MCP + 本地 HTTP）——状态、地址与配置",
+    "openUsageHandbook": "操作手册",
     "service": "网关服务",
     "start": "连接 / 启动",
     "startingNow": "启动中…",
