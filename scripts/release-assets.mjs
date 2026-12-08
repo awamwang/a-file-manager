@@ -83,6 +83,34 @@ export function macReleaseMatrix(packKinds) {
   return rows;
 }
 
+/**
+ * Linux 发版命名（Tauri 2 的 AppImage + deb）。
+ *
+ * Linux 只构 x86_64 一条线，CI 在 ubuntu-22.04 上原生编译（不需要 --target，
+ * 产物落在 `target/release/bundle/`）。Tauri 自己生成的 AppImage/deb 文件名跟
+ * 产品名、Cargo 包名绑定、容易随版本漂移，所以 release.yml 按扩展名 glob 找到
+ * 真实产物，再统一改成这里的规范名——重命名只做一次，发布脚本与门禁都读同一份。
+ */
+export const LINUX_ARCH = "x64";
+
+/** @param {string} version @param {"core"|"ai"} flavor @param {"AppImage"|"deb"} ext */
+export function linuxAssetName(version, flavor, ext) {
+  if (flavor !== "core" && flavor !== "ai") throw new Error(`未知 Linux flavor: ${flavor}`);
+  if (ext !== "AppImage" && ext !== "deb") throw new Error(`未知 Linux 包格式: ${ext}`);
+  const suffix = flavor === "core" ? "-lite" : "";
+  return `${PRODUCT_ASSET_PREFIX}_${version}_${LINUX_ARCH}${suffix}.${ext}`;
+}
+
+/** 免安装 AppImage 资产名。 */
+export function appImageAssetName(version, flavor) {
+  return linuxAssetName(version, flavor, "AppImage");
+}
+
+/** Debian / Ubuntu 安装包资产名。 */
+export function debAssetName(version, flavor) {
+  return linuxAssetName(version, flavor, "deb");
+}
+
 /** @param {string} version @param {string} packDirName packs/ 下目录名 */
 export function featurePackAssetName(version, packDirName) {
   return `${PRODUCT_ASSET_PREFIX}_${version}_feature-pack-${packDirName}.zip`;
