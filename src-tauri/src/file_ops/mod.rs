@@ -2151,9 +2151,22 @@ mod tests {
         fs::write(dir.join("C.txt"), b"third").unwrap();
         let err = rename_path(&display_path(&dir.join("C.txt")), "A.txt", false).unwrap_err();
         assert!(err.contains("already exists"), "real collision must block: {err}");
-        // Document the probe result without branching assertions: the invariant
-        // is "same inode ⇒ case-only rename allowed", which both hold here.
-        assert!(same || !upper.exists());
+        // A case-only rename is allowed on both volume kinds, but for opposite
+        // reasons — assert each explicitly instead of the old `same || …` which
+        // only held on case-insensitive volumes (APFS/NTFS) and went red on
+        // ext4, where `a.txt` → `A.txt` is a genuine rename to a free name.
+        if same {
+            assert!(
+                upper.exists() && lower.exists(),
+                "case-insensitive volume: both spellings resolve to the same entry"
+            );
+        } else {
+            assert!(
+                !lower.exists(),
+                "case-sensitive volume: the old spelling must be gone after the rename"
+            );
+            assert_eq!(fs::read(&upper).unwrap(), b"x");
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

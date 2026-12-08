@@ -374,7 +374,12 @@ mod tests {
         assert!(backup_path(&dir).is_file());
 
         let root = dir.join("projects");
-        let openmontage = root.join("openmontage");
+        // `slugify_display_name` preserves case (it only sanitizes Windows-invalid
+        // chars), so the folder is `OpenMontage`, not `openmontage`. The old
+        // lowercase path only resolved on case-insensitive volumes (APFS/NTFS)
+        // and went red on Linux ext4 — pin the reported slug instead of guessing.
+        assert_eq!(report.workspace_slugs, vec!["OpenMontage", "视频制作"]);
+        let openmontage = root.join(&report.workspace_slugs[0]);
         assert!(openmontage.join("project.json").is_file());
         assert!(openmontage.join("CONTEXT.md").is_file());
         assert!(openmontage.join("tasks.json").is_file());
@@ -461,8 +466,12 @@ mod tests {
 
         let report = maybe_migrate_legacy_projects(&dir, "").unwrap();
         assert_eq!(report.migrated_count, 1);
-        let meta = fs::read_to_string(dir.join("projects").join("bound-default").join("project.json"))
-            .unwrap();
+        // Case is preserved by `slugify_display_name` ("Bound-default", not
+        // "bound-default"); the lowercase spelling only existed on
+        // case-insensitive volumes and broke the ext4 CI job.
+        assert_eq!(report.workspace_slugs, vec!["Bound-default"]);
+        let slug = &report.workspace_slugs[0];
+        let meta = fs::read_to_string(dir.join("projects").join(slug).join("project.json")).unwrap();
         assert!(!meta.contains("boundWorkGroupId"));
         let _ = fs::remove_dir_all(&dir);
     }

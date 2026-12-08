@@ -1025,13 +1025,37 @@ mod tests {
             cmd == "python3" || Path::new(cmd).is_file(),
             "unexpected interpreter: {cmd}"
         );
+        // `available_commands()` drops probes that do not exist on this host, so
+        // only the bare-name floor is host-independent — this module is compiled
+        // for every non-Windows target (Linux reuses the adapter) and the CI
+        // ubuntu job has neither /opt/homebrew nor version-suffixed python3.
         let candidates = MacosPlatform.python_commands();
+        assert!(!candidates.is_empty(), "at least the PATH interpreter must survive");
         assert_eq!(candidates.last().map(String::as_str), Some("python3"));
+    }
+
+    /// The candidate *list* is pure, so the ordering contract (Homebrew first,
+    /// version-suffixed before the bare name) is verifiable on every host —
+    /// unlike the probe above, which only sees what is installed locally.
+    #[test]
+    fn python_candidate_list_offers_version_suffixed_interpreters() {
+        let candidates = super::super::python::candidate_commands(None);
+        assert_eq!(candidates.first().map(String::as_str), Some("/opt/homebrew/bin/python3"));
+        assert_eq!(candidates.last().map(String::as_str), Some("python3"));
+        for minor in ["3.13", "3.12"] {
+            assert!(
+                candidates.iter().any(|c| c.ends_with(&format!("/python{minor}"))),
+                "version-suffixed {minor} candidate must be offered: {candidates:?}"
+            );
+        }
+        let first_313 = candidates.iter().position(|c| c.ends_with("/python3.13")).unwrap();
+        let first_312 = candidates.iter().position(|c| c.ends_with("/python3.12")).unwrap();
+        assert!(first_313 < first_312, "newest interpreter must be probed first");
+        let home = Path::new("/Users/example");
+        let with_home = super::super::python::candidate_commands(Some(home));
         assert!(
-            candidates
-                .iter()
-                .any(|c| c.ends_with("/python3.12") || c.ends_with("/python3.13")),
-            "version-suffixed candidates must be offered: {candidates:?}"
+            with_home.iter().any(|c| c == "/Users/example/.local/bin/python3.12"),
+            "user-managed locations follow the Homebrew prefixes: {with_home:?}"
         );
     }
 

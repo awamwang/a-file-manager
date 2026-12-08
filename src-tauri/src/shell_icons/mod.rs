@@ -448,6 +448,9 @@ pub async fn shell_icon_get_many(
 mod tests {
     use super::*;
     use std::fs;
+    // Only the icon-encoding test writes bytes; keep the import with its user so
+    // Linux (where that test is gated out) stays warning-free.
+    #[cfg(any(windows, target_os = "macos"))]
     use std::io::Write;
 
     /// 负缓存只认「明确无缩略图」：空结果必须能区分快失败（无 handler）与慢失败
@@ -483,6 +486,11 @@ mod tests {
             .is_some());
     }
 
+    // Needs a real OS icon source (Windows shell / NSWorkspace). The shared Unix
+    // adapter also compiles on Linux, where `file_icon_provider` goes through
+    // GIO and wants a desktop session + icon theme; headless CI gets None, which
+    // is a missing environment, not a regression. Pure cache logic stays covered.
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn type_icon_cache_reuses_same_extension() {
         let dir = std::env::temp_dir().join(format!("afm-type-icon-{}", std::process::id()));
@@ -618,6 +626,9 @@ mod tests {
         }
     }
 
+    // Same host requirement as the cache test above: encoding only happens when
+    // the OS hands back an icon bitmap, and headless Linux has no icon theme.
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn encodes_temp_file_shell_icon() {
         let dir = std::env::temp_dir().join(format!("afm-icon-{}", std::process::id()));
@@ -642,6 +653,9 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 
+    // Thumbnails come from the OS (Shell/QuickLook/NSWorkspace); headless Linux
+    // has neither a shell nor an icon theme, so there is nothing to assert.
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn system_thumbnail_or_icon_for_png() {
         let dir = std::env::temp_dir().join(format!("afm-thumb-{}", std::process::id()));
