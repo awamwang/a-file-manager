@@ -54,7 +54,7 @@ export type SearchItemType =
   | "extension";
 
 export type SearchActivateOptions = {
-  /** Ctrl+Enter（按源定义的备用动作，如文件在资源管理器定位）。 */
+  /** 备用动作修饰键：Windows 的 Ctrl+Enter / macOS 的 ⌘+Enter（兼容 Ctrl+Enter）。 */
   ctrl: boolean;
 };
 

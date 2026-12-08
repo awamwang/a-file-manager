@@ -9,6 +9,7 @@ import {
   commandPanelOpen,
 } from "../../state/commandPanel.ts";
 import { AI_ADDON_ENABLED } from "../../config/flavor.ts";
+import { getCachedPlatformCapabilities } from "../../config/platform.ts";
 import {
   cancelVoice,
   initVoiceInput,
@@ -21,6 +22,7 @@ import {
 import { getCachedSettingsValues, hydrateSettings } from "../../state/settingsHydrate";
 import type { VoiceTranscriptEvent } from "../../voice/client.ts";
 import { toastError, toastInfo } from "../../state/toast.ts";
+import { isAlternateActivate } from "../../search/activateModifier.ts";
 import { buildSearchSources } from "../../search/registry.ts";
 import {
   useSearchPalette,
@@ -249,7 +251,7 @@ function onBackdropClick(event: MouseEvent) {
 
 async function runItem(
   item: SearchResultItem,
-  ctrl = false,
+  alternate = false,
 ): Promise<void> {
   // 文件组「查看全部」：在面板内展开浮层，不关闭面板、不跳转独立页。
   if (
@@ -261,7 +263,7 @@ async function runItem(
     return;
   }
   closeCommandPanel();
-  const notice = await item.activate({ ctrl });
+  const notice = await item.activate({ ctrl: alternate });
   if (notice) {
     showNotice(notice);
   }
@@ -275,9 +277,9 @@ function showNotice(notice: SearchActivateNotice): void {
   }
 }
 
-async function onEnter(ctrl: boolean): Promise<void> {
+async function onEnter(alternate: boolean): Promise<void> {
   const row = flat.value[activeIndex.value];
-  if (row) await runItem(row.item, ctrl);
+  if (row) await runItem(row.item, alternate);
 }
 
 async function runStatusAction(source: SearchSource): Promise<void> {
@@ -354,7 +356,9 @@ function onPanelKeydown(event: KeyboardEvent) {
   }
   if (event.key === "Enter") {
     event.preventDefault();
-    void onEnter(event.ctrlKey);
+    void onEnter(
+      isAlternateActivate(event, getCachedPlatformCapabilities().primaryModifier),
+    );
   }
 }
 </script>
