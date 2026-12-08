@@ -211,21 +211,12 @@ jobs:
 
           {
             printf '%s\n\n' "${BODY}"
-            echo "### Packages"
-            echo
-            echo "同一版本号下提供多个安装包（不是三个不同 semver）："
-            echo
-            echo "| Asset | 说明 |"
-            echo "|---|---|"
-            echo "| \`A.File.Manager_${VERSION}_x64-setup.exe\` | **主线版 Mainline**（默认含 ai-addon，= 普通正式版，推荐） |"
-            echo "| \`A.File.Manager_${VERSION}_x64-lite-setup.exe\` | **精简版 Lite**（无 AI Add-on） |"
-            echo "| \`A.File.Manager_${VERSION}_{aarch64|x64}[-lite].dmg\` | **macOS**（Apple Silicon / Intel；主线版无后缀 / 精简版带 \`-lite\`） |"
-            echo "| \`A.File.Manager_${VERSION}_{aarch64|x64}[-lite].app.zip\` | **macOS 应用包**（与对应 DMG 同源） |"
-            echo "| \`A.File.Manager_${VERSION}_macos-install.sh\` | **macOS 安装脚本**（无 Developer ID 版本；需先清除脚本自身隔离再执行，见下方说明） |"
-            echo "| \`A.File.Manager_${VERSION}_x64[-lite].AppImage\` | **Linux**（AppImage 免安装；主线版无后缀 / 精简版带 \`-lite\`） |"
-            echo "| \`A.File.Manager_${VERSION}_x64[-lite].deb\` | **Linux**（Debian / Ubuntu 安装包） |"
-            echo "| \`A.File.Manager_${VERSION}_feature-pack-*.zip\` | **Feature Pack**（与版本无关，本机 zip 安装） |"
-            echo
+            # 平台 × 版本矩阵（顺序固定：Windows → macOS → Linux，主线 → 精简），
+            # 单个事实源在 scripts/release-notes-packages.mjs（门禁真渲染后断言顺序）。
+            node scripts/release-notes-packages.mjs \
+              --version "${VERSION}" \
+              --repo "${{ github.repository }}" \
+              --tag "${TAG}"
             echo
             if [ "${MAC_SIGNING}" = "true" ]; then
               echo "macOS 包已用 Developer ID 签名并经 Apple 公证（notarized + stapled），可直接双击打开。"
