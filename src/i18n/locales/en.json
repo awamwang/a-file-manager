@@ -1956,7 +1956,12 @@
     "vault": "Vault window",
     "vaultConfigured": "Vault configured",
     "vaultNotConfigured": "Vault not configured",
-    "configHeading": "Service configuration"
+    "configHeading": "Service configuration",
+    "openUsageHandbook": "Usage handbook"
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "Usage handbook",
+    "loadError": "Could not load the usage handbook."
   },
   "toolRuntime": {
     "title": "Tool Runtime",

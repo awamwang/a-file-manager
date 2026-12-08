@@ -1989,7 +1989,12 @@
     "vault": "密钥窗口",
     "vaultConfigured": "已配置密钥",
     "vaultNotConfigured": "未配置密钥",
-    "configHeading": "本服务配置"
+    "configHeading": "本服务配置",
+    "openUsageHandbook": "操作手册"
+  },
+  "packUsageHandbook": {
+    "dialogTitle": "操作手册",
+    "loadError": "无法加载操作手册。"
   },
   "toolRuntime": {
     "title": "工具运行时",

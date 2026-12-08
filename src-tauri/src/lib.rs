@@ -578,6 +578,8 @@ pub fn run() {
                     extension_host::extension_host_uninstall_pack,
                     extension_host::extension_host_list_contributions,
                     extension_host::extension_host_invoke_hook,
+                    extension_host::extension_host_pack_usage_handbook_available,
+                    extension_host::extension_host_read_pack_usage_handbook,
                     shell_menu::shell_show_context_menu,
                     shell_menu::shell_get_context_menu,
                     shell_menu::shell_invoke_context_menu_item,
