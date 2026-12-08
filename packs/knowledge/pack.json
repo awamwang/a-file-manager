@@ -76,7 +76,7 @@
         "title": "知识库数据根",
         "titleKey": "settings.fields.power.awamKnowledgeDataRoot.title",
         "descriptionKey": "settings.fields.power.awamKnowledgeDataRoot.description",
-        "kind": "string",
+        "kind": "folder",
         "settingKey": "power.awamKnowledgeDataRoot",
         "order": 20
       },

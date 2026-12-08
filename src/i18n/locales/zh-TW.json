@@ -787,6 +787,7 @@
       "packConfigHeading": "本服務設定",
       "reveal": "顯示內容",
       "hide": "隱藏內容",
+      "browseFolder": "選擇資料夾…",
       "unsavedChanges": "有未儲存的變更",
       "reset": "重設",
       "indexUnconfigured": "已連線，但未配置知識庫——請在下方設定資料根，或用知識服務自身的 settings。",
