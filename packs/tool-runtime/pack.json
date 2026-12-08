@@ -23,7 +23,6 @@
         "managed_dependency_ensure",
         "managed_dependency_stop",
         "tool_runtime_gateway_status",
-        "tool_runtime_ensure_gateway",
         "tool_runtime_list_tools",
         "tool_runtime_list_capabilities",
         "tool_runtime_call_capability",

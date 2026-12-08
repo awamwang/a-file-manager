@@ -13,7 +13,12 @@ import {
   invokeErrorMessage,
   isDestructiveBlocked,
 } from "../../packs/tool-runtime/client.ts";
-import { toolRuntimeRouteContribution } from "../../state/featurePack/contributions.ts";
+import { builtinEntries } from "../../state/featurePack/builtinEntries.ts";
+import {
+  hasAddressablePackSection,
+  TOOL_RUNTIME_SECTION_ID,
+} from "../../state/featurePack/contributionEntry.ts";
+import { extensionsSectionExtras } from "../../state/featurePack/contributions.ts";
 import type { ToolIndexEntry } from "../../state/toolRuntimeIndex.ts";
 import { loadToolIndex } from "../../state/toolRuntimeIndex.ts";
 import type {
@@ -30,11 +35,20 @@ import {
   type PaletteToolAction,
 } from "../searchPaletteConfig.ts";
 
+const knownBuiltinEntries = new Set(Object.keys(builtinEntries));
+
+function isToolRuntimePackAddressable(): boolean {
+  return hasAddressablePackSection(
+    extensionsSectionExtras.value,
+    TOOL_RUNTIME_SECTION_ID,
+    knownBuiltinEntries,
+  );
+}
+
 export function createToolsSource(router: Router): SearchSource {
   /** 跳工具运行时并预选；Pack 未启用时无贡献即忽略。 */
   function pushToolRuntime(query: Record<string, string>): void {
-    const section = toolRuntimeRouteContribution.value;
-    if (!section) return;
+    if (!isToolRuntimePackAddressable()) return;
     void router.push({ path: "/extensions/tool-runtime", query });
   }
 
@@ -121,7 +135,7 @@ export function createToolsSource(router: Router): SearchSource {
   return {
     id: "tools",
     labelKey: "searchPalette.scopes.tools",
-    enabled: () => toolRuntimeRouteContribution.value !== null,
+    enabled: () => isToolRuntimePackAddressable(),
     unavailableKey: "searchPalette.status.toolsUnavailable",
     unavailableActionLabelKey: "searchPalette.status.openToolRuntime",
     unavailableAction: () => {

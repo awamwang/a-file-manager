@@ -4,12 +4,19 @@
  * Ditto 扩展的自带页面（ADR 0037/0038/0039）。
  * 页面只通过宿主 Webview 桥读取 AI 目录，写库交给扩展自己的回环服务。
  */
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor } from "../../state/extensionConfig";
+import {
+  ensureManagedPack,
+  listManagedPackRecord,
+  subscribeManagedPackHealth,
+  type ManagedPackRecord,
+} from "../../state/packManagedLifecycle";
 import type { SkillsLibraryStatus } from "../../ai/types";
 
 const PACK_ID = "awam.ditto";
@@ -19,13 +26,6 @@ defineProps<{ embedded?: boolean }>();
 
 const { t } = useI18n();
 
-type ManagedRecord = {
-  id: string;
-  packId: string;
-  mode: string;
-  baseUrl: string;
-  health: string;
-};
 type SkillItem = { name: string; path: string };
 type Backup = { name: string; path: string; size: number; modifiedAt: string };
 type Status = {
@@ -38,7 +38,7 @@ type Status = {
 };
 type SyncResult = { added: number; updated: number; backup: string | null; total: number };
 
-const record = ref<ManagedRecord | null>(null);
+const record = ref<ManagedPackRecord | null>(null);
 const skills = ref<SkillItem[]>([]);
 const status = ref<Status | null>(null);
 const token = ref("");
@@ -63,8 +63,7 @@ async function loadToken(): Promise<void> {
 }
 
 async function loadManaged(): Promise<void> {
-  const records = await invoke<ManagedRecord[]>("managed_dependency_list");
-  record.value = records.find((item) => item.packId === PACK_ID) ?? null;
+  record.value = await listManagedPackRecord(PACK_ID);
 }
 
 async function loadSkills(): Promise<void> {
@@ -103,7 +102,7 @@ async function ensureService(): Promise<void> {
   error.value = "";
   busy.value = true;
   try {
-    record.value = await invoke<ManagedRecord>("managed_dependency_ensure", { id: PACK_ID });
+    record.value = await ensureManagedPack(PACK_ID);
     await refreshAll();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -174,7 +173,14 @@ async function clearBackups(names?: string[]): Promise<void> {
   }
 }
 
+let unlisten: UnlistenFn | null = null;
+
 onMounted(() => {
+  void subscribeManagedPackHealth(PACK_ID, () => {
+    void loadManaged();
+  }).then((fn) => {
+    unlisten = fn;
+  });
   void (async () => {
     try {
       await loadToken();
@@ -183,6 +189,11 @@ onMounted(() => {
     }
     await refreshAll();
   })();
+});
+
+onUnmounted(() => {
+  unlisten?.();
+  unlisten = null;
 });
 </script>
 

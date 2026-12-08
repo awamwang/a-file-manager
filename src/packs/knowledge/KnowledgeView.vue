@@ -8,14 +8,18 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import FluentIcon from "../../components/icons/FluentIcon.vue";
 import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor } from "../../state/extensionConfig";
+import {
+  ensureManagedPack,
+  listManagedPackRecord,
+  managedPackJustSpawned,
+  subscribeManagedPackHealth,
+} from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
 
-/** 后端托管服务健康收敛事件名（与 managed_dependency::commands::MANAGED_HEALTH_EVENT 一致）。 */
-const MANAGED_HEALTH_EVENT = "managed-dependency:health-changed";
 /** 本页对应的托管记录 id（= pack id）。 */
 const KNOWLEDGE_PACK_ID = "awam.knowledge";
 
@@ -30,14 +34,6 @@ type KnowledgeStatus = {
   vaultConfigured: boolean;
   indexConfigured: boolean;
   indexRoot?: string | null;
-};
-
-type ManagedRecord = {
-  id: string;
-  packId: string;
-  mode: string;
-  baseUrl: string;
-  health: string;
 };
 
 const status = ref<KnowledgeStatus | null>(null);
@@ -67,8 +63,7 @@ const vaultText = computed(() =>
 
 async function loadManaged() {
   try {
-    const records = await invoke<ManagedRecord[]>("managed_dependency_list");
-    const rec = records.find((r) => r.id === KNOWLEDGE_PACK_ID || r.packId === KNOWLEDGE_PACK_ID);
+    const rec = await listManagedPackRecord(KNOWLEDGE_PACK_ID);
     managed.value = rec?.mode === "managed";
   } catch {
     managed.value = false;
@@ -87,10 +82,8 @@ async function startOrAttach() {
   busy.value = true;
   error.value = null;
   try {
-    const record = await invoke<ManagedRecord>("managed_dependency_ensure", {
-      id: KNOWLEDGE_PACK_ID,
-    });
-    if (record?.health === "starting") {
+    const record = await ensureManagedPack(KNOWLEDGE_PACK_ID);
+    if (managedPackJustSpawned(record)) {
       toastSuccess(t("knowledgePage.starting"));
     } else {
       toastSuccess(t("knowledgePage.started"));
@@ -106,10 +99,8 @@ async function startOrAttach() {
 let unlisten: UnlistenFn | null = null;
 
 onMounted(() => {
-  void listen<string>(MANAGED_HEALTH_EVENT, (event) => {
-    if (event.payload === KNOWLEDGE_PACK_ID) {
-      void refreshStatus();
-    }
+  void subscribeManagedPackHealth(KNOWLEDGE_PACK_ID, () => {
+    void refreshStatus();
   }).then((fn) => {
     unlisten = fn;
   });

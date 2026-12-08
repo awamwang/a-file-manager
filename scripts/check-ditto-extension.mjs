@@ -58,6 +58,8 @@ assert.ok(db.includes("DittoRunningError"), "writing while Ditto runs must be bl
 
 const view = read("src/packs/ditto/DittoView.vue");
 assert.ok(view.includes("ai_skills_library_get"), "page reads AI directory via host bridge");
+assert.ok(view.includes("packManagedLifecycle"), "page uses shared managed lifecycle");
+assert.ok(view.includes("ensureManagedPack"), "start goes through managed_dependency_ensure seam");
 assert.ok(view.includes("actionLabel"), "single add/update button switches label");
 assert.ok(view.includes("<details"), "backup list is collapsed by default");
 assert.ok(view.includes("clearBackups"), "single/all backup clearing buttons");

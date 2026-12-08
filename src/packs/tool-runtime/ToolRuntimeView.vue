@@ -3,10 +3,8 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 
-/** 后端托管服务健康收敛事件名（与 managed_dependency::commands::MANAGED_HEALTH_EVENT 一致）。 */
-const MANAGED_HEALTH_EVENT = "managed-dependency:health-changed";
 /** 本页对应的托管记录 id（= pack id）。 */
 const TOOL_RUNTIME_PACK_ID = "awam.tool-runtime";
 
@@ -16,12 +14,16 @@ import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor } from "../../state/extensionConfig";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { selectedPaths } from "../../state/navigatorSelection";
+import {
+  ensureManagedPack,
+  managedPackJustSpawned,
+  subscribeManagedPackHealth,
+} from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
 import CapabilityForm from "./CapabilityForm.vue";
 import {
   asRecord,
   callCapability,
-  ensureGateway,
   formatPayload,
   gatewayStatus,
   getConfig,
@@ -102,10 +104,8 @@ let unlistenManagedHealth: UnlistenFn | null = null;
 
 onMounted(() => {
   // 工具网关启动收敛（启动中→就绪）后自动刷新状态并加载工具列表，静默完成连接。
-  void listen<string>(MANAGED_HEALTH_EVENT, (event) => {
-    if (event.payload === TOOL_RUNTIME_PACK_ID) {
-      void refreshStatus({ loadToolsIfReachable: true });
-    }
+  void subscribeManagedPackHealth(TOOL_RUNTIME_PACK_ID, () => {
+    void refreshStatus({ loadToolsIfReachable: true });
   }).then((fn) => {
     unlistenManagedHealth = fn;
   });
@@ -209,10 +209,16 @@ async function attachOrStart(): Promise<void> {
   attaching.value = true;
   error.value = null;
   try {
-    const result = await ensureGateway();
+    // 页面启动与其它服务型扩展同一 seam：managed_dependency_ensure → attach_or_spawn。
+    const record = await ensureManagedPack(TOOL_RUNTIME_PACK_ID);
+    managedBinding.value = {
+      managed: record.mode === "managed",
+      baseUrl: record.baseUrl ?? "",
+    };
     status.value = await gatewayStatus();
-    if (result.spawned) {
-      toastSuccess(t("toolRuntime.spawned", { pid: result.pid }));
+    if (managedPackJustSpawned(record)) {
+      const pid = record.spawnedPid ?? 0;
+      toastSuccess(t("toolRuntime.spawned", { pid }));
     } else {
       toastSuccess(t("toolRuntime.attached"));
     }

@@ -9,29 +9,25 @@
  */
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import FluentIcon from "../../components/icons/FluentIcon.vue";
 import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor } from "../../state/extensionConfig";
+import {
+  ensureManagedPack,
+  listManagedPackRecord,
+  subscribeManagedPackHealth,
+  type ManagedPackRecord,
+} from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
 
 const PACK_ID = "awam.file-gateway";
-const HEALTH_EVENT = "managed-dependency:health-changed";
 
 defineProps<{ embedded?: boolean }>();
 
-type ManagedRecord = {
-  id: string;
-  packId: string;
-  mode: string;
-  baseUrl: string;
-  health: string;
-};
-
 const { t } = useI18n();
 
-const record = ref<ManagedRecord | null>(null);
+const record = ref<ManagedPackRecord | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const hasConfig = computed(() => configRowsFor(PACK_ID).length > 0);
@@ -42,8 +38,7 @@ const serviceUrl = computed(() => record.value?.baseUrl || "—");
 
 async function loadManaged(): Promise<void> {
   try {
-    const records = await invoke<ManagedRecord[]>("managed_dependency_list");
-    record.value = records.find((item) => item.packId === PACK_ID) ?? null;
+    record.value = await listManagedPackRecord(PACK_ID);
     error.value = null;
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -55,7 +50,7 @@ async function startOrAttach(): Promise<void> {
   busy.value = true;
   error.value = null;
   try {
-    record.value = await invoke<ManagedRecord>("managed_dependency_ensure", { id: PACK_ID });
+    record.value = await ensureManagedPack(PACK_ID);
     toastSuccess(t("fileGatewayPage.started"));
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -68,9 +63,9 @@ let unlisten: UnlistenFn | null = null;
 
 onMounted(() => {
   void (async () => {
-    unlisten = await listen(HEALTH_EVENT, () => {
+    unlisten = await subscribeManagedPackHealth(PACK_ID, () => {
       void loadManaged();
-    });
+    }, "any");
     await loadManaged();
   })();
 });

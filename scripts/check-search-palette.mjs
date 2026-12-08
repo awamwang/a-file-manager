@@ -44,6 +44,9 @@ for (const [label, text, needle] of [
   ["searchPaletteConfig", config, "palette_get_config"],
   ["tools source", tools, "allowDestructive: false"],
   ["tools source", tools, "searchPalette.destructiveInRuntime"],
+  ["tools source", tools, "hasAddressablePackSection"],
+  ["tools source", tools, "TOOL_RUNTIME_SECTION_ID"],
+  ["tools source", tools, "extensionsSectionExtras"],
   ["bookmarks source", bookmarks, 'id: "bookmarks"'],
   ["bookmarks source", bookmarks, "openProviderEntry"],
   ["bookmarks source", bookmarks, "loadBookmarkSnapshot"],
@@ -77,6 +80,11 @@ const registryOrder = [
   .filter((index) => index >= 0);
 if (registryOrder.length !== 7 || registryOrder.some((v, i) => i && v < registryOrder[i - 1])) {
   console.error("registry.ts source order must be commands→files→projects→workgroups→tools→bookmarks→extensions");
+  process.exit(1);
+}
+
+if (tools.includes("toolRuntimeRouteContribution")) {
+  console.error("tools source must not use legacy toolRuntimeRouteContribution (builtin-only)");
   process.exit(1);
 }
 

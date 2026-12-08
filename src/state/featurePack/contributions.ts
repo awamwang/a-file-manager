@@ -136,21 +136,6 @@ const EMPTY_CONTRIBUTIONS: AggregatedContributions = {
 /** 响应式贡献缓存：整体替换 .value 触发 panelCommands / 侧栏等 computed 重算（无需 remount）。 */
 const cached = shallowRef<AggregatedContributions>(EMPTY_CONTRIBUTIONS);
 
-/**
- * 工具运行时扩展分区贡献（entry `builtin:tool-runtime`）。
- * 响应式：搜索面板工具源据此决定源与 chip 是否参与（Pack 未启用 → null）。
- * ADR-0023: 从路由贡献改为 extensionsSection 贡献。
- */
-export const toolRuntimeRouteContribution = ref<FeaturePackExtensionsSectionContribution | null>(
-  null,
-);
-
-function syncToolRuntimeRouteContribution(): void {
-  toolRuntimeRouteContribution.value =
-    cached.value.extensionsSections.find((s) => s.entry === "builtin:tool-runtime") ??
-    null;
-}
-
 /** 启用 Pack 的搜索面板静态条目（已过滤非法/未知路由）；响应式供扩展源消费。 */
 export const searchExtras = ref<FeaturePackSearchEntry[]>([]);
 
@@ -439,7 +424,6 @@ export async function hydrateFeaturePackContributions(): Promise<void> {
   } catch {
     // 拉取失败时保留上次贡献，避免 Soft Reload 清空已合并项。
   }
-  syncToolRuntimeRouteContribution();
   syncSearchExtras();
   syncExtensionsSectionExtras();
   syncConfigExtras();

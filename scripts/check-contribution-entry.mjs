@@ -17,8 +17,10 @@ assert.ok(
   entry.includes("export function parseWebviewEntry") &&
     entry.includes("export function resolvePackPageEntry") &&
     entry.includes("export function isPackPageEntry") &&
+    entry.includes("export function hasAddressablePackSection") &&
+    entry.includes("TOOL_RUNTIME_SECTION_ID") &&
     entry.includes('WEBVIEW_ENTRY_PREFIX = "webview:"'),
-  "contributionEntry must own webview:/builtin: resolution",
+  "contributionEntry must own webview:/builtin: resolution + addressable section predicate",
 );
 assert.ok(!entry.includes("invoke("), "contributionEntry must stay pure (no invoke)");
 assert.ok(!entry.includes(".value"), "contributionEntry must stay pure (no refs)");

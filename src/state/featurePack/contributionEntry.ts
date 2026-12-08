@@ -58,3 +58,20 @@ export function isPackPageEntry(
 ): boolean {
   return resolvePackPageEntry(entry, knownBuiltinEntries) !== null;
 }
+
+/** 工具运行时扩展分区 id（清单 `extensionsSections[].id`，与路径 `/extensions/tool-runtime` 对齐）。 */
+export const TOOL_RUNTIME_SECTION_ID = "tool-runtime";
+
+/**
+ * 启用集里是否存在可寻址的指定分区。
+ * `webview:` 与 `builtin:` 都经 isPackPageEntry，避免搜索源钉死旧 entry 形状。
+ */
+export function hasAddressablePackSection(
+  sections: ReadonlyArray<{ id: string; entry?: string | null }>,
+  sectionId: string,
+  knownBuiltinEntries: ReadonlySet<string>,
+): boolean {
+  return sections.some(
+    (section) => section.id === sectionId && isPackPageEntry(section.entry, knownBuiltinEntries),
+  );
+}

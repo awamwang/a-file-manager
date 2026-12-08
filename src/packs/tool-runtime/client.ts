@@ -2,18 +2,12 @@
 /** 工具管理运行时 IPC 封装：网关状态、附着/启动与 list/call capability。 */
 
 import { invoke } from "@tauri-apps/api/core";
+import { listManagedPackRecord } from "../../state/packManagedLifecycle";
 
 export type GatewayStatus = {
   reachable: boolean;
   detail: string;
   version: string | null;
-};
-
-export type EnsureGatewayResult = {
-  pid: number;
-  spawned: boolean;
-  reachable: boolean;
-  detail: string;
 };
 
 export type RuntimeTool = {
@@ -138,20 +132,12 @@ export type ManagedBinding = {
   baseUrl: string;
 };
 
-type ManagedDependencyRecord = {
-  id: string;
-  packId: string;
-  mode: string;
-  baseUrl: string;
-};
-
 /** 读取 tool-runtime pack 的托管绑定（mode + feed baseUrl）；不可达/无记录按非托管。 */
 export async function getManagedBinding(
   packId = "awam.tool-runtime",
 ): Promise<ManagedBinding> {
   try {
-    const records = await invoke<ManagedDependencyRecord[]>("managed_dependency_list");
-    const rec = records.find((r) => r.id === packId || r.packId === packId);
+    const rec = await listManagedPackRecord(packId);
     return { managed: rec?.mode === "managed", baseUrl: rec?.baseUrl ?? "" };
   } catch {
     return { managed: false, baseUrl: "" };
@@ -168,10 +154,6 @@ export function setConfig(config: ToolRuntimeConfig): Promise<ToolRuntimeConfig>
 
 export function gatewayStatus(): Promise<GatewayStatus> {
   return invoke<GatewayStatus>("tool_runtime_gateway_status");
-}
-
-export function ensureGateway(): Promise<EnsureGatewayResult> {
-  return invoke<EnsureGatewayResult>("tool_runtime_ensure_gateway");
 }
 
 export function listTools(kind?: string): Promise<unknown> {
