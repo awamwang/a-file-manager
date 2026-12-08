@@ -68,3 +68,12 @@ export function capabilityIconForSection(sectionId: string): FluentGlyphId {
     SECTION_FALLBACK
   );
 }
+
+/**
+ * Every section the capability behind `sectionId` owns — including `sectionId`
+ * itself. Lets a generic section (Providers) offer a link to the pack's own,
+ * fuller page without hardcoding that pack's id or section name.
+ */
+export function capabilitySectionIds(sectionId: string): readonly string[] {
+  return CAPABILITY_ICONS.find((cap) => cap.sectionIds?.includes(sectionId))?.sectionIds ?? [];
+}

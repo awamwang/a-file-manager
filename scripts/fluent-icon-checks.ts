@@ -9,6 +9,7 @@ import {
   CAPABILITY_ICONS,
   capabilityIconForPack,
   capabilityIconForSection,
+  capabilitySectionIds,
 } from "../src/components/extensions/capabilityIcons.ts";
 import {
   FLUENT_GLYPHS,
@@ -205,6 +206,37 @@ for (const [packId, sectionIds] of packSectionIds) {
 
 assert.equal(capabilityIconForPack("awam.unknown"), "puzzle", "unknown pack falls back to the puzzle");
 assert.equal(capabilityIconForSection("unknown"), "puzzle");
+
+// Providers 页的「完整配置在自带页」条幅靠这张表取入口：能力表必须同时给出
+// providers 与那个自带页。少了后者，条幅永远不渲染（用户找不到实例安装/启停）。
+const providerCapSections = capabilitySectionIds("providers");
+assert.ok(
+  providerCapSections.includes("providers"),
+  "the capability behind Providers must claim providers itself",
+);
+assert.ok(
+  providerCapSections.filter((id) => id !== "providers" && knownSectionIds.has(id)).length >= 1,
+  "the Providers capability must expose its own page (Resource Gateway), else the note to it never renders",
+);
+assert.equal(capabilitySectionIds("unknown").length, 0, "unknown section belongs to no capability");
+
+const providersView = readFileSync(join(root, "src/views/ProvidersView.vue"), "utf8");
+assert.ok(
+  providersView.includes('capabilitySectionIds("providers")'),
+  "Providers must derive the pack-page link from the capability table (no hardcoded pack id)",
+);
+assert.ok(
+  providersView.includes("providers.packPageHint") && providersView.includes("providers.packPageOpen"),
+  "Providers must render the localized pack-page note",
+);
+assert.ok(
+  providersView.includes("`/extensions/${sectionId}`"),
+  "the note must navigate by section id, so it survives a page rename",
+);
+assert.ok(
+  !/extensions\/file-gateway/.test(providersView),
+  "Providers must not hardcode the file-gateway route",
+);
 
 const overview = readFileSync(
   join(root, "src/components/extensions/ExtensionsDashboardSection.vue"),
