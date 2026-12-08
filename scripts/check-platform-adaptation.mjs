@@ -7,6 +7,7 @@
  * This script fails when a future change routes around that path again.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -185,5 +186,25 @@ assert.match(commandsRs, /find_host_entry/, "provisioning paths use the host-sco
 assert.match(buildFeedPy, /def artifact_platform_key/, "build script derives Rust-compatible platform keys");
 assert.match(buildFeedPy, /"platform": platform_key/, "build script writes platform into feed entries");
 assert.match(buildFeedPy, /e\.get\("packId"\), e\.get\("platform"\)/, "feed merge dedups by (packId, platform)");
+
+// 8. Thumbnail disk cache is only meaningful when a system thumbnail provider
+// exists. macOS reports systemThumbnails=false, so both the schema row and the
+// stats/clear card must disappear instead of showing a permanently empty cache.
+assert.match(policyRs, /"power\.thumbnailDiskCache"[\s\S]*?system_thumbnails/, "host policy hides the cache row");
+const settingsUiTs = read("src/state/settingsUi.ts");
+assert.match(settingsUiTs, /case "power\.thumbnailDiskCache"[\s\S]*?systemThumbnails/, "FE fallback gates the same row");
+assert.match(
+  settingsView,
+  /activeSection === 'power' && showThumbnailDiskCache/,
+  "stats/clear card must be hidden on hosts without thumbnails",
+);
+const settingsUnit = spawnSync(
+  process.execPath,
+  ["--experimental-strip-types", join(root, "scripts/settings-platform-checks.ts")],
+  { cwd: root, encoding: "utf8" },
+);
+if (settingsUnit.stdout) process.stdout.write(settingsUnit.stdout);
+if (settingsUnit.stderr) process.stderr.write(settingsUnit.stderr);
+if (settingsUnit.status !== 0) process.exit(settingsUnit.status ?? 1);
 
 console.log("Unified platform adaptation OK (schema + preview + health + menu + copy + post-port features + per-platform feed).");

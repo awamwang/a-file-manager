@@ -47,6 +47,11 @@ pub fn rule_for(key: &str, definition: &SettingDefinition, caps: &PlatformCapabi
                 rule.default = Some(json!(false));
             }
         }
+        "power.thumbnailDiskCache" => {
+            // No system thumbnail provider (macOS): the cache never fills, so
+            // don't offer a toggle/stats/clear action for a no-op feature.
+            rule.hidden = !caps.system_thumbnails;
+        }
         "core.fileDoubleClickAction" => {
             if !caps.native_open_with_dialog {
                 rule.enum_values = Some(
@@ -130,6 +135,7 @@ mod tests {
         caps.native_open_with_dialog = true;
         caps.quick_look_preview = true;
         caps.peek_preview = true;
+        caps.system_thumbnails = true;
         caps.global_search_engine = "everything".to_string();
         caps
     }
@@ -164,6 +170,7 @@ mod tests {
         mac.registry_autostart = false;
         mac.native_open_with_dialog = false;
         mac.peek_preview = false;
+        mac.system_thumbnails = false;
         mac.global_search_engine = "spotlight".to_string();
 
         let mut preview = definition("preview.externalProvider");
@@ -188,6 +195,10 @@ mod tests {
         assert!(everything.hidden);
         assert_eq!(everything.default, json!(false));
 
+        let mut thumbnail_cache = definition("power.thumbnailDiskCache");
+        apply(&mut thumbnail_cache, &mac);
+        assert!(thumbnail_cache.hidden, "macOS has no system thumbnail provider");
+
         let mut dblclick = definition("core.fileDoubleClickAction");
         apply(&mut dblclick, &mac);
         assert!(!dblclick.enum_values.unwrap().contains(&"openWithDialog".to_string()));
@@ -209,6 +220,9 @@ mod tests {
         let mut preview = definition("preview.externalProvider");
         apply(&mut preview, &caps("windows"));
         assert!(!preview.hidden);
+        let mut thumbnail_cache = definition("power.thumbnailDiskCache");
+        apply(&mut thumbnail_cache, &caps("windows"));
+        assert!(!thumbnail_cache.hidden, "Windows keeps the thumbnail cache row");
         assert!(preview.enum_values.unwrap().contains(&"peek".to_string()));
         assert_eq!(preview.default, json!("auto"));
     }
