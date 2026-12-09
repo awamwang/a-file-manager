@@ -64,16 +64,36 @@ async function runInit() {
       />
     </label>
 
-    <label class="check">
-      <input v-model="includeSdd" type="checkbox" />
-      <span>{{ t("ai.harness.includeSdd") }}</span>
-    </label>
+    <div class="switch-row">
+      <span class="switch-row__label">{{ t("ai.harness.includeSdd") }}</span>
+      <button
+        type="button"
+        role="switch"
+        class="fluent-switch"
+        :class="{ 'fluent-switch--on': includeSdd }"
+        :aria-checked="includeSdd"
+        :aria-label="t('ai.harness.includeSdd')"
+        @click="includeSdd = !includeSdd"
+      >
+        <span class="fluent-switch-thumb" />
+      </button>
+    </div>
     <p class="harness-hint subtle">{{ t("ai.harness.includeSddHint") }}</p>
 
-    <label class="check">
-      <input v-model="reinforceContext" type="checkbox" />
-      <span>{{ t("ai.harness.reinforceContext") }}</span>
-    </label>
+    <div class="switch-row">
+      <span class="switch-row__label">{{ t("ai.harness.reinforceContext") }}</span>
+      <button
+        type="button"
+        role="switch"
+        class="fluent-switch"
+        :class="{ 'fluent-switch--on': reinforceContext }"
+        :aria-checked="reinforceContext"
+        :aria-label="t('ai.harness.reinforceContext')"
+        @click="reinforceContext = !reinforceContext"
+      >
+        <span class="fluent-switch-thumb" />
+      </button>
+    </div>
 
     <div class="actions">
       <button
@@ -116,11 +136,16 @@ async function runInit() {
   gap: 0.25rem;
   margin-bottom: var(--fluent-space-sm);
 }
-.check {
+.switch-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+  max-width: 24rem;
   margin-bottom: var(--fluent-space-xs);
+}
+.switch-row__label {
+  font-weight: var(--fluent-font-weight-semibold);
 }
 .actions {
   margin: var(--fluent-space-sm) 0;
