@@ -16,6 +16,14 @@
 //! stamp，避免健康轮询每 20s 重跑一次几分钟的 pip。
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// pip 子进程强制 Python UTF-8 模式。pip 对无 BOM / 无 PEP 263 声明的
+/// requirements 文件按系统区域解码（中文 Windows = cp936），包内 UTF-8 注释会
+/// 触发 `UnicodeDecodeError: 'gbk' codec can't decode ...`（见 pip
+/// `_internal/utils/encoding.py::auto_decode`）。置 `PYTHONUTF8=1` 后
+/// `locale.getpreferredencoding()` 返回 utf-8，任意 pack 的 requirements 都能读。
+pub const PIP_UTF8_ENV: (&str, &str) = ("PYTHONUTF8", "1");
 
 /// 随包分发的依赖目录（`pip install --target deps` 的产物，相对 pack 根）。
 pub const BUNDLED_DEPS_DIR: &str = "deps";
@@ -191,8 +199,15 @@ pub fn ensure_pack_venv(pack_dir: &Path) -> Result<Option<Provisioned>, String> 
     })
 }
 
+/// venv / pip 子进程的 `Command`：不闪控制台 + 强制 UTF-8 模式（`PIP_UTF8_ENV`）。
+fn pip_runner_command(exe: &str) -> Command {
+    let mut cmd = crate::win_process::command(exe);
+    cmd.env(PIP_UTF8_ENV.0, PIP_UTF8_ENV.1);
+    cmd
+}
+
 fn run_captured(exe: &str, args: &[String], cwd: &Path) -> Result<(), String> {
-    let output = crate::win_process::command(exe)
+    let output = pip_runner_command(exe)
         .args(args)
         .current_dir(cwd)
         .output()
@@ -225,6 +240,19 @@ fn run_captured(exe: &str, args: &[String], cwd: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn pip_runner_forces_python_utf8_mode() {
+        // pip 在无 BOM / 无编码声明时按系统区域解码 requirements（中文 Windows =
+        // cp936）；含 UTF-8 注释的文件必须靠 PYTHONUTF8=1 才能被 pip 读入。
+        let cmd = pip_runner_command("python");
+        let envs: Vec<(&OsStr, Option<&OsStr>)> = cmd.get_envs().collect();
+        assert!(
+            envs.contains(&(OsStr::new(PIP_UTF8_ENV.0), Some(OsStr::new(PIP_UTF8_ENV.1)))),
+            "pip runner env missing PYTHONUTF8=1: {envs:?}"
+        );
+    }
 
     fn pack_with_requirements(body: &str) -> tempfile::TempDir {
         let tmp = tempfile::tempdir().unwrap();
