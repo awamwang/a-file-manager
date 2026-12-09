@@ -35,6 +35,7 @@ import {
   ONLINE_FEED_PRESET,
   type FeedSourceKind,
 } from "./feedSource.ts";
+import { batchEligibleIds, updatableIds, type PackBatchMode } from "./packBatch.ts";
 import ExtensionActionsPanel from "./ExtensionActionsPanel.vue";
 
 const props = defineProps<{
@@ -124,6 +125,11 @@ const devBuild = ref(false);
 /** 当前 feed 源归属（online / local / custom / none）。 */
 const feedKind = ref<FeedSourceKind>("none");
 const switchingFeed = ref(false);
+/** 批量操作：勾选中的行 id 集合（只有与当前 rows 的交集才有效）。 */
+const selectedIds = ref<Set<string>>(new Set());
+const batchRunning = ref(false);
+/** 批量进度（done 从 0 起算，展示时 +1）；null = 不在批量执行中。 */
+const batchProgress = ref<{ done: number; total: number; name: string } | null>(null);
 
 const FILTERS = ["all", "installed", "available", "updates"] as const;
 type FilterId = (typeof FILTERS)[number];
@@ -246,6 +252,17 @@ const counts = computed(() => ({
   available: rows.value.filter((r) => !r.installed).length,
   updates: updateCount.value,
 }));
+
+/** 选中数只数当前列表里还存在的行（筛选/刷新后不留幽灵选中）。 */
+const selectedCount = computed(
+  () => rows.value.filter((r) => selectedIds.value.has(r.id)).length,
+);
+const eligiblePrimaryIds = computed(() =>
+  batchEligibleIds(rows.value, selectedIds.value, "primary"),
+);
+const eligibleReinstallIds = computed(() =>
+  batchEligibleIds(rows.value, selectedIds.value, "reinstall"),
+);
 
 function isFocused(row: PackRow): boolean {
   return Boolean(props.focusPackId) && row.id === props.focusPackId;
@@ -392,6 +409,87 @@ async function checkAllUpdates() {
   } finally {
     checking.value = false;
   }
+}
+
+function toggleBatchSelect(id: string, event: Event) {
+  const checked = (event.target as HTMLInputElement).checked;
+  const next = new Set(selectedIds.value);
+  if (checked) next.add(id);
+  else next.delete(id);
+  selectedIds.value = next;
+}
+
+/** 「全选有更新」：在已有选择上追加（不去掉用户手动勾上的其他行）。 */
+function selectAllUpdates() {
+  const next = new Set(selectedIds.value);
+  for (const id of updatableIds(rows.value)) next.add(id);
+  selectedIds.value = next;
+}
+
+function clearBatchSelection() {
+  selectedIds.value = new Set();
+}
+
+/** 批量更新/重装：按 rows 顺序逐行执行与行内按钮同一套后端，一次汇总、一次刷新。
+ * primary = 更新/安装（托管升级行分派 managed_dependency_upgrade，其余走 feed 覆盖安装，
+ * available 行跳过来源选择器直接从 feed 装）；reinstall = 已装且 feed 里有的行同版本重装
+ * （local-only 行批量没有文件夹选择器，不参与，见 packBatch.ts 资格判定）。 */
+async function runBatch(mode: PackBatchMode) {
+  if (batchRunning.value || busyId.value) return;
+  const ids = batchEligibleIds(rows.value, selectedIds.value, mode);
+  if (!ids.length) {
+    toastInfo(t("extensions.batchEmpty"));
+    return;
+  }
+  batchRunning.value = true;
+  const failedNames: string[] = [];
+  let okCount = 0;
+  let ensureFailed = 0;
+  try {
+    for (let i = 0; i < ids.length; i++) {
+      const row = rows.value.find((r) => r.id === ids[i]);
+      if (!row) continue;
+      batchProgress.value = { done: i, total: ids.length, name: row.name };
+      busyId.value = row.id;
+      try {
+        if (mode === "primary" && row.updateKind === "managed") {
+          await invoke("managed_dependency_upgrade", { id: row.id });
+        } else {
+          const result = await invoke<PackInstallResult>("extension_host_install_pack_from_feed", {
+            packId: row.id,
+          });
+          if (!result.success) {
+            failedNames.push(row.name);
+            continue;
+          }
+          if (result.pack?.state === "enabled") {
+            try {
+              await invoke("managed_dependency_ensure", { id: row.id });
+            } catch {
+              ensureFailed++;
+            }
+          }
+        }
+        okCount++;
+      } catch {
+        failedNames.push(row.name);
+      }
+    }
+  } finally {
+    busyId.value = null;
+    batchProgress.value = null;
+    batchRunning.value = false;
+  }
+  if (failedNames.length) {
+    toastError(t("extensions.batchFailed", { names: failedNames.join("、") }));
+  }
+  if (ensureFailed) {
+    toastInfo(t("extensions.batchEnsureDeferred", { count: ensureFailed }));
+  }
+  toastSuccess(t("extensions.batchDone", { ok: okCount, fail: failedNames.length }));
+  clearBatchSelection();
+  await refresh();
+  await reloadContributions();
 }
 
 /** 安装 / 更新是同一个动作：feed 里同 id 再装一次由宿主按 update 处理。
@@ -694,9 +792,15 @@ onMounted(() => {
 
     <p class="fluent-page-meta">{{ t("extensions.packsSectionMeta") }}</p>
 
-    <p v-if="busyRow" class="fluent-banner fluent-banner--info" role="status" aria-live="polite">
+    <p v-if="busyRow && !batchProgress" class="fluent-banner fluent-banner--info" role="status" aria-live="polite">
       {{ busyRow.name }} · {{ busyRow.installed ? t("extensions.storeUpdating") : t("extensions.storeInstalling") }}
     </p>
+    <p
+      v-if="batchProgress"
+      class="fluent-banner fluent-banner--info"
+      role="status"
+      aria-live="polite"
+    >{{ t("extensions.batchProgress", { done: batchProgress.done + 1, total: batchProgress.total, name: batchProgress.name }) }}</p>
     <p v-if="feedError" class="fluent-banner fluent-banner--warning" role="status">
       {{ t("extensions.storeUnavailable", { error: feedError }) }}
     </p>
@@ -713,6 +817,44 @@ onMounted(() => {
       >{{ filterLabel(id) }}</button>
     </div>
 
+    <div
+      v-if="rows.length"
+      class="batch-bar"
+      role="group"
+      :aria-label="t('extensions.batchBarLabel')"
+    >
+      <button
+        v-if="updateCount"
+        class="fluent-chip filter-chip"
+        type="button"
+        :disabled="busyId !== null || batchRunning"
+        @click="selectAllUpdates"
+      >{{ t("extensions.batchSelectUpdates") }}</button>
+      <template v-if="selectedCount">
+        <span class="fluent-page-meta batch-count">
+          {{ t("extensions.batchSelected", { count: selectedCount }) }}
+        </span>
+        <button
+          class="fluent-control fluent-control--accent"
+          type="button"
+          :disabled="busyId !== null || batchRunning || !eligiblePrimaryIds.length"
+          @click="runBatch('primary')"
+        >{{ t("extensions.batchRunPrimary") }}</button>
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="busyId !== null || batchRunning || !eligibleReinstallIds.length"
+          @click="runBatch('reinstall')"
+        >{{ t("extensions.batchRunReinstall") }}</button>
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="busyId !== null || batchRunning"
+          @click="clearBatchSelection"
+        >{{ t("extensions.batchClear") }}</button>
+      </template>
+    </div>
+
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
     <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
     <p v-else-if="!rows.length" class="fluent-page-meta">{{ t("extensions.noPacks") }}</p>
@@ -725,6 +867,14 @@ onMounted(() => {
         :class="{ 'pack-row--focus': isFocused(row) }"
       >
         <div class="pack-main">
+          <input
+            type="checkbox"
+            class="fluent-field-check pack-batch-check"
+            :checked="selectedIds.has(row.id)"
+            :disabled="busyId !== null || batchRunning"
+            :aria-label="t('extensions.batchSelectRow', { name: row.name })"
+            @change="toggleBatchSelect(row.id, $event)"
+          />
           <span class="fluent-icon-wash"><FluentIcon :name="capabilityIconForPack(row.id)" size="md" /></span>
           <div class="pack-info">
             <strong>{{ row.name }}</strong>
@@ -881,6 +1031,18 @@ onMounted(() => {
   background: var(--fluent-color-fill-selected);
   border-color: var(--fluent-color-stroke-accent-soft);
   font-weight: var(--fluent-font-weight-semibold);
+}
+.batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+}
+.batch-count {
+  margin-right: var(--fluent-space-xs);
+}
+.pack-batch-check {
+  margin-top: var(--fluent-space-xs);
 }
 .pack-list {
   list-style: none;
