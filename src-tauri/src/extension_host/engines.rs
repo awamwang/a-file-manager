@@ -134,6 +134,10 @@ pub fn probe_python_version(interpreter: &str) -> Option<Version> {
 }
 
 /// 判定结果：驱动宿主的「用平台 / 自装 / 拒绝」三分支。
+///
+/// 生产接线未落地（ADR 0037：ProvisionShared 自装共享 env 未接线，见 coverage
+/// ledger Known gaps）；当前仅测试消费，先 allow 死码告警，接线后移除。
+#[allow(dead_code)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeDecision {
     /// 平台 Python 满足要求，直接用。
@@ -143,6 +147,7 @@ pub enum RuntimeDecision {
 }
 
 /// 根据 `engines.python` 与探测到的平台版本决定下一步。
+#[allow(dead_code)]
 pub fn decide(
     required: Option<&str>,
     platform: Option<Version>,
