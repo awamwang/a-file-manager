@@ -277,9 +277,17 @@ pub fn materialize(dir: &std::path::Path, name: &str, bytes: &[u8]) -> Result<st
 
 // ---- 真网络（被 managed 产物 feed 拉取与 provision 下载生产调用；单测注入桩离线）----
 
-/// 拉取元清单文本。
+// ---- 真网络（被 managed 产物 feed 拉取与 provision 下载生产调用；单测注入桩离线）----
+
+/// 清单是几 KB 的 JSON：整体超时足够，停滞即失败（否则安装按钮永远转圈）。
 pub fn fetch_manifest_text(url: &str) -> Result<String, String> {
-    let mut response = ureq::get(url)
+    const MANIFEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(MANIFEST_TIMEOUT))
+        .build()
+        .into();
+    let mut response = agent
+        .get(url)
         .call()
         .map_err(|e| format!("store manifest fetch ({url}): {e}"))?;
     response
@@ -288,11 +296,22 @@ pub fn fetch_manifest_text(url: &str) -> Result<String, String> {
         .map_err(|e| format!("store manifest read ({url}): {e}"))
 }
 
-/// 下载字节（feed 产物资产）。隔离产物可能 >10MB，放开到 1 GiB 上限（仍校验 SHA-256）。
+/// 下载字节（feed 产物资产 / pack zip）。隔离产物可能 >10MB，放开到 1 GiB 上限（仍校验 SHA-256）。
+/// 产物可达十几 MB 且走慢源，不能用整体超时杀慢下载；只对「建连」和「读停滞」设超时——
+/// 连接建立不了、或对端 60 秒不吐一个字节（停滞而非慢速）才失败，慢但持续流动的下载放行。
 pub fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
+    const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+    const READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
     const MAX_ARTIFACT_BYTES: u64 = 1024 * 1024 * 1024; // 1 GiB
-    let mut response =
-        ureq::get(url).call().map_err(|e| format!("store asset fetch ({url}): {e}"))?;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        .timeout_per_read(Some(READ_TIMEOUT))
+        .build()
+        .into();
+    let mut response = agent
+        .get(url)
+        .call()
+        .map_err(|e| format!("store asset fetch ({url}): {e}"))?;
     response
         .body_mut()
         .with_config()

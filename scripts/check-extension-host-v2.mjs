@@ -614,6 +614,18 @@ for (const needle of [
     `the local feed e2e must exercise the real chain, not mocks (${needle})`,
   );
 }
+// 安装/升级下载走 store.rs 的两个真网络函数。ureq 默认无超时：连接一旦停滞，
+// spawn_blocking 里的安装 promise 永不落地，前端 busyId 锁永不释放——横幅永远
+// 「正在更新…」且所有按钮禁用。真网络函数必须显式配超时。
+const storeRsNet = read("src-tauri/src/managed_dependency/store.rs");
+assert.ok(
+  /fn fetch_manifest_text[\s\S]*?timeout_global\(/.test(storeRsNet),
+  "fetch_manifest_text must bound the manifest fetch with a global timeout (a stalled fetch hangs the install spinner forever)",
+);
+assert.ok(
+  /fn http_get_bytes[\s\S]*?timeout_connect\([\s\S]*?timeout_per_read\(/.test(storeRsNet),
+  "http_get_bytes must bound connect + read stalls (a stalled download hangs the install spinner forever)",
+);
 const storeSource = read("src/components/extensions/ExtensionsPacksSection.vue");
 for (const needle of ["enabled: boolean", 't("extensions.storeEnabled")']) {
   assert.ok(
