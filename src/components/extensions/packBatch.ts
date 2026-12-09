@@ -46,3 +46,24 @@ export function batchEligibleIds(
 export function updatableIds(rows: readonly PackBatchRowInfo[]): string[] {
   return rows.filter((row) => row.status === "update").map((row) => row.id);
 }
+
+/** 异步安装 job 终态判定的最小形状（InstallJobSnapshot 的结构子集，便于单测）。 */
+export interface PackInstallJobLike {
+  status: string;
+  error: string | null;
+  /** ensure（拉起托管服务）失败信息：安装已完成，只是服务没起来——不算安装失败。 */
+  ensureError: string | null;
+}
+
+/** job 终态分类：failed = 安装失败要报错；done = 安装完成（ensure 可能被推迟）。 */
+export type JobCompletion =
+  | { kind: "failed"; error: string }
+  | { kind: "done"; ensureDeferred: boolean };
+
+/** 判定一条异步安装 job 的终态归类（纯函数；单装与批量共用同一套语义）。 */
+export function classifyJobCompletion(job: PackInstallJobLike): JobCompletion {
+  if (job.status === "failed") {
+    return { kind: "failed", error: job.error ?? "pack install failed" };
+  }
+  return { kind: "done", ensureDeferred: Boolean(job.ensureError) };
+}

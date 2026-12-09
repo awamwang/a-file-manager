@@ -2,14 +2,14 @@
 
 use super::host::ExtensionHost;
 use super::types::{
-    AggregatedContributions, ExtensionHostStatus, InstallablePack, InstalledPackRecord,
-    PackInstallResult,
+    AggregatedContributions, ExtensionHostStatus, InstallJobSnapshot, InstallablePack,
+    InstalledPackRecord, PackInstallResult,
 };
 use super::usage_handbook::{read_pack_usage_handbook, PackUsageHandbookDoc, pack_usage_handbook_exists};
 use std::path::Path;
 use std::sync::OnceLock;
 
-fn host() -> &'static ExtensionHost {
+pub(super) fn host() -> &'static ExtensionHost {
     static HOST: OnceLock<ExtensionHost> = OnceLock::new();
     HOST.get_or_init(ExtensionHost::new)
 }
@@ -50,6 +50,26 @@ pub async fn extension_host_install_pack_from_feed(
     tauri::async_runtime::spawn_blocking(move || host().install_pack_from_feed(&pack_id))
         .await
         .map_err(|err| format!("extension_host_install_pack_from_feed worker failed: {err}"))?
+}
+
+/// 全链路异步安装：登记 job 立即返回，进度/终态走 `extension-host:install-job` 事件。
+/// 同 pack 重复调用幂等（返回现有 Running job）。
+#[tauri::command]
+pub async fn extension_host_install_pack_from_feed_async(
+    app: tauri::AppHandle,
+    pack_id: String,
+) -> Result<InstallJobSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        super::install_job::enqueue_install_job(&app, &pack_id)
+    })
+    .await
+    .map_err(|err| format!("extension_host_install_pack_from_feed_async worker failed: {err}"))?
+}
+
+/// 当前安装 job 快照（Running + 各 pack 最近一次终态），页面刷新后恢复进度用。
+#[tauri::command]
+pub fn extension_host_install_jobs() -> Result<Vec<InstallJobSnapshot>, String> {
+    Ok(super::install_job::list_install_jobs())
 }
 
 #[tauri::command]

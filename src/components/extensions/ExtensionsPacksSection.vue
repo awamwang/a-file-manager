@@ -11,7 +11,7 @@
  * 状态用一套词汇：enabled / disabled / installed / crashed / available / update。
  * 每行右侧只有一个「当前状态下的主操作」，其余次要操作（卸载、从文件更新）收在行内。
  */
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { useRouter } from "vue-router";
@@ -20,6 +20,14 @@ import { openConfirmDialog } from "../../state/confirmDialog";
 import { openPromptDialog } from "../../state/promptDialog";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
 import { reloadContributions } from "../../state/uiReload";
+import {
+  ensurePackInstallJobsStarted,
+  enqueuePackInstall,
+  packInstallJobs,
+  runningInstallJobFor,
+  runningPackInstallJobs,
+  type PackInstallJobSnapshot,
+} from "../../state/packInstallJobs";
 import {
   getHookExtras,
   hydrateFeaturePackContributions,
@@ -35,7 +43,12 @@ import {
   ONLINE_FEED_PRESET,
   type FeedSourceKind,
 } from "./feedSource.ts";
-import { batchEligibleIds, updatableIds, type PackBatchMode } from "./packBatch.ts";
+import {
+  batchEligibleIds,
+  classifyJobCompletion,
+  updatableIds,
+  type PackBatchMode,
+} from "./packBatch.ts";
 import ExtensionActionsPanel from "./ExtensionActionsPanel.vue";
 
 const props = defineProps<{
@@ -130,6 +143,125 @@ const selectedIds = ref<Set<string>>(new Set());
 const batchRunning = ref(false);
 /** 批量进度（done 从 0 起算，展示时 +1）；null = 不在批量执行中。 */
 const batchProgress = ref<{ done: number; total: number; name: string } | null>(null);
+
+/** ===== 异步安装 job（enqueue 立即返回 + 事件驱动，见 state/packInstallJobs.ts）===== */
+/** 全部 running job：横幅逐条展示，批量并行时可能不止一条。 */
+const runningJobs = computed(() => runningPackInstallJobs());
+/** 全局忙：同步单步操作 / 批量 / 任一安装 job 在跑。页头与批量条按它禁用。 */
+const anyBusy = computed(
+  () => busyId.value !== null || batchRunning.value || runningJobs.value.length > 0,
+);
+/** 行级忙：同步操作粗粒度互斥（沿用旧语义），安装 job 只锁自己那行（异步独立性）。 */
+function rowBusy(id: string): boolean {
+  return busyId.value !== null || runningInstallJobFor(id) !== null;
+}
+/** job 相位文案（单行按钮与横幅共用）。 */
+function jobPhaseLabel(job: PackInstallJobSnapshot): string {
+  switch (job.phase) {
+    case "downloading":
+      return t("extensions.installPhaseDownloading");
+    case "installing":
+      return t("extensions.installPhaseInstalling");
+    case "ensuring":
+      return t("extensions.installPhaseEnsuring");
+  }
+}
+function packNameOf(packId: string): string {
+  return rows.value.find((r) => r.id === packId)?.name ?? packId;
+}
+
+/** packId → 本次发起安装的语境；job 终态时决定 toast 措辞（单装逐条）还是进批量汇总。 */
+type JobContext = { batch: boolean; reinstall: boolean; name: string };
+const jobContext = new Map<string, JobContext>();
+/** 已处理过终态的 jobId：防重复 toast；快照恢复出的旧终态只静默标记。 */
+const handledJobIds = new Set<string>();
+
+/** 批量执行的记账（非响应式；展示用 batchProgress / batchRunning）。 */
+type BatchRun = {
+  total: number;
+  settled: number;
+  ok: number;
+  failedNames: string[];
+  ensureFailed: number;
+  /** 仍待终态的 feed job 对应 packId（managed 行直接 promise，不进这里）。 */
+  feedPending: Set<string>;
+};
+let batchRun: BatchRun | null = null;
+
+function syncBatchProgress(run: BatchRun): void {
+  batchProgress.value = { done: run.settled, total: run.total, name: "" };
+}
+
+function maybeFinishBatch(run: BatchRun): void {
+  if (run.settled < run.total || batchRun !== run) return;
+  batchRun = null;
+  batchProgress.value = null;
+  batchRunning.value = false;
+  if (run.failedNames.length) {
+    toastError(t("extensions.batchFailed", { names: run.failedNames.join("、") }));
+  }
+  if (run.ensureFailed) {
+    toastInfo(t("extensions.batchEnsureDeferred", { count: run.ensureFailed }));
+  }
+  toastSuccess(t("extensions.batchDone", { ok: run.ok, fail: run.failedNames.length }));
+  clearBatchSelection();
+  void refresh();
+  void reloadContributions();
+}
+
+/** job 终态的统一处理：单装逐条 toast + 刷新；批量进汇总计数，收尾交给 maybeFinishBatch。
+ * 没有语境的终态（恢复快照后完成 / 非本会话发起）不 toast，只保证列表刷新。 */
+function handleTerminalJob(job: PackInstallJobSnapshot): void {
+  const ctx = jobContext.get(job.packId);
+  jobContext.delete(job.packId);
+  const completion = classifyJobCompletion(job);
+  if (ctx?.batch) {
+    const run = batchRun;
+    if (!run || !run.feedPending.has(job.packId)) return;
+    run.feedPending.delete(job.packId);
+    run.settled++;
+    if (completion.kind === "failed") run.failedNames.push(ctx.name);
+    else {
+      run.ok++;
+      if (completion.ensureDeferred) run.ensureFailed++;
+    }
+    syncBatchProgress(run);
+    maybeFinishBatch(run);
+    return;
+  }
+  if (!ctx) return;
+  if (completion.kind === "failed") {
+    toastError(job.error ?? t("extensions.errorInstallFailed"));
+    return;
+  }
+  const result = job.result;
+  const id = result?.pack?.id ?? job.packId;
+  toastSuccess(
+    result?.updated
+      ? t("extensions.noticePackUpdated", { id, version: result?.pack?.version ?? "" })
+      : ctx.reinstall
+        ? t("extensions.noticePackReinstalled", { id })
+        : t("extensions.noticePackInstalled", { id }),
+  );
+  if (completion.ensureDeferred) {
+    toastInfo(t("extensions.noticePackEnsureDeferred", { error: job.ensureError ?? "" }));
+  }
+}
+
+/** 响应式 job 表变化 → 处理新终态 + 刷新列表（任何 job 落地都让三源列表对齐新事实）。 */
+watch(packInstallJobs, () => {
+  let finishedCount = 0;
+  for (const job of packInstallJobs().values()) {
+    if (job.status === "running" || handledJobIds.has(job.jobId)) continue;
+    handledJobIds.add(job.jobId);
+    finishedCount++;
+    handleTerminalJob(job);
+  }
+  if (finishedCount) {
+    void refresh();
+    void reloadContributions();
+  }
+});
 
 const FILTERS = ["all", "installed", "available", "updates"] as const;
 type FilterId = (typeof FILTERS)[number];
@@ -430,103 +562,82 @@ function clearBatchSelection() {
   selectedIds.value = new Set();
 }
 
-/** 批量更新/重装：按 rows 顺序逐行执行与行内按钮同一套后端，一次汇总、一次刷新。
- * primary = 更新/安装（托管升级行分派 managed_dependency_upgrade，其余走 feed 覆盖安装，
- * available 行跳过来源选择器直接从 feed 装）；reinstall = 已装且 feed 里有的行同版本重装
+/** 批量更新/重装：并行执行与行内按钮同一套后端，全部落地后一次汇总、一次刷新。
+ * primary = 更新/安装（托管升级行并行 managed_dependency_upgrade，其余行并行
+ * enqueue 异步安装 job——进度走 job 事件）；reinstall = 已装且 feed 里有的行同版本重装
  * （local-only 行批量没有文件夹选择器，不参与，见 packBatch.ts 资格判定）。 */
 async function runBatch(mode: PackBatchMode) {
-  if (batchRunning.value || busyId.value) return;
+  if (batchRunning.value || anyBusy.value) return;
   const ids = batchEligibleIds(rows.value, selectedIds.value, mode);
   if (!ids.length) {
     toastInfo(t("extensions.batchEmpty"));
     return;
   }
-  batchRunning.value = true;
-  const failedNames: string[] = [];
-  let okCount = 0;
-  let ensureFailed = 0;
-  try {
-    for (let i = 0; i < ids.length; i++) {
-      const row = rows.value.find((r) => r.id === ids[i]);
-      if (!row) continue;
-      batchProgress.value = { done: i, total: ids.length, name: row.name };
-      busyId.value = row.id;
-      try {
-        if (mode === "primary" && row.updateKind === "managed") {
-          await invoke("managed_dependency_upgrade", { id: row.id });
-        } else {
-          const result = await invoke<PackInstallResult>("extension_host_install_pack_from_feed", {
-            packId: row.id,
-          });
-          if (!result.success) {
-            failedNames.push(row.name);
-            continue;
-          }
-          if (result.pack?.state === "enabled") {
-            try {
-              await invoke("managed_dependency_ensure", { id: row.id });
-            } catch {
-              ensureFailed++;
-            }
-          }
-        }
-        okCount++;
-      } catch {
-        failedNames.push(row.name);
-      }
+  const run: BatchRun = {
+    total: 0,
+    settled: 0,
+    ok: 0,
+    failedNames: [],
+    ensureFailed: 0,
+    feedPending: new Set(),
+  };
+  const managedIds: string[] = [];
+  for (const id of ids) {
+    const row = rows.value.find((r) => r.id === id);
+    if (!row) continue;
+    run.total++;
+    if (mode === "primary" && row.updateKind === "managed") {
+      managedIds.push(id);
+    } else {
+      run.feedPending.add(id);
+      jobContext.set(id, { batch: true, reinstall: mode === "reinstall", name: row.name });
     }
-  } finally {
-    busyId.value = null;
-    batchProgress.value = null;
-    batchRunning.value = false;
   }
-  if (failedNames.length) {
-    toastError(t("extensions.batchFailed", { names: failedNames.join("、") }));
+  if (!run.total) return;
+  batchRun = run;
+  batchRunning.value = true;
+  syncBatchProgress(run);
+  // 托管升级行：仍是 await 的命令（后端整段做完才返回），多行并行互不阻塞。
+  for (const id of managedIds) {
+    void invoke("managed_dependency_upgrade", { id })
+      .then(() => {
+        run.ok++;
+      })
+      .catch(() => {
+        run.failedNames.push(packNameOf(id));
+      })
+      .finally(() => {
+        run.settled++;
+        syncBatchProgress(run);
+        maybeFinishBatch(run);
+      });
   }
-  if (ensureFailed) {
-    toastInfo(t("extensions.batchEnsureDeferred", { count: ensureFailed }));
+  // feed 行：并行 enqueue，终态由 job 事件 watcher 记账。
+  for (const id of [...run.feedPending]) {
+    try {
+      await enqueuePackInstall(id);
+    } catch (err) {
+      run.feedPending.delete(id);
+      jobContext.delete(id);
+      run.failedNames.push(packNameOf(id));
+      run.settled++;
+      syncBatchProgress(run);
+      maybeFinishBatch(run);
+    }
   }
-  toastSuccess(t("extensions.batchDone", { ok: okCount, fail: failedNames.length }));
-  clearBatchSelection();
-  await refresh();
-  await reloadContributions();
 }
 
 /** 安装 / 更新是同一个动作：feed 里同 id 再装一次由宿主按 update 处理。
- * reinstall=true 用于同版本重装（修扩展页损坏等），成功但无版本变化时提示「已重装」。 */
+ * 全链路异步：enqueue 后立即返回，进度/终态走 job 事件（横幅 + 终态 toast）。
+ * reinstall=true 用于同版本重装（修扩展页损坏等），终态 toast 语境不同。 */
 async function installOrUpdateFromFeed(row: PackRow, reinstall = false) {
-  if (busyId.value) return;
-  busyId.value = row.id;
+  if (rowBusy(row.id)) return;
+  jobContext.set(row.id, { batch: false, reinstall, name: row.name });
   try {
-    const result = await invoke<PackInstallResult>("extension_host_install_pack_from_feed", {
-      packId: row.id,
-    });
-    if (!result.success) {
-      toastError(result.error ?? t("extensions.errorInstallFailed"));
-      return;
-    }
-    const id = result.pack?.id ?? row.id;
-    const version = result.pack?.version ?? row.version;
-    toastSuccess(
-      result.updated
-        ? t("extensions.noticePackUpdated", { id, version })
-        : reinstall
-          ? t("extensions.noticePackReinstalled", { id })
-          : t("extensions.noticePackInstalled", { id }),
-    );
-    await refresh();
-    await reloadContributions();
-    if (result.pack?.state === "enabled") {
-      try {
-        await invoke("managed_dependency_ensure", { id });
-      } catch (err) {
-        toastInfo(t("extensions.noticePackEnsureDeferred", { error: invokeErrorMessage(err) }));
-      }
-    }
+    await enqueuePackInstall(row.id);
   } catch (err) {
+    jobContext.delete(row.id);
     toastError(invokeErrorMessage(err));
-  } finally {
-    busyId.value = null;
   }
 }
 
@@ -556,6 +667,10 @@ async function primaryAction(row: PackRow) {
 }
 
 function primaryLabel(row: PackRow): string {
+  const job = runningInstallJobFor(row.id);
+  if (job) {
+    return jobPhaseLabel(job);
+  }
   if (busyId.value === row.id) {
     return row.installed ? t("extensions.storeUpdating") : t("extensions.storeInstalling");
   }
@@ -592,7 +707,7 @@ async function reinstallPack(row: PackRow) {
 }
 
 async function setPackEnabled(id: string, enabled: boolean) {
-  if (busyId.value) return;
+  if (busyId.value || runningInstallJobFor(id)) return;
   busyId.value = id;
   error.value = null;
   try {
@@ -630,7 +745,7 @@ async function uninstallPack(row: PackRow) {
     danger: true,
   });
   if (!confirmed.confirmed) return;
-  if (busyId.value) return;
+  if (busyId.value || runningInstallJobFor(row.id)) return;
   busyId.value = row.id;
   error.value = null;
   try {
@@ -740,6 +855,8 @@ defineExpose({ refresh });
 
 onMounted(() => {
   void hydrateFeaturePackContributions();
+  // 异步安装 job：恢复快照 + 订阅事件（响应式表驱动横幅/禁用态，终态由 watcher 收口）。
+  void ensurePackInstallJobsStarted();
   void refresh().then(scrollToFocus).then(() => maybeAutoStart());
   void initFeedSwitcher();
 });
@@ -778,13 +895,13 @@ onMounted(() => {
         <button
           class="fluent-control"
           type="button"
-          :disabled="checking || busyId !== null"
+          :disabled="checking || anyBusy"
           @click="checkAllUpdates"
         >{{ checking ? t("extensions.checkingUpdates") : t("extensions.checkUpdates") }}</button>
         <button
           class="fluent-control"
           type="button"
-          :disabled="busyId !== null"
+          :disabled="anyBusy"
           @click="installPackFromLocalPath()"
         >{{ t("extensions.installFromFolder") }}</button>
       </div>
@@ -792,7 +909,20 @@ onMounted(() => {
 
     <p class="fluent-page-meta">{{ t("extensions.packsSectionMeta") }}</p>
 
-    <p v-if="busyRow && !batchProgress" class="fluent-banner fluent-banner--info" role="status" aria-live="polite">
+    <p
+      v-for="job in runningJobs"
+      v-show="!batchProgress"
+      :key="job.jobId"
+      class="fluent-banner fluent-banner--info"
+      role="status"
+      aria-live="polite"
+    >{{ packNameOf(job.packId) }} · {{ jobPhaseLabel(job) }}</p>
+    <p
+      v-if="busyRow && !batchProgress && !runningJobs.length"
+      class="fluent-banner fluent-banner--info"
+      role="status"
+      aria-live="polite"
+    >
       {{ busyRow.name }} · {{ busyRow.installed ? t("extensions.storeUpdating") : t("extensions.storeInstalling") }}
     </p>
     <p
@@ -800,7 +930,7 @@ onMounted(() => {
       class="fluent-banner fluent-banner--info"
       role="status"
       aria-live="polite"
-    >{{ t("extensions.batchProgress", { done: batchProgress.done + 1, total: batchProgress.total, name: batchProgress.name }) }}</p>
+    >{{ t("extensions.batchProgressParallel", { done: batchProgress.done, total: batchProgress.total }) }}</p>
     <p v-if="feedError" class="fluent-banner fluent-banner--warning" role="status">
       {{ t("extensions.storeUnavailable", { error: feedError }) }}
     </p>
@@ -827,7 +957,7 @@ onMounted(() => {
         v-if="updateCount"
         class="fluent-chip filter-chip"
         type="button"
-        :disabled="busyId !== null || batchRunning"
+        :disabled="anyBusy"
         @click="selectAllUpdates"
       >{{ t("extensions.batchSelectUpdates") }}</button>
       <template v-if="selectedCount">
@@ -837,13 +967,13 @@ onMounted(() => {
         <button
           class="fluent-control fluent-control--accent"
           type="button"
-          :disabled="busyId !== null || batchRunning || !eligiblePrimaryIds.length"
+          :disabled="anyBusy || !eligiblePrimaryIds.length"
           @click="runBatch('primary')"
         >{{ t("extensions.batchRunPrimary") }}</button>
         <button
           class="fluent-control"
           type="button"
-          :disabled="busyId !== null || batchRunning || !eligibleReinstallIds.length"
+          :disabled="anyBusy || !eligibleReinstallIds.length"
           @click="runBatch('reinstall')"
         >{{ t("extensions.batchRunReinstall") }}</button>
         <button
@@ -900,7 +1030,7 @@ onMounted(() => {
               type="checkbox"
               class="fluent-field-check"
               :checked="row.status === 'enabled'"
-              :disabled="busyId !== null"
+              :disabled="rowBusy(row.id)"
               @change="onPackEnabledChange(row, $event)"
             />
             <span>{{ t("extensions.packEnable") }}</span>
@@ -909,7 +1039,7 @@ onMounted(() => {
             v-if="row.status === 'update'"
             class="fluent-control fluent-control--accent"
             type="button"
-            :disabled="busyId !== null"
+            :disabled="rowBusy(row.id)"
             @click="primaryAction(row)"
           >{{ primaryLabel(row) }}</button>
           <div
@@ -926,13 +1056,13 @@ onMounted(() => {
               <button
                 class="fluent-control fluent-control--accent"
                 type="button"
-                :disabled="busyId !== null"
+                :disabled="rowBusy(row.id)"
                 @click="installFromFeedChoice(row)"
               >{{ t("extensions.installSourceFeed") }}</button>
               <button
                 class="fluent-control"
                 type="button"
-                :disabled="busyId !== null"
+                :disabled="rowBusy(row.id)"
                 @click="installFromLocalChoice(row)"
               >{{ t("extensions.installSourceLocal") }}</button>
               <button
@@ -945,7 +1075,7 @@ onMounted(() => {
               v-else
               class="fluent-control fluent-control--accent"
               type="button"
-              :disabled="busyId !== null"
+              :disabled="rowBusy(row.id)"
               @click="beginInstall(row)"
             >{{ t("extensions.storeInstall") }}</button>
           </div>
@@ -953,14 +1083,14 @@ onMounted(() => {
             v-if="row.installed && row.updateKind !== 'managed'"
             class="fluent-control"
             type="button"
-            :disabled="busyId !== null"
+            :disabled="rowBusy(row.id)"
             @click="reinstallPack(row)"
           >{{ t("extensions.reinstall") }}</button>
           <button
             v-if="row.installed"
             class="fluent-control"
             type="button"
-            :disabled="busyId !== null"
+            :disabled="rowBusy(row.id)"
             @click="uninstallPack(row)"
           >{{ t("extensions.uninstall") }}</button>
         </div>

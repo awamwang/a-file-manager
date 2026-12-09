@@ -6,8 +6,10 @@
 import assert from "node:assert/strict";
 import {
   batchEligibleIds,
+  classifyJobCompletion,
   updatableIds,
   type PackBatchRowInfo,
+  type PackInstallJobLike,
 } from "../src/components/extensions/packBatch.ts";
 
 function row(overrides: Partial<PackBatchRowInfo>): PackBatchRowInfo {
@@ -81,4 +83,37 @@ assert.deepEqual(
   "not-installed rows cannot be reinstalled",
 );
 
-console.log("pack-batch checks OK: eligibility (primary/reinstall), selection filtering, select-all-updates verified.");
+// --- classifyJobCompletion：异步安装 job 终态判定（单装与批量共用语义） ---
+const job = (overrides: Partial<PackInstallJobLike>): PackInstallJobLike => ({
+  status: "done",
+  error: null,
+  ensureError: null,
+  ...overrides,
+});
+
+// done + 无 ensure 错误 → 干净完成。
+assert.deepEqual(
+  classifyJobCompletion(job({})),
+  { kind: "done", ensureDeferred: false },
+  "a clean done job classifies as done",
+);
+// done + ensureError → 完成但服务被推迟（ensure 失败不算安装失败）。
+assert.deepEqual(
+  classifyJobCompletion(job({ ensureError: "spawn failed" })),
+  { kind: "done", ensureDeferred: true },
+  "ensure failure must NOT flip a done install into a failure",
+);
+// failed → 带错误信息。
+assert.deepEqual(
+  classifyJobCompletion(job({ status: "failed", error: "sha256 mismatch" })),
+  { kind: "failed", error: "sha256 mismatch" },
+  "a failed job carries its error",
+);
+// failed 且无错误信息 → 兜底文案，不是空串。
+assert.deepEqual(
+  classifyJobCompletion(job({ status: "failed", error: null })),
+  { kind: "failed", error: "pack install failed" },
+  "a failed job without error text falls back to a non-empty message",
+);
+
+console.log("pack-batch checks OK: eligibility (primary/reinstall), selection filtering, select-all-updates, job completion verified.");

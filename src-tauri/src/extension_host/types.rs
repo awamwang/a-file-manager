@@ -335,6 +335,42 @@ pub struct PackInstallResult {
     pub previous_version: Option<String>,
 }
 
+/// 异步安装 job 的执行阶段（进度事件用）。
+///
+/// `Installing` 覆盖「解压 → 停旧 sidecar → 原子替换目录 → 记录落盘」整段；
+/// 阶段只作进度提示，不承诺各段耗时占比。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InstallPhase {
+    Downloading,
+    Installing,
+    Ensuring,
+}
+
+/// 异步安装 job 的状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InstallJobStatus {
+    Running,
+    Done,
+    Failed,
+}
+
+/// 异步安装 job 的快照：enqueue 返回值、`extension_host_install_jobs` 查询结果与
+/// `EXTENSION_INSTALL_EVENT` 事件 payload 三者同构——前端用同一形状恢复/驱动 UI。
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallJobSnapshot {
+    pub job_id: String,
+    pub pack_id: String,
+    pub phase: InstallPhase,
+    pub status: InstallJobStatus,
+    pub error: Option<String>,
+    /// ensure（拉起托管服务）失败不算安装失败：安装已完成，服务起不来另有提示。
+    pub ensure_error: Option<String>,
+    pub result: Option<PackInstallResult>,
+}
+
 /// feed「可安装 Store」列表项（ADR 0022）：供扩展页列出 feed manifest 中的 pack 并一键安装。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

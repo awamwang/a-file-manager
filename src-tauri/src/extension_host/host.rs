@@ -224,6 +224,16 @@ impl ExtensionHost {
     /// 从 feed 安装指定 pack：按 installUrl 下载 zip → SHA-256 校验 → 落临时 → 复用 install_pack。
     /// 默认 Installed（与本地安装一致，需显式启用→切 Managed→provision 产物）。
     pub fn install_pack_from_feed(&self, pack_id: &str) -> Result<PackInstallResult, String> {
+        self.install_pack_from_feed_with_progress(pack_id, &|_| {})
+    }
+
+    /// [`Self::install_pack_from_feed`] 的进度回调版：异步安装 job 用它发阶段事件。
+    /// 回调只作提示，失败不重试、不中断安装。
+    pub fn install_pack_from_feed_with_progress(
+        &self,
+        pack_id: &str,
+        progress: &dyn Fn(super::types::InstallPhase),
+    ) -> Result<PackInstallResult, String> {
         let app_data = self.require_app_data_dir()?;
         let cfg = crate::managed_dependency::feed::load_feed(&app_data);
         let manifest = crate::managed_dependency::feed::fetch_manifest(
@@ -245,6 +255,7 @@ impl ExtensionHost {
                 super::platform_support::UNSUPPORTED_PLATFORM_MARKER,
             ));
         }
+        progress(super::types::InstallPhase::Downloading);
         let bytes = crate::managed_dependency::store::download_verify_url_with_fallback(
             &pack.install_url,
             pack.install_fallback_url.as_deref(),
@@ -252,8 +263,12 @@ impl ExtensionHost {
             &cfg.allow_hosts,
             crate::managed_dependency::store::http_get_bytes,
         )?;
-        let tmp_dir =
-            std::env::temp_dir().join(format!("afm-pack-install-{}", std::process::id()));
+        progress(super::types::InstallPhase::Installing);
+        // 临时目录带 pack id：并行安装多个 pack 时互不删除对方的 zip。
+        let tmp_dir = std::env::temp_dir().join(format!(
+            "afm-pack-install-{}-{pack_id}",
+            std::process::id()
+        ));
         fs::create_dir_all(&tmp_dir)
             .map_err(|err| format!("extension_host: pack tmp dir: {err}"))?;
         let zip =

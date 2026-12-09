@@ -438,7 +438,8 @@ pub async fn managed_dependency_stop(
 
 /// ensure 的完整实现（命令与启动静默重试共用）：先探 config-mode，健康附着；否则按 pack
 /// sidecar 贡献 provision + 拉起。config-mode 不自动拉起（由工具页手动附着/连接）。
-fn ensure_record_full(
+/// 异步安装 job（extension_host::install_job）串联「装完即拉服务」时也复用它。
+pub(crate) fn ensure_record_full(
     app: &AppHandle,
     dir: &Path,
     id: &str,

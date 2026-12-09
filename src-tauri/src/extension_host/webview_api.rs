@@ -65,6 +65,8 @@ mod tests {
         for forbidden in [
             "extension_host_install_pack",
             "extension_host_install_pack_from_feed",
+            "extension_host_install_pack_from_feed_async",
+            "extension_host_install_jobs",
             "extension_host_set_pack_enabled",
             "extension_host_uninstall_pack",
             "extension_host_invoke_hook",

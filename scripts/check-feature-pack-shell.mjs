@@ -150,9 +150,10 @@ assert.ok(
   "packs section must accept the focus pack id and the one-shot auto-install flag",
 );
 // 同 id 再装一次 = update：一个按钮、一个流程，不要求用户先卸载。
+// 全链路异步：enqueue 走 state/packInstallJobs.ts（命令/事件名奇偶由 check-pack-batch.mjs 把守）。
 assert.ok(
-  extensionsStore.includes("extension_host_install_pack_from_feed"),
-  "packs must install/update via the feed command",
+  extensionsStore.includes("enqueuePackInstall"),
+  "packs must install/update by enqueuing an async install job (packInstallJobs.ts)",
 );
 assert.ok(
   extensionsStore.includes("updated"),

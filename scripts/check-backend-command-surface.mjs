@@ -43,7 +43,8 @@ const DOMAINS = {
   ] },
   "extension_host": { module: "extension_host::", cmds: [
     "extension_host_status", "extension_host_install_pack", "extension_host_list_installable",
-    "extension_host_install_pack_from_feed", "extension_host_list_packs",
+    "extension_host_install_pack_from_feed", "extension_host_install_pack_from_feed_async",
+    "extension_host_install_jobs", "extension_host_list_packs",
     "extension_host_set_pack_enabled", "extension_host_uninstall_pack",
     "extension_host_list_contributions", "extension_host_invoke_hook",
     "extension_host_pack_usage_handbook_available",
