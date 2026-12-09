@@ -181,6 +181,12 @@ python scripts/build_pack_feed.py pack-dir --pack-id awam.tool-runtime \
 客户端零代码改动（`fetch_manifest` 本来就是一源失败改拉另一源）。本轮选 OSS 只是因为它此刻快，
 GitHub 那条路仍然可用，海外场景反而更顺。
 
+> **dev 构建免手改配置**（2026-12-09）：`tauri dev` / debug 构建的扩展 → Packs 分区自带 feed 源
+> 切换器（`health_get.devBuild` 门控，release 永不显示）——「切到本地 Feed」写
+> `http://127.0.0.1:8078/manifest.json` + allow `127.0.0.1`，「切到线上 Feed」写回上表的线上
+> URL + allow `api.awam.wang`。预设与权威常量由 `scripts/check-extension-feed-source.mjs` 钉住。
+> 手改 `managed-dependency-feed.json` 的老路径依旧有效，切换器只是省掉这步。
+
 **为什么是 `?key=` 签名路由，不是直链**：桶是私有的，直链匿名读会被桶策略拒（实测
 `AccessDenied`，对象级 `public-read` 也不生效）；而签名直链 300 秒就过期，写进 manifest 等于
 发一份立刻烂掉的清单。`/updates/{id}/url` 每次请求现签一条 302，所以 manifest 里只放稳定路由。

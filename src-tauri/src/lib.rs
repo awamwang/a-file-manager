@@ -71,6 +71,9 @@ pub struct HealthPayload {
     pub identifier: String,
     /// True when this binary was built with Cargo feature `ai-addon` (AIA-222).
     pub ai_addon: bool,
+    /// True for debug builds (`tauri dev` / debug flavor). The dev-only Extensions → Packs
+    /// feed switcher (local dogfood ↔ online production) gates on this; release never shows it.
+    pub dev_build: bool,
 }
 
 #[tauri::command]
@@ -81,6 +84,7 @@ fn health_get() -> HealthPayload {
         version: env!("CARGO_PKG_VERSION").to_string(),
         identifier: "com.a-file-manager.app".to_string(),
         ai_addon: cfg!(feature = "ai-addon"),
+        dev_build: cfg!(debug_assertions),
     }
 }
 

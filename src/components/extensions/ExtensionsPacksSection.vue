@@ -29,6 +29,12 @@ import FluentIcon from "../icons/FluentIcon.vue";
 import { capabilityIconForPack } from "./capabilityIcons.ts";
 import { officialName } from "./officialPacks.ts";
 import { packSupportedHere } from "../../config/packPlatforms.ts";
+import {
+  feedSourceKindOf,
+  LOCAL_FEED_PRESET,
+  ONLINE_FEED_PRESET,
+  type FeedSourceKind,
+} from "./feedSource.ts";
 import ExtensionActionsPanel from "./ExtensionActionsPanel.vue";
 
 const props = defineProps<{
@@ -113,6 +119,11 @@ const busyId = ref<string | null>(null);
 const autoStarted = ref(false);
 /** 正在展开「安装来源」选择器的行 id（每行至多一个选择器；null = 无）。 */
 const installSourceFor = ref<string | null>(null);
+/** dev 构建（tauri dev / debug flavor）才显示 feed 切换器；release 永不显示。 */
+const devBuild = ref(false);
+/** 当前 feed 源归属（online / local / custom / none）。 */
+const feedKind = ref<FeedSourceKind>("none");
+const switchingFeed = ref(false);
 
 const FILTERS = ["all", "installed", "available", "updates"] as const;
 type FilterId = (typeof FILTERS)[number];
@@ -302,6 +313,61 @@ async function loadManaged() {
     managed.value = map;
   } catch {
     managed.value = {};
+  }
+}
+
+/** dev 模式：读 health_get.devBuild 决定是否启用 feed 切换器；启用则顺带读当前 feed 归类。 */
+async function initFeedSwitcher(): Promise<void> {
+  try {
+    const health = await invoke<{ devBuild: boolean }>("health_get");
+    devBuild.value = health.devBuild === true;
+  } catch {
+    devBuild.value = false;
+    return;
+  }
+  if (devBuild.value) await loadFeedSource();
+}
+
+async function loadFeedSource(): Promise<void> {
+  try {
+    const feed = await invoke<{ manifestUrl: string }>("managed_dependency_get_feed");
+    feedKind.value = feedSourceKindOf(feed);
+  } catch {
+    feedKind.value = "none";
+  }
+}
+
+function feedSourceLabel(): string {
+  switch (feedKind.value) {
+    case "online":
+      return t("extensions.feedSourceOnline");
+    case "local":
+      return t("extensions.feedSourceLocal");
+    case "custom":
+      return t("extensions.feedSourceCustom");
+    default:
+      return t("extensions.feedSourceNone");
+  }
+}
+
+/** 一键切换 feed 源（dev 模式专用）：写预设配置 → 重读归类 → 重拉列表。 */
+async function switchFeed(target: "local" | "online") {
+  if (switchingFeed.value) return;
+  const preset = target === "local" ? LOCAL_FEED_PRESET : ONLINE_FEED_PRESET;
+  switchingFeed.value = true;
+  try {
+    await invoke("managed_dependency_set_feed", {
+      manifestUrl: preset.manifestUrl,
+      fallbackManifestUrl: preset.fallbackManifestUrl,
+      allowHosts: [...preset.allowHosts],
+    });
+    await loadFeedSource();
+    toastSuccess(t("extensions.noticeFeedSwitched", { source: feedSourceLabel() }));
+    await refresh();
+  } catch (err) {
+    toastError(invokeErrorMessage(err));
+  } finally {
+    switchingFeed.value = false;
   }
 }
 
@@ -577,6 +643,7 @@ defineExpose({ refresh });
 onMounted(() => {
   void hydrateFeaturePackContributions();
   void refresh().then(scrollToFocus).then(() => maybeAutoStart());
+  void initFeedSwitcher();
 });
 </script>
 
@@ -588,6 +655,28 @@ onMounted(() => {
         {{ t("extensions.packsTitle") }}
       </h3>
       <div class="actions">
+        <div
+          v-if="devBuild"
+          class="feed-source"
+          role="group"
+          :aria-label="t('extensions.feedSourceLabel')"
+        >
+          <span class="fluent-chip fluent-chip--stub feed-source-chip">
+            {{ t("extensions.feedSourceLabel") }}: {{ feedSourceLabel() }}
+          </span>
+          <button
+            class="fluent-control"
+            type="button"
+            :disabled="switchingFeed || feedKind === 'local'"
+            @click="switchFeed('local')"
+          >{{ t("extensions.feedSwitchToLocal") }}</button>
+          <button
+            class="fluent-control"
+            type="button"
+            :disabled="switchingFeed || feedKind === 'online'"
+            @click="switchFeed('online')"
+          >{{ t("extensions.feedSwitchToOnline") }}</button>
+        </div>
         <button
           class="fluent-control"
           type="button"
@@ -762,6 +851,18 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: var(--fluent-space-sm);
   align-items: center;
+}
+.feed-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+}
+.feed-source-chip {
+  min-height: 22px;
+  pointer-events: none;
+  cursor: default;
+  font-size: var(--fluent-font-size-caption);
 }
 .filter-chips {
   display: flex;
