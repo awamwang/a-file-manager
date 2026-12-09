@@ -1061,6 +1061,15 @@ onUnmounted(() => {
                 <FluentIcon name="folderOpen" size="sm" />
               </button>
               <button
+                type="button"
+                class="fluent-control path-card-copy"
+                :title="t('contextMenu.copyPath')"
+                :aria-label="t('contextMenu.copyPath')"
+                @click.stop="copyMemberPath(tab.path)"
+              >
+                <FluentIcon name="copyPath" size="sm" />
+              </button>
+              <button
                 v-if="canBeMember(tab)"
                 type="button"
                 class="fluent-control path-card-promote"
@@ -1070,15 +1079,6 @@ onUnmounted(() => {
                 @click.stop="addTabToMembers(tab)"
               >
                 <FluentIcon name="arrowUp" size="sm" />
-              </button>
-              <button
-                type="button"
-                class="fluent-control path-card-copy"
-                :title="t('contextMenu.copyPath')"
-                :aria-label="t('contextMenu.copyPath')"
-                @click.stop="copyMemberPath(tab.path)"
-              >
-                <FluentIcon name="copyPath" size="sm" />
               </button>
             </div>
           </div>
