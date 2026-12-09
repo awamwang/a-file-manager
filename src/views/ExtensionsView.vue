@@ -272,7 +272,8 @@ watch(() => route.path, syncFromRoute);
         class="fluent-surface ext-panel"
         :data-ext-section="activeSection"
       >
-        <header class="ext-panel-head">
+        <!-- Packs 分区自带标题行（Feature Pack + 操作按钮），不再重复渲染面板头部 -->
+        <header v-if="activeSection !== 'packs'" class="ext-panel-head">
           <span class="fluent-icon-wash">
             <FluentIcon :name="activeDef.icon" size="md" />
           </span>
