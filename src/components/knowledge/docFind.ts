@@ -135,6 +135,60 @@ export function highlightMatches(
 /** 查找条标记元素（供当前项高亮 / 计数；classList 即够用）。 */
 export type MarkElement = Element;
 
+/**
+ * 估算标记所在的 1-based 源码行：取包裹标记的最内层行锚点
+ * （`data-afm-line`），再按锚点块内位于标记之前的 `<br>` 个数推算
+ * （`breaks: true` 下块内每个软换行对应一行源码）。
+ * 与弹窗 `jumpToLine` 的「第 k 个 `<br>` 之后 = 锚点行 + k」同一映射，
+ * 方向相反。无锚点 / 行号非法返回 NaN。
+ */
+function markSourceLine(mark: Element): number {
+  const anchor = mark.closest<HTMLElement>("[data-afm-line]");
+  if (!anchor) return Number.NaN;
+  const line = Number(anchor.dataset.afmLine);
+  if (!Number.isSafeInteger(line) || line < 1) return Number.NaN;
+  const brs = Array.from(anchor.querySelectorAll("br")).filter(
+    (br) => br.closest("[data-afm-line]") === anchor,
+  );
+  let count = 0;
+  for (const br of brs) {
+    // br 按文档序排列；统计位于标记之前的 br
+    // （compareDocumentPosition 返回 PRECEDING = 参数节点在 this 之前）。
+    if (mark.compareDocumentPosition(br) & Node.DOCUMENT_POSITION_PRECEDING) {
+      count += 1;
+    } else {
+      break;
+    }
+  }
+  return line + count;
+}
+
+/**
+ * 从命中词标记里挑出最贴近源码行区间 [start, end] 的一个
+ * （区间内取第一个，无区间内则取按行距最近的），供打开文档后
+ * 精确定位：服务端 chunk 是固定行窗，`line` 只是窗口起始行，
+ * 真实命中行需借标记行号校准。无可用标记返回 null。
+ */
+export function pickMarkInLineRange(
+  marks: MarkElement[],
+  start: number,
+  end: number,
+): MarkElement | null {
+  let best: MarkElement | null = null;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const mark of marks) {
+    const line = markSourceLine(mark);
+    if (!Number.isSafeInteger(line)) continue;
+    const dist =
+      line >= start && line <= end ? 0 : line < start ? start - line : line - end;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = mark;
+    }
+  }
+  return best;
+}
+
 /** 拆除查找条标记（unwrap，保留文本），随后合并相邻文本节点。 */
 export function clearFindMarks(root: Element): void {
   unwrapMarks(root, "mark[data-afm-find]");

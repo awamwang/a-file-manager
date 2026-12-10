@@ -46,6 +46,7 @@ import {
   clearAllHighlightMarks,
   clearFindMarks,
   highlightMatches,
+  pickMarkInLineRange,
   type MarkElement,
 } from "./docFind";
 import { getCachedPlatformCapabilities } from "../../config/platform.ts";
@@ -55,6 +56,7 @@ import {
   knowledgeDocFile,
   knowledgeDocHighlight,
   knowledgeDocLine,
+  knowledgeDocLineEnd,
   knowledgeDocOpen,
   knowledgeDocSeq,
 } from "../../state/knowledgeDoc.ts";
@@ -256,7 +258,13 @@ function jumpToLine(line: number): void {
 /**
  * 文档渲染完成后的定位收尾：清全部标记 → 命中词一次性标记
  * （data-afm-term）→ 预填查找条（不自动打开、不自动跑查找）→
- * 跳转目标源码行并闪烁。查找条已打开且预填非空时立即跑一次查找。
+ * 跳转目标源码行并闪烁。
+ *
+ * 服务端 chunk 是固定行窗（awam-knowledge bm25-index 的 chunkLines），
+ * `line` 只是命中窗口的起始行，真实命中行可落在窗口内任意处——
+ * 有命中词标记时优先取落在 [line, endLine] 行区间内的标记精确定位
+ * （pickMarkInLineRange），无标记或行号不可估时回退 chunk 起始行。
+ * 查找条已打开且预填非空时立即跑一次查找。
  */
 function afterDocRendered(): void {
   const host = docEl.value;
@@ -266,14 +274,27 @@ function afterDocRendered(): void {
   findIndex.value = 0;
   clearAllHighlightMarks(host);
   const highlight = knowledgeDocHighlight.value;
+  let termMarks: MarkElement[] = [];
   if (highlight) {
     const termRegex = buildTermRegex(highlight);
-    if (termRegex) highlightMatches(host, termRegex, "data-afm-term");
+    if (termRegex) {
+      termMarks = highlightMatches(host, termRegex, "data-afm-term");
+    }
   }
   findQuery.value = highlight;
   if (findOpen.value && findQuery.value.trim()) runFind();
   const line = knowledgeDocLine.value;
-  if (line > 0) jumpToLine(line);
+  if (line > 0) {
+    const endLine = Math.max(knowledgeDocLineEnd.value, line);
+    const mark = pickMarkInLineRange(termMarks, line, endLine);
+    if (mark) {
+      mark.scrollIntoView({ block: "center" });
+      const block = mark.closest<HTMLElement>("[data-afm-line]");
+      if (block) flashAnchor(block);
+    } else {
+      jumpToLine(line);
+    }
+  }
 }
 
 function unmountChips(): void {
