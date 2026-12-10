@@ -3141,6 +3141,8 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <span class="navigator-chrome-sep" aria-hidden="true" />
+
           <div id="navigator-sort-menu" class="places-menu">
             <button
               type="button"
@@ -3465,6 +3467,8 @@ onUnmounted(() => {
           >
             <FluentIcon name="tune" size="sm" />
           </button>
+
+          <span class="navigator-chrome-sep" aria-hidden="true" />
 
           <div id="navigator-drill-menu" class="places-menu">
             <button

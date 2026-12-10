@@ -75,4 +75,24 @@ if (en.chrome.home !== "Home") {
   process.exit(1);
 }
 
+// The view-config cluster (sort / group / view-mode / filter / view-settings)
+// is ring-fenced from the navigation icons and the drill / hidden / dual-pane
+// cluster by two vertical separators, so the toolbar reads as one group.
+const beforeViewSep = shell.slice(
+  shell.indexOf('id="navigator-places-menu"'),
+  shell.indexOf('id="navigator-sort-menu"'),
+);
+if (!beforeViewSep.includes("navigator-chrome-sep")) {
+  console.error("view-group must be separated from Places by a navigator-chrome-sep");
+  process.exit(1);
+}
+const afterViewSep = shell.slice(
+  shell.indexOf('<FluentIcon name="tune"'),
+  shell.indexOf('id="navigator-drill-menu"'),
+);
+if (!afterViewSep.includes("navigator-chrome-sep")) {
+  console.error("view-group must be separated from Drill by a navigator-chrome-sep");
+  process.exit(1);
+}
+
 console.log("navigator-icon-split: ok");
