@@ -600,14 +600,16 @@
       "errorDirOpen": "打开目录失败"
     },
     "harness": {
-      "title": "初始化 Harness / Superpower",
-      "hint": "显式 AI 动作。在已有项目工作区写入 AGENTS.md 与 skills/。不属于基础创建流程。",
-      "fieldWorkspace": "Project Workspace 路径",
-      "fieldWorkspaceHint": "已有 project.json 的 Workspace 绝对路径",
+      "hint": "已存在的文件会跳过，不覆盖。",
+      "fieldWorkspace": "Project Workspace",
+      "fieldWorkspaceHint": "只能选择已含 project.json 的 Project Workspace。",
+      "pickProject": "选择一个项目…",
+      "noProjects": "还没有可用的项目工作区。请先在「项目」页创建 Project。",
       "includeSdd": "同时创建 spec/plan 目录",
       "includeSddHint": "可选；默认关闭。创建 docs/superpowers/{specs,plans}/ 与 .superpowers/sdd/progress.md",
       "reinforceContext": "在 CONTEXT.md 追加项目备注",
       "init": "初始化 Harness",
+      "running": "初始化中…",
       "noticeDone": "Harness 完成 · 写入 {written} · 跳过 {skipped}",
       "errorWorkspace": "Workspace 路径须为含 project.json 的已有 Project 目录"
     },

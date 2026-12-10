@@ -600,14 +600,16 @@
       "errorDirOpen": "Failed to open directory"
     },
     "harness": {
-      "title": "Initialize Harness / Superpower",
-      "hint": "Explicit AI action. Writes AGENTS.md and skills/ in an existing project workspace. Not part of the basic create.",
-      "fieldWorkspace": "Project Workspace path",
-      "fieldWorkspaceHint": "Absolute path to a Workspace that already has project.json",
+      "hint": "Existing files are skipped, never overwritten.",
+      "fieldWorkspace": "Project Workspace",
+      "fieldWorkspaceHint": "Only Workspaces that already contain project.json can be picked.",
+      "pickProject": "Pick a project…",
+      "noProjects": "No project workspaces yet. Create one on the Projects page first.",
       "includeSdd": "Also create spec/plan folders",
       "includeSddHint": "Optional; default off. Creates docs/superpowers/{specs,plans}/ and .superpowers/sdd/progress.md",
       "reinforceContext": "Add a project note to CONTEXT.md",
       "init": "Initialize Harness",
+      "running": "Initializing…",
       "noticeDone": "Harness init · wrote {written} · skipped {skipped}",
       "errorWorkspace": "Workspace path must be an existing Project directory with project.json"
     },

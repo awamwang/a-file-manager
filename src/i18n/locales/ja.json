@@ -496,16 +496,18 @@
       "targetProject": "対象プロジェクト"
     },
     "harness": {
-      "title": "Initialize Harness / Superpower",
-      "hint": "Explicit AI action . Writes AGENTS.md and skills/ on an existing Project Workspace. Never part of Core create.",
-      "fieldWorkspace": "Project Workspace path",
-      "fieldWorkspaceHint": "Absolute path to a Workspace that already has project.json",
-      "includeSdd": "Also initialize SDD tree",
-      "includeSddHint": "Optional; default off. Creates docs/superpowers/{specs,plans}/ and .superpowers/sdd/progress.md",
-      "reinforceContext": "Append harness note to CONTEXT.md",
-      "init": "Initialize Harness",
-      "noticeDone": "Harness init · wrote {written} · skipped {skipped}",
-      "errorWorkspace": "Workspace path must be an existing Project directory with project.json"
+      "hint": "既存のファイルはスキップされ、上書きされません。",
+      "fieldWorkspace": "プロジェクト ワークスペース",
+      "fieldWorkspaceHint": "project.json を含む Project Workspace のみ選択できます。",
+      "pickProject": "プロジェクトを選択…",
+      "noProjects": "利用できるプロジェクト ワークスペースがありません。先に「プロジェクト」ページで作成してください。",
+      "includeSdd": "spec/plan フォルダーも作成",
+      "includeSddHint": "任意。既定はオフ。docs/superpowers/{specs,plans}/ と .superpowers/sdd/progress.md を作成します。",
+      "reinforceContext": "CONTEXT.md にプロジェクト メモを追記",
+      "init": "Harness を初期化",
+      "running": "初期化中…",
+      "noticeDone": "Harness 完了 · 書き込み {written} · スキップ {skipped}",
+      "errorWorkspace": "Workspace パスは project.json を含む既存の Project ディレクトリである必要があります"
     },
     "providers": {
       "hint": "Configure model Providers for the AI Add-on. Keys stay in APPDATA; nothing is billed here.",

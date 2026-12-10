@@ -496,16 +496,18 @@
       "targetProject": "Zielprojekt"
     },
     "harness": {
-      "title": "Initialize Harness / Superpower",
-      "hint": "Explicit AI action . Writes AGENTS.md and skills/ on an existing Project Workspace. Never part of Core create.",
-      "fieldWorkspace": "Project Workspace path",
-      "fieldWorkspaceHint": "Absolute path to a Workspace that already has project.json",
-      "includeSdd": "Also initialize SDD tree",
-      "includeSddHint": "Optional; default off. Creates docs/superpowers/{specs,plans}/ and .superpowers/sdd/progress.md",
-      "reinforceContext": "Append harness note to CONTEXT.md",
-      "init": "Initialize Harness",
-      "noticeDone": "Harness init · wrote {written} · skipped {skipped}",
-      "errorWorkspace": "Workspace path must be an existing Project directory with project.json"
+      "hint": "Vorhandene Dateien werden übersprungen, nie überschrieben.",
+      "fieldWorkspace": "Projekt-Workspace",
+      "fieldWorkspaceHint": "Nur Workspaces, die bereits project.json enthalten, sind wählbar.",
+      "pickProject": "Projekt auswählen…",
+      "noProjects": "Noch kein Projekt-Workspace vorhanden. Lege zuerst auf der Seite „Projekte“ einen an.",
+      "includeSdd": "spec/plan-Ordner ebenfalls anlegen",
+      "includeSddHint": "Optional, standardmäßig aus. Legt docs/superpowers/{specs,plans}/ und .superpowers/sdd/progress.md an.",
+      "reinforceContext": "Projektnotiz an CONTEXT.md anhängen",
+      "init": "Harness initialisieren",
+      "running": "Initialisierung…",
+      "noticeDone": "Harness fertig · geschrieben {written} · übersprungen {skipped}",
+      "errorWorkspace": "Der Workspace-Pfad muss ein vorhandenes Projektverzeichnis mit project.json sein"
     },
     "providers": {
       "hint": "Configure model Providers for the AI Add-on. Keys stay in APPDATA; nothing is billed here.",

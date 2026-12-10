@@ -600,14 +600,16 @@
       "errorDirOpen": "開啟目錄失敗"
     },
     "harness": {
-      "title": "初始化 Harness / Superpower",
-      "hint": "顯式 AI 動作。在已有 Project Workspace 寫入 AGENTS.md 與 skills/。不屬於 Core 建立。",
-      "fieldWorkspace": "Project Workspace 路徑",
-      "fieldWorkspaceHint": "已有 project.json 的 Workspace 絕對路徑",
+      "hint": "已存在的檔案會跳過，不覆寫。",
+      "fieldWorkspace": "Project Workspace",
+      "fieldWorkspaceHint": "只能選擇已含 project.json 的 Project Workspace。",
+      "pickProject": "選擇一個專案…",
+      "noProjects": "尚無可用的專案工作區。請先在「專案」頁建立 Project。",
       "includeSdd": "同時初始化 SDD 樹",
       "includeSddHint": "可選；預設關閉。建立 docs/superpowers/{specs,plans}/ 與 .superpowers/sdd/progress.md",
       "reinforceContext": "在 CONTEXT.md 追加 harness 說明",
       "init": "初始化 Harness",
+      "running": "初始化中…",
       "noticeDone": "Harness 完成 · 寫入 {written} · 跳過 {skipped}",
       "errorWorkspace": "Workspace 路徑須為含 project.json 的已有 Project 目錄"
     },

@@ -1,13 +1,20 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-/** AIA-219 / A6 — Explicit Harness / SDD init (ADR 0008). Not part of Core create. */
-import { ref } from "vue";
+/**
+ * AIA-219 / A6 — Explicit Harness / SDD init (ADR 0008). Not part of Core create.
+ * UI pattern follows the other AI panels: project picked from the known
+ * Workspace list (never typed by hand), Fluent fields, switch rows, one accent
+ * action.
+ */
+import { computed, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { toastSuccess } from "../state/toast";
 import { aiHarnessInit } from "./client";
+import { listProjectOptions, type ProjectOption } from "./projectOptions";
 
 const { t } = useI18n();
 
+const projects = ref<ProjectOption[]>([]);
 const workspacePath = ref("");
 const includeSdd = ref(false);
 const reinforceContext = ref(true);
@@ -24,6 +31,25 @@ function mapError(err: unknown): string {
     if (raw.includes(code)) return t(key);
   }
   return raw;
+}
+
+const selectedProject = computed(
+  () => projects.value.find((project) => project.path === workspacePath.value) ?? null,
+);
+
+/** Only existing Project Workspaces (project.json present) can host a harness. */
+async function loadProjects() {
+  error.value = null;
+  try {
+    const { options, activeSlug } = await listProjectOptions();
+    projects.value = options;
+    if (!options.some((project) => project.path === workspacePath.value)) {
+      const active = options.find((project) => project.slug === activeSlug);
+      workspacePath.value = active?.path ?? options[0]?.path ?? "";
+    }
+  } catch (err) {
+    error.value = mapError(err);
+  }
 }
 
 async function runInit() {
@@ -47,107 +73,146 @@ async function runInit() {
     busy.value = false;
   }
 }
+
+onMounted(() => {
+  void loadProjects();
+});
 </script>
 
 <template>
   <div class="harness-panel" data-ai-panel="harness">
-    <h3 class="harness-title">{{ t("ai.harness.title") }}</h3>
-    <p class="harness-hint">{{ t("ai.harness.hint") }}</p>
+    <p class="harness-meta">{{ t("ai.harness.hint") }}</p>
+    <p v-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
 
-    <label class="field">
-      <span>{{ t("ai.harness.fieldWorkspace") }}</span>
-      <input
-        v-model="workspacePath"
-        type="text"
-        class="fluent-control"
-        :placeholder="t('ai.harness.fieldWorkspaceHint')"
-      />
-    </label>
+    <div class="harness-form">
+      <label class="harness-field">
+        <span>{{ t("ai.harness.fieldWorkspace") }}</span>
+        <select
+          v-model="workspacePath"
+          class="fluent-control"
+          :disabled="busy || !projects.length"
+        >
+          <option value="" disabled>{{ t("ai.harness.pickProject") }}</option>
+          <option v-for="project in projects" :key="project.path" :value="project.path">
+            {{ project.displayName }}
+          </option>
+        </select>
+      </label>
+      <p class="harness-hint">
+        {{ selectedProject ? selectedProject.path : t("ai.harness.fieldWorkspaceHint") }}
+      </p>
+      <p v-if="!projects.length && !error" class="fluent-hint">
+        {{ t("ai.harness.noProjects") }}
+      </p>
 
-    <div class="switch-row">
-      <span class="switch-row__label">{{ t("ai.harness.includeSdd") }}</span>
-      <button
-        type="button"
-        role="switch"
-        class="fluent-switch"
-        :class="{ 'fluent-switch--on': includeSdd }"
-        :aria-checked="includeSdd"
-        :aria-label="t('ai.harness.includeSdd')"
-        @click="includeSdd = !includeSdd"
-      >
-        <span class="fluent-switch-thumb" />
-      </button>
+      <div class="harness-switch-row">
+        <span class="harness-switch-text">
+          <span class="harness-switch-label">{{ t("ai.harness.includeSdd") }}</span>
+          <span class="harness-hint">{{ t("ai.harness.includeSddHint") }}</span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          class="fluent-switch"
+          :class="{ 'fluent-switch--on': includeSdd }"
+          :aria-checked="includeSdd"
+          :aria-label="t('ai.harness.includeSdd')"
+          @click="includeSdd = !includeSdd"
+        >
+          <span class="fluent-switch-thumb" />
+        </button>
+      </div>
+
+      <div class="harness-switch-row">
+        <span class="harness-switch-text">
+          <span class="harness-switch-label">{{ t("ai.harness.reinforceContext") }}</span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          class="fluent-switch"
+          :class="{ 'fluent-switch--on': reinforceContext }"
+          :aria-checked="reinforceContext"
+          :aria-label="t('ai.harness.reinforceContext')"
+          @click="reinforceContext = !reinforceContext"
+        >
+          <span class="fluent-switch-thumb" />
+        </button>
+      </div>
     </div>
-    <p class="harness-hint subtle">{{ t("ai.harness.includeSddHint") }}</p>
 
-    <div class="switch-row">
-      <span class="switch-row__label">{{ t("ai.harness.reinforceContext") }}</span>
-      <button
-        type="button"
-        role="switch"
-        class="fluent-switch"
-        :class="{ 'fluent-switch--on': reinforceContext }"
-        :aria-checked="reinforceContext"
-        :aria-label="t('ai.harness.reinforceContext')"
-        @click="reinforceContext = !reinforceContext"
-      >
-        <span class="fluent-switch-thumb" />
-      </button>
-    </div>
-
-    <div class="actions">
+    <div class="harness-actions">
       <button
         type="button"
         class="fluent-control fluent-control--accent"
-        :disabled="busy || !workspacePath.trim()"
+        :disabled="busy || !workspacePath"
         @click="runInit"
       >
-        {{ t("ai.harness.init") }}
+        {{ busy ? t("ai.harness.running") : t("ai.harness.init") }}
       </button>
     </div>
-
-    <p v-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
   </div>
 </template>
 
 <style scoped>
 .harness-panel {
   margin-top: var(--fluent-space-md);
-  padding-top: var(--fluent-space-md);
-  border-top: 1px solid var(--fluent-color-stroke-divider);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-md);
+  min-width: 0;
 }
-.harness-title {
-  margin: 0 0 var(--fluent-space-xs);
-  font-size: 1rem;
-}
+
+.harness-meta,
 .harness-hint {
-  margin: 0 0 var(--fluent-space-sm);
-  opacity: 0.85;
-  font-size: 0.9rem;
+  margin: 0;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
   -webkit-user-select: text;
   user-select: text;
 }
-.harness-hint.subtle {
-  margin-top: calc(var(--fluent-space-xs) * -1);
-}
-.field {
+
+.harness-form {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: var(--fluent-space-sm);
+  gap: var(--fluent-space-sm);
+  max-width: 48rem;
 }
-.switch-row {
+
+.harness-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+}
+
+.harness-hint {
+  overflow-wrap: anywhere;
+}
+
+.harness-switch-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--fluent-space-md);
-  max-width: 24rem;
-  margin-bottom: var(--fluent-space-xs);
+  padding: var(--fluent-space-xs) 0;
 }
-.switch-row__label {
+
+.harness-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.harness-switch-label {
   font-weight: var(--fluent-font-weight-semibold);
 }
-.actions {
-  margin: var(--fluent-space-sm) 0;
+
+.harness-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fluent-space-sm);
 }
 </style>

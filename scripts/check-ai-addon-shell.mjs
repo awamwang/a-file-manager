@@ -181,6 +181,27 @@ assert.ok(harness.includes("ERR_HARNESS_WORKSPACE"), "workspace gate");
 const harnessPanel = read("src/ai/HarnessInitPanel.vue");
 assert.ok(harnessPanel.includes("aiHarnessInit"));
 assert.ok(harnessPanel.includes("includeSdd"));
+assert.ok(harnessPanel.includes("reinforceContext"), "harness payload: CONTEXT.md note flag");
+// Harness 与其他 AI 面板同一 UI 模式：目标 Workspace 从已知项目列表选，不手输绝对路径。
+assert.ok(harnessPanel.includes("listProjectOptions"), "harness target picked from workspace list");
+assert.ok(
+  !harnessPanel.includes('type="text"'),
+  "harness must not fall back to a free-text workspace path",
+);
+assert.ok(harnessPanel.includes('data-ai-panel="harness"'), "harness panel anchor");
+assert.ok(harnessPanel.includes('role="switch"'), "harness options are Fluent switches");
+assert.ok(harnessPanel.includes("aria-checked"), "harness switches expose checked state");
+assert.ok(
+  harnessPanel.includes("AI_HARNESS_WORKSPACE_INVALID") &&
+    harnessPanel.includes("ai.harness.errorWorkspace"),
+  "harness workspace error is localized",
+);
+// 区块标题/说明由 AI 视图的 section header 承担，面板内不得再叠一个同名标题。
+assert.ok(!harnessPanel.includes("ai.harness.title"), "no duplicated panel title");
+const enAi = JSON.parse(read("src/i18n/locales/en.json")).ai;
+for (const key of ["pickProject", "noProjects", "running"]) {
+  assert.ok(enAi.harness[key], `en locale: ai.harness.${key}`);
+}
 assert.ok(view.includes("ProvidersPanel"));
 const providersRs = read("src-tauri/src/ai/providers.rs");
 assert.ok(providersRs.includes("compatible"), "Compatible kind");
