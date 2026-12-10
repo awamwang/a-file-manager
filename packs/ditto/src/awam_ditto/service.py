@@ -31,7 +31,10 @@ def load_config(env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         "host": g("AWAM_DITTO_HOST", "127.0.0.1") or "127.0.0.1",
         "port": int(env.get("AWAM_DITTO_PORT") or "18793"),
         "token": g("AWAM_DITTO_TOKEN"),
-        "dbPath": read_db_path(g("AWAM_DITTO_DB_PATH")),
+        # 覆盖路径原样保存；真正的 Ditto 库路径延迟到需要读写库的请求里再解析。
+        # 否则启动阶段注册表缺少 HKCU\Software\Ditto\DBPath3 时 read_db_path 会抛错，
+        # 整个服务进程崩溃、/health 探活失败，宿主既无法自启也无法保持在线。
+        "dbPathOverride": g("AWAM_DITTO_DB_PATH"),
         "log": g("AWAM_DITTO_LOG", "1") != "0",
     }
 
@@ -41,6 +44,10 @@ class DittoHandler(BaseHTTPRequestHandler):
 
     def _config(self) -> Dict[str, Any]:
         return self.server.config  # type: ignore[attr-defined]
+
+    def _db_path(self) -> str:
+        """按需解析 Ditto 库路径：覆盖项优先，否则读注册表；解析失败交由调用方返回 500。"""
+        return read_db_path(self._config().get("dbPathOverride", ""))
 
     def _send(self, code: int, payload: Any) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -84,7 +91,7 @@ class DittoHandler(BaseHTTPRequestHandler):
             if path == "/health":
                 self._send(200, {"ok": True})
             elif path == "/status":
-                self._send(200, status(self._config()["dbPath"]))
+                self._send(200, status(self._db_path()))
             else:
                 self._send(404, {"error": "not found"})
         except Exception as exc:  # noqa: BLE001
@@ -103,7 +110,7 @@ class DittoHandler(BaseHTTPRequestHandler):
                     raise ValueError("skills 必须是数组")
                 self._send(
                     200,
-                    sync_skills(self._config()["dbPath"], skills),
+                    sync_skills(self._db_path(), skills),
                 )
             elif path == "/backups/clear":
                 names = body.get("names")
@@ -111,7 +118,7 @@ class DittoHandler(BaseHTTPRequestHandler):
                     raise ValueError("names 必须是数组或省略")
                 self._send(
                     200,
-                    {"removed": clear_backups(self._config()["dbPath"], names)},
+                    {"removed": clear_backups(self._db_path(), names)},
                 )
             else:
                 self._send(404, {"error": "not found"})
