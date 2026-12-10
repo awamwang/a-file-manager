@@ -49,7 +49,7 @@ const DOMAINS = {
     "extension_host_list_contributions", "extension_host_invoke_hook",
     "extension_host_pack_usage_handbook_available",
     "extension_host_read_pack_usage_handbook",
-    "extension_host_dev_link", "extension_host_dev_unlink", "extension_host_dev_links",
+    "extension_host_dev_mode_status", "extension_host_dev_mode_set",
   ] },
 };
 

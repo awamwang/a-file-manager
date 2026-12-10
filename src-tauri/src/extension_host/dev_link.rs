@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! 本地扩展开发模式（dev link）：把本地源目录「挂」到宿主——
-//! 立即安装 + 轮询监视源目录变化 → 自动重装（=update，保启用状态）→ emit
-//! [`PACK_RELOADED_EVENT`]，前端据此刷新贡献与 Webview。
+//! 扩展开发模式（dev mode）：**一个全局开关**，默认监视源码仓库的
+//! `packs/` 目录——打开即自动安装并轮询监视其中**全部**扩展包，保存
+//! 源文件 → 自动重装（=update，保启用状态）→ emit [`PACK_RELOADED_EVENT`]，
+//! 前端据此刷新贡献与 Webview。不需要手动挑选目录，也没有逐包控制。
 //!
-//! - `extension_host_dev_link`：链接源目录（装一次 + 起监视线程）；
-//! - `extension_host_dev_unlink`：断开（停线程 + 删记录；已装 pack 保留不动）；
-//! - `extension_host_dev_links`：列出已链接记录；
-//! - [`reattach_dev_link_watchers`]：启动时恢复已保存的链接。
+//! - `extension_host_dev_mode_status`：读开关状态 + 仓库 packs 发现结果；
+//! - `extension_host_dev_mode_set`：一键开/关。开 = 安装 + 监视全部仓库包；
+//!   关 = 停全部监视线程（已装 pack 保留不动）；
+//! - [`reattach_dev_mode`]：启动时按持久化开关恢复监视。
 //!
-//! 记录持久化在 `{packs_root}/dev-links.json`——packs 根下的普通文件，
-//! `load_from_disk` 只扫子目录，不会把它误当 pack。
+//! 开关持久化在 `{packs_root}/dev-mode.json`（`{"enabled": bool}`）——
+//! packs 根下的普通文件，`load_from_disk` 只扫子目录，不会误当 pack。
+//! 旧版 per-pack 记录 `dev-links.json` 在写入时顺手清除（一次性迁移）。
+//!
+//! 仓库 packs 目录由编译期路径定位：`CARGO_MANIFEST_DIR`（src-tauri）的
+//! 父目录 + `packs`。dev 构建必然在源码树里编译，路径恒成立；目录缺失
+//! （包被挪走等）时开/关返回错误、状态列出空清单，不 panic。
 //!
 //! 语义：**源目录是唯一真相**。每次热重载都会用源目录整体替换安装副本
 //! （包括 `data/`——安装副本里的运行时数据会被源目录内容覆盖，与正常
 //! 升级路径语义一致）。监视刻意跳过依赖/缓存目录（`deps/`、`.venv/`、
-//! `node_modules/` 等），它们的产物变化不触发重载。
+//! `node_modules/` 等），它们的产物变化不触发重载。`_`/`.` 前缀的目录
+//! （`_template` 等脚手架）与没有 `pack.json` 的目录不参与。
 
 use super::commands::host;
 use super::pack_fs;
@@ -38,12 +45,23 @@ const QUIET_WINDOW: Duration = Duration::from_millis(400);
 /// 静默窗口轮数上限：持续写入（如构建产物边生成）最多等 ~10s，之后按当前状态重装。
 const MAX_QUIET_ROUNDS: u32 = 25;
 
-/// 一条 dev 链接记录（packId → 源目录）。
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// 一个被监视的仓库扩展包（packId + 源目录）。
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct DevLinkRecord {
+pub struct DevModePack {
     pub pack_id: String,
     pub source_dir: String,
+}
+
+/// dev 模式状态（`extension_host_dev_mode_status` / `..._set` 返回）。
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DevModeStatus {
+    pub enabled: bool,
+    /// 仓库 packs 目录（编译期定位）；目录缺失时为 `None`。
+    pub packs_dir: Option<String>,
+    /// 仓库里发现的可监视扩展包（开关关闭时也返回——预览会监视哪些）。
+    pub packs: Vec<DevModePack>,
 }
 
 /// `extension-host:pack-reloaded` 事件载荷。`ensureError` 仅作提示：
@@ -58,36 +76,84 @@ pub struct PackReloadedEvent {
     pub ensure_error: Option<String>,
 }
 
-/// `dev-links.json` 落盘结构。
+/// `dev-mode.json` 落盘结构。
 #[derive(Default, Serialize, Deserialize)]
-struct DevLinksFile {
+struct DevModeFile {
     #[serde(default)]
-    links: BTreeMap<String, String>,
+    enabled: bool,
 }
 
-fn dev_links_path(root: &Path) -> PathBuf {
-    root.join("dev-links.json")
+fn dev_mode_path(root: &Path) -> PathBuf {
+    root.join("dev-mode.json")
 }
 
-/// 读取已保存的链接记录；文件不存在/损坏时返回空（损坏不阻断，下次保存覆盖修复）。
-pub(crate) fn load_links(root: &Path) -> BTreeMap<String, String> {
-    let Ok(text) = fs::read_to_string(dev_links_path(root)) else {
-        return BTreeMap::new();
+/// 读取开关标记；文件不存在/损坏视为关（损坏不阻断，下次保存覆盖修复）。
+pub(crate) fn load_enabled(root: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(dev_mode_path(root)) else {
+        return false;
     };
-    serde_json::from_str::<DevLinksFile>(&text)
-        .map(|file| file.links)
-        .unwrap_or_default()
+    serde_json::from_str::<DevModeFile>(&text)
+        .map(|file| file.enabled)
+        .unwrap_or(false)
 }
 
-fn save_links(root: &Path, links: &BTreeMap<String, String>) -> Result<(), String> {
-    let path = dev_links_path(root);
+fn save_enabled(root: &Path, enabled: bool) -> Result<(), String> {
+    let path = dev_mode_path(root);
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .map_err(|err| format!("Failed to create feature-packs directory: {err}"))?;
     }
-    let text = serde_json::to_string_pretty(&DevLinksFile { links: links.clone() })
-        .map_err(|err| format!("Failed to serialize dev links: {err}"))?;
-    fs::write(&path, text).map_err(|err| format!("Failed to write dev links: {err}"))
+    let text = serde_json::to_string_pretty(&DevModeFile { enabled })
+        .map_err(|err| format!("Failed to serialize dev mode flag: {err}"))?;
+    fs::write(&path, text).map_err(|err| format!("Failed to write dev mode flag: {err}"))?;
+    // 旧版 per-pack 链接记录已无意义，顺手清掉（一次性迁移，尽力而为）。
+    let _ = fs::remove_file(root.join("dev-links.json"));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 仓库 packs 目录发现
+// ---------------------------------------------------------------------------
+
+/// 源码仓库的 `packs/` 目录：`CARGO_MANIFEST_DIR`（src-tauri）父目录下。
+/// dev 构建必然在源码树里编译，路径恒成立；目录不存在返回 `None`。
+pub fn repo_packs_dir() -> Option<PathBuf> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()?
+        .join("packs");
+    dir.is_dir().then_some(dir)
+}
+
+/// 扫描仓库 packs 目录的直接子目录：含 `pack.json` 的都是可监视扩展包。
+/// `_`/`.` 前缀目录（`_template` 等脚手架）与清单读不出来的目录跳过。
+pub(crate) fn discover_dev_packs(packs_root: &Path) -> Vec<DevModePack> {
+    let mut packs: Vec<DevModePack> = Vec::new();
+    let Ok(entries) = fs::read_dir(packs_root) else {
+        return packs;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('_') || name.starts_with('.') {
+            continue;
+        }
+        let dir = entry.path();
+        if !dir.is_dir() || !dir.join("pack.json").is_file() {
+            continue;
+        }
+        let pack_id = match pack_fs::read_manifest_any(&dir) {
+            Ok(manifest) => manifest.id().to_string(),
+            Err(err) => {
+                eprintln!("dev mode skips '{}': {err}", dir.display());
+                continue;
+            }
+        };
+        packs.push(DevModePack {
+            pack_id,
+            source_dir: dir.to_string_lossy().into_owned(),
+        });
+    }
+    packs.sort_by(|a, b| a.pack_id.cmp(&b.pack_id));
+    packs
 }
 
 // ---------------------------------------------------------------------------
@@ -187,10 +253,20 @@ fn stop_watcher(pack_id: &str) {
     }
 }
 
+/// 停掉全部监视线程（开关关闭时用）。已装 pack 保留不动。
+fn stop_all_watchers() {
+    if let Ok(mut map) = watchers().lock() {
+        for (_, handle) in map.iter() {
+            handle.stop.store(true, Ordering::Relaxed);
+        }
+        map.clear();
+    }
+}
+
 /// 为 pack 起一个监视线程（同 pack 已有监视先停再起）。
 ///
 /// `sync_first`：线程开头先同步安装一次（启动重挂用——应用未运行期间
-/// 源目录可能已变化）；dev_link 命令自己刚装过，传 `false` 免装两遍。
+/// 源目录可能已变化）；`dev_mode_set` 自己刚装过，传 `false` 免装两遍。
 fn spawn_watcher(app: &AppHandle, pack_id: &str, source_dir: PathBuf, sync_first: bool) {
     stop_watcher(pack_id);
     let stop = Arc::new(AtomicBool::new(false));
@@ -260,7 +336,7 @@ fn ensure_if_managed_enabled(
         .map(|err| err.to_string())
 }
 
-/// 重载一个 dev 链接：install_pack（装或更新，保启用状态）→ enabled 且有
+/// 重载一个 dev 监视包：install_pack（装或更新，保启用状态）→ enabled 且有
 /// managed 记录时 ensure（失败不致命）→ emit [`PACK_RELOADED_EVENT`]。
 fn reload_dev_pack(app: &AppHandle, pack_id: &str, source_dir: &Path) {
     let result = host().install_pack(source_dir);
@@ -289,125 +365,111 @@ fn reload_dev_pack(app: &AppHandle, pack_id: &str, source_dir: &Path) {
 // Tauri 命令
 // ---------------------------------------------------------------------------
 
-/// 链接本地扩展源目录：立即安装（装或更新）+ 持久化记录 + 起监视线程。
-/// 后续源目录任何文件变化都会自动重装并广播 [`PACK_RELOADED_EVENT`]。
+/// 读 dev 模式状态：开关标记 + 仓库 packs 目录 + 发现的扩展包清单。
 #[tauri::command]
-pub async fn extension_host_dev_link(
-    app: AppHandle,
-    source_dir: String,
-) -> Result<DevLinkRecord, String> {
+pub fn extension_host_dev_mode_status(app: AppHandle) -> Result<DevModeStatus, String> {
     if !cfg!(debug_assertions) {
-        return Err("extension_host_dev_link is only available in dev builds".to_string());
+        return Err("extension_host_dev_mode_status is only available in dev builds".to_string());
+    }
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|err| format!("app config dir: {err}"))?;
+    let root = pack_fs::packs_root(&config_dir);
+    let packs_dir = repo_packs_dir();
+    Ok(DevModeStatus {
+        enabled: load_enabled(&root),
+        packs_dir: packs_dir
+            .as_ref()
+            .map(|dir| dir.to_string_lossy().into_owned()),
+        packs: packs_dir
+            .as_deref()
+            .map(discover_dev_packs)
+            .unwrap_or_default(),
+    })
+}
+
+/// 一键开/关扩展开发模式（全部仓库包一起，无逐包控制）。
+///
+/// 开：发现仓库 packs 目录下的全部扩展包 → 逐个 install_pack（保启用
+/// 语义）+ 有托管记录则 ensure + 起监视线程；单个包失败不阻断其他包
+/// （错误打印 + 后续源目录变化仍会触发重载事件）。
+/// 关：停全部监视线程，已装 pack 保留不动。
+#[tauri::command]
+pub async fn extension_host_dev_mode_set(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<DevModeStatus, String> {
+    if !cfg!(debug_assertions) {
+        return Err("extension_host_dev_mode_set is only available in dev builds".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let source = PathBuf::from(source_dir.trim_end_matches(['/', '\\']));
-        if !source.is_dir() {
-            return Err(format!(
-                "dev link source directory not found: {}",
-                source.display()
-            ));
-        }
         let config_dir = app
             .path()
             .app_config_dir()
             .map_err(|err| format!("app config dir: {err}"))?;
-        let result = host().install_pack(&source);
-        if !result.success {
-            return Err(result
-                .error
-                .unwrap_or_else(|| "dev link install failed".to_string()));
-        }
-        let pack_id = result
-            .pack
-            .as_ref()
-            .map(|pack| pack.id.clone())
-            .ok_or_else(|| "dev link install returned no pack record".to_string())?;
-        // 装完即拉服务（有托管记录且启用时）；失败不阻断链接，只作 ensure 提示。
-        if let Some(record) = &result.pack {
-            if let Some(err) = ensure_if_managed_enabled(&app, &config_dir, &pack_id, record) {
-                eprintln!("dev link ensure for pack '{pack_id}' failed: {err}");
+        let packs_dir = repo_packs_dir().ok_or_else(|| {
+            "repo packs directory not found (dev builds expect the source checkout)".to_string()
+        })?;
+        let packs = discover_dev_packs(&packs_dir);
+        if enabled {
+            let root = pack_fs::packs_root(&config_dir);
+            for pack in &packs {
+                let source = PathBuf::from(&pack.source_dir);
+                let result = host().install_pack(&source);
+                if !result.success {
+                    eprintln!(
+                        "dev mode initial install for '{}' failed: {}",
+                        pack.pack_id,
+                        result.error.unwrap_or_default()
+                    );
+                } else if let Some(record) = &result.pack {
+                    if let Some(err) =
+                        ensure_if_managed_enabled(&app, &config_dir, &pack.pack_id, record)
+                    {
+                        eprintln!("dev mode ensure for '{}' failed: {err}", pack.pack_id);
+                    }
+                }
+                spawn_watcher(&app, &pack.pack_id, source, false);
             }
+            save_enabled(&root, true)?;
+        } else {
+            stop_all_watchers();
+            let root = pack_fs::packs_root(&config_dir);
+            save_enabled(&root, false)?;
         }
-        let root = pack_fs::packs_root(&config_dir);
-        let mut links = load_links(&root);
-        links.insert(pack_id.clone(), source.to_string_lossy().into_owned());
-        save_links(&root, &links)?;
-        spawn_watcher(&app, &pack_id, source.clone(), false);
-        Ok(DevLinkRecord {
-            pack_id,
-            source_dir: source.to_string_lossy().into_owned(),
+        Ok(DevModeStatus {
+            enabled,
+            packs_dir: Some(packs_dir.to_string_lossy().into_owned()),
+            packs,
         })
     })
     .await
-    .map_err(|err| format!("extension_host_dev_link worker failed: {err}"))?
+    .map_err(|err| format!("extension_host_dev_mode_set worker failed: {err}"))?
 }
 
-/// 断开 dev 链接：停监视线程 + 删持久化记录。已安装的 pack 保留不动。
-#[tauri::command]
-pub fn extension_host_dev_unlink(app: AppHandle, pack_id: String) -> Result<(), String> {
-    if !cfg!(debug_assertions) {
-        return Err("extension_host_dev_unlink is only available in dev builds".to_string());
-    }
-    stop_watcher(&pack_id);
-    let config_dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|err| format!("app config dir: {err}"))?;
-    let root = pack_fs::packs_root(&config_dir);
-    let mut links = load_links(&root);
-    if links.remove(&pack_id).is_none() {
-        return Err(format!("dev link not found: {pack_id}"));
-    }
-    save_links(&root, &links)
-}
-
-/// 列出当前全部 dev 链接记录（按 packId 有序）。
-#[tauri::command]
-pub fn extension_host_dev_links(app: AppHandle) -> Result<Vec<DevLinkRecord>, String> {
-    if !cfg!(debug_assertions) {
-        return Err("extension_host_dev_links is only available in dev builds".to_string());
-    }
-    let config_dir = app
-        .path()
-        .app_config_dir()
-        .map_err(|err| format!("app config dir: {err}"))?;
-    let root = pack_fs::packs_root(&config_dir);
-    Ok(load_links(&root)
-        .into_iter()
-        .map(|(pack_id, source_dir)| DevLinkRecord {
-            pack_id,
-            source_dir,
-        })
-        .collect())
-}
-
-/// 卸载 pack 时同步断开 dev 链接——否则监视线程会在下次源目录变化时
-/// 把刚卸载的 pack「复活」。尽力而为，不阻断卸载结果。
-pub(crate) fn on_pack_uninstalled(app_data_dir: &Path, pack_id: &str) {
+/// 卸载 pack 时停掉它的监视线程——否则下次源目录变化会把刚卸载的包
+/// 「复活」。开关标记不动：下次开/关或重启仍按全局开关恢复全部监视。
+pub(crate) fn on_pack_uninstalled(pack_id: &str) {
     stop_watcher(pack_id);
-    let root = pack_fs::packs_root(app_data_dir);
-    let mut links = load_links(&root);
-    if links.remove(pack_id).is_some() {
-        if let Err(err) = save_links(&root, &links) {
-            eprintln!("dev_link remove record for pack '{pack_id}' failed: {err}");
-        }
-    }
 }
 
-/// 启动时恢复已保存的 dev 链接：源目录存在 → 先同步安装一次并起监视线程
-/// （应用未运行期间源目录可能已变化）；源目录不存在 → 记录保留，不起线程。
-/// release 构建不恢复（dev 命令一律拒绝，装好的 pack 保持静态）。
-pub(crate) fn reattach_dev_link_watchers(app: &AppHandle, app_data_dir: &Path) {
+/// 启动时恢复 dev 模式：开关开着 → 重新发现仓库 packs 并逐个起监视线程
+/// （先同步装一次，应用未运行期间源目录可能已变化）；开关关着或仓库
+/// 目录缺失 → 什么都不做。release 构建不恢复（dev 命令一律拒绝）。
+pub(crate) fn reattach_dev_mode(app: &AppHandle, config_dir: &Path) {
     if !cfg!(debug_assertions) {
         return;
     }
-    let root = pack_fs::packs_root(app_data_dir);
-    for (pack_id, source) in load_links(&root) {
-        let source_dir = PathBuf::from(&source);
-        if !source_dir.is_dir() {
-            continue;
-        }
-        spawn_watcher(app, &pack_id, source_dir, true);
+    let root = pack_fs::packs_root(config_dir);
+    if !load_enabled(&root) {
+        return;
+    }
+    let Some(packs_dir) = repo_packs_dir() else {
+        return;
+    };
+    for pack in discover_dev_packs(&packs_dir) {
+        spawn_watcher(app, &pack.pack_id, PathBuf::from(pack.source_dir), true);
     }
 }
 
@@ -415,13 +477,13 @@ pub(crate) fn reattach_dev_link_watchers(app: &AppHandle, app_data_dir: &Path) {
 mod tests {
     use super::*;
 
-    fn write_pack(dir: &Path, version: &str, extra_file: Option<(&str, &str)>) {
+    fn write_pack(dir: &Path, id: &str, version: &str, extra_file: Option<(&str, &str)>) {
         fs::create_dir_all(dir).unwrap();
         fs::write(
             dir.join("pack.json"),
             format!(
                 r#"{{
-                    "id":"demo.pack",
+                    "id":"{id}",
                     "name":"Demo",
                     "version":"{version}",
                     "apiVersion":"afm-extension.1",
@@ -441,30 +503,84 @@ mod tests {
     }
 
     #[test]
-    fn links_persist_roundtrip_and_survive_missing_file() {
+    fn enabled_flag_roundtrip_and_corruption_tolerated() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        assert!(load_links(root).is_empty(), "missing file means no links");
+        assert!(!load_enabled(root), "missing file means disabled");
 
-        let mut links = BTreeMap::new();
-        links.insert("demo.pack".to_string(), "G:\\dev\\demo-pack".to_string());
-        save_links(root, &links).unwrap();
-        assert_eq!(load_links(root), links, "saved links must roundtrip");
+        save_enabled(root, true).unwrap();
+        assert!(load_enabled(root), "saved flag must roundtrip");
+        save_enabled(root, false).unwrap();
+        assert!(!load_enabled(root), "flag must roundtrip back to false");
+
+        fs::write(dev_mode_path(root), "not json").unwrap();
+        assert!(!load_enabled(root), "corrupted file falls back to disabled");
     }
 
     #[test]
-    fn corrupted_links_file_is_ignored() {
+    fn save_enabled_clears_legacy_dev_links_file() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        fs::write(dev_links_path(root), "not json").unwrap();
-        assert!(load_links(root).is_empty());
+        fs::write(root.join("dev-links.json"), "{}").unwrap();
+        save_enabled(root, true).unwrap();
+        assert!(
+            !root.join("dev-links.json").exists(),
+            "legacy per-pack records must be removed on save"
+        );
+    }
+
+    #[test]
+    fn discover_dev_packs_finds_packs_and_skips_scaffolds() {
+        let tmp = tempfile::tempdir().unwrap();
+        let packs_root = tmp.path().join("packs");
+        write_pack(&packs_root.join("zeta"), "zeta.pack", "0.1.0", None);
+        write_pack(&packs_root.join("alpha"), "alpha.pack", "0.2.0", None);
+        // `_` 前缀 = 脚手架（_template 同理），不参与监视。
+        write_pack(&packs_root.join("_scaffold"), "scaffold.pack", "0.1.0", None);
+        // 没有 pack.json 的目录跳过。
+        fs::create_dir_all(packs_root.join("not-a-pack")).unwrap();
+        fs::write(packs_root.join("stray.txt"), "x").unwrap();
+
+        let packs = discover_dev_packs(&packs_root);
+        let ids: Vec<&str> = packs.iter().map(|p| p.pack_id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec!["alpha.pack", "zeta.pack"],
+            "ids sorted by pack id, scaffolds and non-packs skipped"
+        );
+        for pack in &packs {
+            assert!(Path::new(&pack.source_dir).is_dir());
+        }
+    }
+
+    /// dev 构建必然在源码树里编译：仓库 packs 目录定位得到，且能发现
+    /// 四个自带扩展（真实样本钉住「默认就是源码同目录的扩展包」）。
+    #[test]
+    fn repo_packs_dir_discovers_the_four_shipped_packs() {
+        let packs_dir = repo_packs_dir().expect("dev builds compile inside the source checkout");
+        let packs = discover_dev_packs(&packs_dir);
+        let ids: Vec<&str> = packs.iter().map(|p| p.pack_id.as_str()).collect();
+        for expected in ["awam.ditto", "awam.file-gateway", "awam.knowledge", "awam.tool-runtime"] {
+            assert!(ids.contains(&expected), "missing {expected} in {ids:?}");
+        }
+        assert!(
+            !ids.iter().any(|id| id.starts_with('_')),
+            "scaffold dirs must never be watched: {ids:?}"
+        );
+        for pack in &packs {
+            assert!(
+                Path::new(&pack.source_dir).starts_with(&packs_dir),
+                "{} must live under the repo packs dir",
+                pack.source_dir
+            );
+        }
     }
 
     #[test]
     fn snapshot_detects_file_add_and_manifest_edit() {
         let tmp = tempfile::tempdir().unwrap();
         let src = tmp.path().join("src");
-        write_pack(&src, "0.1.0", None);
+        write_pack(&src, "demo.pack", "0.1.0", None);
 
         let first = snapshot_source_dir(&src);
         assert!(
@@ -479,7 +595,7 @@ mod tests {
         assert_ne!(first, second, "added file must change the snapshot");
 
         // 改清单版本 → 快照变化（mtime/size 任一变动即可）。
-        write_pack(&src, "0.2.0", Some(("ui/index.html", "<html>ok</html>")));
+        write_pack(&src, "demo.pack", "0.2.0", Some(("ui/index.html", "<html>ok</html>")));
         let third = snapshot_source_dir(&src);
         assert_ne!(second, third, "manifest edit must change the snapshot");
     }
@@ -488,7 +604,7 @@ mod tests {
     fn snapshot_skips_dependency_and_cache_dirs() {
         let tmp = tempfile::tempdir().unwrap();
         let src = tmp.path().join("src");
-        write_pack(&src, "0.1.0", None);
+        write_pack(&src, "demo.pack", "0.1.0", None);
         for noisy in ["deps", ".venv", "venv", "__pycache__", "node_modules", ".git"] {
             fs::create_dir_all(src.join(noisy)).unwrap();
             fs::write(src.join(noisy).join("touched.bin"), b"noise").unwrap();
@@ -523,7 +639,7 @@ mod tests {
         let pack_host = super::super::host::ExtensionHost::new();
         pack_host.load_from_disk(&app_data).unwrap();
 
-        write_pack(&src, "0.1.0", None);
+        write_pack(&src, "demo.pack", "0.1.0", None);
         let installed = pack_host.install_pack(&src);
         assert!(installed.success, "{:?}", installed.error);
         assert_eq!(
@@ -538,7 +654,7 @@ mod tests {
         );
 
         // 模拟开发者保存：清单版本 + ui 文件一起改。
-        write_pack(&src, "0.2.0", Some(("ui/index.html", "<html>v2</html>")));
+        write_pack(&src, "demo.pack", "0.2.0", Some(("ui/index.html", "<html>v2</html>")));
         let reloaded = pack_host.install_pack(&src);
         assert!(reloaded.success, "{:?}", reloaded.error);
         assert!(reloaded.updated, "same id install is an update");
@@ -570,34 +686,41 @@ mod tests {
         assert!(!should_skip_dir("sidecar"));
     }
 
-    /// 卸载断链：记录删除、再读为空（监视线程由 `on_pack_uninstalled` 内部停止）。
+    /// 监视注册表生命周期（单测试串行验证，避免并发操作全局注册表）：
+    /// 卸载 pack 只停它自己的监视线程；关开关停全部监视线程。
     #[test]
-    fn on_pack_uninstalled_removes_link_record() {
-        let tmp = tempfile::tempdir().unwrap();
-        let app_data = tmp.path().join("appdata");
-        let root = pack_fs::packs_root(&app_data);
-        let mut links = BTreeMap::new();
-        links.insert("demo.pack".to_string(), "G:\\dev\\demo-pack".to_string());
-        links.insert("other.pack".to_string(), "G:\\dev\\other-pack".to_string());
-        save_links(&root, &links).unwrap();
+    fn watcher_registry_uninstall_and_disable_lifecycle() {
+        let demo_stop = Arc::new(AtomicBool::new(false));
+        let other_stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut map = watchers().lock().unwrap();
+            map.insert(
+                "demo.pack".to_string(),
+                WatcherHandle {
+                    stop: demo_stop.clone(),
+                },
+            );
+            map.insert(
+                "other.pack".to_string(),
+                WatcherHandle {
+                    stop: other_stop.clone(),
+                },
+            );
+        }
 
-        on_pack_uninstalled(&app_data, "demo.pack");
-        let remaining = load_links(&root);
-        assert!(!remaining.contains_key("demo.pack"), "unlinked pack record removed");
-        assert!(remaining.contains_key("other.pack"), "other links untouched");
-    }
+        // 卸载 demo.pack：只停它，other.pack 的监视不受影响。
+        on_pack_uninstalled("demo.pack");
+        {
+            let map = watchers().lock().unwrap();
+            assert!(!map.contains_key("demo.pack"), "uninstalled pack watcher removed");
+            assert!(map.contains_key("other.pack"), "other watchers untouched");
+        }
+        assert!(demo_stop.load(Ordering::Relaxed), "stopped watcher flag set");
+        assert!(!other_stop.load(Ordering::Relaxed), "other watcher still running");
 
-    /// 启动重挂语义：源目录存在的链接起监视（这里只验证「缺失源目录被跳过
-    /// 且记录保留」——不起线程的部分由 reattach 的调用方覆盖）。
-    #[test]
-    fn reattach_keeps_records_with_missing_source() {
-        let tmp = tempfile::tempdir().unwrap();
-        let app_data = tmp.path().join("appdata");
-        let root = pack_fs::packs_root(&app_data);
-        let mut links = BTreeMap::new();
-        links.insert("demo.pack".to_string(), tmp.path().join("gone").to_string_lossy().into_owned());
-        save_links(&root, &links).unwrap();
-        // 记录还在（用户可能临时挪走源目录），load 回来不丢。
-        assert_eq!(load_links(&root), links);
+        // 关开关：停全部监视，注册表清空。
+        stop_all_watchers();
+        assert!(watchers().lock().unwrap().is_empty(), "registry cleared");
+        assert!(other_stop.load(Ordering::Relaxed), "disable stops remaining watchers");
     }
 }

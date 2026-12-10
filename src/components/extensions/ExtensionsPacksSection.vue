@@ -19,7 +19,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { openPromptDialog } from "../../state/promptDialog";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
-import { devLinks, linkDevPack, unlinkDevPack } from "../../state/packDevLinks.ts";
+import { devModeEnabled, devModePacks, setPackDevMode } from "../../state/packDevLinks.ts";
 import { reloadContributions } from "../../state/uiReload";
 import {
   ensurePackInstallJobsStarted,
@@ -574,45 +574,29 @@ async function stopFeedServer(): Promise<void> {
   }
 }
 
-// --- dev link：本地扩展源目录热加载（devBuild 门控的独立卡片） ---
+// --- dev mode：仓库 packs 目录热加载全局开关（devBuild 门控的独立卡片） ---
 
-const devLinkBusy = ref(false);
+const devModeBusy = ref(false);
 
-/** 选本地扩展源目录 → 链接：立即安装 + 后端起监视，之后保存源文件即自动重装。 */
-async function linkLocalDevPack(): Promise<void> {
-  if (devLinkBusy.value) return;
-  let picked: unknown = null;
+/**
+ * 一键开/关扩展开发模式：开 = 安装并监视仓库 packs 目录的全部扩展包，
+ * 之后保存源文件即自动重装；关 = 停全部监视（已装 pack 保留）。
+ */
+async function toggleDevMode(event: Event): Promise<void> {
+  if (devModeBusy.value) return;
+  const box = event.target as HTMLInputElement;
+  const enabled = box.checked;
+  devModeBusy.value = true;
   try {
-    picked = await open({ directory: true, multiple: false, title: t("extensions.devLinkPickTitle") });
-  } catch {
-    return; // 目录选择器被关闭/不可用：不打扰用户。
-  }
-  const dir = typeof picked === "string" ? picked.trim() : "";
-  if (!dir) return;
-  devLinkBusy.value = true;
-  try {
-    const record = await linkDevPack(dir);
-    toastSuccess(t("extensions.devLinkNoticeLinked", { id: record.packId }));
+    await setPackDevMode(enabled);
+    toastSuccess(t(enabled ? "extensions.devModeNoticeOn" : "extensions.devModeNoticeOff"));
     await refresh();
     await reloadContributions();
   } catch (err) {
+    box.checked = !enabled; // 开关失败：回滚 checkbox 到真实状态。
     toastError(invokeErrorMessage(err));
   } finally {
-    devLinkBusy.value = false;
-  }
-}
-
-/** 断开一条 dev 链接（停监视 + 删记录；已装 pack 保留）。 */
-async function unlinkDevPackRow(packId: string): Promise<void> {
-  if (devLinkBusy.value) return;
-  devLinkBusy.value = true;
-  try {
-    await unlinkDevPack(packId);
-    toastSuccess(t("extensions.devLinkNoticeUnlinked", { id: packId }));
-  } catch (err) {
-    toastError(invokeErrorMessage(err));
-  } finally {
-    devLinkBusy.value = false;
+    devModeBusy.value = false;
   }
 }
 
@@ -1021,29 +1005,27 @@ onMounted(() => {
 
     <p class="fluent-page-meta">{{ t("extensions.packsSectionMeta") }}</p>
 
-    <!-- dev link：本地扩展源目录热加载（仅 dev 构建）。 -->
+    <!-- dev mode：仓库 packs 目录热加载全局开关（仅 dev 构建）。 -->
     <div v-if="devBuild" class="dev-link-card fluent-surface">
-      <div class="dev-link-head">
+      <label class="dev-link-head dev-mode-toggle">
+        <input
+          type="checkbox"
+          class="fluent-field-check"
+          :checked="devModeEnabled === true"
+          :disabled="devModeBusy"
+          @change="toggleDevMode"
+        >
         <span class="fluent-chip fluent-chip--ok">DEV</span>
-        <span class="dev-link-title">{{ t("extensions.devLinkTitle") }}</span>
-        <button
-          class="fluent-control"
-          type="button"
-          :disabled="devLinkBusy"
-          @click="linkLocalDevPack"
-        >{{ t("extensions.devLinkAdd") }}</button>
-      </div>
-      <p class="dev-link-hint">{{ t("extensions.devLinkHint") }}</p>
-      <div v-for="link in devLinks" :key="link.packId" class="dev-link-row">
-        <span class="fluent-chip fluent-chip--ok">{{ link.packId }}</span>
-        <span class="dev-link-path" :title="link.sourceDir">{{ link.sourceDir }}</span>
-        <span class="fluent-chip fluent-chip--stub">{{ t("extensions.devLinkWatching") }}</span>
-        <button
-          class="fluent-control"
-          type="button"
-          :disabled="devLinkBusy"
-          @click="unlinkDevPackRow(link.packId)"
-        >{{ t("extensions.devLinkUnlink") }}</button>
+        <span class="dev-link-title">{{ t("extensions.devModeTitle") }}</span>
+      </label>
+      <p class="dev-link-hint">{{ t("extensions.devModeHint") }}</p>
+      <div v-if="devModeEnabled" class="dev-mode-packs">
+        <span
+          v-for="pack in devModePacks"
+          :key="pack.packId"
+          class="fluent-chip fluent-chip--ok"
+          :title="pack.sourceDir"
+        >{{ pack.packId }}</span>
       </div>
     </div>
 
@@ -1303,22 +1285,14 @@ onMounted(() => {
   font-size: var(--fluent-font-size-caption);
   color: var(--fluent-color-text-secondary);
 }
-.dev-link-row {
+.dev-mode-toggle {
+  cursor: pointer;
+}
+.dev-mode-packs {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--fluent-space-sm);
-}
-.dev-link-path {
-  font-family: var(--fluent-font-family-mono);
-  font-size: var(--fluent-font-size-caption);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  min-width: 0;
-}
-.dev-link-row .fluent-chip--stub {
-  margin-left: auto;
+  gap: var(--fluent-space-xs);
 }
 .filter-chips {
   display: flex;

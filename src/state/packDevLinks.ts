@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * 本地扩展开发模式（dev link）的前端状态（模块级单例）。
+ * 扩展开发模式（dev mode）的前端状态（模块级单例）。
  *
- * 后端 `extension_host::dev_link` 把「本地源目录 → 自动重装」做成宿主命令 +
- * 轮询监视线程，本模块是它的前端镜像：
- * - `extension_host_dev_links` 拉记录列表（链接/断开后刷新）；
+ * 后端 `extension_host::dev_link` 把「监视仓库 packs 目录 → 自动重装」做成
+ * 一个全局开关 + 轮询监视线程，本模块是它的前端镜像：
+ * - `extension_host_dev_mode_status` 拉开关状态与被监视 pack 清单；
+ * - `setPackDevMode` 一键开/关（开 = 安装 + 监视仓库全部扩展包）；
  * - `extension-host:pack-reloaded` 事件实时驱动重载：bump `packReloadEpochs`
  *   （ExtensionWebview 按它 cache-bust 重载 iframe）→ 重取贡献 → toast。
  *
@@ -22,10 +23,17 @@ import { reloadContributions } from "./uiReload";
 /** 与 extension_host::dev_link::PACK_RELOADED_EVENT 一致。 */
 export const PACK_RELOADED_EVENT = "extension-host:pack-reloaded";
 
-/** 与后端 DevLinkRecord 同构（serde camelCase）。 */
-export type PackDevLinkRecord = {
+/** 与后端 DevModePack 同构（serde camelCase）。 */
+export type DevModePackInfo = {
   packId: string;
   sourceDir: string;
+};
+
+/** 与后端 DevModeStatus 同构（serde camelCase）。 */
+export type DevModeStatusInfo = {
+  enabled: boolean;
+  packsDir: string | null;
+  packs: DevModePackInfo[];
 };
 
 /** 与后端 PackReloadedEvent 同构（serde camelCase）。 */
@@ -37,8 +45,14 @@ export type PackReloadedEvent = {
   ensureError: string | null;
 };
 
-/** 当前全部 dev 链接（按 packId 有序）。 */
-export const devLinks = ref<PackDevLinkRecord[]>([]);
+/** 开发模式开关状态（null = 尚未加载 / IPC 不可用）。 */
+export const devModeEnabled = ref<boolean | null>(null);
+
+/** 仓库 packs 目录（编译期定位；null = 目录缺失，一般只在 release 出现）。 */
+export const devModePacksDir = ref<string | null>(null);
+
+/** 仓库 packs 目录里会被监视的扩展包清单（按 packId 有序，只读预览）。 */
+export const devModePacks = ref<DevModePackInfo[]>([]);
 
 /**
  * packId → 重载次数（nonce）。后端每完成一次热重载 +1；
@@ -50,24 +64,27 @@ let starting: Promise<void> | null = null;
 
 async function load(): Promise<void> {
   try {
-    devLinks.value = await invoke<PackDevLinkRecord[]>("extension_host_dev_links");
+    const status = await invoke<DevModeStatusInfo>("extension_host_dev_mode_status");
+    devModeEnabled.value = status.enabled;
+    devModePacksDir.value = status.packsDir;
+    devModePacks.value = status.packs;
   } catch {
-    // IPC 不可用（vite-only）时保留上次列表。
+    // IPC 不可用（vite-only）时保留上次状态。
   }
 }
 
 async function start(): Promise<void> {
   starting ??= (async () => {
-    // 先注册监听再拉列表：查询期间到来的重载事件不至于丢（epoch 仍会 bump）。
+    // 先注册监听再拉状态：查询期间到来的重载事件不至于丢（epoch 仍会 bump）。
     await listen<PackReloadedEvent>(PACK_RELOADED_EVENT, (event) => {
       const payload = event.payload;
       packReloadEpochs[payload.packId] = (packReloadEpochs[payload.packId] ?? 0) + 1;
       // 重载可能改了贡献（侧栏/路由/命令/分区导航）——立刻同步，无需手动刷新。
       void reloadContributions();
       if (payload.ok) {
-        toastSuccess(i18n.global.t("extensions.devLinkReloaded", { id: payload.packId, version: payload.version }));
+        toastSuccess(i18n.global.t("extensions.devModeReloaded", { id: payload.packId, version: payload.version }));
       } else {
-        toastError(i18n.global.t("extensions.devLinkReloadFailed", {
+        toastError(i18n.global.t("extensions.devModeReloadFailed", {
           id: payload.packId,
           error: payload.error ?? "",
         }));
@@ -78,20 +95,18 @@ async function start(): Promise<void> {
   return starting;
 }
 
-/** App 挂载时调用一次：开始订阅并恢复链接列表（幂等，多入口共享同一单例）。 */
+/** App 挂载时调用一次：开始订阅并恢复开关状态（幂等，多入口共享同一单例）。 */
 export function ensurePackDevLinksStarted(): Promise<void> {
   return start();
 }
 
-/** 链接本地扩展源目录：立即安装 + 起后端监视线程；返回链接记录。 */
-export async function linkDevPack(sourceDir: string): Promise<PackDevLinkRecord> {
-  const record = await invoke<PackDevLinkRecord>("extension_host_dev_link", { sourceDir });
-  await load();
-  return record;
-}
-
-/** 断开 dev 链接（停监视线程 + 删记录；已装 pack 保留）。 */
-export async function unlinkDevPack(packId: string): Promise<void> {
-  await invoke("extension_host_dev_unlink", { packId });
-  await load();
+/**
+ * 一键开/关扩展开发模式（全部仓库 pack 一起，无逐包控制）。
+ * 成功后刷新本地状态镜像；失败向上抛（调用方回滚 checkbox 并提示）。
+ */
+export async function setPackDevMode(enabled: boolean): Promise<void> {
+  const status = await invoke<DevModeStatusInfo>("extension_host_dev_mode_set", { enabled });
+  devModeEnabled.value = status.enabled;
+  devModePacksDir.value = status.packsDir;
+  devModePacks.value = status.packs;
 }
