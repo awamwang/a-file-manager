@@ -3,6 +3,7 @@
 import { onMounted } from "vue";
 import { useRouter } from "vue-router";
 import AppShell from "./components/shell/AppShell.vue";
+import { ensurePackDevLinksStarted } from "./state/packDevLinks.ts";
 import { preloadProviderCache } from "./state/providerCache";
 import { scheduleIdle } from "./state/scheduleIdle";
 import {
@@ -46,6 +47,9 @@ onMounted(() => {
     scheduleIdle(() => {
       void preloadProviderCache();
     }, 4000);
+    // dev link 热重载事件是全局性的（保存源文件可能发生在任何页面）：
+    // App 挂载即订阅，toast/贡献刷新/iframe cache-bust 不依赖停留在扩展页。
+    void ensurePackDevLinksStarted();
   })();
 });
 </script>

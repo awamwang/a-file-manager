@@ -5,6 +5,7 @@
 
 mod commands;
 pub mod deps;
+mod dev_link;
 /// 本地模拟 feed 的端到端安装测试（真 HTTP + 真 zip + 真校验）。
 #[cfg(test)]
 mod feed_e2e;
@@ -23,3 +24,4 @@ pub mod types_v2;
 pub mod webview_api;
 
 pub use commands::*;
+pub use dev_link::*;

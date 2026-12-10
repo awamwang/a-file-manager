@@ -19,6 +19,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { openPromptDialog } from "../../state/promptDialog";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
+import { devLinks, linkDevPack, unlinkDevPack } from "../../state/packDevLinks.ts";
 import { reloadContributions } from "../../state/uiReload";
 import {
   ensurePackInstallJobsStarted,
@@ -573,6 +574,48 @@ async function stopFeedServer(): Promise<void> {
   }
 }
 
+// --- dev link：本地扩展源目录热加载（devBuild 门控的独立卡片） ---
+
+const devLinkBusy = ref(false);
+
+/** 选本地扩展源目录 → 链接：立即安装 + 后端起监视，之后保存源文件即自动重装。 */
+async function linkLocalDevPack(): Promise<void> {
+  if (devLinkBusy.value) return;
+  let picked: unknown = null;
+  try {
+    picked = await open({ directory: true, multiple: false, title: t("extensions.devLinkPickTitle") });
+  } catch {
+    return; // 目录选择器被关闭/不可用：不打扰用户。
+  }
+  const dir = typeof picked === "string" ? picked.trim() : "";
+  if (!dir) return;
+  devLinkBusy.value = true;
+  try {
+    const record = await linkDevPack(dir);
+    toastSuccess(t("extensions.devLinkNoticeLinked", { id: record.packId }));
+    await refresh();
+    await reloadContributions();
+  } catch (err) {
+    toastError(invokeErrorMessage(err));
+  } finally {
+    devLinkBusy.value = false;
+  }
+}
+
+/** 断开一条 dev 链接（停监视 + 删记录；已装 pack 保留）。 */
+async function unlinkDevPackRow(packId: string): Promise<void> {
+  if (devLinkBusy.value) return;
+  devLinkBusy.value = true;
+  try {
+    await unlinkDevPack(packId);
+    toastSuccess(t("extensions.devLinkNoticeUnlinked", { id: packId }));
+  } catch (err) {
+    toastError(invokeErrorMessage(err));
+  } finally {
+    devLinkBusy.value = false;
+  }
+}
+
 async function checkAllUpdates() {
   checking.value = true;
   error.value = null;
@@ -978,6 +1021,32 @@ onMounted(() => {
 
     <p class="fluent-page-meta">{{ t("extensions.packsSectionMeta") }}</p>
 
+    <!-- dev link：本地扩展源目录热加载（仅 dev 构建）。 -->
+    <div v-if="devBuild" class="dev-link-card fluent-surface">
+      <div class="dev-link-head">
+        <span class="fluent-chip fluent-chip--ok">DEV</span>
+        <span class="dev-link-title">{{ t("extensions.devLinkTitle") }}</span>
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="devLinkBusy"
+          @click="linkLocalDevPack"
+        >{{ t("extensions.devLinkAdd") }}</button>
+      </div>
+      <p class="dev-link-hint">{{ t("extensions.devLinkHint") }}</p>
+      <div v-for="link in devLinks" :key="link.packId" class="dev-link-row">
+        <span class="fluent-chip fluent-chip--ok">{{ link.packId }}</span>
+        <span class="dev-link-path" :title="link.sourceDir">{{ link.sourceDir }}</span>
+        <span class="fluent-chip fluent-chip--stub">{{ t("extensions.devLinkWatching") }}</span>
+        <button
+          class="fluent-control"
+          type="button"
+          :disabled="devLinkBusy"
+          @click="unlinkDevPackRow(link.packId)"
+        >{{ t("extensions.devLinkUnlink") }}</button>
+      </div>
+    </div>
+
     <p
       v-for="job in runningJobs"
       v-show="!batchProgress"
@@ -1212,6 +1281,44 @@ onMounted(() => {
   pointer-events: none;
   cursor: default;
   font-size: var(--fluent-font-size-caption);
+}
+.dev-link-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-xs);
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+  border-radius: var(--fluent-radius-md);
+}
+.dev-link-head {
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+}
+.dev-link-title {
+  font-weight: var(--fluent-font-weight-semibold);
+  margin-right: auto;
+}
+.dev-link-hint {
+  margin: 0;
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+}
+.dev-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+}
+.dev-link-path {
+  font-family: var(--fluent-font-family-mono);
+  font-size: var(--fluent-font-size-caption);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  min-width: 0;
+}
+.dev-link-row .fluent-chip--stub {
+  margin-left: auto;
 }
 .filter-chips {
   display: flex;

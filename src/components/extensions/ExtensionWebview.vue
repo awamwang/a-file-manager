@@ -18,6 +18,7 @@ import { useRouter } from "vue-router";
 import { open } from "@tauri-apps/plugin-dialog";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
 import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { packReloadEpochs } from "../../state/packDevLinks.ts";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { selectedPaths } from "../../state/navigatorSelection";
 import { configExtras, configRowsFor } from "../../state/extensionConfig";
@@ -73,8 +74,19 @@ const frameHeight = computed(() =>
 const src = computed(() => {
   const path = buildPackHtmlPath(props.installPath, props.entry);
   if (!path) return "";
-  return normalizeAssetSrc(convertFileSrc(path));
+  const base = normalizeAssetSrc(convertFileSrc(path));
+  // dev link 热重载后 cache-bust：nonce 变化 → src 变化 → iframe 重新加载新 UI。
+  const nonce = packReloadEpochs[props.packId] ?? 0;
+  return nonce > 0 ? `${base}?afm-reload=${nonce}` : base;
 });
+
+// 热重载后页面会重新上报 afm:resize；重载瞬间先回退默认视口高度。
+watch(
+  () => packReloadEpochs[props.packId] ?? 0,
+  () => {
+    explicitHeight.value = null;
+  },
+);
 
 const allowedCommands = computed(() => props.permissions ?? []);
 const allowedEvents = computed(() => props.events ?? []);

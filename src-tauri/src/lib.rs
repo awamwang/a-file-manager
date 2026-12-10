@@ -316,6 +316,9 @@ pub fn run() {
                     if let Err(err) = extension_host::load_from_disk(&dir) {
                         eprintln!("extension host load_from_disk failed: {err}");
                     }
+                    // dev link（本地扩展热加载）启动重挂：fire-and-forget，
+                    // 已链接的源目录后台同步安装一次并恢复监视线程。
+                    extension_host::reattach_dev_link_watchers(app.handle(), &dir);
                 }
                 Err(err) => {
                     eprintln!("extension host: failed to resolve app config dir: {err}");
@@ -592,6 +595,9 @@ pub fn run() {
                     extension_host::extension_host_invoke_hook,
                     extension_host::extension_host_pack_usage_handbook_available,
                     extension_host::extension_host_read_pack_usage_handbook,
+                    extension_host::extension_host_dev_link,
+                    extension_host::extension_host_dev_unlink,
+                    extension_host::extension_host_dev_links,
                     shell_menu::shell_show_context_menu,
                     shell_menu::shell_get_context_menu,
                     shell_menu::shell_invoke_context_menu_item,

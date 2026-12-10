@@ -8,6 +8,7 @@ use super::types::{
 use super::usage_handbook::{read_pack_usage_handbook, PackUsageHandbookDoc, pack_usage_handbook_exists};
 use std::path::Path;
 use std::sync::OnceLock;
+use tauri::Manager;
 
 pub(super) fn host() -> &'static ExtensionHost {
     static HOST: OnceLock<ExtensionHost> = OnceLock::new();
@@ -113,11 +114,21 @@ pub async fn extension_host_set_pack_enabled(id: String, enabled: bool) -> Resul
 }
 
 /// 删除 Pack 目录不得占用 Tauri 同步命令线程。
+/// 卸载同时断开 dev link（尽力而为）——否则监视线程会在下次源目录变化时把刚卸载的 pack 复活。
 #[tauri::command]
-pub async fn extension_host_uninstall_pack(id: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || host().uninstall_pack(&id))
-        .await
-        .map_err(|err| format!("extension_host_uninstall_pack worker failed: {err}"))?
+pub async fn extension_host_uninstall_pack(
+    app: tauri::AppHandle,
+    id: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        host().uninstall_pack(&id)?;
+        if let Ok(dir) = app.path().app_config_dir() {
+            super::dev_link::on_pack_uninstalled(&dir, &id);
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|err| format!("extension_host_uninstall_pack worker failed: {err}"))?
 }
 
 #[tauri::command]
