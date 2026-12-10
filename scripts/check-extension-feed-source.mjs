@@ -78,6 +78,37 @@ assert.ok(
   "dev_build must come from cfg!(debug_assertions)",
 );
 
+// --- 2b. dev 模式本地 feed 服务（「启动/停止本地 Feed」按钮）FE↔BE 名称奇偶 ---
+const devFeedServer = read("src-tauri/src/dev_feed_server.rs");
+// FE 调用点
+assert.ok(view.includes('"dev_feed_server_status"'), "ExtensionsPacksSection must invoke dev_feed_server_status");
+assert.ok(view.includes('"dev_feed_server_start"'), "ExtensionsPacksSection must invoke dev_feed_server_start");
+assert.ok(view.includes('"dev_feed_server_stop"'), "ExtensionsPacksSection must invoke dev_feed_server_stop");
+assert.ok(view.includes('@click="startFeedServer"'), "the start button must be wired to startFeedServer");
+assert.ok(view.includes('@click="stopFeedServer"'), "the stop button must be wired to stopFeedServer");
+assert.ok(view.includes("feedServerStateLabel"), "the server chip must render via feedServerStateLabel");
+// BE 定义与注册（三处成对：FE 调用 / 命令定义 / invoke_handler 注册）
+for (const cmd of ["dev_feed_server_start", "dev_feed_server_stop", "dev_feed_server_status"]) {
+  assert.ok(
+    devFeedServer.includes(`pub fn ${cmd}`),
+    `dev_feed_server.rs must define ${cmd}`,
+  );
+  assert.ok(
+    lib.includes(`dev_feed_server::${cmd},`),
+    `lib.rs must register ${cmd} in invoke_handler`,
+  );
+}
+// release 永不启用：三条命令必须走 cfg!(debug_assertions) 门控
+assert.ok(
+  devFeedServer.includes("cfg!(debug_assertions)"),
+  "dev_feed_server commands must be gated on cfg!(debug_assertions) (release rejects)",
+);
+// 只绑回环：绝不对外网监听
+assert.ok(
+  devFeedServer.includes('pub const LOCAL_FEED_HOST: &str = "127.0.0.1"'),
+  "dev_feed_server must bind loopback only (127.0.0.1)",
+);
+
 // --- 3. 本地预设的产线锚点：build_pack_feed.py local-feed 默认 --base-url/--port ---
 assert.ok(
   buildFeed.includes("http://127.0.0.1:8078"),
@@ -87,6 +118,13 @@ assert.ok(
 // --- i18n：新 key 存在（跨 locale 奇偶由 test:i18n 把守） ---
 assert.ok(zhCN.includes('"feedSourceLabel"'), "zh-CN must define extensions.feedSourceLabel");
 assert.ok(zhCN.includes('"noticeFeedSwitched"'), "zh-CN must define extensions.noticeFeedSwitched");
+assert.ok(zhCN.includes('"feedServerLabel"'), "zh-CN must define extensions.feedServerLabel");
+assert.ok(zhCN.includes('"feedServerStart"'), "zh-CN must define extensions.feedServerStart");
+assert.ok(zhCN.includes('"feedServerStop"'), "zh-CN must define extensions.feedServerStop");
+assert.ok(
+  zhCN.includes('"noticeFeedServerStarted"'),
+  "zh-CN must define extensions.noticeFeedServerStarted",
+);
 
 // --- 行为单元 ---
 const unit = spawnSync(

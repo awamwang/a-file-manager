@@ -7,6 +7,7 @@ mod app_update;
 mod autostart;
 mod clipboard;
 mod deps_probe;
+mod dev_feed_server;
 mod discovery;
 mod examples;
 mod extension_host;
@@ -463,6 +464,9 @@ pub fn run() {
                     managed_dependency::commands::managed_dependency_check_all_updates,
                     managed_dependency::commands::managed_dependency_set_feed,
                     managed_dependency::commands::managed_dependency_get_feed,
+                    dev_feed_server::dev_feed_server_start,
+                    dev_feed_server::dev_feed_server_stop,
+                    dev_feed_server::dev_feed_server_status,
                     providers::provider_list,
                     providers::provider_stat,
                     providers::provider_resolve,

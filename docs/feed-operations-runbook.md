@@ -186,6 +186,14 @@ GitHub 那条路仍然可用，海外场景反而更顺。
 > `http://127.0.0.1:8078/manifest.json` + allow `127.0.0.1`，「切到线上 Feed」写回上表的线上
 > URL + allow `api.awam.wang`。预设与权威常量由 `scripts/check-extension-feed-source.mjs` 钉住。
 > 手改 `managed-dependency-feed.json` 的老路径依旧有效，切换器只是省掉这步。
+>
+> **dev 构建免开终端起本地 feed**（2026-12-10）：同分区还有「启动/停止本地 Feed 服务」
+> 按钮——应用内直接把 `<repo>/.afm-local-feed` 静态服务到 `127.0.0.1:8078`
+> （`dev_feed_server_start/stop/status`，只绑回环、`cfg!(debug_assertions)` 门控），不用再
+> 另开终端跑 `python -m http.server 8078`。前置：`.afm-local-feed` 已有 manifest.json
+> （缺了 start 会报错并提示先跑 `python scripts/build_pack_feed.py local-feed --no-serve`）。
+> 端口已被外部进程占用（比如你手动起的 http.server）时按钮显示「运行中（外部进程）」，
+> stop 不动外部进程；服务读盘是每次请求现读，feed 重建后无需重启。
 
 **为什么是 `?key=` 签名路由，不是直链**：桶是私有的，直链匿名读会被桶策略拒（实测
 `AccessDenied`，对象级 `public-read` 也不生效）；而签名直链 300 秒就过期，写进 manifest 等于

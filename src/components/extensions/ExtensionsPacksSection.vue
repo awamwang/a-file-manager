@@ -474,7 +474,10 @@ async function initFeedSwitcher(): Promise<void> {
     devBuild.value = false;
     return;
   }
-  if (devBuild.value) await loadFeedSource();
+  if (devBuild.value) {
+    await loadFeedSource();
+    void loadFeedServerStatus();
+  }
 }
 
 async function loadFeedSource(): Promise<void> {
@@ -517,6 +520,56 @@ async function switchFeed(target: "local" | "online") {
     toastError(invokeErrorMessage(err));
   } finally {
     switchingFeed.value = false;
+  }
+}
+
+/** ===== dev 模式：本地 dogfood feed 服务（127.0.0.1:8078 静态服务 .afm-local-feed）===== */
+/** 服务状态：null = 未知（未加载 / 非 dev）。owned=false 且 running=true 表示外部进程占用。 */
+const feedServer = ref<{ running: boolean; owned: boolean } | null>(null);
+const feedServerBusy = ref(false);
+
+async function loadFeedServerStatus(): Promise<void> {
+  try {
+    feedServer.value = await invoke<{ running: boolean; owned: boolean }>("dev_feed_server_status");
+  } catch {
+    feedServer.value = null;
+  }
+}
+
+function feedServerStateLabel(): string {
+  const status = feedServer.value;
+  if (!status) return "…";
+  if (!status.running) return t("extensions.feedServerStopped");
+  return status.owned ? t("extensions.feedServerRunning") : t("extensions.feedServerRunningExternal");
+}
+
+/** 启动本地 feed 服务：起 8078 → 刷新状态与列表（商店此刻起可连）。 */
+async function startFeedServer(): Promise<void> {
+  if (feedServerBusy.value) return;
+  feedServerBusy.value = true;
+  try {
+    feedServer.value = await invoke<{ running: boolean; owned: boolean }>("dev_feed_server_start");
+    toastSuccess(t("extensions.noticeFeedServerStarted"));
+    await refresh();
+  } catch (err) {
+    toastError(invokeErrorMessage(err));
+  } finally {
+    feedServerBusy.value = false;
+  }
+}
+
+/** 停止本地 feed 服务（只停本应用拉起的；外部进程占用时后端报错并 toast）。 */
+async function stopFeedServer(): Promise<void> {
+  if (feedServerBusy.value) return;
+  feedServerBusy.value = true;
+  try {
+    feedServer.value = await invoke<{ running: boolean; owned: boolean }>("dev_feed_server_stop");
+    toastSuccess(t("extensions.noticeFeedServerStopped"));
+    await refresh();
+  } catch (err) {
+    toastError(invokeErrorMessage(err));
+  } finally {
+    feedServerBusy.value = false;
   }
 }
 
@@ -891,6 +944,22 @@ onMounted(() => {
             :disabled="switchingFeed || feedKind === 'online'"
             @click="switchFeed('online')"
           >{{ t("extensions.feedSwitchToOnline") }}</button>
+          <span class="fluent-chip fluent-chip--stub feed-source-chip">
+            {{ t("extensions.feedServerLabel") }}: {{ feedServerStateLabel() }}
+          </span>
+          <button
+            class="fluent-control"
+            type="button"
+            :disabled="feedServerBusy || feedServer?.running === true"
+            @click="startFeedServer"
+          >{{ t("extensions.feedServerStart") }}</button>
+          <button
+            v-if="feedServer?.owned"
+            class="fluent-control"
+            type="button"
+            :disabled="feedServerBusy"
+            @click="stopFeedServer"
+          >{{ t("extensions.feedServerStop") }}</button>
         </div>
         <button
           class="fluent-control"
