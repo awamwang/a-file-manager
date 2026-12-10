@@ -145,6 +145,22 @@
         "settingKey": "power.providerPreloadKnowledge",
         "default": "true",
         "order": 70
+      },
+      {
+        "id": "build-source-path",
+        "title": "建库真源目录",
+        "titleKey": "knowledgePage.buildJob.sourcePath",
+        "kind": "folder",
+        "settingKey": "power.awamKnowledgeBuildSourcePath",
+        "order": 80
+      },
+      {
+        "id": "build-work-copy",
+        "title": "建库工作副本目录",
+        "titleKey": "knowledgePage.buildJob.workCopyPath",
+        "kind": "folder",
+        "settingKey": "power.awamKnowledgeBuildWorkCopyPath",
+        "order": 90
       }
     ],
     "search": []

@@ -2072,7 +2072,10 @@
       "workCopyPathRequired": "Choisissez la copie de travail",
       "dataRootRequired": "Renseignez d’abord la racine de données ci-dessus",
       "sourcePathSameAsDataRoot": "Le dossier source ne peut pas être identique à la racine de données",
-      "sourcePathSameAsWorkCopy": "Le dossier source ne peut pas être identique au dossier de copie de travail"
+      "sourcePathSameAsWorkCopy": "Le dossier source ne peut pas être identique au dossier de copie de travail",
+      "savePaths": "Enregistrer les dossiers",
+      "savePathsHint": "Mémoriser ces dossiers dans les paramètres",
+      "pathsSaved": "Dossiers de build enregistrés"
     }
   },
   "packUsageHandbook": {

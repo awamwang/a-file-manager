@@ -2072,7 +2072,10 @@
       "workCopyPathRequired": "請選擇工作副本目錄",
       "dataRootRequired": "請先在上方填寫資料根",
       "sourcePathSameAsDataRoot": "真源目錄不能與資料根相同",
-      "sourcePathSameAsWorkCopy": "真源目錄不能與工作副本目錄相同"
+      "sourcePathSameAsWorkCopy": "真源目錄不能與工作副本目錄相同",
+      "savePaths": "儲存目錄",
+      "savePathsHint": "將這兩個目錄記入設定",
+      "pathsSaved": "建庫目錄已儲存"
     }
   },
   "packUsageHandbook": {

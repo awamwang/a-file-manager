@@ -2072,7 +2072,10 @@
       "workCopyPathRequired": "Pick a work copy folder",
       "dataRootRequired": "Set the data root above first",
       "sourcePathSameAsDataRoot": "Source folder cannot be the same as the data root",
-      "sourcePathSameAsWorkCopy": "Source folder cannot be the same as the work copy folder"
+      "sourcePathSameAsWorkCopy": "Source folder cannot be the same as the work copy folder",
+      "savePaths": "Save folders",
+      "savePathsHint": "Remember these folders in your settings",
+      "pathsSaved": "Build folders saved"
     }
   },
   "packUsageHandbook": {

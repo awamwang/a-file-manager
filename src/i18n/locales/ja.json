@@ -2072,7 +2072,10 @@
       "workCopyPathRequired": "ワークコピーフォルダを選択してください",
       "dataRootRequired": "先に上でデータルートを入力してください",
       "sourcePathSameAsDataRoot": "ソースフォルダをデータルートと同じにできません",
-      "sourcePathSameAsWorkCopy": "ソースフォルダを作業コピーフォルダと同じにできません"
+      "sourcePathSameAsWorkCopy": "ソースフォルダを作業コピーフォルダと同じにできません",
+      "savePaths": "フォルダを保存",
+      "savePathsHint": "これらのフォルダを設定に記憶します",
+      "pathsSaved": "ビルド用フォルダを保存しました"
     }
   },
   "packUsageHandbook": {

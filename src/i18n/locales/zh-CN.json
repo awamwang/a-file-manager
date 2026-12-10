@@ -2072,7 +2072,10 @@
       "workCopyPathRequired": "请选择工作副本目录",
       "dataRootRequired": "请先在上方填写数据根",
       "sourcePathSameAsDataRoot": "真源目录不能与数据根相同",
-      "sourcePathSameAsWorkCopy": "真源目录不能与工作副本目录相同"
+      "sourcePathSameAsWorkCopy": "真源目录不能与工作副本目录相同",
+      "savePaths": "保存目录",
+      "savePathsHint": "将这两个目录记入设置",
+      "pathsSaved": "建库目录已保存"
     }
   },
   "packUsageHandbook": {

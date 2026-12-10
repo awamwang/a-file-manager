@@ -2072,7 +2072,10 @@
       "workCopyPathRequired": "Arbeitskopie wählen",
       "dataRootRequired": "Zuerst oben Datenstamm setzen",
       "sourcePathSameAsDataRoot": "Quellordner darf nicht mit dem Datenstamm identisch sein",
-      "sourcePathSameAsWorkCopy": "Quellordner darf nicht mit dem Arbeitskopie-Ordner identisch sein"
+      "sourcePathSameAsWorkCopy": "Quellordner darf nicht mit dem Arbeitskopie-Ordner identisch sein",
+      "savePaths": "Ordner speichern",
+      "savePathsHint": "Diese Ordner in den Einstellungen merken",
+      "pathsSaved": "Build-Ordner gespeichert"
     }
   },
   "packUsageHandbook": {

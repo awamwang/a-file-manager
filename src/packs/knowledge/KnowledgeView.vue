@@ -2,8 +2,10 @@
 <script setup lang="ts">
 /**
  * ADR-0023 — 知识库 Pack 的扩展分区页面。
- * 只做「服务状态 + 托管启动 + 关键运行参数呈现」，检索能力仍由搜索面板的知识源使用。
- * 托管时服务地址由 feed 固定（只读），凭据类配置统一在「服务配置」页维护。
+ * 按知识管理的功能逻辑自上而下分四段：服务与连接 → 内容与索引（含建库作业）→
+ * 保险库 → 检索接入。每段用 PackConfigForm 的 onlyIds 只渲染对应的配置声明，
+ * 同一个值只出现一次（状态区不再回显地址/索引根/密钥，建库区只给一行派生摘要）。
+ * 检索能力仍由搜索面板的知识源使用；托管时服务地址由 feed 固定（只读）。
  */
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
@@ -19,16 +21,23 @@ import {
 } from "./knowledgeBuildJob.ts";
 import {
   ensureManagedPack,
-  listManagedPackRecord,
   managedPackJustSpawned,
   subscribeManagedPackHealth,
 } from "../../state/packManagedLifecycle";
-import { toastSuccess } from "../../state/toast";
+import { toastError, toastSuccess } from "../../state/toast";
+import {
+  rememberSettingsDocument,
+  type SettingsDocument,
+} from "../../state/settingsHydrate";
 import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
 import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 
 /** 本页对应的托管记录 id（= pack id）。 */
 const KNOWLEDGE_PACK_ID = "awam.knowledge";
+
+/** 建库作业区「真源 / 工作副本」两个路径的持久化 settingKey（pack overlay 登记）。 */
+const KNOWLEDGE_BUILD_SOURCE_SETTING = "power.awamKnowledgeBuildSourcePath";
+const KNOWLEDGE_BUILD_WORK_COPY_SETTING = "power.awamKnowledgeBuildWorkCopyPath";
 
 defineProps<{ embedded?: boolean }>();
 
@@ -44,7 +53,6 @@ type KnowledgeStatus = {
 };
 
 const status = ref<KnowledgeStatus | null>(null);
-const managed = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
 const usageHandbookAvailable = ref(false);
@@ -68,8 +76,18 @@ const buildJobFormValid = computed(
     dataRoot: buildDataRoot.value,
   }) === null,
 );
-/** 本 pack 是否声明了配置项（没有则不渲染配置区块）。 */
-const hasConfig = computed(() => configRowsFor(KNOWLEDGE_PACK_ID).length > 0);
+/** 本 pack 是否声明了给定 id 的配置项（决定对应区块是否渲染）。 */
+function declaresConfig(...ids: string[]): boolean {
+  const rows = configRowsFor(KNOWLEDGE_PACK_ID);
+  return ids.some((id) => rows.some((row) => row.id === id));
+}
+
+/** 各功能段是否含可编辑配置：服务连接 / 保险库 / 检索接入。内容与索引（建库作业）始终展示。 */
+const hasServiceConfig = computed(() => declaresConfig("service-url", "service-token"));
+const hasVaultConfig = computed(() =>
+  declaresConfig("secret-script", "secret-agent-token", "secret-id"),
+);
+const hasSearchConfig = computed(() => declaresConfig("provider-preload"));
 
 const statusText = computed(() => {
   if (!status.value) return "";
@@ -78,25 +96,13 @@ const statusText = computed(() => {
     : t("knowledgePage.statusOffline", { detail: status.value.detail ?? "" });
 });
 
-const indexText = computed(() => {
-  if (!status.value?.indexConfigured) return t("knowledgePage.indexNotConfigured");
-  return status.value.indexRoot ?? t("knowledgePage.indexConfigured");
+/** 建库区一行派生摘要：取自上方已保存的数据根 / 源 id，不在此重复编辑。 */
+const buildTargetText = computed(() => {
+  const root = buildDataRoot.value.trim();
+  const id = buildSourceId.value.trim();
+  if (!root || !id) return t("knowledgePage.buildJob.targetUnset");
+  return t("knowledgePage.buildJob.targetSummary", { dataRoot: root, sourceId: id });
 });
-
-const vaultText = computed(() =>
-  status.value?.vaultConfigured
-    ? t("knowledgePage.vaultConfigured")
-    : t("knowledgePage.vaultNotConfigured"),
-);
-
-async function loadManaged() {
-  try {
-    const rec = await listManagedPackRecord(KNOWLEDGE_PACK_ID);
-    managed.value = rec?.mode === "managed";
-  } catch {
-    managed.value = false;
-  }
-}
 
 async function refreshStatus() {
   try {
@@ -130,7 +136,11 @@ async function loadBuildJobDefaults() {
     });
     buildSourceId.value = synced.sourceId;
     buildDataRoot.value = synced.dataRoot;
-    buildWorkCopyPath.value = synced.workCopyPath;
+    // 真源 / 工作副本优先用已持久化值回填，缺省再回退索引派生。
+    const savedSource = String(loaded[KNOWLEDGE_BUILD_SOURCE_SETTING] ?? "").trim();
+    if (savedSource) buildSourcePath.value = savedSource;
+    const savedWork = String(loaded[KNOWLEDGE_BUILD_WORK_COPY_SETTING] ?? "").trim();
+    buildWorkCopyPath.value = savedWork || synced.workCopyPath;
   } catch {
     /* 索引配置未填时建库区仍可手填真源 / 工作副本 */
   }
@@ -154,6 +164,24 @@ async function browseFolder(
   if (!path) return;
   if (target === "source") buildSourcePath.value = path;
   else buildWorkCopyPath.value = path;
+}
+
+/** 保存建库区的真源 / 工作副本路径到 settings（overlay 配置项），重开页面回填。 */
+async function persistBuildPaths() {
+  buildJobBusy.value = true;
+  try {
+    const patch: Record<string, unknown> = {
+      [KNOWLEDGE_BUILD_SOURCE_SETTING]: buildSourcePath.value.trim(),
+      [KNOWLEDGE_BUILD_WORK_COPY_SETTING]: buildWorkCopyPath.value.trim(),
+    };
+    const doc = await invoke<SettingsDocument>("settings_set", { patch });
+    rememberSettingsDocument(doc);
+    toastSuccess(t("knowledgePage.buildJob.pathsSaved"));
+  } catch (err) {
+    toastError(err instanceof Error ? err.message : String(err));
+  } finally {
+    buildJobBusy.value = false;
+  }
 }
 
 type BuildJobInvokeResult = {
@@ -228,7 +256,6 @@ onMounted(() => {
     unlisten = fn;
   });
   void (async () => {
-    await loadManaged();
     await refreshStatus();
     await refreshUsageHandbookProbe();
     await loadBuildJobDefaults();
@@ -260,11 +287,12 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <!-- 1. 服务与连接：运行态 + 启停 + 连接参数（地址/口令）。配置值只在此出现一次。 -->
     <div class="fluent-surface card">
       <div class="row-head">
         <h2 class="section-title">
           <span class="fluent-icon-wash"><FluentIcon name="library" size="md" /></span>
-          <span class="section-title-text">{{ t("knowledgePage.service") }}</span>
+          <span class="section-title-text">{{ t("knowledgePage.sectionService") }}</span>
         </h2>
         <div class="actions">
           <button
@@ -303,40 +331,33 @@ onUnmounted(() => {
       </div>
       <p v-else class="fluent-banner">{{ t("common.loading") }}</p>
 
-      <div class="kv">
-        <span class="kv-key">{{ t("knowledgePage.serviceUrl") }}</span>
-        <span class="kv-value">{{ status?.baseUrl ?? "—" }}</span>
-      </div>
-      <p v-if="managed" class="fluent-page-meta">{{ t("knowledgePage.managedHint") }}</p>
-
-      <div class="kv">
-        <span class="kv-key">{{ t("knowledgePage.index") }}</span>
-        <span class="kv-value">{{ indexText }}</span>
-      </div>
-      <div class="kv">
-        <span class="kv-key">{{ t("knowledgePage.vault") }}</span>
-        <span class="kv-value">{{ vaultText }}</span>
-      </div>
-
       <p v-if="error" class="error-text">{{ error }}</p>
+
+      <PackConfigForm
+        v-if="hasServiceConfig"
+        pack-id="awam.knowledge"
+        :only-ids="['service-url', 'service-token']"
+        @saved="onIndexConfigSaved"
+      />
     </div>
 
+    <!-- 2. 内容与索引：数据根 / 源 id（可编辑配置）+ 建库作业（真源→工作副本→索引）。 -->
     <div class="fluent-surface card">
       <h2 class="section-title">
         <span class="fluent-icon-wash"><FluentIcon name="folderOpen" size="md" /></span>
-        <span class="section-title-text">{{ t("knowledgePage.buildJob.heading") }}</span>
+        <span class="section-title-text">{{ t("knowledgePage.sectionContent") }}</span>
       </h2>
-      <p class="fluent-page-meta">{{ t("knowledgePage.buildJob.meta") }}</p>
+      <p class="fluent-page-meta">{{ t("knowledgePage.sectionContentMeta") }}</p>
 
-      <div class="kv">
-        <span class="kv-key">{{ t("knowledgePage.buildJob.sourceId") }}</span>
-        <span class="kv-value">{{ buildSourceId || t("knowledgePage.buildJob.sharedUnset") }}</span>
-      </div>
-      <div class="kv">
-        <span class="kv-key">{{ t("knowledgePage.buildJob.dataRoot") }}</span>
-        <span class="kv-value">{{ buildDataRoot || t("knowledgePage.buildJob.sharedUnset") }}</span>
-      </div>
-      <p class="fluent-page-meta">{{ t("knowledgePage.buildJob.sharedHint") }}</p>
+      <PackConfigForm
+        pack-id="awam.knowledge"
+        :only-ids="['data-root', 'source-id']"
+        @saved="onIndexConfigSaved"
+      />
+
+      <h3 class="sub-section-title">{{ t("knowledgePage.buildJob.heading") }}</h3>
+      <p class="fluent-page-meta">{{ t("knowledgePage.buildJob.meta") }}</p>
+      <p class="build-target">{{ buildTargetText }}</p>
 
       <label class="field-label" for="build-source-path">{{ t("knowledgePage.buildJob.sourcePath") }}</label>
       <div class="field-row">
@@ -395,18 +416,48 @@ onUnmounted(() => {
         >
           {{ buildJobBusy ? t("knowledgePage.buildJob.running") : t("knowledgePage.buildJob.apply") }}
         </button>
+        <button
+          class="fluent-control action-icon"
+          type="button"
+          :disabled="buildJobBusy"
+          :title="t('knowledgePage.buildJob.savePathsHint')"
+          @click="persistBuildPaths"
+        >
+          <FluentIcon name="save" size="sm" />
+          <span class="action-icon-label">{{ t("knowledgePage.buildJob.savePaths") }}</span>
+        </button>
       </div>
 
       <pre v-if="buildJobLog" class="job-log">{{ buildJobLog }}</pre>
       <p v-if="buildJobError" class="error-text">{{ buildJobError }}</p>
     </div>
 
-    <div v-if="hasConfig" class="fluent-surface card">
+    <!-- 3. 保险库：加密内容的访问通道。 -->
+    <div v-if="hasVaultConfig" class="fluent-surface card">
       <h2 class="section-title">
-        <span class="fluent-icon-wash"><FluentIcon name="settings" size="md" /></span>
-        <span class="section-title-text">{{ t("knowledgePage.configHeading") }}</span>
+        <span class="fluent-icon-wash"><FluentIcon name="lock" size="md" /></span>
+        <span class="section-title-text">{{ t("knowledgePage.sectionVault") }}</span>
       </h2>
-      <PackConfigForm pack-id="awam.knowledge" @saved="onIndexConfigSaved" />
+      <p class="fluent-page-meta">{{ t("knowledgePage.sectionVaultMeta") }}</p>
+      <PackConfigForm
+        pack-id="awam.knowledge"
+        :only-ids="['secret-script', 'secret-agent-token', 'secret-id']"
+        @saved="onIndexConfigSaved"
+      />
+    </div>
+
+    <!-- 4. 检索接入：AFM 搜索面板如何消费本服务。 -->
+    <div v-if="hasSearchConfig" class="fluent-surface card">
+      <h2 class="section-title">
+        <span class="fluent-icon-wash"><FluentIcon name="search" size="md" /></span>
+        <span class="section-title-text">{{ t("knowledgePage.sectionSearch") }}</span>
+      </h2>
+      <p class="fluent-page-meta">{{ t("knowledgePage.sectionSearchMeta") }}</p>
+      <PackConfigForm
+        pack-id="awam.knowledge"
+        :only-ids="['provider-preload']"
+        @saved="onIndexConfigSaved"
+      />
     </div>
   </section>
 </template>
@@ -451,6 +502,23 @@ onUnmounted(() => {
   align-items: center;
   gap: var(--fluent-space-sm);
   font-size: var(--fluent-font-size-subtitle);
+}
+
+.sub-section-title {
+  margin: var(--fluent-space-sm) 0 0;
+  font-size: var(--fluent-font-size-body);
+  font-weight: var(--fluent-font-weight-semibold);
+  color: var(--fluent-color-text-primary);
+}
+
+.build-target {
+  margin: 0;
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+  background: var(--fluent-color-fill-subtle);
+  border-radius: var(--fluent-radius-sm);
+  overflow-wrap: anywhere;
 }
 
 .actions {
