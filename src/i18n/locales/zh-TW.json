@@ -176,6 +176,7 @@
     "commands": "搜尋面板",
     "commandsTitle": "搜尋面板",
     "commandsShortcut": "Ctrl+Shift+P",
+    "themeSwitch": "主題",
     "reloadWindow": "重新載入視窗",
     "reloadWindowTitle": "重新載入視窗 — 重新整理介面，保留資料",
     "address": "位址列",

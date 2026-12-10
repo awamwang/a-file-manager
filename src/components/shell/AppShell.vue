@@ -48,6 +48,8 @@ import {
   voicePhase,
 } from "../../state/voiceInput.ts";
 import { reloadWindow } from "../../state/uiReload";
+import { UI_THEME_CHOICES, loadUiTheme, setUiTheme, uiThemeLabelKey } from "../../state/uiTheme";
+import { getUiTheme, type UiTheme } from "../../state/uiChrome";
 import { requestGlobalSearchFocus } from "../../state/globalSearch";
 import {
   ariaKeyshortcutsForId,
@@ -282,6 +284,10 @@ const workGroupGuideOpen = ref(false);
   const viewModeMenuOpen = ref(false);
   const sortMenuOpen = ref(false);
   const groupMenuOpen = ref(false);
+/** Titlebar theme menu (left of the command palette, right of the drag region). */
+const themeMenuOpen = ref(false);
+/** Last applied `core.theme` — drives the menu checkmark. */
+const activeTheme = ref<UiTheme>(getUiTheme());
 const crumbMenuIndex = ref<number | null>(null);
 const crumbSiblings = ref<Array<{ name: string; path: string }>>([]);
 const crumbMenuLoading = ref(false);
@@ -553,6 +559,42 @@ function toggleSortMenu() {
 
 function closeSortMenu() {
   sortMenuOpen.value = false;
+}
+
+/**
+ * Titlebar theme menu: one popover, three radio rows (light / dark / system).
+ * The value lives in Settings (`core.theme`) — this is a shortcut to it, not a
+ * second source of truth.
+ */
+function toggleThemeMenu() {
+  const next = !themeMenuOpen.value;
+  closeChromeMenus();
+  themeMenuOpen.value = next;
+  if (!next) return;
+  // Re-read before painting the checkmark: Settings may have changed it.
+  void loadUiTheme()
+    .then((theme) => {
+      activeTheme.value = theme;
+    })
+    .catch(() => undefined);
+}
+
+function closeThemeMenu() {
+  themeMenuOpen.value = false;
+}
+
+function chooseTheme(theme: UiTheme) {
+  activeTheme.value = theme;
+  closeThemeMenu();
+  void setUiTheme(theme)
+    .then((applied) => {
+      activeTheme.value = applied;
+    })
+    .catch((err) => {
+      // Roll the checkmark back to the theme that is still in effect.
+      activeTheme.value = getUiTheme();
+      console.warn("theme switch failed", err);
+    });
 }
 
 function chooseSortColumn(column: SortColumn) {
@@ -859,6 +901,7 @@ function closeChromeMenus() {
   closeGroupMenu();
   closeDrillMenu();
   closeTypeFilterMenu();
+  closeThemeMenu();
   closeCrumbMenu();
   closeTabContextMenu();
 }
@@ -1274,6 +1317,7 @@ function onGlobalKeydown(event: KeyboardEvent) {
       sortMenuOpen.value ||
       groupMenuOpen.value ||
       drillMenuOpen.value ||
+      themeMenuOpen.value ||
       typeFilterDialogOpen.value ||
       crumbMenuIndex.value !== null ||
       tabContextGroupIndex.value !== null)
@@ -1295,6 +1339,7 @@ function onDocumentPointerDown(event: PointerEvent) {
     !sortMenuOpen.value &&
     !groupMenuOpen.value &&
     !drillMenuOpen.value &&
+    !themeMenuOpen.value &&
     !typeFilterDialogOpen.value &&
     crumbMenuIndex.value === null &&
     tabContextGroupIndex.value === null
@@ -1310,6 +1355,7 @@ function onDocumentPointerDown(event: PointerEvent) {
   const groupRoot = document.getElementById("navigator-group-menu");
   const drillRoot = document.getElementById("navigator-drill-menu");
   const typeFilterRoot = document.getElementById("navigator-type-filter-menu");
+  const themeRoot = document.getElementById("titlebar-theme-menu");
   const crumbBar = document.getElementById("navigator-crumb-menu");
   const crumbFlyout = document.getElementById("navigator-crumb-siblings");
   const tabMenu = document.getElementById("navigator-tab-context-menu");
@@ -1331,6 +1377,9 @@ function onDocumentPointerDown(event: PointerEvent) {
   }
   if (drillMenuOpen.value && drillRoot && !drillRoot.contains(target)) {
     closeDrillMenu();
+  }
+  if (themeMenuOpen.value && themeRoot && !themeRoot.contains(target)) {
+    closeThemeMenu();
   }
   if (
     typeFilterDialogOpen.value &&
@@ -2675,6 +2724,47 @@ onUnmounted(() => {
         </span>
       </div>
       <div class="titlebar-actions" role="group" :aria-label="t('chrome.commands')">
+        <div id="titlebar-theme-menu" class="titlebar-theme-menu">
+          <button
+            type="button"
+            class="fluent-control titlebar-action"
+            data-testid="titlebar-theme-toggle"
+            :class="{ 'titlebar-action--open': themeMenuOpen }"
+            :title="t('chrome.themeSwitch')"
+            :aria-label="t('chrome.themeSwitch')"
+            :aria-expanded="themeMenuOpen"
+            aria-haspopup="menu"
+            @click.stop="toggleThemeMenu"
+          >
+            <FluentIcon name="theme" size="sm" />
+          </button>
+          <div
+            v-if="themeMenuOpen"
+            class="places-popover fluent-surface titlebar-theme-popover"
+            role="menu"
+            :aria-label="t('chrome.themeSwitch')"
+          >
+            <button
+              v-for="option in UI_THEME_CHOICES"
+              :key="option"
+              type="button"
+              class="fluent-list-row places-item"
+              role="menuitemradio"
+              :aria-checked="activeTheme === option"
+              :class="{ 'places-item--active': activeTheme === option }"
+              @click="chooseTheme(option)"
+            >
+              <FluentIcon
+                v-if="activeTheme === option"
+                name="check"
+                size="sm"
+                class="places-item-check"
+              />
+              <span v-else class="theme-item-spacer" aria-hidden="true" />
+              <span>{{ t(uiThemeLabelKey(option)) }}</span>
+            </button>
+          </div>
+        </div>
         <button
           type="button"
           class="fluent-control titlebar-action"
@@ -4090,6 +4180,38 @@ onUnmounted(() => {
   min-width: var(--fluent-control-height-standard);
   min-height: var(--fluent-control-height-standard);
   padding: 0;
+}
+
+/* Theme menu lives in the caption area: the trigger is also its popover anchor.
+   Stretching to the full titlebar height makes `top: 100%` land on the caption
+   edge, so the popover opens below the divider instead of 2px above it. */
+.titlebar-theme-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  flex-shrink: 0;
+}
+
+/* Menu open: keep the trigger visibly latched (same fill as a hovered control). */
+.titlebar-action--open {
+  background: var(--fluent-color-fill-control-hover);
+}
+
+/* Right-aligned: the trigger sits against the caption buttons, so a
+   left-aligned 16rem popover would run past the window edge. */
+.titlebar-theme-popover {
+  left: auto;
+  right: 0;
+  min-width: 10.5rem;
+  max-width: 13rem;
+}
+
+/* Reserve the checkmark column so labels stay aligned across rows. */
+.theme-item-spacer {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
 }
 
 .navigator-chrome {

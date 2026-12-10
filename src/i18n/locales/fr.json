@@ -130,6 +130,7 @@
     "unpinTab": "Désépingler l’onglet",
     "commands": "Palette de recherche",
     "commandsShortcut": "Ctrl+Shift+P",
+    "themeSwitch": "Thème",
     "commandsTitle": "Palette de recherche",
     "forward": "Avancer",
     "go": "Aller",

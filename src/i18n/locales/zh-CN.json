@@ -176,6 +176,7 @@
     "commands": "搜索面板",
     "commandsTitle": "搜索面板",
     "commandsShortcut": "Ctrl+Shift+P",
+    "themeSwitch": "主题",
     "reloadWindow": "重新加载窗口",
     "reloadWindowTitle": "重新加载窗口 — 刷新界面，保留数据",
     "address": "地址栏",

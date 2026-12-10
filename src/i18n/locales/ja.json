@@ -130,6 +130,7 @@
     "unpinTab": "ピン留めを解除",
     "commands": "検索パレット",
     "commandsShortcut": "Ctrl+Shift+P",
+    "themeSwitch": "テーマ",
     "commandsTitle": "検索パレット",
     "forward": "進む",
     "go": "移動",

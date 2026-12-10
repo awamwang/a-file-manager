@@ -24,6 +24,7 @@ export type FluentGlyphId =
   | "document"
   | "globe"
   | "color"
+  | "theme"
   | "density"
   | "list"
   | "eye"
@@ -216,6 +217,18 @@ export const FLUENT_GLYPHS: Record<FluentGlyphId, FluentGlyph> = {
     codepoint: "\uE790",
     paths: [
       "M8 2.5a5.5 5.5 0 0 0 0 11c1.2 0 1.8-.7 1.8-1.6 0-.4-.2-.8-.5-1.1-.3-.3-.5-.7-.5-1.1 0-.9.7-1.6 1.6-1.6H11a3.5 3.5 0 0 0 0-7H8zm-2.2 2a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zm2.4 0a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zm2.4 0a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM5.2 8a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z",
+    ],
+  },
+  /**
+   * Theme switch — contrast ring (half-filled disc). No Segoe glyph carries this
+   * metaphor, and reusing the palette (`color`) would read as "accent color".
+   */
+  theme: {
+    codepoint: "\uE793",
+    svgOnly: true,
+    paths: [
+      "M8 1.6a6.4 6.4 0 1 1 0 12.8 6.4 6.4 0 0 1 0-12.8zM8 2.6a5.4 5.4 0 1 0 0 10.8 5.4 5.4 0 0 0 0-10.8z",
+      "M8 2.6a5.4 5.4 0 0 1 0 10.8z",
     ],
   },
   density: {

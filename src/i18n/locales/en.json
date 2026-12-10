@@ -176,6 +176,7 @@
     "commands": "Search Palette",
     "commandsTitle": "Search Palette",
     "commandsShortcut": "Ctrl+Shift+P",
+    "themeSwitch": "Theme",
     "reloadWindow": "Reload Window",
     "reloadWindowTitle": "Reload Window — refresh UI, keep data",
     "address": "Address bar",
