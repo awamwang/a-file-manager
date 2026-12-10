@@ -87,3 +87,6 @@ packs/*/.afm-deps
 # Python 字节码缓存（scripts/*.py 被 import / 运行时产生）
 __pycache__/
 *.pyc
+
+# code-review 等技能的本地评审产物（phases/*/*.md），仅本机过程记录，不入库。
+.planning/
