@@ -132,31 +132,56 @@ async function ensureService(): Promise<void> {
   }
 }
 
-async function addOrUpdate(): Promise<void> {
-  if (busy.value) return;
+/**
+ * 点击「添加 / 更新」前实时复查 Ditto 是否在运行，修掉「关掉了 Ditto 却仍提示正在运行」
+ * 的旧快照问题（按用户选择：不做周期轮询，只在动作触发时查一次）。返回 false 表示 Ditto
+ * 仍在运行并已置错误。
+ */
+async function ensureDittoIdle(): Promise<boolean> {
+  await refreshStatus();
   if (status.value?.dittoRunning) {
     error.value = t("dittoPage.errDittoRunning");
-    return;
+    return false;
   }
+  return true;
+}
+
+async function runSync(list: SkillItem[]): Promise<void> {
   busy.value = true;
   error.value = "";
   notice.value = "";
   try {
+    if (!(await ensureDittoIdle())) return;
     const result = await serviceFetch<SyncResult>("/sync", {
       method: "POST",
-      body: JSON.stringify({ skills: skills.value }),
+      body: JSON.stringify({ skills: list }),
     });
-    notice.value = t("dittoPage.syncNotice", {
-      added: result.added,
-      updated: result.updated,
-      total: result.total,
-    });
+    notice.value =
+      result.added === 0 && result.updated === 0
+        ? t("dittoPage.syncNoChange", { total: result.total })
+        : t("dittoPage.syncNotice", {
+            added: result.added,
+            updated: result.updated,
+            total: result.total,
+          });
     await refreshStatus();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {
     busy.value = false;
   }
+}
+
+/** 全量：把面板列出的所有 Skill 路径写入 Ditto。 */
+async function addOrUpdate(): Promise<void> {
+  if (busy.value) return;
+  await runSync(skills.value);
+}
+
+/** 单条：只把一个 Skill 路径写入 Ditto（幂等，已存在则为更新）。 */
+async function addOne(skill: SkillItem): Promise<void> {
+  if (busy.value) return;
+  await runSync([skill]);
 }
 
 function onBackupToggle(event: Event): void {
@@ -245,14 +270,6 @@ onUnmounted(() => {
           <button class="fluent-control" type="button" :disabled="busy" @click="ensureService">
             {{ t("dittoPage.startService") }}
           </button>
-          <button
-            class="fluent-control fluent-control--accent"
-            type="button"
-            :disabled="busy || !online"
-            @click="addOrUpdate"
-          >
-            {{ busy ? t("dittoPage.busy") : actionLabel }}
-          </button>
           <button class="fluent-control" type="button" :disabled="busy" @click="refreshAll">
             {{ t("common.refresh") }}
           </button>
@@ -271,8 +288,6 @@ onUnmounted(() => {
       <div class="kv"><span class="kv-key">{{ t("dittoPage.serviceUrl") }}</span><span class="kv-value">{{ serviceUrl }}</span></div>
       <div class="kv"><span class="kv-key">{{ t("dittoPage.db") }}</span><span class="kv-value">{{ status?.dbPath ?? "—" }}</span></div>
       <div class="kv"><span class="kv-key">{{ t("dittoPage.managedCountLabel") }}</span><span class="kv-value">{{ status?.managedCount ?? 0 }}</span></div>
-      <p v-if="notice" class="notice">{{ notice }}</p>
-      <p v-if="error" class="error-text">{{ error }}</p>
     </div>
 
     <div v-if="hasConfig" class="fluent-surface card">
@@ -281,12 +296,46 @@ onUnmounted(() => {
     </div>
 
     <div class="fluent-surface card">
-      <h2 class="section-title">{{ t("dittoPage.skillsTitle", { count: skills.length }) }}</h2>
-      <ul v-if="skills.length" class="skill-list">
-        <li v-for="skill in skills" :key="skill.path">
-          <strong>{{ skill.name }}</strong><span>{{ skill.path }}</span>
-        </li>
-      </ul>
+      <div class="row-head">
+        <h2 class="section-title">{{ t("dittoPage.skillsTitle", { count: skills.length }) }}</h2>
+        <button
+          class="fluent-control fluent-control--accent"
+          type="button"
+          :disabled="busy || !online || !skills.length"
+          @click="addOrUpdate"
+        >
+          {{ busy ? t("dittoPage.busy") : actionLabel }}
+        </button>
+      </div>
+      <p v-if="notice" class="notice">{{ notice }}</p>
+      <p v-if="error" class="error-text">{{ error }}</p>
+      <div v-if="skills.length" class="table-wrap">
+        <table class="skill-table">
+          <thead>
+            <tr>
+              <th class="col-name">{{ t("dittoPage.skillsColName") }}</th>
+              <th class="col-path">{{ t("dittoPage.skillsColPath") }}</th>
+              <th class="col-action">{{ t("dittoPage.skillsColAction") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="skill in skills" :key="skill.path">
+              <td class="col-name">{{ skill.name }}</td>
+              <td class="col-path" :title="skill.path">{{ skill.path }}</td>
+              <td class="col-action">
+                <button
+                  class="fluent-control"
+                  type="button"
+                  :disabled="busy || !online"
+                  @click="addOne(skill)"
+                >
+                  {{ t("dittoPage.actionAdd") }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <p v-else class="fluent-page-meta">{{ t("dittoPage.noSkills") }}</p>
     </div>
 
@@ -421,6 +470,35 @@ onUnmounted(() => {
 .skill-list span {
   word-break: break-all;
   opacity: 0.85;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+.skill-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fluent-font-size-body, 14px);
+}
+.skill-table th,
+.skill-table td {
+  text-align: left;
+  padding: var(--fluent-space-xs, 6px) var(--fluent-space-sm, 8px);
+  border-bottom: 1px solid var(--fluent-color-stroke-subtle, rgba(128, 128, 128, 0.22));
+  vertical-align: top;
+}
+.skill-table th {
+  font-weight: 600;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.skill-table .col-path {
+  word-break: break-all;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  opacity: 0.85;
+}
+.skill-table .col-action {
+  text-align: right;
+  white-space: nowrap;
 }
 .backup-panel summary {
   cursor: pointer;
