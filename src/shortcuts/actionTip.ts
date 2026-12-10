@@ -12,6 +12,12 @@ import { ref, type Directive } from "vue";
 export type ActionTipBinding = {
   label: string;
   actionId: string;
+  /**
+   * Optional placement override. "below" forces the card under the element —
+   * used by the folder-search box, which sits just below the top chrome where
+   * the auto flip would otherwise raise it onto (and past) the titlebar.
+   */
+  placement?: "above" | "below";
 } | null;
 
 export type ActionTipState = {
@@ -66,7 +72,9 @@ export function showActionTip(el: HTMLElement): void {
   const rect = el.getBoundingClientRect();
   const viewportWidth = typeof window === "undefined" ? 1280 : window.innerWidth;
   const half = 120;
-  const below = rect.top < 64;
+  const below =
+    value.placement === "below" ||
+    (value.placement !== "above" && rect.top < 64);
   activeActionTip.value = {
     label: value.label,
     actionId: value.actionId,

@@ -3805,7 +3805,11 @@ onUnmounted(() => {
             class="navigator-filter-inline guide-anchor"
             role="search"
             :aria-label="t('navigator.filterToggle')"
-            v-action-tip="{ label: t('navigator.filterToggle'), actionId: 'navigator.folderSearch' }"
+            v-action-tip="{
+              label: t('navigator.filterToggle'),
+              actionId: 'navigator.folderSearch',
+              placement: 'below',
+            }"
           >
             <span
               v-if="guideHighlight('navigator.folderSearch')"
@@ -4239,8 +4243,12 @@ onUnmounted(() => {
 }
 
 /* Right-aligned: the trigger sits against the caption buttons, so a
-   left-aligned 16rem popover would run past the window edge. */
-.titlebar-theme-popover {
+   left-aligned 16rem popover would run past the window edge. The selector is
+   doubled onto `.places-popover` so its `left: 0` (declared later in this
+   sheet, same specificity) cannot win — otherwise the box keeps `left: 0` +
+   `right: 0` and the min-width shoves it rightward past the window, causing a
+   horizontal scrollbar. */
+.places-popover.titlebar-theme-popover {
   left: auto;
   right: 0;
   min-width: 10.5rem;
