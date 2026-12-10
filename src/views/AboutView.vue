@@ -127,6 +127,7 @@ onMounted(() => {
       <div class="about-brand">
         <span class="about-app-name">{{ t("app.name") }}</span>
         <span v-if="version" class="about-version">v{{ version }}</span>
+        <span class="about-edition">{{ t("app.captionMeta") }}</span>
       </div>
       <p class="about-tagline">{{ t("about.tagline") }}</p>
       <button
@@ -283,6 +284,11 @@ onMounted(() => {
 
 .about-version {
   font-family: var(--fluent-font-family-mono);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+}
+
+.about-edition {
   font-size: var(--fluent-font-size-caption);
   color: var(--fluent-color-text-secondary);
 }

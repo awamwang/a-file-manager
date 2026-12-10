@@ -251,6 +251,7 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 
 | Behavior | Layers | Gate / test | Notes |
 | --- | --- | --- | --- |
+| edition caption (`app.captionMeta`, e.g. 标准 · 国际化 / Standard · i18n) renders in Settings → About hero, not in the title bar | STATIC | `check-about-edition.mjs` | 2026-12-10: moved out of the titlebar (was `caption-meta` next to the brand); gate pins AppShell clean, AboutView hero renders it above the tagline, and every locale keeps a non-empty `app.captionMeta` string |
 | startup / tray / second-instance reveal lands in foreground without flash (AIA-272 + FIL-72), and the transient `HWND_TOPMOST` foreground-grab raise never sticks | STATIC | `check-startup-window-flash.mjs` | 2026-12-04 fix (user-observed always-on-top): the reveal fallback raised the main window `HWND_TOPMOST` then fired a blind `let _ = SetWindowPos(HWND_NOTOPMOST)`; when that one-shot downgrade lost a cold-start race the window stayed pinned above everything until exit, with zero trace. The downgrade now lives in `clear_transient_topmost` — verified against `WS_EX_TOPMOST` via `GWL_EXSTYLE`, retried with backoff, `eprintln!` trace if the pin refuses to clear. Gate pins: exactly one `HWND_NOTOPMOST` call site (inside the verified helper), verify + retry + log needles present |
 
 ## Known gaps (deliberate or open)

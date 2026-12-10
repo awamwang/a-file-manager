@@ -2673,7 +2673,6 @@ onUnmounted(() => {
           />
           <span class="brand" data-tauri-drag-region>{{ t("app.name") }}</span>
         </span>
-        <span class="caption-meta" data-tauri-drag-region>{{ t("app.captionMeta") }}</span>
       </div>
       <div class="titlebar-actions" role="group" :aria-label="t('chrome.commands')">
         <button
@@ -4031,11 +4030,6 @@ onUnmounted(() => {
 .brand {
   font-size: var(--fluent-font-size-subtitle);
   font-weight: var(--fluent-font-weight-semibold);
-}
-
-.caption-meta {
-  font-size: var(--fluent-font-size-caption);
-  color: var(--fluent-color-text-secondary);
 }
 
 .window-controls {
