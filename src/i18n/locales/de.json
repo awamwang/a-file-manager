@@ -162,6 +162,8 @@
     "reloadWindowTitle": "Fenster neu laden — UI aktualisieren, Daten behalten",
     "restore": "Wiederherstellen",
     "resizeSideNav": "Navigationsbereich in der Breite anpassen",
+    "collapseSideNav": "Navigationsbereich reduzieren",
+    "expandSideNav": "Navigationsbereich erweitern",
     "sideNav": "Seitennavigation",
     "status": "Status",
     "tabs": "Registerkarten",

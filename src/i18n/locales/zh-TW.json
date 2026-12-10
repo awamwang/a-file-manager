@@ -199,6 +199,8 @@
     "unpinTab": "取消固定",
     "sideNav": "側邊導航",
     "resizeSideNav": "調整導航窗格寬度",
+    "collapseSideNav": "摺疊導航窗格",
+    "expandSideNav": "展開導航窗格",
     "expandFolder": "展開資料夾",
     "collapseFolder": "摺疊資料夾",
     "status": "狀態列",

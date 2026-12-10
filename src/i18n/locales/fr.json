@@ -162,6 +162,8 @@
     "reloadWindowTitle": "Recharger la fenêtre — actualiser l’UI, conserver les données",
     "restore": "Restaurer",
     "resizeSideNav": "Redimensionner le volet de navigation",
+    "collapseSideNav": "Réduire le volet de navigation",
+    "expandSideNav": "Développer le volet de navigation",
     "sideNav": "Navigation latérale",
     "status": "État",
     "tabs": "Onglets",

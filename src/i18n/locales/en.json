@@ -199,6 +199,8 @@
     "unpinTab": "Unpin tab",
     "sideNav": "Side navigation",
     "resizeSideNav": "Resize navigation pane",
+    "collapseSideNav": "Collapse navigation pane",
+    "expandSideNav": "Expand navigation pane",
     "expandFolder": "Expand folder",
     "collapseFolder": "Collapse folder",
     "status": "Status",

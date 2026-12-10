@@ -19,7 +19,7 @@ assert.ok(shell.includes("applySidenavWidth"), "live drag applies without thrash
 assert.ok(shell.includes("onSidenavSplitterKey"), "keyboard resize required");
 assert.ok(shell.includes("loadSidenavWidth"), "persist hydrate on mount");
 assert.ok(shell.includes("setSidenavWidth"), "width setter wired");
-assert.ok(shell.includes(":style=\"{ width: `${sidenavWidth}px` }\""), "inline width binding");
+assert.ok(shell.includes(":style=\"{ width: `${sidenavRenderWidth}px` }\""), "inline width binding (rail when collapsed)");
 assert.ok(shell.includes('role="separator"'), "a11y separator role");
 assert.ok(shell.includes("chrome.resizeSideNav"), "resize aria label");
 

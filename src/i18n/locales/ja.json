@@ -162,6 +162,8 @@
     "reloadWindowTitle": "ウィンドウの再読み込み — UI を更新しデータを保持",
     "restore": "元に戻す",
     "resizeSideNav": "ナビゲーション ペインの幅を変更",
+    "collapseSideNav": "ナビゲーション ペインを折りたたむ",
+    "expandSideNav": "ナビゲーション ペインを展開する",
     "sideNav": "サイドナビゲーション",
     "status": "ステータス",
     "tabs": "タブ",

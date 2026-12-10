@@ -245,6 +245,12 @@ import {
   sidenavWidth,
 } from "../../state/sidenavWidth";
 import {
+  SIDENAV_COLLAPSED_WIDTH,
+  loadSidenavCollapsed,
+  sidenavCollapsed,
+  toggleSidenavCollapsed,
+} from "../../state/sidenavCollapse";
+import {
   isTabPinned,
 } from "../../state/tabPins";
 import { workGroupDisplayName } from "../../state/workGroup";
@@ -2015,6 +2021,16 @@ function onSidenavSplitterKey(event: KeyboardEvent) {
   }
 }
 
+/** Rendered sidenav width: the fixed rail when collapsed, else the resized width. */
+const sidenavRenderWidth = computed(() =>
+  sidenavCollapsed.value ? SIDENAV_COLLAPSED_WIDTH : sidenavWidth.value,
+);
+
+/** Fold the product menu to an icon rail (tree hidden) or expand it back. */
+function onToggleSidenavCollapsed() {
+  toggleSidenavCollapsed();
+}
+
 const tabDragFrom = ref<number | null>(null);
 const tabDragOver = ref<number | null>(null);
 /** AIA-242: HTML5 file-drag highlight on a tab (separate from pointer reorder). */
@@ -2582,6 +2598,7 @@ onMounted(() => {
   disposeUpdateAutoCheck = startUpdateAutoCheck();
   reclaimFluentTitlebar();
   loadSidenavWidth();
+  loadSidenavCollapsed();
   void refreshMaximized();
   // Critical path: OpenState + first listing. showHidden/viewMode/closeBehavior
   // were sync-applied in main.ts from the same settings hydrate.
@@ -2830,32 +2847,55 @@ onUnmounted(() => {
     <div class="body">
       <nav
         class="sidenav fluent-layer-alt"
+        :class="{ 'sidenav--collapsed': sidenavCollapsed, 'sidenav--resizing': sidenavResizing }"
         data-focus-region="sidenav"
         tabindex="-1"
         :aria-label="t('chrome.sideNav')"
-        :style="{ width: `${sidenavWidth}px` }"
+        :style="{ width: `${sidenavRenderWidth}px` }"
       >
+        <!-- Collapse toggle: its own top row when collapsed; overlaid on the
+             first menu item's right edge when expanded (see .sidenav-collapse). -->
         <button
-          v-for="item in navItems"
+          type="button"
+          class="sidenav-collapse"
+          :aria-expanded="!sidenavCollapsed"
+          :aria-label="sidenavCollapsed ? t('chrome.expandSideNav') : t('chrome.collapseSideNav')"
+          :title="sidenavCollapsed ? t('chrome.expandSideNav') : t('chrome.collapseSideNav')"
+          @click="onToggleSidenavCollapsed"
+        >
+          <FluentIcon
+            name="chevronRight"
+            size="sm"
+            class="sidenav-collapse-icon"
+            :class="{ 'sidenav-collapse-icon--flip': !sidenavCollapsed }"
+          />
+        </button>
+        <button
+          v-for="(item, index) in navItems"
           :key="item.id"
           type="button"
           class="fluent-list-row sidenav-item"
           :class="{
             'sidenav-item--active': isNavActive(item),
             'sidenav-item--later': item.later,
+            'sidenav-item--lead': index === 0,
           }"
           :disabled="item.later"
-          :title="item.later ? t('chrome.later') : undefined"
+          :title="sidenavCollapsed ? t(item.labelKey) : item.later ? t('chrome.later') : undefined"
           @click="item.to && router.push(item.to)"
         >
           <FluentIcon :name="sideNavIcon(item.id)" size="md" class="sidenav-icon" />
           <span class="sidenav-label">{{ t(item.labelKey) }}</span>
           <span v-if="item.later" class="later-badge">{{ t("chrome.later") }}</span>
         </button>
-        <!-- AIA-276: v-show keeps FolderTree warm when leaving Explorer (remount was costly). -->
-        <FolderTree v-show="isNavigatorRoute" :key="showHiddenItems ? 'show-hidden' : 'hide-hidden'" />
+        <!-- AIA-276: v-show keeps FolderTree warm when leaving Explorer (remount was costly).
+             The tree region is hidden entirely while the menu is collapsed to a rail. -->
+        <div class="sidenav-tree-region" v-show="!sidenavCollapsed">
+          <FolderTree v-show="isNavigatorRoute" :key="showHiddenItems ? 'show-hidden' : 'hide-hidden'" />
+        </div>
       </nav>
       <div
+        v-show="!sidenavCollapsed"
         class="sidenav-splitter"
         :class="{ 'sidenav-splitter--active': sidenavResizing }"
         role="separator"
@@ -5207,6 +5247,7 @@ onUnmounted(() => {
    tree (the only scrollable area). The sidenav itself must never scroll —
    scrolling the tree must not move the menu out of view. */
 .sidenav {
+  position: relative;
   width: var(--fluent-sidenav-width);
   flex-shrink: 0;
   padding: var(--fluent-space-sm);
@@ -5214,6 +5255,84 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--fluent-space-xs);
+  transition: width 140ms ease;
+}
+
+/* No width animation while dragging the splitter — the transition is for the
+   collapse/expand toggle only, otherwise live resize would feel rubbery. */
+.sidenav--resizing {
+  transition: none;
+}
+
+/* The folder tree is a flex child of the sidenav; the wrapper carries the
+   grow/scroll contract so collapse can hide the whole region via v-show. */
+.sidenav-tree-region {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Collapse toggle. Expanded: overlaid on the first menu item's right edge
+   (out of flex flow). Collapsed: a normal-flow row of its own at the top. */
+.sidenav-collapse {
+  position: absolute;
+  top: var(--fluent-space-sm);
+  right: var(--fluent-space-sm);
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--fluent-control-height-standard);
+  height: var(--fluent-list-row-height-standard);
+  padding: 0;
+  border: 0;
+  border-radius: var(--fluent-radius-sm);
+  background: transparent;
+  color: var(--fluent-color-text-secondary);
+  cursor: pointer;
+}
+
+.sidenav-collapse:hover {
+  background: var(--fluent-color-fill-control-hover);
+  color: var(--fluent-color-text-primary);
+}
+
+/* Expanded: the chevron points left (collapse toward the edge); reserve room
+   on the lead item so its label never runs under the overlaid toggle. */
+.sidenav-collapse-icon--flip {
+  transform: scaleX(-1);
+}
+
+.sidenav:not(.sidenav--collapsed) .sidenav-item--lead {
+  padding-right: calc(var(--fluent-control-height-standard) + var(--fluent-space-sm));
+}
+
+/* Collapsed rail: the toggle becomes its own row, items center to icons only. */
+.sidenav--collapsed {
+  align-items: stretch;
+}
+
+.sidenav--collapsed .sidenav-collapse {
+  position: static;
+  width: 100%;
+  height: var(--fluent-list-row-height-standard);
+}
+
+.sidenav--collapsed .sidenav-item {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.sidenav--collapsed .sidenav-label,
+.sidenav--collapsed .later-badge {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidenav {
+    transition: none;
+  }
 }
 
 .sidenav-splitter {

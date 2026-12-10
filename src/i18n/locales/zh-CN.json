@@ -199,6 +199,8 @@
     "unpinTab": "取消固定",
     "sideNav": "侧边导航",
     "resizeSideNav": "调整导航窗格宽度",
+    "collapseSideNav": "折叠导航窗格",
+    "expandSideNav": "展开导航窗格",
     "expandFolder": "展开文件夹",
     "collapseFolder": "折叠文件夹",
     "status": "状态栏",
