@@ -164,26 +164,71 @@ function markSourceLine(mark: Element): number {
 }
 
 /**
- * 从命中词标记里挑出最贴近源码行区间 [start, end] 的一个
- * （区间内取第一个，无区间内则取按行距最近的），供打开文档后
- * 精确定位：服务端 chunk 是固定行窗，`line` 只是窗口起始行，
- * 真实命中行需借标记行号校准。无可用标记返回 null。
+ * 统计块内查询词（命中词正则）出现次数：块取包裹标记的最内层
+ * 行锚点（`data-afm-line`），计数其全部可见文本。
+ */
+function countBlockTermMatches(mark: Element, regex: RegExp): number {
+  const block = mark.closest("[data-afm-line]");
+  const text = block?.textContent ?? "";
+  if (text.length === 0) return 0;
+  regex.lastIndex = 0;
+  let count = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    if (match[0].length === 0) {
+      regex.lastIndex += 1;
+      continue;
+    }
+    count += 1;
+  }
+  return count;
+}
+
+/**
+ * 从命中词标记里挑出最贴近源码行区间 [start, end] 的一个：
+ * - 区间内有标记：取查询词在所属块内出现次数最多的（同次数取文档序
+ *   靠前的）——服务端 chunk 是固定行窗、会横跨多个主题块，块内词密度
+ *   比行距更能代表命中的主题块；
+ * - 区间内没有标记：退回按行距最近（同距离取密度高者）。
+ * 无可用标记返回 null。
  */
 export function pickMarkInLineRange(
   marks: MarkElement[],
   start: number,
   end: number,
+  termRegex: RegExp | null,
 ): MarkElement | null {
   let best: MarkElement | null = null;
+  let bestInWindow = -1;
+  let bestDensity = -1;
   let bestDist = Number.POSITIVE_INFINITY;
   for (const mark of marks) {
     const line = markSourceLine(mark);
-    if (!Number.isSafeInteger(line)) continue;
-    const dist =
-      line >= start && line <= end ? 0 : line < start ? start - line : line - end;
-    if (dist < bestDist) {
-      bestDist = dist;
+    const hasLine = Number.isSafeInteger(line);
+    const inWindow = hasLine && line >= start && line <= end ? 1 : 0;
+    const dist = !hasLine
+      ? Number.POSITIVE_INFINITY
+      : line < start
+        ? start - line
+        : line > end
+          ? line - end
+          : 0;
+    const density =
+      inWindow === 1 && termRegex !== null
+        ? countBlockTermMatches(mark, termRegex)
+        : 0;
+    const better =
+      inWindow > bestInWindow ||
+      (inWindow === bestInWindow &&
+        (inWindow === 1
+          ? density > bestDensity
+          : dist < bestDist ||
+            (dist === bestDist && density > bestDensity)));
+    if (better) {
       best = mark;
+      bestInWindow = inWindow;
+      bestDensity = density;
+      bestDist = dist;
     }
   }
   return best;

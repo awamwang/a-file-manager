@@ -286,7 +286,12 @@ function afterDocRendered(): void {
   const line = knowledgeDocLine.value;
   if (line > 0) {
     const endLine = Math.max(knowledgeDocLineEnd.value, line);
-    const mark = pickMarkInLineRange(termMarks, line, endLine);
+    const mark = pickMarkInLineRange(
+      termMarks,
+      line,
+      endLine,
+      highlight ? buildTermRegex(highlight) : null,
+    );
     if (mark) {
       mark.scrollIntoView({ block: "center" });
       const block = mark.closest<HTMLElement>("[data-afm-line]");
