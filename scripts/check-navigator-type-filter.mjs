@@ -127,7 +127,7 @@ assert.ok(
   "打开穿透菜单时关闭类型弹窗",
 );
 assert.ok(
-  shell.includes("closeTypeFilterMenu();\n  closeCrumbMenu();"),
+  shell.includes("closeTypeFilterMenu();\n  closeThemeMenu();\n  closeCrumbMenu();"),
   "closeChromeMenus 关闭类型弹窗",
 );
 assert.ok(
@@ -143,7 +143,7 @@ assert.ok(
   "点击弹窗外关闭",
 );
 assert.ok(
-  /drillMenuOpen\.value \|\|\n\s*typeFilterDialogOpen\.value \|\|/.test(shell),
+  /drillMenuOpen\.value \|\|\n\s*themeMenuOpen\.value \|\|\n\s*typeFilterDialogOpen\.value \|\|/.test(shell),
   "Esc 关闭类型弹窗",
 );
 
