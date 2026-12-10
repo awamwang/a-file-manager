@@ -149,10 +149,13 @@ onUnmounted(() => {
 
       <div
         v-if="record"
-        class="fluent-banner"
+        class="fluent-banner status-banner"
         :class="online ? 'fluent-banner--success' : 'fluent-banner--warning'"
       >
-        <span class="fluent-chip" :class="online ? 'fluent-chip--ok' : 'fluent-chip--down'">
+        <span
+          class="fluent-chip fluent-chip--status status-chip"
+          :class="online ? 'fluent-chip--ok' : 'fluent-chip--down'"
+        >
           {{ online ? t("common.yes") : t("common.no") }}
         </span>
         <p class="banner-text">
@@ -233,6 +236,18 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: var(--fluent-space-xs);
+}
+
+.status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fluent-space-sm);
+  min-width: 0;
+}
+
+.status-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .banner-text {

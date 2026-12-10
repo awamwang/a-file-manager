@@ -259,11 +259,11 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div class="fluent-banner" :class="online ? 'fluent-banner--success' : 'fluent-banner--warning'">
-        <span class="fluent-chip" :class="online ? 'fluent-chip--ok' : 'fluent-chip--down'">
+      <div class="fluent-banner status-banner" :class="online ? 'fluent-banner--success' : 'fluent-banner--warning'">
+        <span class="fluent-chip fluent-chip--status status-chip" :class="online ? 'fluent-chip--ok' : 'fluent-chip--down'">
           {{ online ? t("dittoPage.online") : t("dittoPage.offline") }}
         </span>
-        <p>
+        <p class="banner-text">
           {{ status?.dittoRunning ? t("dittoPage.runningHint") : t("dittoPage.notRunningHint") }}
         </p>
       </div>
@@ -379,8 +379,20 @@ onUnmounted(() => {
 .kv-value {
   word-break: break-all;
 }
+.status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fluent-space-sm);
+  min-width: 0;
+}
+.status-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .banner-text {
   margin: 0;
+  min-width: 0;
+  word-break: break-word;
 }
 .notice {
   margin: 0;
