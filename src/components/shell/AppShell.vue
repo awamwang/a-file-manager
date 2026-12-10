@@ -4298,9 +4298,14 @@ onUnmounted(() => {
 .navigator-chrome {
   display: flex;
   align-items: center;
+  /* Wrap instead of overflowing: in a narrow window the toolbar buttons stay
+     on the first line and the path bar + search box flow to a second line, so
+     the row never widens the document. */
+  flex-wrap: wrap;
   gap: var(--fluent-space-xs);
-  height: var(--fluent-addressbar-height);
+  min-height: var(--fluent-addressbar-height);
   flex-shrink: 0;
+  padding-block: var(--fluent-space-xs);
   padding-inline: var(--fluent-space-md);
   border-bottom: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
   background: var(--fluent-color-fill-control);
@@ -4688,13 +4693,12 @@ onUnmounted(() => {
 
 .breadcrumbs {
   position: relative;
-  flex: 1;
-  /* flex items default to `min-width: auto` and refuse to shrink below their
-     content width. A long path then forces the whole navigator-chrome row past
-     the viewport, pushing the trailing search box off-screen and widening the
-     document (horizontal scrollbar + white area on the right). `min-width: 0`
-     lets it shrink; `overflow: hidden` clips the crumbs. */
-  min-width: 0;
+  /* Path bar keeps a usable minimum width and grows to fill the line. Combined
+     with the navigator-chrome `flex-wrap`, a long path no longer pushes the row
+     past the viewport — instead the bar wraps to its own line. `overflow: hidden`
+     clips the crumbs inside the box. */
+  flex: 1 1 16rem;
+  min-width: 12rem;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -4892,8 +4896,8 @@ onUnmounted(() => {
 }
 
 .address-input {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 16rem;
+  min-width: 12rem;
   height: var(--fluent-control-height-standard);
   min-height: var(--fluent-control-height-standard);
   padding-inline: var(--fluent-space-md);
@@ -5298,6 +5302,10 @@ onUnmounted(() => {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* Hard guard: nothing inside the workspace may widen the document. `clip`
+     (not `hidden`) clips the horizontal axis only and keeps `overflow-y: visible`
+     so the chrome flyout menus still render below their triggers. */
+  overflow-x: clip;
 }
 
 /* AIA-276: wrapper for v-show chrome; contents keeps flex children as before. */
