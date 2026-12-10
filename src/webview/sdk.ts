@@ -33,6 +33,23 @@ function post(message: PageToHost): void {
   hostWindow().postMessage(message, "*");
 }
 
+/**
+ * 结构化克隆安全化。页面常把 Vue 响应式对象（Proxy）当作 `invoke` 的 args 或
+ * `confirm` 的 request 传出，而 `postMessage` 的结构化克隆不接受 Proxy →
+ * `DataCloneError: #<Object> could not be cloned`，命令永远发不出去（宿主对
+ * `init`/`theme` 已做同样的深拷，见 hostBridge `cloneForPostMessage`）。这里在
+ * 页面→宿主的唯一出口兜底一次，剥掉 Proxy / 函数等不可克隆成员。克隆失败
+ * （如循环引用）时原样返回，让 postMessage 抛出与修复前一致的错误，不掩盖问题。
+ */
+function cloneForPost<T>(value: T): T {
+  if (value === null || typeof value !== "object") return value;
+  try {
+    return JSON.parse(JSON.stringify(value)) as T;
+  } catch {
+    return value;
+  }
+}
+
 class AfmBridge {
   private initPromise: Promise<WebviewInit> | null = null;
   private resolveInit: ((init: WebviewInit) => void) | null = null;
@@ -92,7 +109,7 @@ class AfmBridge {
         resolve: resolve as (value: unknown) => void,
         reject,
       });
-      post({ type: "afm:invoke", v: V, id, command, args });
+      post({ type: "afm:invoke", v: V, id, command, args: cloneForPost(args) });
     });
   }
 
@@ -106,7 +123,7 @@ class AfmBridge {
     const id = this.nextInvokeId++;
     return new Promise<boolean>((resolve) => {
       this.confirmPending.set(id, resolve);
-      post({ type: "afm:confirm", v: V, id, request });
+      post({ type: "afm:confirm", v: V, id, request: cloneForPost(request) });
     });
   }
 

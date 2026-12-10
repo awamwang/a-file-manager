@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import { invoke } from "@tauri-apps/api/core";
@@ -396,7 +396,10 @@ async function invokeCall(execute: boolean, allowDestructive: boolean): Promise<
   return callCapability({
     toolId: tool.id,
     capabilityId: capability.capabilityId,
-    arguments: formValues.value,
+    // formValues 是 ref，`.value` 是 Vue 响应式 Proxy；直接传出会让宿主 postMessage
+    // 结构化克隆抛 DataCloneError（预览/执行全废）。toRaw 剥外层 Proxy，再深拷成
+    // 纯数据兜底嵌套字段，确保交给 afm.invoke 的 args 可被结构化克隆。
+    arguments: JSON.parse(JSON.stringify(toRaw(formValues.value))),
     execute,
     allowDestructive: allowDestructive || undefined,
   });
