@@ -246,6 +246,9 @@ export function handle(cmd: string, a: any = {}): any {
     case "managed_dependency_list": return [];
     case "managed_dependency_check_all_updates": return [];
     case "ai_addon_status": return null;
+    // Status bar / About / Health views poll the real backend's health_get;
+    // without this the demo sits on "health: …" (pending) forever.
+    case "health_get": return { ok: true, name: "A File Manager", version: "0.5.0", identifier: "wang.awam.a-file-manager", aiAddon: false };
 
     /* favorites (linked to the same dirs) */
     case "favorites_get": return { favorites: [{ path: AFM, addedAt: Date.now(), isDir: true }, { path: KNOW, addedAt: Date.now(), isDir: true }, { path: VIBE, addedAt: Date.now(), isDir: true }] };
@@ -276,8 +279,10 @@ export function handle(cmd: string, a: any = {}): any {
     /* navigator read */
     case "navigator_default_path": return "G:\\Projects";
     case "navigator_list_drives": return [
-      { letter: "C:", path: "C:\\", label: "本地磁盘 (C:)", kind: "fixed" },
-      { letter: "G:", path: "G:\\", label: "项目盘 (G:)", kind: "fixed" },
+      // letter must be a bare letter (no colon): the UI composes
+      // "{label} ({letter}:)" and the label itself must not repeat the letter.
+      { letter: "C", path: "C:\\", label: "本地磁盘", kind: "fixed" },
+      { letter: "G", path: "G:\\", label: "项目盘", kind: "fixed" },
     ];
     case "navigator_user_folders": return { home: "C:\\Users\\demo", desktop: "C:\\Users\\demo\\Desktop", documents: DOCS, downloads: DOWN, pictures: PICS, music: "C:\\Users\\demo\\Music", videos: "C:\\Users\\demo\\Videos" };
     case "navigator_shell_places": return { onedrive: null, libraries: [], network: [{ name: "局域网共享", path: "\\\\NAS\\share" }] };

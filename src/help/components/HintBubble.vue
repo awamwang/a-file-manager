@@ -121,7 +121,9 @@ function tryTour(): void {
 .hint-bubble {
   position: fixed;
   right: var(--fluent-space-lg);
-  bottom: var(--fluent-space-lg);
+  /* Clear the status bar (same convention as TaskCenterHost) so the bubble
+     never covers status-bar text or overlaps it at small window sizes. */
+  bottom: calc(var(--fluent-statusbar-height, 2rem) + var(--fluent-space-md));
   z-index: 1300;
   width: min(24rem, calc(100vw - 32px));
   padding: var(--fluent-space-md);
