@@ -2321,6 +2321,37 @@ function onToggleTabPin(tabId: string) {
   toggleNavigatorTabPin(tabId);
 }
 
+/** Tab strip is a horizontal scroll container (see .tabstrip). The native
+ *  scrollbar is hidden, so vertical wheel is mapped to horizontal scroll. */
+const tabstripRef = ref<HTMLElement | null>(null);
+
+function onTabstripWheel(event: WheelEvent) {
+  const el = tabstripRef.value;
+  if (!el || el.scrollWidth <= el.clientWidth) return;
+  // Native horizontal intent (trackpad swipe / shift-wheel) already scrolls.
+  if (event.deltaX !== 0) return;
+  el.scrollLeft += event.deltaY;
+  event.preventDefault();
+}
+
+/** Keep the active tab visible after switching / closing tabs in a narrow
+ *  window, where it may otherwise sit off the edge of the scroll strip. */
+async function scrollActiveTabIntoView() {
+  await nextTick();
+  const active = tabstripRef.value?.querySelector<HTMLElement>(".tab--active");
+  active?.scrollIntoView({ inline: "nearest", block: "nearest" });
+}
+
+watch(
+  () => [
+    liveOpenState.value.currentTabGroupIndex,
+    stripTabs.value.length,
+  ] as const,
+  () => {
+    void scrollActiveTabIntoView();
+  },
+);
+
 const tabContextGroupIndex = ref<number | null>(null);
 const tabContextStyle = ref<Record<string, string>>({});
 const tabSendSubmenuOpen = ref(false);
@@ -2913,12 +2944,14 @@ onUnmounted(() => {
       <!-- AIA-276: keep Explorer chrome warm; display:none when off Navigator. -->
       <div v-show="isNavigatorRoute" class="navigator-chrome-host">
         <div
+          ref="tabstripRef"
           class="tabstrip"
           :class="{ 'tabstrip--reordering': tabDragMoved && tabDragFrom != null }"
           role="tablist"
           data-focus-region="tabstrip"
           tabindex="-1"
           :aria-label="t('chrome.tabs')"
+          @wheel="onTabstripWheel"
         >
           <div
             v-for="tab in stripTabs"
@@ -4901,11 +4934,23 @@ onUnmounted(() => {
   gap: var(--fluent-space-xs);
   min-height: var(--fluent-control-height-standard);
   flex-shrink: 0;
+  /* Many tabs must scroll inside the strip, not widen the document: without a
+     scroll boundary the overflowing tab row grows the page's scrollWidth, the
+     content panels stay viewport-wide, and scrolling right reveals the white
+     area behind them. `min-width: 0` lets this flex child shrink. */
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
   padding: var(--fluent-space-xs) var(--fluent-space-md) 0;
   border-bottom: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
   background: var(--fluent-color-fill-subtle);
   -webkit-app-region: no-drag;
   app-region: no-drag;
+}
+
+.tabstrip::-webkit-scrollbar {
+  display: none;
 }
 
 .tabstrip--reordering,
@@ -4918,6 +4963,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: var(--fluent-space-xs);
+  flex-shrink: 0;
   max-width: 14rem;
   min-height: var(--fluent-control-height-standard);
   padding: 0 var(--fluent-space-sm) 0 var(--fluent-space-md);
