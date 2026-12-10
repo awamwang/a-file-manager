@@ -187,6 +187,8 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* The tree is the sidenav's only scrollable region: it grows into the space
+   left by the fixed menu and scrolls its own content vertically. */
 .folder-tree {
   display: flex;
   flex-direction: column;
@@ -194,7 +196,9 @@ onMounted(() => {
   margin-top: var(--fluent-space-sm);
   padding-top: var(--fluent-space-sm);
   border-top: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .tree-row {

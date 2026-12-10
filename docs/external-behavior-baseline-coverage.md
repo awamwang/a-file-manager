@@ -172,6 +172,7 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | Behavior | Layers | Gate / test | Notes |
 | --- | --- | --- | --- |
 | Network shares in tree (ADR 0026) | STATIC · CARGO | `check-shell-places.mjs` / `check-folder-tree.mjs` (Network root wiring); `navigator/places.rs` `parse_mount_network_filters_to_network_fstypes`, `parse_mount_network_accepts_macos_bare_mount_output` | Windows: Shell Network folder (WS-Discovery) + `net view \\server` for share expansion. macOS/Linux: bare `mount` (macOS rejects `-p`) parsed into mounted smbfs/afpfs/nfs/cifs/webdav volumes, mountpoints with spaces preserved. Unmounted-server Bonjour discovery is deliberately out of scope |
+| Sidenav two-region scroll: product menu stays fixed, only the folder tree scrolls | STATIC · FE | `check-sidebar-scroll-regions.mjs` (parses the CSS blocks: `.sidenav` must be `overflow:hidden` and must not be `overflow:auto`; `.sidenav-item` must be `flex:0 0 auto`; `.folder-tree` must be `flex:1 1 auto` + `overflow-y:auto` + `min-height:0`) | 2026-12-10: previously `.sidenav` used `overflow:auto`, so the menu and tree scrolled as one unit and scrolling the tree pushed the menu out of view. The menu is now pinned at the top and the tree is the sole scroll region. Silent-fail mode: a future edit reverting `.sidenav` to `overflow:auto` (or dropping the tree's `flex`/`min-height:0`) would re-merge the scroll regions — the gate fails on the CSS contract, not on a moved label |
 
 ## Navigator view (per-tab scroll memory)
 

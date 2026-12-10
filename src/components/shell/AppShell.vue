@@ -5083,11 +5083,14 @@ onUnmounted(() => {
   display: contents;
 }
 
+/* Two independent regions: the product menu (fixed at top) and the folder
+   tree (the only scrollable area). The sidenav itself must never scroll —
+   scrolling the tree must not move the menu out of view. */
 .sidenav {
   width: var(--fluent-sidenav-width);
   flex-shrink: 0;
   padding: var(--fluent-space-sm);
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: var(--fluent-space-xs);
@@ -5125,6 +5128,7 @@ onUnmounted(() => {
 
 .sidenav-item {
   position: relative;
+  flex: 0 0 auto;
   width: 100%;
   justify-content: flex-start;
   gap: var(--fluent-space-sm);
