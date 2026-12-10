@@ -64,8 +64,8 @@ assert.ok(
   "知识页须 invoke 建库命令",
 );
 assert.ok(
-  view.includes("knowledgePage.configHeading"),
-  "索引配置分区仍须保留",
+  view.includes("knowledgePage.sectionContent"),
+  "内容索引分区仍须保留（6b29749 四段式重排后原索引配置分区并入内容索引）",
 );
 assert.ok(view.includes("validateBuildJobForm"), "页内须走共享校验");
 assert.ok(view.includes("syncBuildJobFromIndexConfig"), "建库区须从索引配置同步源 id/数据根");
