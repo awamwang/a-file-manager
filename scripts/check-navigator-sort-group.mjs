@@ -114,22 +114,22 @@ assert.ok(
   shell.includes("'nav-icon-btn--active': groupMenuOpen || groupActive"),
   "分组下拉按钮在分组条件勾选时保持选中态",
 );
-// 工具条顺序：分组紧跟排序，中间不能被视图切换隔开（两者是同一族操作）。
+// 工具条顺序：视图方式排在最前，其后排序紧跟分组（两者是同一族操作，中间不能被视图切换隔开）。
 const sortMenuAt = shell.indexOf('id="navigator-sort-menu"');
 const groupMenuAt = shell.indexOf('id="navigator-group-menu"');
 const viewModeAt = shell.indexOf('id="navigator-view-mode-menu"');
 assert.ok(sortMenuAt > 0 && groupMenuAt > 0 && viewModeAt > 0, "三个菜单都在工具条里");
 assert.ok(
-  groupMenuAt > sortMenuAt && groupMenuAt < viewModeAt,
-  "分组按钮必须排在排序之后、视图切换之前",
+  viewModeAt < sortMenuAt && groupMenuAt > sortMenuAt,
+  "视图方式必须排在排序之前，分组紧跟排序之后",
 );
 
 // 每个下拉（排序 / 分组 / 视图）都要有「保存当前文件夹视图」入口，且与属性面板
 // 的保存同源（同一个共享动作），不能各写各的。
 for (const [from, to] of [
+  ['id="navigator-view-mode-menu"', 'id="navigator-sort-menu"'],
   ['id="navigator-sort-menu"', 'id="navigator-group-menu"'],
-  ['id="navigator-group-menu"', 'id="navigator-view-mode-menu"'],
-  ['id="navigator-view-mode-menu"', 'id="navigator-drill-menu"'],
+  ['id="navigator-group-menu"', 'id="navigator-drill-menu"'],
 ]) {
   const start = shell.indexOf(from);
   const end = shell.indexOf(to);
