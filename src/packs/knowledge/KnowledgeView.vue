@@ -192,27 +192,28 @@ function failureReason(log: string): string {
   return pick.length > 160 ? `${pick.slice(0, 160)}…` : pick;
 }
 
-/** 建库结果一行概况：成功含计数，失败含退出码与简短原因。 */
+/** 建库结果一行概况：动作词随试运行/新建/更新动态，成功含计数，失败含退出码与简短原因。 */
 const buildSummary = computed(() => {
   const r = buildJobResult.value;
   if (!r) return null;
+  const action = !r.apply
+    ? t("knowledgePage.buildJob.actionDryRun")
+    : probeStatus.value === "update"
+      ? t("knowledgePage.buildJob.actionUpdate")
+      : t("knowledgePage.buildJob.actionBuild");
   if (!r.success) {
     return {
       ok: false,
       text: t("knowledgePage.buildJob.summaryFail", {
+        action,
         code: r.exitCode,
         reason: failureReason(r.log),
       }),
     };
   }
   const counts = parseSyncPlan(r.log);
-  const head = r.apply
-    ? t("knowledgePage.buildJob.summaryApplyOk")
-    : t("knowledgePage.buildJob.summaryDryOk");
-  const detail = counts
-    ? t("knowledgePage.buildJob.summaryCounts", counts)
-    : "";
-  return { ok: true, text: `${head}${detail}` };
+  const detail = counts ? t("knowledgePage.buildJob.summaryCounts", counts) : "";
+  return { ok: true, text: `${t("knowledgePage.buildJob.summaryOk", { action })}${detail}` };
 });
 
 async function refreshStatus() {

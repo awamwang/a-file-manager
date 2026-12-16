@@ -2090,10 +2090,12 @@
       "workCopyExample": "Beispiel: {dataRoot} + {sourceId} → {workCopy}",
       "dataRootConflict": "Der Datenstamm endet bereits mit der Quellen-ID „{id}“, die abgeleitete Arbeitskopie wird …/{id}/{id}. Setze den Datenstamm auf die übergeordnete Ebene {parent}, damit „Datenstamm / Quellen-ID“ auf die vorhandene Bibliothek zeigt.",
       "applyUpdate": "Bibliothek aktualisieren (apply)",
-      "summaryDryOk": "Testlauf abgeschlossen",
-      "summaryApplyOk": "Build abgeschlossen",
+      "actionDryRun": "Testlauf",
+      "actionBuild": "Build",
+      "actionUpdate": "Aktualisierung",
+      "summaryOk": "{action} abgeschlossen",
       "summaryCounts": " (neu {added} / geändert {changed} / unverändert {unchanged} / gelöscht {deleted})",
-      "summaryFail": "Build fehlgeschlagen (Code {code}): {reason}"
+      "summaryFail": "{action} fehlgeschlagen (Code {code}): {reason}"
     }
   },
   "packUsageHandbook": {

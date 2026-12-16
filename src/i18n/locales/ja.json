@@ -2090,10 +2090,12 @@
       "workCopyExample": "例：{dataRoot} + {sourceId} → {workCopy}",
       "dataRootConflict": "データルートの末尾が既にソース ID「{id}」です。派生する作業コピーは …/{id}/{id} になります。データルートを親 {parent} にすると「データルート / ソース ID」が既存ライブラリを指します。",
       "applyUpdate": "ライブラリを更新（apply）",
-      "summaryDryOk": "テスト実行が完了しました",
-      "summaryApplyOk": "構築が完了しました",
+      "actionDryRun": "テスト実行",
+      "actionBuild": "構築",
+      "actionUpdate": "更新",
+      "summaryOk": "{action}が完了しました",
       "summaryCounts": "（新規 {added} / 変更 {changed} / 据え置き {unchanged} / 削除 {deleted}）",
-      "summaryFail": "構築失敗（終了コード {code}）：{reason}"
+      "summaryFail": "{action}に失敗しました（終了コード {code}）：{reason}"
     }
   },
   "packUsageHandbook": {

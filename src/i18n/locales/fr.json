@@ -2090,10 +2090,12 @@
       "workCopyExample": "Exemple : {dataRoot} + {sourceId} → {workCopy}",
       "dataRootConflict": "La racine de données se termine déjà par l’id de source « {id} », la copie dérivée devient …/{id}/{id}. Réglez la racine sur son parent {parent} pour que « racine / id » pointe vers la base existante.",
       "applyUpdate": "Mettre à jour (apply)",
-      "summaryDryOk": "Simulation terminée",
-      "summaryApplyOk": "Indexation terminée",
+      "actionDryRun": "Simulation",
+      "actionBuild": "Indexation",
+      "actionUpdate": "Mise à jour",
+      "summaryOk": "{action} terminée",
       "summaryCounts": " (ajoutés {added} / modifiés {changed} / inchangés {unchanged} / supprimés {deleted})",
-      "summaryFail": "Échec de l’indexation (code {code}) : {reason}"
+      "summaryFail": "{action} échouée (code {code}) : {reason}"
     }
   },
   "packUsageHandbook": {
