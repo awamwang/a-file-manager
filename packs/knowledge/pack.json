@@ -89,6 +89,7 @@
         "descriptionKey": "settings.fields.power.awamKnowledgeServiceToken.description",
         "kind": "secret",
         "settingKey": "power.awamKnowledgeServiceToken",
+        "managedReadonly": true,
         "order": 10
       },
       {

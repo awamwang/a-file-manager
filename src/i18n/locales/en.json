@@ -806,7 +806,7 @@
     "extensions": {
       "title": "Managed backend services",
       "meta": "Connection settings for the AFM-managed backend services (resource gateway, knowledge). When the corresponding pack is enabled in managed mode, the address is read-only (derived by AFM); in config mode you may edit it. The knowledge token is the shared secret AFM uses to authenticate and to seed the spawned service.",
-      "managedReadonly": "Managed by an enabled pack — address is fixed and read-only.",
+      "managedReadonly": "Managed by an enabled pack — this value is fixed and read-only.",
       "notSet": "Not set — the service uses its own default",
       "effective": "currently {value}",
       "savedRestarted": "Configuration saved; restarted {packs}",
@@ -1110,7 +1110,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "Knowledge source",
-          "description": "The folder to index inside your knowledge library. Leave empty to use the service default."
+          "description": "The source id to index in your knowledge library. The service falls back to its default when empty, but the build job requires it to be set."
         },
         "awamKnowledgeSecretScript": {
           "title": "Vault script path",

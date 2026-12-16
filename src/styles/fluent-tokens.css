@@ -374,6 +374,12 @@ html[data-theme="light"] {
   background: var(--fluent-color-fill-accent);
 }
 
+.fluent-control--accent:disabled {
+  background: var(--fluent-color-fill-subtle);
+  color: var(--fluent-color-text-disabled);
+  opacity: 1;
+}
+
 .fluent-list-row {
   min-height: var(--fluent-list-row-height-standard);  padding-inline: var(--fluent-space-md);
   display: flex;

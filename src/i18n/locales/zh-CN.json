@@ -806,7 +806,7 @@
     "extensions": {
       "title": "托管后端服务",
       "meta": "本地服务的连接配置（资源网关、知识库）。对应功能包以托管方式启用时地址自动设定、只读；以外部方式启用时可编辑。知识口令是用于鉴权并注入到所启动服务的共享密钥。",
-      "managedReadonly": "由已启用的托管 pack 管理——地址固定且只读。",
+      "managedReadonly": "由已启用的托管 pack 管理——该值固定且只读。",
       "notSet": "未设置（使用服务默认）",
       "effective": "当前生效：{value}",
       "savedRestarted": "配置已保存，并重启了 {packs}",
@@ -1110,7 +1110,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "知识库源 id",
-          "description": "知识库中要索引的目录。留空=使用服务默认。"
+          "description": "知识库中要索引的源 id。服务侧留空=用默认源；建库作业需显式填写。"
         },
         "awamKnowledgeSecretScript": {
           "title": "保险库脚本路径",

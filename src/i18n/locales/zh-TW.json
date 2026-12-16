@@ -806,7 +806,7 @@
     "extensions": {
       "title": "託管後端服務",
       "meta": "AFM 託管後端服務的連線配置（資源閘道、knowledge）。對應 pack 以託管模式啟用時地址只讀（由 AFM 派生）；config 模式可編輯。知識令牌是 AFM 鑑權並注入被拉起服務的共享金鑰。",
-      "managedReadonly": "由已啟用的託管 pack 管理——地址固定且只讀。",
+      "managedReadonly": "由已啟用的託管 pack 管理——該值固定且唯讀。",
       "notSet": "未設定（使用服務預設）",
       "effective": "目前生效：{value}",
       "savedRestarted": "設定已儲存，並重新啟動了 {packs}",
@@ -1110,7 +1110,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "知識庫源 id",
-          "description": "知識庫中要索引的目錄。留空=使用服務預設。"
+          "description": "知識庫中要索引的源 id。服務側留空=用預設源；建庫作業需顯式填寫。"
         },
         "awamKnowledgeSecretScript": {
           "title": "保險庫腳本路徑",

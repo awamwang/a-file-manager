@@ -1462,7 +1462,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "Wissens-Quell-ID",
-          "description": "Der innerhalb deiner Wissensbibliothek zu indexierende Ordner. Leer gelassen wird die Standardangabe des Diensts verwendet."
+          "description": "Die zu indexierende Quellen-ID in deiner Wissensbibliothek. Der Dienst nutzt bei leerem Feld die Standardangabe, der Indexierungsauftrag erfordert jedoch eine Angabe."
         },
         "awamKnowledgeSecretScript": {
           "title": "Vault-Skript-Pfad",
@@ -1515,7 +1515,7 @@
     "extensions": {
       "title": "Verwaltte Backend-Dienste",
       "meta": "Verbindungseinstellungen der AFM-verwalteten Backends (Ressource-Gateway, knowledge). Ist das zugehörige Paket im verwalteten Modus aktiviert, ist die Adresse schreibgeschützt (von AFM abgeleitet); im Konfigurationsmodus editierbar. Das Knowledge-Token ist das gemeinsame Geheimnis, mit dem AFM sich authentifiziert und den gestarteten Dienst versieht.",
-      "managedReadonly": "Wird von einem aktivierten verwalteten Paket gesteuert — Adresse fest und schreibgeschützt.",
+      "managedReadonly": "Wird von einem aktivierten verwalteten Paket gesteuert — dieser Wert ist fest und schreibgeschützt.",
       "notSet": "Nicht gesetzt — der Dienst nutzt seinen eigenen Standard",
       "effective": "aktuell {value}",
       "savedRestarted": "Konfiguration gespeichert; {packs} neu gestartet",

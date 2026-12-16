@@ -1462,7 +1462,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "ID de source connaissances",
-          "description": "Dossier à indexer dans votre bibliothèque de connaissances. Laissez vide pour utiliser la valeur par défaut du service."
+          "description": "L'identifiant de source à indexer dans votre bibliothèque de connaissances. Le service utilise sa valeur par défaut si vide, mais la tâche d'indexation l'exige."
         },
         "awamKnowledgeSecretScript": {
           "title": "Chemin du script du coffre",
@@ -1515,7 +1515,7 @@
     "extensions": {
       "title": "Services backend gérés",
       "meta": "Paramètres de connexion des backends gérés par AFM (passerelle de ressources, knowledge). Quand le pack correspondant est activé en mode géré, l'adresse est en lecture seule (dérivée par AFM) ; en mode config, elle est modifiable. Le jeton knowledge est le secret partagé qu'AFM utilise pour s'authentifier et alimenter le service lancé.",
-      "managedReadonly": "Géré par un pack activé — adresse fixe et en lecture seule.",
+      "managedReadonly": "Géré par un pack activé — cette valeur est fixe et en lecture seule.",
       "notSet": "Non défini — le service utilise sa valeur par défaut",
       "effective": "actuellement {value}",
       "savedRestarted": "Configuration enregistrée ; {packs} redémarré(s)",
