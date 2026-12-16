@@ -271,6 +271,206 @@ pub fn run_build_job_for_pack(
     ))
 }
 
+// ---------------------------------------------------------------------------
+// ADR 0043：源 id 由真源推导 + 新建/更新只读探测
+// ---------------------------------------------------------------------------
+
+/// 运行包内 Python 模块并把 stdout 解析为 JSON（探测只读用；不复用建库的合并日志，
+/// 以免 stderr 噪声破坏 JSON）。
+pub fn run_python_json(
+    pack_install_dir: &Path,
+    module: &str,
+    module_argv: &[String],
+) -> Result<serde_json::Value, String> {
+    let (exe, cwd, env) = resolve_python_launch(pack_install_dir)?;
+    let mut cmd = crate::win_process::command(&exe);
+    cmd.current_dir(cwd).envs(env.iter().cloned());
+    cmd.arg("-m").arg(module);
+    cmd.args(module_argv);
+    cmd.stdin(Stdio::null());
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::piped());
+    let output = cmd
+        .output()
+        .map_err(|err| format!("启动探测进程失败 ({module}): {err}"))?;
+    if output.status.code().unwrap_or(1) != 0 {
+        let detail = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("{module} 退出非零: {}", detail.trim()));
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    serde_json::from_str::<serde_json::Value>(stdout.trim())
+        .map_err(|err| format!("{module} JSON 解析失败: {err}"))
+}
+
+/// `slug` 中保留的字符（与 Python `[^A-Za-z0-9._\-]+` 互补）。
+fn is_slug_keep(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '-'
+}
+
+/// 复刻 `km_config._slug`：把连续非法字符压成单个 `-`，去首尾 `-`，空则 `source`。
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    let mut prev_disallowed = false;
+    for c in s.chars() {
+        if is_slug_keep(c) {
+            out.push(c);
+            prev_disallowed = false;
+        } else if !prev_disallowed {
+            out.push('-');
+            prev_disallowed = true;
+        }
+    }
+    let trimmed = out.trim_matches('-');
+    if trimmed.is_empty() {
+        "source".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// 复刻 `km_config.suggest_subdir`：取末两级路径段拼接后 slug（假定传入为绝对路径，
+/// 与 AFM 目录选取框一致；相对路径不前置 cwd）。
+pub fn suggest_subdir(source: &str) -> String {
+    let trimmed = source.trim_end_matches(['\\', '/']);
+    let parts: Vec<&str> = trimmed.split(['\\', '/']).filter(|x| !x.is_empty()).collect();
+    let tail: &[&str] = if parts.len() >= 2 {
+        &parts[parts.len() - 2..]
+    } else {
+        &parts
+    };
+    slug(&tail.join("-"))
+}
+
+/// 复刻 `km_config.suggest_id`：建库源 id = 真源末两级 slug。AFM 始终以此显式传
+/// `--id` 给 wizard，故 Python 侧的 `or suggest_id` 兜底不会与本机分叉（单一来源）。
+pub fn suggest_source_id(source: &str) -> String {
+    slug(&suggest_subdir(source))
+}
+
+/// 由数据根 + 源 id 推导工作副本（正斜杠，与前端 `defaultWorkCopyPath` 同构）。
+pub fn derived_work_copy(data_root: &str, source_id: &str) -> String {
+    let root = data_root.trim().trim_end_matches(['\\', '/']);
+    let id = source_id.trim();
+    if root.is_empty() || id.is_empty() {
+        return String::new();
+    }
+    format!("{root}/{id}")
+}
+
+/// 源 id / 工作副本 / 新建·更新 / 错配探测结果（camelCase 给扩展页）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KnowledgeSourceProbe {
+    pub source_id: String,
+    pub work_copy_path: String,
+    /// `new` | `update` | `unknown`（探测失败时不阻断建库）。
+    pub status: String,
+    /// 真源/目标目录疑似被**别的源 id** 脱敏过（advisory 警告，不硬拦 apply）。
+    pub mismatch: bool,
+    /// 命中的现有源 id（更新或错配时有值）。
+    pub existing_id: Option<String>,
+    /// 现有源记录的工作副本（回填用）。
+    pub existing_work_dir: Option<String>,
+}
+
+/// 纯逻辑：根据 `km_config --list` 行判定状态/错配（可单测，无需 Python）。
+fn classify_probe(
+    source_id: &str,
+    source_path: &str,
+    rows: &[serde_json::Value],
+) -> (String, bool, Option<String>, Option<String>) {
+    let pick = |row: &serde_json::Value| {
+        (
+            row.get("id").and_then(|v| v.as_str()).map(str::to_string),
+            row.get("work_dir").and_then(|v| v.as_str()).map(str::to_string),
+        )
+    };
+    // 1) 该 id 已存在 → 更新（同 id，无错配）。
+    if let Some(row) = rows
+        .iter()
+        .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(source_id))
+    {
+        let (eid, ewd) = pick(row);
+        return ("update".to_string(), false, eid, ewd);
+    }
+    // 2) 同一真源路径已被别的 id 登记 → 新建此 id 但可能与旧映射错配。
+    let want = normalize_path_key(Path::new(source_path));
+    if !want.is_empty() {
+        if let Some(row) = rows.iter().find(|r| {
+            r.get("source")
+                .and_then(|v| v.as_str())
+                .map(|s| normalize_path_key(Path::new(s)) == want)
+                .unwrap_or(false)
+        }) {
+            let (eid, ewd) = pick(row);
+            let mismatch = eid.as_deref().map(|e| e != source_id).unwrap_or(false);
+            return ("new".to_string(), mismatch, eid, ewd);
+        }
+    }
+    // 3) 全新源。
+    ("new".to_string(), false, None, None)
+}
+
+#[tauri::command]
+pub async fn knowledge_source_probe(
+    source_path: String,
+    data_root: String,
+) -> KnowledgeSourceProbe {
+    let source_path_trimmed = source_path.trim().to_string();
+    let source_id = suggest_source_id(&source_path_trimmed);
+    let work_copy_path = derived_work_copy(&data_root, &source_id);
+
+    if source_path_trimmed.is_empty() || source_id.is_empty() {
+        return KnowledgeSourceProbe {
+            source_id: String::new(),
+            work_copy_path: String::new(),
+            status: "unknown".to_string(),
+            mismatch: false,
+            existing_id: None,
+            existing_work_dir: None,
+        };
+    }
+
+    let fallback = KnowledgeSourceProbe {
+        source_id: source_id.clone(),
+        work_copy_path: work_copy_path.clone(),
+        status: "unknown".to_string(),
+        mismatch: false,
+        existing_id: None,
+        existing_work_dir: None,
+    };
+
+    let sid = source_id.clone();
+    let path_for_match = source_path_trimmed.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let install = crate::extension_host::extension_host_pack_install_dir(KNOWLEDGE_PACK_ID)
+            .map_err(|err| format!("未找到 awam.knowledge 安装目录: {err}"))?;
+        let value = run_python_json(
+            Path::new(&install),
+            "awam_knowledge.km_config",
+            &["--list".to_string()],
+        )?;
+        let rows: Vec<serde_json::Value> = value.as_array().cloned().unwrap_or_default();
+        let (status, mismatch, existing_id, existing_work_dir) =
+            classify_probe(&sid, &path_for_match, &rows);
+        Ok::<KnowledgeSourceProbe, String>(KnowledgeSourceProbe {
+            source_id: sid,
+            work_copy_path,
+            status,
+            mismatch,
+            existing_id,
+            existing_work_dir,
+        })
+    })
+    .await;
+
+    match result {
+        Ok(Ok(probe)) => probe,
+        // 探测失败（venv 未就绪 / 解析异常）退化为「按派生值、状态未知」，不阻断建库。
+        _ => fallback,
+    }
+}
+
 #[tauri::command]
 pub async fn knowledge_build_job_run(
     source_path: String,
@@ -409,5 +609,67 @@ mod tests {
             apply: false,
         };
         assert!(validate_build_job_request(&req).is_err());
+    }
+
+    #[test]
+    fn suggest_source_id_matches_km_config() {
+        // 复刻 km_config.suggest_id：末两级路径段拼接后 slug。
+        assert_eq!(
+            suggest_source_id(r"G:\Data\knowledge\logseq\main"),
+            "logseq-main"
+        );
+        assert_eq!(suggest_source_id("G:/Knowledge/logseq"), "Knowledge-logseq");
+        // 连续非法字符压成单个 -，去首尾 -（对齐 Python selftest 的 a-b-c-d）。
+        assert_eq!(suggest_source_id(r"C:\x\a b\c d!"), "a-b-c-d");
+        // 全非法 → 兜底 source。
+        assert_eq!(suggest_source_id("!!!"), "source");
+        // 单级路径。
+        assert_eq!(suggest_source_id("main"), "main");
+    }
+
+    #[test]
+    fn derived_work_copy_joins_and_trims() {
+        assert_eq!(derived_work_copy("G:/Knowledge/data", "logseq-main"), "G:/Knowledge/data/logseq-main");
+        assert_eq!(derived_work_copy("G:/Knowledge/data/", "logseq-main"), "G:/Knowledge/data/logseq-main");
+        assert_eq!(derived_work_copy("", "logseq-main"), "");
+        assert_eq!(derived_work_copy("G:/d", ""), "");
+    }
+
+    #[test]
+    fn classify_probe_update_when_id_exists() {
+        let rows = vec![serde_json::json!({
+            "id": "logseq-main", "source": r"G:\Data\knowledge\logseq\main", "work_dir": null
+        })];
+        let (status, mismatch, existing_id, _) =
+            classify_probe("logseq-main", r"G:\Data\knowledge\logseq\main", &rows);
+        assert_eq!(status, "update");
+        assert!(!mismatch);
+        assert_eq!(existing_id.as_deref(), Some("logseq-main"));
+    }
+
+    #[test]
+    fn classify_probe_mismatch_when_same_source_other_id() {
+        let rows = vec![serde_json::json!({
+            "id": "old-id", "source": "G:/Data/logseq/main", "work_dir": "G:/Knowledge/data/old-id"
+        })];
+        // 新 id（按真源推导）不存在，但该真源已被别的 id 登记 → 新建 + 错配警告。
+        let (status, mismatch, existing_id, existing_wd) =
+            classify_probe("new-id", r"G:\Data\logseq\main", &rows);
+        assert_eq!(status, "new");
+        assert!(mismatch);
+        assert_eq!(existing_id.as_deref(), Some("old-id"));
+        assert_eq!(existing_wd.as_deref(), Some("G:/Knowledge/data/old-id"));
+    }
+
+    #[test]
+    fn classify_probe_new_when_nothing_matches() {
+        let rows = vec![serde_json::json!({
+            "id": "other", "source": "G:/elsewhere/notes", "work_dir": null
+        })];
+        let (status, mismatch, existing_id, _) =
+            classify_probe("fresh-id", "G:/Data/logseq/main", &rows);
+        assert_eq!(status, "new");
+        assert!(!mismatch);
+        assert_eq!(existing_id, None);
     }
 }

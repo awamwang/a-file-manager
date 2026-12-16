@@ -38,20 +38,36 @@ assert.ok(rust.includes("pub async fn knowledge_build_job_run"), "建库 Tauri �
 assert.ok(rust.includes("awam_knowledge.km_pipeline"), "须调用 km_pipeline");
 assert.ok(rust.includes("awam_knowledge.wizard"), "须调用 wizard 写源配置");
 assert.ok(rust.includes('"keep"'), "非交互删除项须为 keep");
+// ADR 0043：源 id 由真源派生 + 只读探测，单一来源（Rust 复刻 suggest_id）。
+assert.ok(rust.includes("pub fn suggest_source_id"), "源 id 须由 Rust 派生");
+assert.ok(rust.includes("fn classify_probe"), "新建/更新/错配须纯逻辑可测");
+assert.ok(rust.includes("pub async fn knowledge_source_probe"), "探测 Tauri 命令");
 
 const lib = read("src-tauri/src/lib.rs");
 assert.ok(lib.includes("knowledge_build_job::knowledge_build_job_run"), "命令已注册");
+assert.ok(
+  lib.includes("knowledge_build_job::knowledge_source_probe"),
+  "探测命令已注册",
+);
 
 const webviewApi = read("src-tauri/src/extension_host/webview_api.rs");
 assert.ok(
   webviewApi.includes('"knowledge_build_job_run"'),
   "webview 白名单须放行建库命令",
 );
+assert.ok(
+  webviewApi.includes('"knowledge_source_probe"'),
+  "webview 白名单须放行探测命令",
+);
 
 const packJson = read("packs/knowledge/pack.json");
 assert.ok(
   packJson.includes("knowledge_build_job_run"),
   "knowledge webview permissions 须声明建库命令",
+);
+assert.ok(
+  packJson.includes("knowledge_source_probe"),
+  "knowledge webview permissions 须声明探测命令",
 );
 
 const view = read("src/packs/knowledge/KnowledgeView.vue");
@@ -62,6 +78,14 @@ assert.ok(
 assert.ok(
   view.includes("knowledge_build_job_run"),
   "知识页须 invoke 建库命令",
+);
+assert.ok(
+  view.includes("knowledge_source_probe"),
+  "知识页须 invoke 探测命令以派生源 id",
+);
+assert.ok(
+  view.includes("KNOWLEDGE_SOURCE_ID_SETTING"),
+  "建库保存须把派生源 id 写回索引配置",
 );
 assert.ok(
   view.includes("knowledgePage.sectionContent"),

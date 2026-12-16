@@ -44,6 +44,7 @@
         "managed_dependency_stop",
         "knowledge_service_status",
         "knowledge_build_job_run",
+        "knowledge_source_probe",
         "extension_host_pack_usage_handbook_available",
         "extension_host_read_pack_usage_handbook",
         "settings_get",
@@ -108,7 +109,7 @@
         "descriptionKey": "settings.fields.power.awamKnowledgeSourceId.description",
         "kind": "string",
         "settingKey": "power.awamKnowledgeSourceId",
-        "order": 30
+        "order": 100
       },
       {
         "id": "secret-script",

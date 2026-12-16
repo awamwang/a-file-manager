@@ -26,6 +26,7 @@ pub const ALLOWED_COMMANDS: &[&str] = &[
     // 知识库（knowledge 页面 + 配置表单的生效值探测）
     "knowledge_service_status",
     "knowledge_build_job_run",
+    "knowledge_source_probe",
     // AI 目录只读获取（ADR 0039）：只读取，不写配置/不部署/不导入。
     "ai_addon_status",
     "ai_agent_targets_list",
@@ -76,6 +77,7 @@ mod tests {
         assert!(command_allowed("managed_dependency_ensure"));
         assert!(command_allowed("settings_set"));
         assert!(command_allowed("knowledge_build_job_run"));
+        assert!(command_allowed("knowledge_source_probe"));
         assert!(command_allowed("extension_host_pack_usage_handbook_available"));
         assert!(command_allowed("extension_host_read_pack_usage_handbook"));
     }

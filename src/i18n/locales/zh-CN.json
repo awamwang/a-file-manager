@@ -1110,7 +1110,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "知识库源 id",
-          "description": "知识库中要索引的源 id。服务侧留空=用默认源；建库作业需显式填写。"
+          "description": "知识库要索引的源 id。按所选真源自动推导（末两级路径 slug），建库时写回，无需手填。"
         },
         "awamKnowledgeSecretScript": {
           "title": "保险库脚本路径",
@@ -2075,7 +2075,13 @@
       "sourcePathSameAsWorkCopy": "真源目录不能与工作副本目录相同",
       "savePaths": "保存目录",
       "savePathsHint": "将这两个目录记入设置",
-      "pathsSaved": "建库目录已保存"
+      "pathsSaved": "建库目录已保存",
+      "derivedHeading": "源 id 与工作副本（按真源自动推导）",
+      "sourceIdLabel": "源 id",
+      "workCopyLabel": "工作副本",
+      "probing": "识别中…",
+      "mismatchWarning": "该目标目录疑似已被其它源 id（{id}）脱敏过。继续建库会按新 id 重新打码，旧 token 可能无法还原——确认为换源再操作。",
+      "status": { "new": "新建库", "update": "更新库", "unknown": "待识别" }
     }
   },
   "packUsageHandbook": {

@@ -1462,7 +1462,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "ナレッジソース ID",
-          "description": "ナレッジライブラリでインデックス対象のソース ID です。サービス側は空欄なら既定値を使用しますが、インデックス構築ジョブでは入力が必要です。"
+          "description": "ナレッジライブラリでインデックス対象のソース ID。選択したソースフォルダから自動導出（末尾2階層を slug 化）し、インデックス構築時に書き戻すため手入力不要です。"
         },
         "awamKnowledgeSecretScript": {
           "title": "ヴォールトスクリプトのパス",
@@ -2075,7 +2075,13 @@
       "sourcePathSameAsWorkCopy": "ソースフォルダを作業コピーフォルダと同じにできません",
       "savePaths": "フォルダを保存",
       "savePathsHint": "これらのフォルダを設定に記憶します",
-      "pathsSaved": "ビルド用フォルダを保存しました"
+      "pathsSaved": "ビルド用フォルダを保存しました",
+      "derivedHeading": "ソース ID と作業コピー（ソースフォルダから自動導出）",
+      "sourceIdLabel": "ソース ID",
+      "workCopyLabel": "作業コピー",
+      "probing": "認識中…",
+      "mismatchWarning": "この対象フォルダは別のソース ID（{id}）で難読化された可能性があります。続行すると新しい ID で再マスキングされ、既存のトークンが復元できなくなる場合があります——ソースを切り替える場合のみ進めてください。",
+      "status": { "new": "新規ライブラリ", "update": "更新", "unknown": "認識待ち" }
     }
   },
   "packUsageHandbook": {

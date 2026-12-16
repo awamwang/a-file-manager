@@ -442,6 +442,7 @@ pub fn run() {
                     knowledge_service::knowledge_service_unlock,
                     knowledge_service::knowledge_service_lock,
                     knowledge_build_job::knowledge_build_job_run,
+                    knowledge_build_job::knowledge_source_probe,
                     #[cfg(feature = "ai-addon")]
                     voice::voice_start,
                     #[cfg(feature = "ai-addon")]

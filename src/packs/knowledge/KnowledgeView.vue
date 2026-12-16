@@ -16,6 +16,7 @@ import FluentIcon from "../../components/icons/FluentIcon.vue";
 import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor, loadConfigValues } from "../../state/extensionConfig";
 import {
+  KNOWLEDGE_SOURCE_ID_SETTING,
   syncBuildJobFromIndexConfig,
   validateBuildJobForm,
 } from "./knowledgeBuildJob.ts";
@@ -68,6 +69,20 @@ const buildJobBusy = ref(false);
 const buildJobError = ref<string | null>(null);
 const buildJobLog = ref<string | null>(null);
 
+/** ADR-0043：源 id / 工作副本由真源派生（只读）；探测判定新建/更新与错配。 */
+type SourceProbe = {
+  sourceId: string;
+  workCopyPath: string;
+  status: "new" | "update" | "unknown";
+  mismatch: boolean;
+  existingId?: string | null;
+  existingWorkDir?: string | null;
+};
+const probeStatus = ref<SourceProbe["status"]>("unknown");
+const probeMismatch = ref(false);
+const existingId = ref<string | null>(null);
+const probing = ref(false);
+
 const buildJobFormValid = computed(
   () => validateBuildJobForm({
     sourcePath: buildSourcePath.value,
@@ -104,6 +119,18 @@ const buildTargetText = computed(() => {
   return t("knowledgePage.buildJob.targetSummary", { dataRoot: root, sourceId: id });
 });
 
+/** 新建 / 更新 / 未知徽标文案与配色。 */
+const statusLabel = computed(() =>
+  t(`knowledgePage.buildJob.status.${probeStatus.value}`),
+);
+const statusChipClass = computed(() =>
+  probeStatus.value === "update"
+    ? "fluent-chip--ok"
+    : probeStatus.value === "new"
+      ? "fluent-chip--status"
+      : "",
+);
+
 async function refreshStatus() {
   try {
     status.value = await invoke<KnowledgeStatus>("knowledge_service_status");
@@ -127,6 +154,37 @@ function openUsageHandbook() {
   openPackUsageHandbook(KNOWLEDGE_PACK_ID);
 }
 
+/** 由真源派生源 id / 工作副本，并探测新建·更新·错配（宿主单一来源，前端不自行算 slug）。 */
+async function refreshProbe(): Promise<void> {
+  const source = buildSourcePath.value.trim();
+  if (!source) {
+    buildSourceId.value = "";
+    buildWorkCopyPath.value = "";
+    probeStatus.value = "unknown";
+    probeMismatch.value = false;
+    existingId.value = null;
+    return;
+  }
+  probing.value = true;
+  try {
+    const res = await invoke<SourceProbe>("knowledge_source_probe", {
+      sourcePath: source,
+      dataRoot: buildDataRoot.value.trim(),
+    });
+    buildSourceId.value = res.sourceId || "";
+    buildWorkCopyPath.value = res.workCopyPath || "";
+    probeStatus.value = res.status;
+    probeMismatch.value = !!res.mismatch;
+    existingId.value = res.existingId ?? null;
+  } catch {
+    // 探测失败不阻断：保留派生为空，建库按钮按校验禁用。
+    probeStatus.value = "unknown";
+    probeMismatch.value = false;
+  } finally {
+    probing.value = false;
+  }
+}
+
 async function loadBuildJobDefaults() {
   try {
     const rows = configRowsFor(KNOWLEDGE_PACK_ID);
@@ -134,16 +192,14 @@ async function loadBuildJobDefaults() {
     const synced = syncBuildJobFromIndexConfig(loaded, {
       workCopyPath: buildWorkCopyPath.value,
     });
-    buildSourceId.value = synced.sourceId;
+    // 数据根仍取自索引配置（唯一可编辑处）；源 id / 工作副本改为按真源派生。
     buildDataRoot.value = synced.dataRoot;
-    // 真源 / 工作副本优先用已持久化值回填，缺省再回退索引派生。
     const savedSource = String(loaded[KNOWLEDGE_BUILD_SOURCE_SETTING] ?? "").trim();
     if (savedSource) buildSourcePath.value = savedSource;
-    const savedWork = String(loaded[KNOWLEDGE_BUILD_WORK_COPY_SETTING] ?? "").trim();
-    buildWorkCopyPath.value = savedWork || synced.workCopyPath;
   } catch {
-    /* 索引配置未填时建库区仍可手填真源 / 工作副本 */
+    /* 索引配置未填时建库区仍可手填真源 */
   }
+  await refreshProbe();
 }
 
 async function onIndexConfigSaved() {
@@ -152,7 +208,7 @@ async function onIndexConfigSaved() {
 }
 
 async function browseFolder(
-  target: "source" | "workCopy",
+  target: "source",
   titleKey: string,
 ): Promise<void> {
   const picked = await open({
@@ -162,17 +218,20 @@ async function browseFolder(
   });
   const path = typeof picked === "string" ? picked.trim() : "";
   if (!path) return;
-  if (target === "source") buildSourcePath.value = path;
-  else buildWorkCopyPath.value = path;
+  if (target === "source") {
+    buildSourcePath.value = path;
+    await refreshProbe();
+  }
 }
 
-/** 保存建库区的真源 / 工作副本路径到 settings（overlay 配置项），重开页面回填。 */
+/** 保存真源目录，并把派生源 id / 工作副本写回设置（使托管搜索索引根与建库落点对齐）。 */
 async function persistBuildPaths() {
   buildJobBusy.value = true;
   try {
     const patch: Record<string, unknown> = {
       [KNOWLEDGE_BUILD_SOURCE_SETTING]: buildSourcePath.value.trim(),
       [KNOWLEDGE_BUILD_WORK_COPY_SETTING]: buildWorkCopyPath.value.trim(),
+      [KNOWLEDGE_SOURCE_ID_SETTING]: buildSourceId.value.trim(),
     };
     const doc = await invoke<SettingsDocument>("settings_set", { patch });
     rememberSettingsDocument(doc);
@@ -351,7 +410,7 @@ onUnmounted(() => {
 
       <PackConfigForm
         pack-id="awam.knowledge"
-        :only-ids="['data-root', 'source-id']"
+        :only-ids="['data-root']"
         @saved="onIndexConfigSaved"
       />
 
@@ -379,25 +438,22 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <label class="field-label" for="build-work-copy">{{ t("knowledgePage.buildJob.workCopyPath") }}</label>
-      <div class="field-row">
-        <input
-          id="build-work-copy"
-          v-model="buildWorkCopyPath"
-          class="fluent-control field-input field-input--folder"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-        />
-        <button
-          class="fluent-control"
-          type="button"
-          :disabled="buildJobBusy"
-          @click="browseFolder('workCopy', 'knowledgePage.buildJob.workCopyPath')"
-        >
-          {{ t("settings.extensions.browseFolder") }}
-        </button>
+      <label class="field-label">{{ t("knowledgePage.buildJob.derivedHeading") }}</label>
+      <div class="derived-row">
+        <span class="fluent-chip fluent-chip--status" :class="statusChipClass">{{ statusLabel }}</span>
+        <span class="derived-item">
+          <span class="derived-key">{{ t("knowledgePage.buildJob.sourceIdLabel") }}</span>
+          <code class="derived-value">{{ buildSourceId || "—" }}</code>
+        </span>
+        <span class="derived-item">
+          <span class="derived-key">{{ t("knowledgePage.buildJob.workCopyLabel") }}</span>
+          <code class="derived-value">{{ buildWorkCopyPath || "—" }}</code>
+        </span>
       </div>
+      <p v-if="probing" class="fluent-page-meta">{{ t("knowledgePage.buildJob.probing") }}</p>
+      <p v-if="probeMismatch" class="mismatch-warning">
+        {{ t("knowledgePage.buildJob.mismatchWarning", { id: existingId || "" }) }}
+      </p>
 
       <div class="actions">
         <button
@@ -609,5 +665,46 @@ onUnmounted(() => {
   font-size: var(--fluent-font-size-caption);
   background: var(--fluent-color-fill-subtle);
   border-radius: var(--fluent-radius-md);
+}
+
+.derived-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fluent-space-md);
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+  background: var(--fluent-color-fill-subtle);
+  border-radius: var(--fluent-radius-sm);
+}
+
+.derived-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--fluent-space-xs);
+  min-width: 0;
+}
+
+.derived-key {
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  white-space: nowrap;
+}
+
+.derived-value {
+  font-family: var(--fluent-font-family-mono, ui-monospace, monospace);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.mismatch-warning {
+  margin: 0;
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-warning, var(--fluent-color-text-critical));
+  background: var(--fluent-color-warning-bg, var(--fluent-color-fill-subtle));
+  border-left: 3px solid var(--fluent-color-warning-border, var(--fluent-color-text-critical));
+  border-radius: var(--fluent-radius-sm);
+  overflow-wrap: anywhere;
 }
 </style>

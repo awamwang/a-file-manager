@@ -1110,7 +1110,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "Knowledge source",
-          "description": "The source id to index in your knowledge library. The service falls back to its default when empty, but the build job requires it to be set."
+          "description": "Source id to index in your knowledge library. Derived automatically from the chosen source folder (last two path segments as a slug) and written back when building — no manual entry needed."
         },
         "awamKnowledgeSecretScript": {
           "title": "Vault script path",
@@ -2075,7 +2075,13 @@
       "sourcePathSameAsWorkCopy": "Source folder cannot be the same as the work copy folder",
       "savePaths": "Save folders",
       "savePathsHint": "Remember these folders in your settings",
-      "pathsSaved": "Build folders saved"
+      "pathsSaved": "Build folders saved",
+      "derivedHeading": "Source id & work copy (derived from the source folder)",
+      "sourceIdLabel": "Source id",
+      "workCopyLabel": "Work copy",
+      "probing": "Detecting…",
+      "mismatchWarning": "This target folder appears to have been desensitized under a different source id ({id}). Continuing will re-mask under the new id and old tokens may no longer be reversible — proceed only if you mean to switch sources.",
+      "status": { "new": "New library", "update": "Update", "unknown": "Pending" }
     }
   },
   "packUsageHandbook": {

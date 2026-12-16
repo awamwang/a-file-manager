@@ -59,8 +59,8 @@ _Avoid_: 依赖项（仅指 deps_probe 只读行时）、sidecar（仅指 spawn 
 _Avoid_: 源目录（易与 SourceId / 索引配置混淆）、索引根
 
 **工作副本**：
-对真源做同步与脱敏后、可供检索服务索引的目录（通常为 `data_root/<id>`）。
-_Avoid_: 目标目录、索引根（检索侧用语）、真源
+对真源做同步与脱敏后、可供检索服务索引的目录；建库表单中恒等于 `数据根/<源id>`（见「派生恒等式」），不再是可自由分叉的独立选取项。
+_Avoid_: 目标目录、索引根（检索侧用语）、真源、override 工作副本
 
 **建库作业**：
 在知识扩展页触发的批处理：选真源与工作副本，经 sync→sanitize→materials→index（默认同步即增量；可 dry-run / apply）；不是托管依赖、不是常驻 sidecar。
@@ -69,6 +69,22 @@ _Avoid_: 脱敏服务、托管依赖、CLI 管道（触发面已迁 GUI）、索
 **索引配置**：
 指向**已有**工作副本与检索服务的连接项（如 dataRoot、SourceId、URL、token、vault 路径）；不含选真源与跑脱敏。
 _Avoid_: 建库作业、真源、源目录
+
+**源 id（派生）**：
+标识「哪一个真源 / 哪份工作副本与脱敏映射」的键，等于 `suggest_id(真源)`（真源路径末两级 slug，`km_config.suggest_id`）。建库流自动派生、UI 只读置于末尾，并写回服务连接项 `power.awamKnowledgeSourceId`；托管服务据此解析搜索根与 `<secrets_root>/<id>` 映射目录。新建库无需手填即得到 id。
+_Avoid_: 随机 id、UUID、手填源 id、把源 id 当用户输入
+
+**派生恒等式**：
+`工作副本 == 数据根 / 源id`（且 `源id == suggest_id(真源)`）。托管服务只按 `数据根/源id` 解析索引根（不注入 `AWAM_INDEX_ROOT`），脱敏映射又按源 id 分叉，故工作副本不得与该式分叉；分叉会使搜索静默读空目录、旧 token 还原断裂。
+_Avoid_: 自由选工作副本、工作副本 override、AWAM_INDEX_ROOT 兜底
+
+**源探测 / probe**：
+只读宿主能力（`knowledge_source_probe`）：读 `sources/<源id>.yaml`（必要时工作副本 `workspace.json`），判定目标库是否已存在、是否同真源/同工作副本、是否被别的源 id 脱敏过；用于回填、新建/更新徽标与错配警告。纯只读、不写盘、不触发建库；错配为 advisory 不硬拦 apply。
+_Avoid_: 建库作业、写配置、硬拦截、list_sources 全量返回
+
+**新建/更新判定**：
+源探测结果驱动的建库语境：目标 id 的源配置不存在 = 新建（自动得派生 id），存在 = 更新（增量同步、可回填数据根）。两者填的字段相同（真源 + 数据根），差异仅在回填、徽标与错配警告，不构成两套表单。
+_Avoid_: 两套独立主输入、随机新建 id
 
 **操作手册**：
 扩展安装包根下约定路径 `docs/usage.md`；面向「装进 AFM 使用」。存在则扩展自有页展示入口并用通用 Markdown 文档弹窗打开；不存在则不展示入口。

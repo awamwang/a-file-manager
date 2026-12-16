@@ -1110,7 +1110,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "知識庫源 id",
-          "description": "知識庫中要索引的源 id。服務側留空=用預設源；建庫作業需顯式填寫。"
+          "description": "知識庫要索引的源 id。依所選真源自動推導（末兩級路徑 slug），建庫時寫回，無需手填。"
         },
         "awamKnowledgeSecretScript": {
           "title": "保險庫腳本路徑",
@@ -2075,7 +2075,13 @@
       "sourcePathSameAsWorkCopy": "真源目錄不能與工作副本目錄相同",
       "savePaths": "儲存目錄",
       "savePathsHint": "將這兩個目錄記入設定",
-      "pathsSaved": "建庫目錄已儲存"
+      "pathsSaved": "建庫目錄已儲存",
+      "derivedHeading": "源 id 與工作副本（依真源自動推導）",
+      "sourceIdLabel": "源 id",
+      "workCopyLabel": "工作副本",
+      "probing": "辨識中…",
+      "mismatchWarning": "該目標目錄疑似已被其它源 id（{id}）脱敏過。繼續建庫會依新 id 重新打碼，舊 token 可能無法還原——確認為換源再操作。",
+      "status": { "new": "新建庫", "update": "更新庫", "unknown": "待辨識" }
     }
   },
   "packUsageHandbook": {

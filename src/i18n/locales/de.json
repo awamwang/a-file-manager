@@ -1462,7 +1462,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "Wissens-Quell-ID",
-          "description": "Die zu indexierende Quellen-ID in deiner Wissensbibliothek. Der Dienst nutzt bei leerem Feld die Standardangabe, der Indexierungsauftrag erfordert jedoch eine Angabe."
+          "description": "Die zu indexierende Quellen-ID in deiner Wissensbibliothek. Wird automatisch aus dem gewählten Quellordner abgeleitet (die letzten beiden Pfadteile als Slug) und beim Build zurückgeschrieben – keine manuelle Eingabe nötig."
         },
         "awamKnowledgeSecretScript": {
           "title": "Vault-Skript-Pfad",
@@ -2075,7 +2075,13 @@
       "sourcePathSameAsWorkCopy": "Quellordner darf nicht mit dem Arbeitskopie-Ordner identisch sein",
       "savePaths": "Ordner speichern",
       "savePathsHint": "Diese Ordner in den Einstellungen merken",
-      "pathsSaved": "Build-Ordner gespeichert"
+      "pathsSaved": "Build-Ordner gespeichert",
+      "derivedHeading": "Quellen-ID und Arbeitskopie (aus dem Quellordner abgeleitet)",
+      "sourceIdLabel": "Quellen-ID",
+      "workCopyLabel": "Arbeitskopie",
+      "probing": "Erkennung…",
+      "mismatchWarning": "Dieser Zielordner scheint unter einer anderen Quellen-ID ({id}) desensibilisiert worden zu sein. Beim Fortfahren wird unter der neuen ID erneut maskiert, alte Tokens sind ggf. nicht mehr umkehrbar – fahre nur so fort, wenn du die Quelle wechseln willst.",
+      "status": { "new": "Neue Bibliothek", "update": "Aktualisierung", "unknown": "Ausstehend" }
     }
   },
   "packUsageHandbook": {

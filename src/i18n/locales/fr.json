@@ -1462,7 +1462,7 @@
         },
         "awamKnowledgeSourceId": {
           "title": "ID de source connaissances",
-          "description": "L'identifiant de source à indexer dans votre bibliothèque de connaissances. Le service utilise sa valeur par défaut si vide, mais la tâche d'indexation l'exige."
+          "description": "L'identifiant de source à indexer dans votre bibliothèque de connaissances. Dérivé automatiquement du dossier source choisi (les deux derniers segments en slug) et réenregistré lors de l'indexation — aucune saisie manuelle."
         },
         "awamKnowledgeSecretScript": {
           "title": "Chemin du script du coffre",
@@ -2075,7 +2075,13 @@
       "sourcePathSameAsWorkCopy": "Le dossier source ne peut pas être identique au dossier de copie de travail",
       "savePaths": "Enregistrer les dossiers",
       "savePathsHint": "Mémoriser ces dossiers dans les paramètres",
-      "pathsSaved": "Dossiers de build enregistrés"
+      "pathsSaved": "Dossiers de build enregistrés",
+      "derivedHeading": "Identifiant de source et copie de travail (dérivés du dossier source)",
+      "sourceIdLabel": "Identifiant de source",
+      "workCopyLabel": "Copie de travail",
+      "probing": "Détection…",
+      "mismatchWarning": "Ce dossier cible semble avoir été désensibilisé sous un autre identifiant de source ({id}). Continuer re-masquera sous le nouvel id et les anciens jetons pourraient ne plus être réversibles — n'agissez ainsi que pour changer de source.",
+      "status": { "new": "Nouvelle base", "update": "Mise à jour", "unknown": "En attente" }
     }
   },
   "packUsageHandbook": {
