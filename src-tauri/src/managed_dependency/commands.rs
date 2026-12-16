@@ -10,7 +10,7 @@ use super::provision;
 use super::registry::{self, DependencyMode, HealthState, ManagedDependencyRecord};
 use super::store;
 use crate::extension_host::types::{SidecarContribution, SidecarRuntime};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
@@ -434,62 +434,6 @@ pub async fn managed_dependency_stop(
     })
     .await
     .map_err(|err| format!("managed_dependency_stop worker failed: {err}"))?
-}
-
-/// 设置保存后：若变更的键命中「正在运行的托管服务」`config[].env` 的映射，重启该服务，
-/// 让新值经 `apply_pack_config_env` 注入子进程环境。运行中的 sidecar 只在启动时读 env，
-/// 不重启就拿不到新值——这正是服务配置页「保存/服务重启后生效」承诺的兑现点。
-///
-/// 仅重启 AFM 自启且当前在跑的实例（`mode=Managed` 且 `spawned_pid` 存在）；未运行或附着
-/// 外部实例不动（下次 ensure 自然带新值）。返回被重启的记录 id，供调用方记日志。
-pub(crate) fn restart_managed_for_changed_keys(
-    app: &AppHandle,
-    dir: &Path,
-    changed_keys: &BTreeSet<String>,
-) -> Vec<String> {
-    if changed_keys.is_empty() {
-        return Vec::new();
-    }
-    let records = registry::list_records(dir).unwrap_or_default();
-    let mut restarted = Vec::new();
-    for record in records {
-        if record.mode != DependencyMode::Managed || record.spawned_pid.is_none() {
-            continue;
-        }
-        // 该 pack 是否声明了某个映射到变更键的 config[].env（与 apply_pack_config_env 同源）。
-        let maps_changed = crate::extension_host::pack_config_contributions(&record.pack_id)
-            .into_iter()
-            .filter(|cfg| {
-                cfg.env
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .is_some()
-            })
-            .map(|cfg| crate::settings::overlay::effective_setting_key(&record.pack_id, &cfg))
-            .any(|key| changed_keys.contains(&key));
-        if !maps_changed {
-            continue;
-        }
-        match restart_managed_service(app, dir, &record.id) {
-            Ok(()) => restarted.push(record.id.clone()),
-            Err(err) => eprintln!(
-                "managed restart after config-env change failed for '{}': {err}",
-                record.id
-            ),
-        }
-    }
-    restarted
-}
-
-/// 停旧（仅自启 pid）→ 重新 ensure（注入新 env、拉起、后台健康收敛）。
-fn restart_managed_service(app: &AppHandle, dir: &Path, id: &str) -> Result<(), String> {
-    let mut record = registry::load_record(dir, id)?
-        .ok_or_else(|| format!("managed restart: unknown id '{id}'"))?;
-    stop_record_with(&mut record, |pid| crate::win_process::kill_process_tree(pid))?;
-    registry::save_record(dir, &record)?;
-    ensure_record_full(app, dir, id)?;
-    Ok(())
 }
 
 /// ensure 的完整实现（命令与启动静默重试共用）：先探 config-mode，健康附着；否则按 pack
