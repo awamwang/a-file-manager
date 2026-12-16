@@ -17,6 +17,7 @@ import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor, loadConfigValues } from "../../state/extensionConfig";
 import {
   KNOWLEDGE_SOURCE_ID_SETTING,
+  defaultWorkCopyPath,
   syncBuildJobFromIndexConfig,
   validateBuildJobForm,
 } from "./knowledgeBuildJob.ts";
@@ -69,6 +70,8 @@ const buildSourcePath = ref("");
 const buildWorkCopyPath = ref("");
 const buildSourceId = ref("");
 const buildDataRoot = ref("");
+/** 设置里实际存的源 id（服务重启后会用它算索引根），与派生 chip 区分。 */
+const configuredSourceId = ref("");
 const buildJobBusy = ref(false);
 const buildJobError = ref<string | null>(null);
 const buildJobLog = ref<string | null>(null);
@@ -116,11 +119,19 @@ const statusText = computed(() => {
     : t("knowledgePage.statusOffline", { detail: status.value.detail ?? "" });
 });
 
-/** 在线但索引不可用：未配置索引根，或索引根存在却 0 篇（错位/未建库/未重启）。 */
+/** 在线但索引不可用：未配置索引根 / 服务根与当前设置不一致（env 未生效）/ 根存在却 0 篇。 */
 const indexWarning = computed(() => {
   const s = status.value;
   if (!s || !s.online) return null;
   if (!s.indexConfigured || !s.indexRoot) return t("knowledgePage.indexNotConfigured");
+  const norm = (p: string) => p.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  const sid = configuredSourceId.value.trim() || buildSourceId.value.trim();
+  const expectedRaw = sid ? defaultWorkCopyPath(buildDataRoot.value, sid) : "";
+  const actual = norm(s.indexRoot);
+  const expected = norm(expectedRaw);
+  if (expected && actual && expected !== actual) {
+    return t("knowledgePage.indexRootMismatch", { actual: s.indexRoot, expected: expectedRaw });
+  }
   if (s.indexDocs === 0) return t("knowledgePage.indexEmpty", { root: s.indexRoot });
   return null;
 });
@@ -291,6 +302,7 @@ async function loadBuildJobDefaults() {
     });
     // 数据根仍取自索引配置（唯一可编辑处）；源 id / 工作副本改为按真源派生。
     buildDataRoot.value = synced.dataRoot;
+    configuredSourceId.value = synced.sourceId;
     const savedSource = String(loaded[KNOWLEDGE_BUILD_SOURCE_SETTING] ?? "").trim();
     if (savedSource) buildSourcePath.value = savedSource;
   } catch {

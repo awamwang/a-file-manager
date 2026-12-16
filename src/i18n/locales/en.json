@@ -2053,6 +2053,7 @@
     "configChangedRestart": "Connection/index settings changed — restart the knowledge service to apply them.",
     "indexNotConfigured": "Service is online but no index root is configured or found, so search returns nothing. Check the data root and source id, then build.",
     "indexEmpty": "Index root {root} has no searchable content (docs=0). If you just changed the data root/source id, click “Restart service”; if you haven't built yet, run apply first.",
+    "indexRootMismatch": "The service's index root {actual} differs from “data root / source id” = {expected} — the env isn't applied yet. Click “Restart service”.",
     "statusOnline": "Service connected",
     "statusOffline": "Service not connected: {detail}",
     "openUsageHandbook": "Usage handbook",

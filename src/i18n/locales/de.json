@@ -2053,6 +2053,7 @@
     "configChangedRestart": "Verbindungs-/Index-Einstellungen geändert – starte den Wissensdienst neu, um sie anzuwenden.",
     "indexNotConfigured": "Der Dienst ist online, aber kein Index-Stamm konfiguriert/gefunden – die Suche liefert nichts. Prüfe Datenstamm und Quellen-ID und erstelle dann den Index.",
     "indexEmpty": "Der Index-Stamm {root} hat keine durchsuchbaren Inhalte (docs=0). Falls du Datenstamm/Quellen-ID gerade geändert hast, klicke „Dienst neu starten“; falls noch kein Build lief, führe zuerst apply aus.",
+    "indexRootMismatch": "Der Index-Stamm des Dienstes {actual} weicht von „Datenstamm / Quellen-ID“ = {expected} ab – die Env ist noch nicht angewendet. Klicke „Dienst neu starten“.",
     "statusOnline": "Dienst verbunden",
     "statusOffline": "Dienst nicht verbunden: {detail}",
     "openUsageHandbook": "Bedienhandbuch",

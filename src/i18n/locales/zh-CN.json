@@ -2053,6 +2053,7 @@
     "configChangedRestart": "连接/索引参数已更改，需重启知识库服务后生效。",
     "indexNotConfigured": "服务在线，但未配置或找不到索引根，无法检索。请核对数据根与源 id 并正式建库。",
     "indexEmpty": "索引根 {root} 当前无可检索内容（docs=0）。若刚改过数据根/源 id，请点「重启服务」；若尚未正式建库，请先执行 apply。",
+    "indexRootMismatch": "服务当前索引根 {actual} 与「数据根 / 源 id」推出的 {expected} 不一致——env 未生效，请点「重启服务」。",
     "statusOnline": "服务已连接",
     "statusOffline": "服务未连接：{detail}",
     "openUsageHandbook": "操作手册",

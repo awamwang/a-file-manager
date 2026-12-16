@@ -2053,6 +2053,7 @@
     "configChangedRestart": "Paramètres de connexion/index modifiés — redémarrez le service pour les appliquer.",
     "indexNotConfigured": "Le service est en ligne mais aucune racine d’index n’est configurée ou trouvée ; la recherche ne renvoie rien. Vérifiez la racine de données et l’id de source, puis indexez.",
     "indexEmpty": "La racine d’index {root} n’a aucun contenu consultable (docs=0). Si vous venez de modifier racine/id de source, cliquez sur « Redémarrer le service » ; sinon lancez d’abord apply.",
+    "indexRootMismatch": "La racine d’index du service {actual} diffère de « racine / id de source » = {expected} — l’env n’est pas appliqué. Cliquez sur « Redémarrer le service ».",
     "statusOnline": "Service connecté",
     "statusOffline": "Service non connecté : {detail}",
     "openUsageHandbook": "Manuel d’utilisation",
