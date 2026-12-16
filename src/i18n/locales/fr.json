@@ -2058,7 +2058,8 @@
       "heading": "Tâche de construction",
       "meta": "Choisir la source canonique et la copie de travail, dry-run puis apply (sync incrémentale par défaut).",
       "targetSummary": "« {sourceId} » sera indexé dans {dataRoot}",
-      "targetUnset": "Renseignez d’abord ci-dessus la racine de données et l’id source.",
+      "targetUnset": "Choisissez d’abord le dossier source et renseignez la racine de données.",
+      "targetPending": "Détection de l’identifiant de source…",
       "sourcePath": "Dossier source canonique",
       "workCopyPath": "Dossier copie de travail",
       "dryRun": "Dry-run",
@@ -2081,7 +2082,10 @@
       "workCopyLabel": "Copie de travail",
       "probing": "Détection…",
       "mismatchWarning": "Ce dossier cible semble avoir été désensibilisé sous un autre identifiant de source ({id}). Continuer re-masquera sous le nouvel id et les anciens jetons pourraient ne plus être réversibles — n'agissez ainsi que pour changer de source.",
-      "status": { "new": "Nouvelle base", "update": "Mise à jour", "unknown": "En attente" }
+      "status": { "new": "Nouvelle base", "update": "Mise à jour", "unknown": "En attente" },
+      "workCopyHint": "Copie de travail = racine de données / id de source — le dossier réellement cherché par le service.",
+      "workCopyExample": "Exemple : {dataRoot} + {sourceId} → {workCopy}",
+      "dataRootConflict": "La racine de données se termine déjà par l’id de source « {id} », la copie dérivée devient …/{id}/{id}. Réglez la racine sur son parent {parent} pour que « racine / id » pointe vers la base existante."
     }
   },
   "packUsageHandbook": {

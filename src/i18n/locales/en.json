@@ -2058,7 +2058,8 @@
       "heading": "Build job",
       "meta": "Pick canonical source and work copy, dry-run then apply (incremental sync by default).",
       "targetSummary": "Will index “{sourceId}” into {dataRoot}",
-      "targetUnset": "Set the data root and source id above before building.",
+      "targetUnset": "Pick the source folder and set the knowledge data root above.",
+      "targetPending": "Detecting source id…",
       "sourcePath": "Canonical source folder",
       "workCopyPath": "Work copy folder",
       "dryRun": "Dry-run",
@@ -2081,7 +2082,10 @@
       "workCopyLabel": "Work copy",
       "probing": "Detecting…",
       "mismatchWarning": "This target folder appears to have been desensitized under a different source id ({id}). Continuing will re-mask under the new id and old tokens may no longer be reversible — proceed only if you mean to switch sources.",
-      "status": { "new": "New library", "update": "Update", "unknown": "Pending" }
+      "status": { "new": "New library", "update": "Update", "unknown": "Pending" },
+      "workCopyHint": "Work copy = data root / source id — the folder the managed service actually searches.",
+      "workCopyExample": "Example: {dataRoot} + {sourceId} → {workCopy}",
+      "dataRootConflict": "The data root already ends with the source id “{id}”, so the derived work copy becomes …/{id}/{id}. Set the data root to its parent {parent} so “data root / source id” points at the existing library."
     }
   },
   "packUsageHandbook": {

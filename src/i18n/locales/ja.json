@@ -2058,7 +2058,8 @@
       "heading": "建庫ジョブ",
       "meta": "真源とワークコピーを選び、dry-run の後に apply（既定は増分同期）。",
       "targetSummary": "「{sourceId}」を {dataRoot} に索引します",
-      "targetUnset": "先に上でデータルートとソース id を入力してください。",
+      "targetUnset": "まずソースフォルダを選択し、ナレッジデータルートを入力してください。",
+      "targetPending": "ソース ID を認識中…",
       "sourcePath": "真源フォルダ",
       "workCopyPath": "ワークコピーフォルダ",
       "dryRun": "Dry-run",
@@ -2081,7 +2082,10 @@
       "workCopyLabel": "作業コピー",
       "probing": "認識中…",
       "mismatchWarning": "この対象フォルダは別のソース ID（{id}）で難読化された可能性があります。続行すると新しい ID で再マスキングされ、既存のトークンが復元できなくなる場合があります——ソースを切り替える場合のみ進めてください。",
-      "status": { "new": "新規ライブラリ", "update": "更新", "unknown": "認識待ち" }
+      "status": { "new": "新規ライブラリ", "update": "更新", "unknown": "認識待ち" },
+      "workCopyHint": "作業コピー = データルート / ソース ID。マネージドサービスが実際に検索するフォルダです。",
+      "workCopyExample": "例：{dataRoot} + {sourceId} → {workCopy}",
+      "dataRootConflict": "データルートの末尾が既にソース ID「{id}」です。派生する作業コピーは …/{id}/{id} になります。データルートを親 {parent} にすると「データルート / ソース ID」が既存ライブラリを指します。"
     }
   },
   "packUsageHandbook": {

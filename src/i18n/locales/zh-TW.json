@@ -2058,7 +2058,8 @@
       "heading": "建庫作業",
       "meta": "選取真源與工作副本，先試運行再正式建庫（預設增量同步）。",
       "targetSummary": "將把「{sourceId}」索引到 {dataRoot}",
-      "targetUnset": "請先在上方填寫資料根與源 id 再建庫。",
+      "targetUnset": "請先選擇真源目錄並填寫知識庫資料根。",
+      "targetPending": "源 id 辨識中…",
       "sourcePath": "真源目錄",
       "workCopyPath": "工作副本目錄",
       "dryRun": "試運行（dry-run）",
@@ -2081,7 +2082,10 @@
       "workCopyLabel": "工作副本",
       "probing": "辨識中…",
       "mismatchWarning": "該目標目錄疑似已被其它源 id（{id}）脱敏過。繼續建庫會依新 id 重新打碼，舊 token 可能無法還原——確認為換源再操作。",
-      "status": { "new": "新建庫", "update": "更新庫", "unknown": "待辨識" }
+      "status": { "new": "新建庫", "update": "更新庫", "unknown": "待辨識" },
+      "workCopyHint": "工作副本 = 資料根 / 源 id，託管服務搜尋的就是這個目錄。",
+      "workCopyExample": "範例：{dataRoot} + {sourceId} → {workCopy}",
+      "dataRootConflict": "資料根末級已是源 id「{id}」，派生工作副本會變成 …/{id}/{id}。請把資料根改為上一級 {parent}，使「資料根 / 源 id」正好指向現有庫。"
     }
   },
   "packUsageHandbook": {

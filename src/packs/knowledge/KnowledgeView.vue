@@ -111,11 +111,13 @@ const statusText = computed(() => {
     : t("knowledgePage.statusOffline", { detail: status.value.detail ?? "" });
 });
 
-/** 建库区一行派生摘要：取自上方已保存的数据根 / 源 id，不在此重复编辑。 */
+/** 建库区一行派生摘要：源 id 由真源推导，不再要求用户手填。 */
 const buildTargetText = computed(() => {
-  const root = buildDataRoot.value.trim();
   const id = buildSourceId.value.trim();
-  if (!root || !id) return t("knowledgePage.buildJob.targetUnset");
+  const root = buildDataRoot.value.trim();
+  const src = buildSourcePath.value.trim();
+  if (!src || !root) return t("knowledgePage.buildJob.targetUnset");
+  if (!id) return t("knowledgePage.buildJob.targetPending");
   return t("knowledgePage.buildJob.targetSummary", { dataRoot: root, sourceId: id });
 });
 
@@ -130,6 +132,27 @@ const statusChipClass = computed(() =>
       ? "fluent-chip--status"
       : "",
 );
+
+/** 取路径末级名 / 上一级（兼容 \\ 与 /，忽略尾部分隔符）。 */
+function pathBase(p: string): string {
+  const t = p.trim().replace(/[\\/]+$/, "");
+  const i = Math.max(t.lastIndexOf("/"), t.lastIndexOf("\\"));
+  return i >= 0 ? t.slice(i + 1) : t;
+}
+function pathParent(p: string): string {
+  const t = p.trim().replace(/[\\/]+$/, "");
+  const i = Math.max(t.lastIndexOf("/"), t.lastIndexOf("\\"));
+  return i > 0 ? t.slice(0, i) : t;
+}
+
+/** 数据根末级 == 派生源 id → 工作副本会双重嵌套，几乎必为误填。 */
+const dataRootLeafConflict = computed(() => {
+  const id = buildSourceId.value.trim();
+  const root = buildDataRoot.value.trim();
+  if (!id || !root) return false;
+  return pathBase(root).toLowerCase() === id.toLowerCase();
+});
+const suggestedDataRoot = computed(() => pathParent(buildDataRoot.value));
 
 async function refreshStatus() {
   try {
@@ -450,6 +473,17 @@ onUnmounted(() => {
           <code class="derived-value">{{ buildWorkCopyPath || "—" }}</code>
         </span>
       </div>
+      <p class="derived-hint">{{ t("knowledgePage.buildJob.workCopyHint") }}</p>
+      <p v-if="buildSourceId && buildDataRoot" class="derived-example">
+        {{ t("knowledgePage.buildJob.workCopyExample", {
+          dataRoot: buildDataRoot, sourceId: buildSourceId, workCopy: buildWorkCopyPath,
+        }) }}
+      </p>
+      <p v-if="dataRootLeafConflict" class="mismatch-warning">
+        {{ t("knowledgePage.buildJob.dataRootConflict", {
+          id: buildSourceId, parent: suggestedDataRoot,
+        }) }}
+      </p>
       <p v-if="probing" class="fluent-page-meta">{{ t("knowledgePage.buildJob.probing") }}</p>
       <p v-if="probeMismatch" class="mismatch-warning">
         {{ t("knowledgePage.buildJob.mismatchWarning", { id: existingId || "" }) }}
@@ -694,6 +728,23 @@ onUnmounted(() => {
   font-family: var(--fluent-font-family-mono, ui-monospace, monospace);
   font-size: var(--fluent-font-size-caption);
   color: var(--fluent-color-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.derived-hint {
+  margin: 0;
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+}
+
+.derived-example {
+  margin: 0;
+  padding: var(--fluent-space-xs) var(--fluent-space-md);
+  font-family: var(--fluent-font-family-mono, ui-monospace, monospace);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+  background: var(--fluent-color-fill-subtle);
+  border-radius: var(--fluent-radius-sm);
   overflow-wrap: anywhere;
 }
 

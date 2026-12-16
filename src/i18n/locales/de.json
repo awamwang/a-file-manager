@@ -2058,7 +2058,8 @@
       "heading": "Build-Job",
       "meta": "Quellordner und Arbeitskopie wählen, zuerst Dry-run, dann Apply (Standard: inkrementelle Sync).",
       "targetSummary": "„{sourceId}“ wird nach {dataRoot} indexiert",
-      "targetUnset": "Zuerst oben Datenstamm und Quell-id setzen.",
+      "targetUnset": "Wähle zuerst den Quellordner und setze den Wissens-Datenstamm.",
+      "targetPending": "Quellen-ID wird erkannt…",
       "sourcePath": "Quellordner (kanonisch)",
       "workCopyPath": "Arbeitskopie-Ordner",
       "dryRun": "Dry-run",
@@ -2081,7 +2082,10 @@
       "workCopyLabel": "Arbeitskopie",
       "probing": "Erkennung…",
       "mismatchWarning": "Dieser Zielordner scheint unter einer anderen Quellen-ID ({id}) desensibilisiert worden zu sein. Beim Fortfahren wird unter der neuen ID erneut maskiert, alte Tokens sind ggf. nicht mehr umkehrbar – fahre nur so fort, wenn du die Quelle wechseln willst.",
-      "status": { "new": "Neue Bibliothek", "update": "Aktualisierung", "unknown": "Ausstehend" }
+      "status": { "new": "Neue Bibliothek", "update": "Aktualisierung", "unknown": "Ausstehend" },
+      "workCopyHint": "Arbeitskopie = Datenstamm / Quellen-ID – der Ordner, den der verwaltete Dienst durchsucht.",
+      "workCopyExample": "Beispiel: {dataRoot} + {sourceId} → {workCopy}",
+      "dataRootConflict": "Der Datenstamm endet bereits mit der Quellen-ID „{id}“, die abgeleitete Arbeitskopie wird …/{id}/{id}. Setze den Datenstamm auf die übergeordnete Ebene {parent}, damit „Datenstamm / Quellen-ID“ auf die vorhandene Bibliothek zeigt."
     }
   },
   "packUsageHandbook": {
