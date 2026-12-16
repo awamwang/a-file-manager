@@ -306,6 +306,18 @@ fn migrate_step(
             notes.push("Added power.shortcutGuideEnabled (schema v21)".to_string());
             Ok(())
         }
+        (21, 22) => {
+            // ADR 0040 修订：建库真源 / 工作副本目录从 overlay 提升为内置 schema 键，
+            // 修复启动期 overlay 未就绪时被 sanitize 抹除导致目录丢失。additive，仅回填缺省。
+            for (key, value) in default_document().values {
+                values.entry(key).or_insert(value);
+            }
+            notes.push(
+                "Added power.awamKnowledgeBuildSourcePath + power.awamKnowledgeBuildWorkCopyPath (schema v22)"
+                    .to_string(),
+            );
+            Ok(())
+        }
         _ => Err(format!("No migration path from {from} → {to}")),
     }
 }
@@ -494,6 +506,56 @@ mod tests {
         assert_eq!(
             result.document.values.get("core.typeCategoryExtensions"),
             Some(&json!(""))
+        );
+    }
+
+    #[test]
+    fn migrates_v21_to_v22_adding_knowledge_build_paths() {
+        // ADR 0040 修订：建库真源 / 工作副本目录提升为内置 schema 键，v21 文档回填为空串。
+        let raw = json!({ "version": 21, "values": {} });
+        let result = migrate_to_latest(&raw).unwrap();
+        assert_eq!(result.to_version, SETTINGS_SCHEMA_VERSION);
+        assert_eq!(
+            result
+                .document
+                .values
+                .get("power.awamKnowledgeBuildSourcePath"),
+            Some(&json!(""))
+        );
+        assert_eq!(
+            result
+                .document
+                .values
+                .get("power.awamKnowledgeBuildWorkCopyPath"),
+            Some(&json!(""))
+        );
+    }
+
+    #[test]
+    fn migration_keeps_existing_knowledge_build_path_value() {
+        // 回归：这两个键此前是 overlay-only，启动期 overlay 未就绪时会被 sanitize 抹除并回写，
+        // 用户填写的目录重启后丢失。提升为内置键后，即便无任何 overlay 注册，已存值也必须保留。
+        let raw = json!({
+            "version": 22,
+            "values": {
+                "power.awamKnowledgeBuildSourcePath": "G:\\Data\\knowledge\\logseq\\main",
+                "power.awamKnowledgeBuildWorkCopyPath": "G:\\Knowledge\\data\\logseq-main"
+            }
+        });
+        let result = migrate_to_latest(&raw).unwrap();
+        assert_eq!(
+            result
+                .document
+                .values
+                .get("power.awamKnowledgeBuildSourcePath"),
+            Some(&json!("G:\\Data\\knowledge\\logseq\\main"))
+        );
+        assert_eq!(
+            result
+                .document
+                .values
+                .get("power.awamKnowledgeBuildWorkCopyPath"),
+            Some(&json!("G:\\Knowledge\\data\\logseq-main"))
         );
     }
 

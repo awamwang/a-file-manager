@@ -748,6 +748,28 @@ pub(crate) fn raw_setting_definitions() -> Vec<SettingDefinition> {
             None,
             json!(""),
         ),
+        // ADR-0040 修订：建库真源 / 工作副本目录原为 pack overlay 键，启动期 overlay
+        // 未就绪时会被 sanitize_document 抹除并回写，导致用户填写的目录重启后丢失。
+        // 提升为内置 schema 键（与 data-root/source-id 同构）后恒在 definition_map，
+        // 免疫该竞态。标 hidden，不进主设置页，仅由知识库扩展页专管。
+        def_hidden(
+            "power.awamKnowledgeBuildSourcePath",
+            SettingsTier::Power,
+            "awam-knowledge build source path",
+            "Absolute path to the true source directory the knowledge build job syncs from; managed on the knowledge page.",
+            SettingValueKind::String,
+            None,
+            json!(""),
+        ),
+        def_hidden(
+            "power.awamKnowledgeBuildWorkCopyPath",
+            SettingsTier::Power,
+            "awam-knowledge build work copy path",
+            "Absolute path to the knowledge build job working copy directory (sync target before indexing); managed on the knowledge page.",
+            SettingValueKind::String,
+            None,
+            json!(""),
+        ),
         def(
             "power.voiceSearchAutoStart",
             SettingsTier::Power,
@@ -858,6 +880,23 @@ fn def(
         enum_values,
         default,
         hidden: false,
+    }
+}
+
+/// 同 `def`，但标记 `hidden = true`：键进入内置 schema（恒在 `definition_map`，落盘不被
+/// sanitize 抹除），但不出现在主设置页，仅由对应扩展页专管。
+fn def_hidden(
+    key: &str,
+    tier: SettingsTier,
+    title: &str,
+    description: &str,
+    value_kind: SettingValueKind,
+    enum_values: Option<Vec<String>>,
+    default: Value,
+) -> SettingDefinition {
+    SettingDefinition {
+        hidden: true,
+        ..def(key, tier, title, description, value_kind, enum_values, default)
     }
 }
 
