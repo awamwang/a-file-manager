@@ -7,7 +7,7 @@
  * 同一个值只出现一次（状态区不再回显地址/索引根/密钥，建库区只给一行派生摘要）。
  * 检索能力仍由搜索面板的知识源使用；托管时服务地址由 feed 固定（只读）。
  */
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -23,6 +23,7 @@ import {
 import {
   ensureManagedPack,
   managedPackJustSpawned,
+  restartManagedPack,
   subscribeManagedPackHealth,
 } from "../../state/packManagedLifecycle";
 import { toastError, toastSuccess } from "../../state/toast";
@@ -68,6 +69,7 @@ const buildDataRoot = ref("");
 const buildJobBusy = ref(false);
 const buildJobError = ref<string | null>(null);
 const buildJobLog = ref<string | null>(null);
+const buildJobResult = ref<BuildJobInvokeResult | null>(null);
 
 /** ADR-0043：源 id / 工作副本由真源派生（只读）；探测判定新建/更新与错配。 */
 type SourceProbe = {
@@ -153,6 +155,65 @@ const dataRootLeafConflict = computed(() => {
   return pathBase(root).toLowerCase() === id.toLowerCase();
 });
 const suggestedDataRoot = computed(() => pathParent(buildDataRoot.value));
+
+/** 真源目录可手输：输入变化时防抖重派生（仅靠「选择文件夹」触发会漏掉直接键入）。 */
+let probeTimer: ReturnType<typeof setTimeout> | null = null;
+watch(buildSourcePath, () => {
+  if (probeTimer) clearTimeout(probeTimer);
+  probeTimer = setTimeout(() => {
+    probeTimer = null;
+    void refreshProbe();
+  }, 350);
+});
+
+/** 更新库时「正式建库」语义不准，按钮文案随新建/更新动态切换。 */
+const applyLabel = computed(() =>
+  probeStatus.value === "update"
+    ? t("knowledgePage.buildJob.applyUpdate")
+    : t("knowledgePage.buildJob.apply"),
+);
+
+/** 从 km_sync 的「增量计划：新增 N　改动 M　未变 K　源中已删除 L」提取计数。 */
+function parseSyncPlan(log: string) {
+  const m = log.match(
+    /新增\s*(\d+)[\s\u3000]*改动\s*(\d+)[\s\u3000]*未变\s*(\d+)[\s\u3000]*源中已删除\s*(\d+)/,
+  );
+  if (!m) return null;
+  return { added: m[1], changed: m[2], unchanged: m[3], deleted: m[4] };
+}
+
+/** 失败时取最像错误的一行（否则末行）作为简短原因。 */
+function failureReason(log: string): string {
+  const lines = (log || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const err = [...lines]
+    .reverse()
+    .find((l) => /error|失败|异常|traceback|exception|not found|拒绝|缺/i.test(l));
+  const pick = err ?? lines[lines.length - 1] ?? "";
+  return pick.length > 160 ? `${pick.slice(0, 160)}…` : pick;
+}
+
+/** 建库结果一行概况：成功含计数，失败含退出码与简短原因。 */
+const buildSummary = computed(() => {
+  const r = buildJobResult.value;
+  if (!r) return null;
+  if (!r.success) {
+    return {
+      ok: false,
+      text: t("knowledgePage.buildJob.summaryFail", {
+        code: r.exitCode,
+        reason: failureReason(r.log),
+      }),
+    };
+  }
+  const counts = parseSyncPlan(r.log);
+  const head = r.apply
+    ? t("knowledgePage.buildJob.summaryApplyOk")
+    : t("knowledgePage.buildJob.summaryDryOk");
+  const detail = counts
+    ? t("knowledgePage.buildJob.summaryCounts", counts)
+    : "";
+  return { ok: true, text: `${head}${detail}` };
+});
 
 async function refreshStatus() {
   try {
@@ -286,6 +347,7 @@ async function runBuildJob(apply: boolean) {
   }
   buildJobBusy.value = true;
   buildJobError.value = null;
+  buildJobResult.value = null;
   try {
     const result = await invoke<BuildJobInvokeResult>("knowledge_build_job_run", {
       sourcePath: buildSourcePath.value.trim(),
@@ -295,8 +357,9 @@ async function runBuildJob(apply: boolean) {
       apply,
     });
     buildJobLog.value = result.log?.trim() || null;
+    buildJobResult.value = result;
     if (!result.success) {
-      buildJobError.value = t("knowledgePage.buildJob.failed", { code: result.exitCode });
+      // 失败概况由 buildSummary 行呈现（含退出码与原因），不再重复弹错误文案。
     } else if (apply) {
       toastSuccess(t("knowledgePage.buildJob.applyOk"));
       await refreshStatus();
@@ -329,6 +392,21 @@ async function startOrAttach() {
   }
 }
 
+// 服务已运行：停掉 AFM 自启实例再拉起，使改过的配置 / env（KM_* ）生效。
+async function restart() {
+  busy.value = true;
+  error.value = null;
+  try {
+    await restartManagedPack(KNOWLEDGE_PACK_ID);
+    toastSuccess(t("common.restarted"));
+    await refreshStatus();
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
 let unlisten: UnlistenFn | null = null;
 
 onMounted(() => {
@@ -347,6 +425,10 @@ onMounted(() => {
 onUnmounted(() => {
   unlisten?.();
   unlisten = null;
+  if (probeTimer) {
+    clearTimeout(probeTimer);
+    probeTimer = null;
+  }
 });
 </script>
 
@@ -378,6 +460,16 @@ onUnmounted(() => {
         </h2>
         <div class="actions">
           <button
+            v-if="status?.online"
+            class="fluent-control fluent-control--accent"
+            type="button"
+            :disabled="busy"
+            @click="restart"
+          >
+            {{ busy ? t("common.restarting") : t("common.restart") }}
+          </button>
+          <button
+            v-else
             class="fluent-control fluent-control--accent"
             type="button"
             :disabled="busy"
@@ -479,13 +571,13 @@ onUnmounted(() => {
           dataRoot: buildDataRoot, sourceId: buildSourceId, workCopy: buildWorkCopyPath,
         }) }}
       </p>
-      <p v-if="dataRootLeafConflict" class="mismatch-warning">
+      <p v-if="dataRootLeafConflict" class="fluent-banner fluent-banner--warning build-note">
         {{ t("knowledgePage.buildJob.dataRootConflict", {
           id: buildSourceId, parent: suggestedDataRoot,
         }) }}
       </p>
       <p v-if="probing" class="fluent-page-meta">{{ t("knowledgePage.buildJob.probing") }}</p>
-      <p v-if="probeMismatch" class="mismatch-warning">
+      <p v-if="probeMismatch" class="fluent-banner fluent-banner--warning build-note">
         {{ t("knowledgePage.buildJob.mismatchWarning", { id: existingId || "" }) }}
       </p>
 
@@ -504,7 +596,7 @@ onUnmounted(() => {
           :disabled="buildJobBusy || !buildJobFormValid"
           @click="runBuildJob(true)"
         >
-          {{ buildJobBusy ? t("knowledgePage.buildJob.running") : t("knowledgePage.buildJob.apply") }}
+          {{ buildJobBusy ? t("knowledgePage.buildJob.running") : applyLabel }}
         </button>
         <button
           class="fluent-control action-icon"
@@ -518,6 +610,13 @@ onUnmounted(() => {
         </button>
       </div>
 
+      <p
+        v-if="buildSummary"
+        class="build-summary"
+        :class="buildSummary.ok ? 'fluent-status-text--ok' : 'fluent-status-text--down'"
+      >
+        {{ buildSummary.text }}
+      </p>
       <pre v-if="buildJobLog" class="job-log">{{ buildJobLog }}</pre>
       <p v-if="buildJobError" class="error-text">{{ buildJobError }}</p>
     </div>
@@ -701,6 +800,13 @@ onUnmounted(() => {
   border-radius: var(--fluent-radius-md);
 }
 
+.build-summary {
+  margin: 0;
+  font-size: var(--fluent-font-size-body);
+  font-weight: var(--fluent-font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
 .derived-row {
   display: flex;
   flex-wrap: wrap;
@@ -748,14 +854,10 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
 }
 
-.mismatch-warning {
+.build-note {
   margin: 0;
   padding: var(--fluent-space-sm) var(--fluent-space-md);
   font-size: var(--fluent-font-size-caption);
-  color: var(--fluent-color-text-warning, var(--fluent-color-text-critical));
-  background: var(--fluent-color-warning-bg, var(--fluent-color-fill-subtle));
-  border-left: 3px solid var(--fluent-color-warning-border, var(--fluent-color-text-critical));
-  border-radius: var(--fluent-radius-sm);
   overflow-wrap: anywhere;
 }
 </style>

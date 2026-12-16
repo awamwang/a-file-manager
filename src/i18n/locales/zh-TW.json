@@ -2088,7 +2088,12 @@
       "status": { "new": "新建庫", "update": "更新庫", "unknown": "待辨識" },
       "workCopyHint": "工作副本 = 資料根 / 源 id，託管服務搜尋的就是這個目錄。",
       "workCopyExample": "範例：{dataRoot} + {sourceId} → {workCopy}",
-      "dataRootConflict": "資料根末級已是源 id「{id}」，派生工作副本會變成 …/{id}/{id}。請把資料根改為上一級 {parent}，使「資料根 / 源 id」正好指向現有庫。"
+      "dataRootConflict": "資料根末級已是源 id「{id}」，派生工作副本會變成 …/{id}/{id}。請把資料根改為上一級 {parent}，使「資料根 / 源 id」正好指向現有庫。",
+      "applyUpdate": "更新庫（apply）",
+      "summaryDryOk": "試運行完成",
+      "summaryApplyOk": "建庫完成",
+      "summaryCounts": "（新增 {added} / 改動 {changed} / 未變 {unchanged} / 刪除 {deleted}）",
+      "summaryFail": "建庫失敗（退出碼 {code}）：{reason}"
     }
   },
   "packUsageHandbook": {

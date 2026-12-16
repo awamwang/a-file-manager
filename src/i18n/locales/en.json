@@ -2088,7 +2088,12 @@
       "status": { "new": "New library", "update": "Update", "unknown": "Pending" },
       "workCopyHint": "Work copy = data root / source id — the folder the managed service actually searches.",
       "workCopyExample": "Example: {dataRoot} + {sourceId} → {workCopy}",
-      "dataRootConflict": "The data root already ends with the source id “{id}”, so the derived work copy becomes …/{id}/{id}. Set the data root to its parent {parent} so “data root / source id” points at the existing library."
+      "dataRootConflict": "The data root already ends with the source id “{id}”, so the derived work copy becomes …/{id}/{id}. Set the data root to its parent {parent} so “data root / source id” points at the existing library.",
+      "applyUpdate": "Update library (apply)",
+      "summaryDryOk": "Dry run complete",
+      "summaryApplyOk": "Build complete",
+      "summaryCounts": " (added {added} / changed {changed} / unchanged {unchanged} / deleted {deleted})",
+      "summaryFail": "Build failed (exit {code}): {reason}"
     }
   },
   "packUsageHandbook": {

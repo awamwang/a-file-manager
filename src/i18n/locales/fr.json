@@ -2088,7 +2088,12 @@
       "status": { "new": "Nouvelle base", "update": "Mise à jour", "unknown": "En attente" },
       "workCopyHint": "Copie de travail = racine de données / id de source — le dossier réellement cherché par le service.",
       "workCopyExample": "Exemple : {dataRoot} + {sourceId} → {workCopy}",
-      "dataRootConflict": "La racine de données se termine déjà par l’id de source « {id} », la copie dérivée devient …/{id}/{id}. Réglez la racine sur son parent {parent} pour que « racine / id » pointe vers la base existante."
+      "dataRootConflict": "La racine de données se termine déjà par l’id de source « {id} », la copie dérivée devient …/{id}/{id}. Réglez la racine sur son parent {parent} pour que « racine / id » pointe vers la base existante.",
+      "applyUpdate": "Mettre à jour (apply)",
+      "summaryDryOk": "Simulation terminée",
+      "summaryApplyOk": "Indexation terminée",
+      "summaryCounts": " (ajoutés {added} / modifiés {changed} / inchangés {unchanged} / supprimés {deleted})",
+      "summaryFail": "Échec de l’indexation (code {code}) : {reason}"
     }
   },
   "packUsageHandbook": {

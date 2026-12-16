@@ -2088,7 +2088,12 @@
       "status": { "new": "新建库", "update": "更新库", "unknown": "待识别" },
       "workCopyHint": "工作副本 = 数据根 / 源 id，托管服务检索的就是这个目录。",
       "workCopyExample": "示例：{dataRoot} + {sourceId} → {workCopy}",
-      "dataRootConflict": "数据根末级已是源 id「{id}」，派生工作副本会变成 …/{id}/{id}。请把数据根改为上一级 {parent}，使「数据根 / 源 id」正好指向现有库。"
+      "dataRootConflict": "数据根末级已是源 id「{id}」，派生工作副本会变成 …/{id}/{id}。请把数据根改为上一级 {parent}，使「数据根 / 源 id」正好指向现有库。",
+      "applyUpdate": "更新库（apply）",
+      "summaryDryOk": "试运行完成",
+      "summaryApplyOk": "建库完成",
+      "summaryCounts": "（新增 {added} / 改动 {changed} / 未变 {unchanged} / 删除 {deleted}）",
+      "summaryFail": "建库失败（退出码 {code}）：{reason}"
     }
   },
   "packUsageHandbook": {

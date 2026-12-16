@@ -2088,7 +2088,12 @@
       "status": { "new": "新規ライブラリ", "update": "更新", "unknown": "認識待ち" },
       "workCopyHint": "作業コピー = データルート / ソース ID。マネージドサービスが実際に検索するフォルダです。",
       "workCopyExample": "例：{dataRoot} + {sourceId} → {workCopy}",
-      "dataRootConflict": "データルートの末尾が既にソース ID「{id}」です。派生する作業コピーは …/{id}/{id} になります。データルートを親 {parent} にすると「データルート / ソース ID」が既存ライブラリを指します。"
+      "dataRootConflict": "データルートの末尾が既にソース ID「{id}」です。派生する作業コピーは …/{id}/{id} になります。データルートを親 {parent} にすると「データルート / ソース ID」が既存ライブラリを指します。",
+      "applyUpdate": "ライブラリを更新（apply）",
+      "summaryDryOk": "テスト実行が完了しました",
+      "summaryApplyOk": "構築が完了しました",
+      "summaryCounts": "（新規 {added} / 変更 {changed} / 据え置き {unchanged} / 削除 {deleted}）",
+      "summaryFail": "構築失敗（終了コード {code}）：{reason}"
     }
   },
   "packUsageHandbook": {

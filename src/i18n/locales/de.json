@@ -2088,7 +2088,12 @@
       "status": { "new": "Neue Bibliothek", "update": "Aktualisierung", "unknown": "Ausstehend" },
       "workCopyHint": "Arbeitskopie = Datenstamm / Quellen-ID – der Ordner, den der verwaltete Dienst durchsucht.",
       "workCopyExample": "Beispiel: {dataRoot} + {sourceId} → {workCopy}",
-      "dataRootConflict": "Der Datenstamm endet bereits mit der Quellen-ID „{id}“, die abgeleitete Arbeitskopie wird …/{id}/{id}. Setze den Datenstamm auf die übergeordnete Ebene {parent}, damit „Datenstamm / Quellen-ID“ auf die vorhandene Bibliothek zeigt."
+      "dataRootConflict": "Der Datenstamm endet bereits mit der Quellen-ID „{id}“, die abgeleitete Arbeitskopie wird …/{id}/{id}. Setze den Datenstamm auf die übergeordnete Ebene {parent}, damit „Datenstamm / Quellen-ID“ auf die vorhandene Bibliothek zeigt.",
+      "applyUpdate": "Bibliothek aktualisieren (apply)",
+      "summaryDryOk": "Testlauf abgeschlossen",
+      "summaryApplyOk": "Build abgeschlossen",
+      "summaryCounts": " (neu {added} / geändert {changed} / unverändert {unchanged} / gelöscht {deleted})",
+      "summaryFail": "Build fehlgeschlagen (Code {code}): {reason}"
     }
   },
   "packUsageHandbook": {
