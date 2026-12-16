@@ -1449,11 +1449,11 @@
         },
         "awamGatewayUrl": {
           "title": "file-Gateway-URL",
-          "description": "HTTP-Basis-URL des Ressourcen-Gateways (Standard http://127.0.0.1:18787). Änderungen gelten sofort für Providers."
+          "description": "HTTP-Basis-URL des Ressourcen-Gateways (Standard http://127.0.0.1:18787)."
         },
         "awamKnowledgeServiceUrl": {
           "title": "knowledge-Dienst-URL",
-          "description": "Adresse des Wissensdienstes (Standard http://127.0.0.1:18790), verwendet von der Quelle „Wissen“ in der Suchpalette."
+          "description": "Adresse des Wissensdienstes (Standard http://127.0.0.1:18790)."
         },
         "awamKnowledgeServiceToken": {
           "title": "knowledge-Dienst-Token",
@@ -2033,11 +2033,11 @@
     "moveToRecycle": "In den Papierkorb verschieben",
     "clearedNotice": "{count} Backup(s) in den Papierkorb verschoben",
     "cfgServiceUrlTitle": "Ditto-Dienst-URL",
-    "cfgServiceUrlDesc": "Wird mit dem verwalteten Port-Fallback erzeugt; schreibgeschützt.",
+    "cfgServiceUrlDesc": "Wird aus dem verwalteten Port erzeugt.",
     "cfgServiceTokenTitle": "Ditto-Dienst-Token",
-    "cfgServiceTokenDesc": "Optionales Token für Loopback-Aufrufe; ohne Prüfung, wenn leer.",
+    "cfgServiceTokenDesc": "Optionales Token für lokale Aufrufe; leer = keine Prüfung.",
     "cfgDbPathTitle": "Ditto-Datenbankpfad",
-    "cfgDbPathDesc": "Leer = liest Registry HKCU\\Software\\Ditto\\DBPath3.",
+    "cfgDbPathDesc": "Leer = liest Registry-Schlüssel DBPath3.",
     "errHttpStatus": "Dienst antwortete mit HTTP {status}"
   },
   "knowledgePage": {
@@ -2047,6 +2047,12 @@
     "startingNow": "Wird gestartet…",
     "starting": "Der Wissensdienst startet im Hintergrund und wird automatisch online",
     "started": "Der Wissensdienst ist bereit",
+    "restart": "Dienst neu starten",
+    "restarting": "Neustart…",
+    "restarted": "Wissensdienst neu gestartet",
+    "configChangedRestart": "Verbindungs-/Index-Einstellungen geändert – starte den Wissensdienst neu, um sie anzuwenden.",
+    "indexNotConfigured": "Der Dienst ist online, aber kein Index-Stamm konfiguriert/gefunden – die Suche liefert nichts. Prüfe Datenstamm und Quellen-ID und erstelle dann den Index.",
+    "indexEmpty": "Der Index-Stamm {root} hat keine durchsuchbaren Inhalte (docs=0). Falls du Datenstamm/Quellen-ID gerade geändert hast, klicke „Dienst neu starten“; falls noch kein Build lief, führe zuerst apply aus.",
     "statusOnline": "Dienst verbunden",
     "statusOffline": "Dienst nicht verbunden: {detail}",
     "openUsageHandbook": "Bedienhandbuch",
@@ -2114,7 +2120,7 @@
     "gatewayUrlSave": "Speichern und neu verbinden",
     "gatewayUrlSaving": "Wird gespeichert…",
     "gatewayUrlSaved": "Gateway-URL gespeichert",
-    "gatewayUrlManagedHint": "Vom Feed verwaltet — diese Gateway-Adresse ist festgelegt und nicht bearbeitbar.",
+    "gatewayUrlManagedHint": "Vom Feed verwaltet — diese Gateway-Adresse ist festgelegt und schreibgeschützt.",
     "attachStart": "Anhängen / starten",
     "attaching": "Wird angehängt…",
     "attached": "An vorhandenes Gateway angehängt",

@@ -1097,11 +1097,11 @@
         },
         "awamGatewayUrl": {
           "title": "file 閘道器地址",
-          "description": "資源閘道器 HTTP 地址，預設 http://127.0.0.1:18787。改後立即用於 Providers 發現。"
+          "description": "資源閘道器 HTTP 地址，預設 http://127.0.0.1:18787。"
         },
         "awamKnowledgeServiceUrl": {
           "title": "knowledge 服務地址",
-          "description": "知識服務的地址，預設為 http://127.0.0.1:18790，供搜尋面板的知識內容源使用。"
+          "description": "知識服務的地址，預設 http://127.0.0.1:18790。"
         },
         "awamKnowledgeServiceToken": {
           "title": "knowledge 服務令牌",
@@ -2033,11 +2033,11 @@
     "moveToRecycle": "移至資源回收筒",
     "clearedNotice": "已移至資源回收筒 {count} 個備份",
     "cfgServiceUrlTitle": "Ditto 服務位址",
-    "cfgServiceUrlDesc": "隨託管端口回退產生，唯讀。",
+    "cfgServiceUrlDesc": "由託管端口自動產生。",
     "cfgServiceTokenTitle": "Ditto 服務口令",
-    "cfgServiceTokenDesc": "本機環回呼叫的選取口令，留空則不驗證。",
+    "cfgServiceTokenDesc": "本機呼叫的選取口令，留空則不驗證。",
     "cfgDbPathTitle": "Ditto 資料庫路徑",
-    "cfgDbPathDesc": "留空則讀取註冊 HKCU\\Software\\Ditto\\DBPath3。",
+    "cfgDbPathDesc": "留空則讀取註冊 DBPath3。",
     "errHttpStatus": "服務返回 {status}"
   },
   "knowledgePage": {
@@ -2047,6 +2047,12 @@
     "startingNow": "正在啟動…",
     "starting": "知識庫服務正在背景啟動，就緒後會自動轉為線上",
     "started": "知識庫服務已就緒",
+    "restart": "重啟服務",
+    "restarting": "重啟中…",
+    "restarted": "知識庫服務已重啟",
+    "configChangedRestart": "連線/索引參數已更改，需重啟知識庫服務後生效。",
+    "indexNotConfigured": "服務在線，但未設定或找不到索引根，無法搜尋。請核對資料根與源 id 並正式建庫。",
+    "indexEmpty": "索引根 {root} 目前無可搜尋內容（docs=0）。若剛改過資料根/源 id，請點「重啟服務」；若尚未正式建庫，請先執行 apply。",
     "statusOnline": "服務已連線",
     "statusOffline": "服務未連線：{detail}",
     "openUsageHandbook": "操作手冊",
@@ -2114,7 +2120,7 @@
     "gatewayUrlSave": "儲存並重連",
     "gatewayUrlSaving": "儲存中…",
     "gatewayUrlSaved": "閘道器地址已儲存",
-    "gatewayUrlManagedHint": "由 feed 託管——該閘道器地址已固定，不可修改。",
+    "gatewayUrlManagedHint": "由 feed 託管——該閘道器地址已固定、唯讀。",
     "attachStart": "附著/啟動",
     "attaching": "正在附著…",
     "attached": "已附著現有閘道器",

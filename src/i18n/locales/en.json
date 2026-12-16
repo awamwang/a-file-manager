@@ -1097,11 +1097,11 @@
         },
         "awamGatewayUrl": {
           "title": "file gateway URL",
-          "description": "HTTP base URL for the resource gateway (default http://127.0.0.1:18787). Changes apply to Providers discovery immediately."
+          "description": "HTTP base URL for the resource gateway (default http://127.0.0.1:18787)."
         },
         "awamKnowledgeServiceUrl": {
           "title": "Knowledge service URL",
-          "description": "Address of the knowledge service (default http://127.0.0.1:18790), used by the Knowledge source in the search panel."
+          "description": "Address of the knowledge service (default http://127.0.0.1:18790)."
         },
         "awamKnowledgeServiceToken": {
           "title": "Knowledge service password",
@@ -2033,11 +2033,11 @@
     "moveToRecycle": "Move to Recycle Bin",
     "clearedNotice": "Moved {count} backup(s) to the Recycle Bin",
     "cfgServiceUrlTitle": "Ditto service URL",
-    "cfgServiceUrlDesc": "Generated with the managed port fallback; read-only.",
+    "cfgServiceUrlDesc": "Generated from the managed port.",
     "cfgServiceTokenTitle": "Ditto service token",
-    "cfgServiceTokenDesc": "Optional token for loopback calls; no check if empty.",
+    "cfgServiceTokenDesc": "Optional token for local calls; empty = no check.",
     "cfgDbPathTitle": "Ditto database path",
-    "cfgDbPathDesc": "If empty, reads registry HKCU\\Software\\Ditto\\DBPath3.",
+    "cfgDbPathDesc": "If empty, reads registry key DBPath3.",
     "errHttpStatus": "Service returned HTTP {status}"
   },
   "knowledgePage": {
@@ -2047,6 +2047,12 @@
     "startingNow": "Starting…",
     "starting": "Knowledge service is starting in the background",
     "started": "Knowledge service is ready",
+    "restart": "Restart service",
+    "restarting": "Restarting…",
+    "restarted": "Knowledge service restarted",
+    "configChangedRestart": "Connection/index settings changed — restart the knowledge service to apply them.",
+    "indexNotConfigured": "Service is online but no index root is configured or found, so search returns nothing. Check the data root and source id, then build.",
+    "indexEmpty": "Index root {root} has no searchable content (docs=0). If you just changed the data root/source id, click “Restart service”; if you haven't built yet, run apply first.",
     "statusOnline": "Service connected",
     "statusOffline": "Service not connected: {detail}",
     "openUsageHandbook": "Usage handbook",
@@ -2114,7 +2120,7 @@
     "gatewayUrlSave": "Save and reconnect",
     "gatewayUrlSaving": "Saving…",
     "gatewayUrlSaved": "Gateway URL saved",
-    "gatewayUrlManagedHint": "Managed by the feed — this gateway address is fixed and cannot be edited.",
+    "gatewayUrlManagedHint": "Managed by the feed — this gateway address is fixed and read-only.",
     "attachStart": "Connect / start",
     "attaching": "Attaching…",
     "attached": "Connected to the running tools service",

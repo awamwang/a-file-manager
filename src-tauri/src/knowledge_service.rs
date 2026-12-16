@@ -262,6 +262,8 @@ pub struct KnowledgeServiceStatus {
     pub index_configured: bool,
     /// 解析出的索引根绝对路径（未配置为 None）。
     pub index_root: Option<String>,
+    /// 索引根内已建索引的文档数（未构建/未配置为 None；0 = 配了根但没内容）。
+    pub index_docs: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -370,6 +372,7 @@ pub async fn knowledge_service_status() -> KnowledgeServiceStatus {
             vault_configured: false,
             index_configured: false,
             index_root: None,
+            index_docs: None,
         })
 }
 
@@ -411,6 +414,10 @@ fn knowledge_service_status_blocking() -> KnowledgeServiceStatus {
                 .and_then(|v| v.get("root"))
                 .and_then(|v| v.as_str())
                 .map(str::to_string),
+            index_docs: value
+                .get("index")
+                .and_then(|v| v.get("docs"))
+                .and_then(|v| v.as_u64()),
         },
         Err(detail) => KnowledgeServiceStatus {
             online: false,
@@ -419,6 +426,7 @@ fn knowledge_service_status_blocking() -> KnowledgeServiceStatus {
             vault_configured: false,
             index_configured: false,
             index_root: None,
+            index_docs: None,
         },
     }
 }

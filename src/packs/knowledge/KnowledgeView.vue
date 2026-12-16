@@ -52,11 +52,14 @@ type KnowledgeStatus = {
   vaultConfigured: boolean;
   indexConfigured: boolean;
   indexRoot?: string | null;
+  indexDocs?: number | null;
 };
 
 const status = ref<KnowledgeStatus | null>(null);
 const busy = ref(false);
 const error = ref<string | null>(null);
+/** 连接/索引参数已改但服务未重启 → 提示重启（env 变更不自动重启，见 ADR 0043 后果）。 */
+const envDirty = ref(false);
 const usageHandbookAvailable = ref(false);
 const showUsageHandbookEntry = computed(() =>
   packUsageHandbookEntryVisible(usageHandbookAvailable.value),
@@ -111,6 +114,15 @@ const statusText = computed(() => {
   return status.value.online
     ? t("knowledgePage.statusOnline")
     : t("knowledgePage.statusOffline", { detail: status.value.detail ?? "" });
+});
+
+/** 在线但索引不可用：未配置索引根，或索引根存在却 0 篇（错位/未建库/未重启）。 */
+const indexWarning = computed(() => {
+  const s = status.value;
+  if (!s || !s.online) return null;
+  if (!s.indexConfigured || !s.indexRoot) return t("knowledgePage.indexNotConfigured");
+  if (s.indexDocs === 0) return t("knowledgePage.indexEmpty", { root: s.indexRoot });
+  return null;
 });
 
 /** 建库区一行派生摘要：源 id 由真源推导，不再要求用户手填。 */
@@ -290,6 +302,8 @@ async function loadBuildJobDefaults() {
 async function onIndexConfigSaved() {
   await loadBuildJobDefaults();
   await refreshStatus();
+  // 数据根/源 id/口令等会注入 sidecar env；服务在跑时改了需重启才生效。
+  if (status.value?.online) envDirty.value = true;
 }
 
 async function browseFolder(
@@ -385,6 +399,23 @@ async function startOrAttach() {
     } else {
       toastSuccess(t("knowledgePage.started"));
     }
+    await refreshStatus();
+    envDirty.value = false;
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** 重启托管知识库服务：stop + ensure，让最新 env（数据根/源 id/口令）生效。 */
+async function restartService() {
+  busy.value = true;
+  error.value = null;
+  try {
+    await restartManagedPack(KNOWLEDGE_PACK_ID);
+    envDirty.value = false;
+    toastSuccess(t("knowledgePage.restarted"));
     await refreshStatus();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -506,6 +537,11 @@ onUnmounted(() => {
       </div>
       <p v-else class="fluent-banner">{{ t("common.loading") }}</p>
 
+      <p v-if="indexWarning" class="fluent-banner fluent-banner--warning">{{ indexWarning }}</p>
+      <p v-if="envDirty" class="fluent-banner fluent-banner--warning">
+        {{ t("knowledgePage.configChangedRestart") }}
+      </p>
+
       <p v-if="error" class="error-text">{{ error }}</p>
 
       <PackConfigForm
@@ -582,15 +618,24 @@ onUnmounted(() => {
         {{ t("knowledgePage.buildJob.mismatchWarning", { id: existingId || "" }) }}
       </p>
 
-      <div class="actions">
-        <button
-          class="fluent-control"
-          type="button"
-          :disabled="buildJobBusy || !buildJobFormValid"
-          @click="runBuildJob(false)"
-        >
-          {{ buildJobBusy ? t("knowledgePage.buildJob.running") : t("knowledgePage.buildJob.dryRun") }}
-        </button>
+        <div class="actions">
+          <button
+            v-if="status?.online"
+            class="fluent-control"
+            type="button"
+            :disabled="busy"
+            @click="restartService"
+          >
+            {{ busy ? t("knowledgePage.restarting") : t("knowledgePage.restart") }}
+          </button>
+          <button
+            class="fluent-control fluent-control--accent"
+            type="button"
+            :disabled="busy"
+            @click="startOrAttach"
+          >
+            {{ busy ? t("knowledgePage.startingNow") : t("knowledgePage.start") }}
+          </button>
         <button
           class="fluent-control fluent-control--accent"
           type="button"

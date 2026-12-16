@@ -1449,11 +1449,11 @@
         },
         "awamGatewayUrl": {
           "title": "file ゲートウェイ URL",
-          "description": "リソースゲートウェイの HTTP ベース URL（既定 http://127.0.0.1:18787）。変更は Providers 探索に即反映。"
+          "description": "リソースゲートウェイの HTTP ベース URL（既定 http://127.0.0.1:18787）。"
         },
         "awamKnowledgeServiceUrl": {
           "title": "knowledge サービス URL",
-          "description": "ナレッジ サービスのアドレス（既定 http://127.0.0.1:18790）。検索パレットのナレッジソースで使用します。"
+          "description": "ナレッジサービスのアドレス（既定 http://127.0.0.1:18790）。"
         },
         "awamKnowledgeServiceToken": {
           "title": "knowledge サービストークン",
@@ -2033,11 +2033,11 @@
     "moveToRecycle": "ごみ箱に移動",
     "clearedNotice": "{count} 件のバックアップをごみ箱に移動しました",
     "cfgServiceUrlTitle": "Ditto サービス URL",
-    "cfgServiceUrlDesc": "管理ポートのフォールバックとともに生成されます。読み取り専用。",
+    "cfgServiceUrlDesc": "管理ポートから自動生成されます。",
     "cfgServiceTokenTitle": "Ditto サービストークン",
-    "cfgServiceTokenDesc": "ループバック呼び出しの省略可能なトークン。空の場合は検証しません。",
+    "cfgServiceTokenDesc": "ローカル呼び出しの省略可能なトークン。空なら検証しません。",
     "cfgDbPathTitle": "Ditto データベースパス",
-    "cfgDbPathDesc": "空の場合、レジストリ HKCU\\Software\\Ditto\\DBPath3 を読み取ります。",
+    "cfgDbPathDesc": "空の場合、レジストリの DBPath3 を読み取ります。",
     "errHttpStatus": "サービスが HTTP {status} を返しました"
   },
   "knowledgePage": {
@@ -2047,6 +2047,12 @@
     "startingNow": "起動中…",
     "starting": "ナレッジサービスをバックグラウンドで起動しています。準備完了で自動的にオンラインになります",
     "started": "ナレッジサービスの準備ができました",
+    "restart": "サービスを再起動",
+    "restarting": "再起動中…",
+    "restarted": "ナレッジサービスを再起動しました",
+    "configChangedRestart": "接続/インデックス設定が変更されました。反映するにはナレッジサービスを再起動してください。",
+    "indexNotConfigured": "サービスはオンラインですが、インデックスルートが未設定または見つからず、検索できません。データルートとソース ID を確認し、構築してください。",
+    "indexEmpty": "インデックスルート {root} に検索可能な内容がありません（docs=0）。データルート/ソース ID を変更した直後なら「サービスを再起動」を、未構築なら先に apply を実行してください。",
     "statusOnline": "サービスに接続済み",
     "statusOffline": "サービス未接続：{detail}",
     "openUsageHandbook": "操作マニュアル",
@@ -2114,7 +2120,7 @@
     "gatewayUrlSave": "保存して再接続",
     "gatewayUrlSaving": "保存中…",
     "gatewayUrlSaved": "ゲートウェイ URL を保存しました",
-    "gatewayUrlManagedHint": "フィードで管理されています — このゲートウェイアドレスは固定で変更できません。",
+    "gatewayUrlManagedHint": "フィードで管理されています — このゲートウェイアドレスは固定で読み取り専用です。",
     "attachStart": "接続 / 起動",
     "attaching": "接続中…",
     "attached": "既存ゲートウェイに接続しました",

@@ -1449,11 +1449,11 @@
         },
         "awamGatewayUrl": {
           "title": "URL de la passerelle file",
-          "description": "URL HTTP de base de la passerelle (défaut http://127.0.0.1:18787). Les changements s’appliquent aussitôt à Providers."
+          "description": "URL HTTP de base de la passerelle (défaut http://127.0.0.1:18787)."
         },
         "awamKnowledgeServiceUrl": {
           "title": "URL du service knowledge",
-          "description": "Adresse du service de connaissances (par défaut http://127.0.0.1:18790), utilisée par la source « Connaissances » de la palette."
+          "description": "Adresse du service de connaissances (par défaut http://127.0.0.1:18790)."
         },
         "awamKnowledgeServiceToken": {
           "title": "Jeton du service knowledge",
@@ -2033,11 +2033,11 @@
     "moveToRecycle": "Placer dans la corbeille",
     "clearedNotice": "{count} sauvegarde(s) placée(s) dans la corbeille",
     "cfgServiceUrlTitle": "URL du service Ditto",
-    "cfgServiceUrlDesc": "Généré avec le repli de port géré ; lecture seule.",
+    "cfgServiceUrlDesc": "Généré à partir du port géré.",
     "cfgServiceTokenTitle": "Jeton de service Ditto",
-    "cfgServiceTokenDesc": "Jeton optionnel pour les appels en boucle locale ; aucune vérification si vide.",
+    "cfgServiceTokenDesc": "Jeton optionnel pour les appels locaux ; vide = aucune vérification.",
     "cfgDbPathTitle": "Chemin de la base de données Ditto",
-    "cfgDbPathDesc": "Vide = lit le registre HKCU\\Software\\Ditto\\DBPath3.",
+    "cfgDbPathDesc": "Vide = lit la clé de registre DBPath3.",
     "errHttpStatus": "Le service a renvoyé HTTP {status}"
   },
   "knowledgePage": {
@@ -2047,6 +2047,12 @@
     "startingNow": "Démarrage…",
     "starting": "Le service de connaissances démarre en arrière-plan et passera en ligne automatiquement",
     "started": "Le service de connaissances est prêt",
+    "restart": "Redémarrer le service",
+    "restarting": "Redémarrage…",
+    "restarted": "Service de connaissances redémarré",
+    "configChangedRestart": "Paramètres de connexion/index modifiés — redémarrez le service pour les appliquer.",
+    "indexNotConfigured": "Le service est en ligne mais aucune racine d’index n’est configurée ou trouvée ; la recherche ne renvoie rien. Vérifiez la racine de données et l’id de source, puis indexez.",
+    "indexEmpty": "La racine d’index {root} n’a aucun contenu consultable (docs=0). Si vous venez de modifier racine/id de source, cliquez sur « Redémarrer le service » ; sinon lancez d’abord apply.",
     "statusOnline": "Service connecté",
     "statusOffline": "Service non connecté : {detail}",
     "openUsageHandbook": "Manuel d’utilisation",
@@ -2114,7 +2120,7 @@
     "gatewayUrlSave": "Enregistrer et reconnecter",
     "gatewayUrlSaving": "Enregistrement…",
     "gatewayUrlSaved": "URL de la passerelle enregistrée",
-    "gatewayUrlManagedHint": "Géré par le flux — cette adresse de passerelle est fixe et non modifiable.",
+    "gatewayUrlManagedHint": "Géré par le flux — cette adresse de passerelle est fixe et en lecture seule.",
     "attachStart": "Attacher / démarrer",
     "attaching": "Attachement…",
     "attached": "Attaché à la passerelle existante",
