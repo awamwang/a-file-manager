@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { invoke } from "@tauri-apps/api/core";
 import FluentIcon from "../icons/FluentIcon.vue";
 import CopyableFieldValue from "../common/CopyableFieldValue.vue";
 import {
-  SIDE_PANE_MAX_WIDTH,
   SIDE_PANE_MIN_WIDTH,
   applyPreviewPaneWidth,
   loadPreviewPaneWidth,
+  previewPaneMaxWidth,
   previewPaneWidth,
   setPreviewPaneWidth,
 } from "../../state/sidePaneWidth";
@@ -78,8 +78,20 @@ const resizing = ref(false);
 let resizeStartX = 0;
 let resizeStartWidth = previewPaneWidth.value;
 
+const paneRoot = ref<HTMLElement | null>(null);
+
+/**
+ * Browse area width = the navigator body, i.e. the whole window minus the
+ * left sidenav. The preview pane may be dragged up to half of it.
+ */
+function browseAreaWidth(): number {
+  const parent = paneRoot.value?.parentElement;
+  if (parent && parent.clientWidth > 0) return parent.clientWidth;
+  return window.innerWidth;
+}
+
 onMounted(() => {
-  loadPreviewPaneWidth();
+  loadPreviewPaneWidth(browseAreaWidth());
 });
 
 function onResizeStart(event: PointerEvent) {
@@ -101,7 +113,7 @@ function onResizeMove(event: PointerEvent) {
   if (!resizing.value) return;
   // Left-edge splitter on a right pane: drag left widens.
   const delta = resizeStartX - event.clientX;
-  applyPreviewPaneWidth(resizeStartWidth + delta, window.innerWidth);
+  applyPreviewPaneWidth(resizeStartWidth + delta, browseAreaWidth());
 }
 
 function onResizeEnd() {
@@ -110,23 +122,24 @@ function onResizeEnd() {
   window.removeEventListener("pointermove", onResizeMove);
   window.removeEventListener("pointerup", onResizeEnd);
   window.removeEventListener("pointercancel", onResizeEnd);
-  setPreviewPaneWidth(previewPaneWidth.value, window.innerWidth);
+  setPreviewPaneWidth(previewPaneWidth.value, browseAreaWidth());
 }
 
 function onSplitterKey(event: KeyboardEvent) {
   const step = event.shiftKey ? 32 : 8;
   if (event.key === "ArrowLeft") {
     event.preventDefault();
-    setPreviewPaneWidth(previewPaneWidth.value + step, window.innerWidth);
+    setPreviewPaneWidth(previewPaneWidth.value + step, browseAreaWidth());
   } else if (event.key === "ArrowRight") {
     event.preventDefault();
-    setPreviewPaneWidth(previewPaneWidth.value - step, window.innerWidth);
+    setPreviewPaneWidth(previewPaneWidth.value - step, browseAreaWidth());
   } else if (event.key === "Home") {
     event.preventDefault();
-    setPreviewPaneWidth(SIDE_PANE_MIN_WIDTH, window.innerWidth);
+    setPreviewPaneWidth(SIDE_PANE_MIN_WIDTH, browseAreaWidth());
   } else if (event.key === "End") {
     event.preventDefault();
-    setPreviewPaneWidth(SIDE_PANE_MAX_WIDTH, window.innerWidth);
+    // Jump to the share cap: half the browse area.
+    setPreviewPaneWidth(previewPaneMaxWidth(browseAreaWidth()), browseAreaWidth());
   }
 }
 
@@ -261,11 +274,24 @@ watch(
   },
   { immediate: true },
 );
+
+// The pane mounts hidden (v-if root); re-clamp the persisted width against the
+// real browse area once the root element exists and can be measured.
+watch(
+  () => props.enabled,
+  (enabled) => {
+    if (!enabled) return;
+    void nextTick(() => {
+      applyPreviewPaneWidth(previewPaneWidth.value, browseAreaWidth());
+    });
+  },
+);
 </script>
 
 <template>
   <div
     v-if="enabled"
+    ref="paneRoot"
     class="preview fluent-surface"
     :style="{ width: `${previewPaneWidth}px` }"
     :aria-label="t('preview.title')"
@@ -279,7 +305,7 @@ watch(
       :aria-label="t('preview.resize')"
       :aria-valuenow="previewPaneWidth"
       :aria-valuemin="SIDE_PANE_MIN_WIDTH"
-      :aria-valuemax="SIDE_PANE_MAX_WIDTH"
+      :aria-valuemax="previewPaneMaxWidth(browseAreaWidth())"
       @pointerdown="onResizeStart"
       @keydown="onSplitterKey"
     />

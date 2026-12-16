@@ -11,6 +11,12 @@ export const SIDE_PANE_MIN_WIDTH = 240;
 export const SIDE_PANE_MAX_WIDTH = 560;
 /** Leave at least this much for the browse list while dragging. */
 export const SIDE_PANE_MIN_WORKSPACE = 280;
+/**
+ * Preview pane share cap: draggable up to half the browse area (the window
+ * minus the left sidenav), Windows-Explorer style. When the browse width is
+ * unknown the fixed SIDE_PANE_MAX_WIDTH stays the fallback cap.
+ */
+export const PREVIEW_PANE_MAX_SHARE = 0.5;
 
 /** Matches prior CSS `width: min(22rem, …)` default. */
 export const DEFAULT_PREVIEW_PANE_WIDTH = 352;
@@ -44,6 +50,30 @@ export function clampSidePaneWidth(
   return Math.min(max, Math.max(SIDE_PANE_MIN_WIDTH, Math.round(width)));
 }
 
+/** Preview pane cap: half the browse area, floored at the pane minimum. */
+export function previewPaneMaxWidth(browseWidth?: number): number {
+  if (
+    browseWidth == null ||
+    !Number.isFinite(browseWidth) ||
+    browseWidth <= 0
+  ) {
+    return SIDE_PANE_MAX_WIDTH;
+  }
+  return Math.max(
+    SIDE_PANE_MIN_WIDTH,
+    Math.round(browseWidth * PREVIEW_PANE_MAX_SHARE),
+  );
+}
+
+/** Clamp for the preview pane: pane floor + half-browse-area share cap. */
+export function clampPreviewPaneWidth(width: number, browseWidth?: number): number {
+  if (!Number.isFinite(width)) return DEFAULT_PREVIEW_PANE_WIDTH;
+  return Math.min(
+    previewPaneMaxWidth(browseWidth),
+    Math.max(SIDE_PANE_MIN_WIDTH, Math.round(width)),
+  );
+}
+
 function readStored(key: string, defaultWidth: number): number {
   try {
     const raw = localStorage.getItem(key);
@@ -64,8 +94,14 @@ function writeStored(key: string, width: number, defaultWidth: number): void {
   }
 }
 
-export function loadPreviewPaneWidth(): number {
-  const next = readStored(PREVIEW_STORAGE_KEY, DEFAULT_PREVIEW_PANE_WIDTH);
+export function loadPreviewPaneWidth(browseWidth?: number): number {
+  let next = DEFAULT_PREVIEW_PANE_WIDTH;
+  try {
+    const raw = localStorage.getItem(PREVIEW_STORAGE_KEY);
+    if (raw != null) next = clampPreviewPaneWidth(Number(raw), browseWidth);
+  } catch {
+    /* keep default */
+  }
   previewPaneWidth.value = next;
   return next;
 }
@@ -77,8 +113,8 @@ export function loadDetailsPaneWidth(): number {
 }
 
 /** Live width while dragging; does not touch storage. */
-export function applyPreviewPaneWidth(width: number, viewportWidth?: number): number {
-  const next = clampSidePaneWidth(width, DEFAULT_PREVIEW_PANE_WIDTH, viewportWidth);
+export function applyPreviewPaneWidth(width: number, browseWidth?: number): number {
+  const next = clampPreviewPaneWidth(width, browseWidth);
   previewPaneWidth.value = next;
   return next;
 }
@@ -90,9 +126,14 @@ export function applyDetailsPaneWidth(width: number, viewportWidth?: number): nu
 }
 
 /** Clamp, apply, and persist (drag end / keyboard). */
-export function setPreviewPaneWidth(width: number, viewportWidth?: number): number {
-  const next = applyPreviewPaneWidth(width, viewportWidth);
-  writeStored(PREVIEW_STORAGE_KEY, next, DEFAULT_PREVIEW_PANE_WIDTH);
+export function setPreviewPaneWidth(width: number, browseWidth?: number): number {
+  const next = applyPreviewPaneWidth(width, browseWidth);
+  try {
+    if (next === DEFAULT_PREVIEW_PANE_WIDTH) localStorage.removeItem(PREVIEW_STORAGE_KEY);
+    else localStorage.setItem(PREVIEW_STORAGE_KEY, String(next));
+  } catch {
+    /* quota / private mode */
+  }
   return next;
 }
 

@@ -22,6 +22,15 @@ assert.ok(state.includes("setPreviewPaneWidth"));
 assert.ok(state.includes("setDetailsPaneWidth"));
 assert.ok(state.includes("applyPreviewPaneWidth"), "live drag must not thrash storage");
 assert.ok(state.includes("applyDetailsPaneWidth"));
+// Preview pane share cap: up to half the browse area (window minus sidenav).
+assert.ok(state.includes("PREVIEW_PANE_MAX_SHARE"), "preview share constant");
+assert.equal(
+  state.match(/PREVIEW_PANE_MAX_SHARE = ([\d.]+)/)?.[1],
+  "0.5",
+  "preview share is half the browse area",
+);
+assert.ok(state.includes("previewPaneMaxWidth"), "preview max derives from browse width");
+assert.ok(state.includes("clampPreviewPaneWidth"), "preview clamp is share-based");
 
 for (const [name, src] of [
   ["PreviewPane", preview],
@@ -40,6 +49,13 @@ assert.ok(preview.includes("loadPreviewPaneWidth"));
 assert.ok(preview.includes("applyPreviewPaneWidth"));
 assert.ok(preview.includes("setPreviewPaneWidth"));
 assert.ok(preview.includes("preview.resize"));
+// Preview measures the browse area (navigator body), not the whole window.
+assert.ok(preview.includes("browseAreaWidth"), "preview measures the browse area");
+assert.ok(
+  preview.includes("previewPaneMaxWidth(browseAreaWidth())"),
+  "preview cap/aria/End-key derive from the browse-area half",
+);
+assert.ok(!preview.includes("SIDE_PANE_MAX_WIDTH"), "preview no longer pins the fixed 560 cap");
 assert.ok(details.includes("loadDetailsPaneWidth"));
 assert.ok(details.includes("applyDetailsPaneWidth"));
 assert.ok(details.includes("setDetailsPaneWidth"));
