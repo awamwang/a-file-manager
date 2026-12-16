@@ -34,6 +34,22 @@ export async function ensureManagedPack(packId: string): Promise<ManagedPackReco
 }
 
 /**
+ * 重启托管服务：先 stop（仅 AFM 自启 pid），再 ensure 重新拉起，让新配置 / env 生效。
+ * AFM 自启的 sidecar 已纳入 KILL_ON_JOB_CLOSE job，stop 能真正杀掉，故 ensure 会 spawn
+ * 全新实例并注入最新 env。附着的外部实例 stop 会拒绝——忽略后 ensure 退化为附着（等价连接）。
+ */
+export async function restartManagedPack(packId: string): Promise<ManagedPackRecord> {
+  try {
+    await invoke("managed_dependency_stop", { id: packId });
+    // 给 OS 释放监听端口留一拍，避免 ensure 附着到正在退出的旧进程。
+    await new Promise((resolve) => setTimeout(resolve, 800));
+  } catch {
+    /* 非自启 / 已停：无需停，直接 ensure */
+  }
+  return invoke<ManagedPackRecord>("managed_dependency_ensure", { id: packId });
+}
+
+/**
  * 订阅托管健康收敛事件。
  * - `pack`：payload 等于 packId 才回调（知识库 / 工具运行时 / Ditto）
  * - `any`：任意变化都回调（文件网关：list 再匹配）

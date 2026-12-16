@@ -53,6 +53,7 @@ mod drag_focus;
 mod window_icon;
 #[cfg(windows)]
 mod webview_accelerators;
+mod win_job;
 mod win_process;
 mod work_groups;
 

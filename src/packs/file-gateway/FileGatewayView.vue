@@ -17,6 +17,7 @@ import { configRowsFor } from "../../state/extensionConfig";
 import {
   ensureManagedPack,
   listManagedPackRecord,
+  restartManagedPack,
   subscribeManagedPackHealth,
   type ManagedPackRecord,
 } from "../../state/packManagedLifecycle";
@@ -59,6 +60,21 @@ async function startOrAttach(): Promise<void> {
   try {
     record.value = await ensureManagedPack(PACK_ID);
     toastSuccess(t("fileGatewayPage.started"));
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+// 服务已在运行：按钮改为「重启」——停掉 AFM 自启的进程再拉起，使改过的配置 / env 生效。
+async function restart(): Promise<void> {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = null;
+  try {
+    record.value = await restartManagedPack(PACK_ID);
+    toastSuccess(t("common.restarted"));
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
   } finally {
@@ -126,6 +142,16 @@ onUnmounted(() => {
         </h2>
         <div class="actions">
           <button
+            v-if="online"
+            class="fluent-control fluent-control--accent"
+            type="button"
+            :disabled="busy"
+            @click="restart"
+          >
+            {{ busy ? t("common.restarting") : t("common.restart") }}
+          </button>
+          <button
+            v-else
             class="fluent-control fluent-control--accent"
             type="button"
             :disabled="busy"

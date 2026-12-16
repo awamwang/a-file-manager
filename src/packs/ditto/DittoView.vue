@@ -14,10 +14,12 @@ import { configRowsFor } from "../../state/extensionConfig";
 import {
   ensureManagedPack,
   listManagedPackRecord,
+  restartManagedPack,
   subscribeManagedPackHealth,
   type ManagedPackRecord,
 } from "../../state/packManagedLifecycle";
 import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { toastSuccess } from "../../state/toast";
 import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 import type { SkillsLibraryStatus } from "../../ai/types";
 
@@ -124,6 +126,21 @@ async function ensureService(): Promise<void> {
   busy.value = true;
   try {
     record.value = await ensureManagedPack(PACK_ID);
+    await refreshAll();
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : String(err);
+  } finally {
+    busy.value = false;
+  }
+}
+
+// 服务已运行：停掉 AFM 自启实例再拉起，使改过的配置 / env 生效。
+async function restartService(): Promise<void> {
+  error.value = "";
+  busy.value = true;
+  try {
+    await restartManagedPack(PACK_ID);
+    toastSuccess(t("common.restarted"));
     await refreshAll();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -267,7 +284,22 @@ onUnmounted(() => {
       <div class="row-head">
         <h2 class="section-title">{{ t("dittoPage.service") }}</h2>
         <div class="actions">
-          <button class="fluent-control" type="button" :disabled="busy" @click="ensureService">
+          <button
+            v-if="online"
+            class="fluent-control"
+            type="button"
+            :disabled="busy"
+            @click="restartService"
+          >
+            {{ busy ? t("common.restarting") : t("common.restart") }}
+          </button>
+          <button
+            v-else
+            class="fluent-control"
+            type="button"
+            :disabled="busy"
+            @click="ensureService"
+          >
             {{ t("dittoPage.startService") }}
           </button>
           <button class="fluent-control" type="button" :disabled="busy" @click="refreshAll">

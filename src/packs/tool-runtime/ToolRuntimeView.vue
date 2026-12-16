@@ -18,6 +18,7 @@ import { selectedPaths } from "../../state/navigatorSelection";
 import {
   ensureManagedPack,
   managedPackJustSpawned,
+  restartManagedPack,
   subscribeManagedPackHealth,
 } from "../../state/packManagedLifecycle";
 import { toastSuccess } from "../../state/toast";
@@ -255,6 +256,28 @@ async function attachOrStart(): Promise<void> {
   }
 }
 
+// 网关已运行：停掉 AFM 自启实例再拉起，使改过的配置 / env 生效。
+async function restartService(): Promise<void> {
+  attaching.value = true;
+  error.value = null;
+  try {
+    const record = await restartManagedPack(TOOL_RUNTIME_PACK_ID);
+    managedBinding.value = {
+      managed: record.mode === "managed",
+      baseUrl: record.baseUrl ?? "",
+    };
+    status.value = await gatewayStatus();
+    toastSuccess(t("common.restarted"));
+    if (status.value.reachable) {
+      await loadTools();
+    }
+  } catch (err) {
+    error.value = friendlyError(err);
+  } finally {
+    attaching.value = false;
+  }
+}
+
 async function loadTools(): Promise<void> {
   loadingTools.value = true;
   error.value = null;
@@ -462,6 +485,16 @@ function riskChipClass(risk: string): string {
         </h2>
         <div class="actions">
           <button
+            v-if="status?.reachable"
+            class="fluent-control fluent-control--accent"
+            type="button"
+            :disabled="attaching"
+            @click="restartService"
+          >
+            {{ attaching ? t("common.restarting") : t("common.restart") }}
+          </button>
+          <button
+            v-else
             class="fluent-control fluent-control--accent"
             type="button"
             :disabled="attaching"

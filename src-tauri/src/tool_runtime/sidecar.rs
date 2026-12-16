@@ -381,6 +381,9 @@ pub(crate) fn spawn_sidecar_process(
             cwd = cwd.display()
         )
     })?;
+    // 纳入 KILL_ON_JOB_CLOSE 的 job：AFM 退出即连带杀掉 sidecar，杜绝 DEV 重启后残留
+    // 孤儿导致下次只能附着（spawnedPid=null）、重启-on-save 失效。失败不阻断启动。
+    crate::win_job::assign_child_to_kill_on_close_job(&child);
     Ok(child.id())
 }
 
