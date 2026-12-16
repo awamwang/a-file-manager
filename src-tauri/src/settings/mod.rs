@@ -11,7 +11,7 @@ mod types;
 
 use defaults::schema_manifest;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use store::{load_from_path, set_values_at_path};
 use tauri::{AppHandle, Manager};
 use types::{SettingsDocument, SettingsSchemaManifest};
@@ -93,6 +93,9 @@ pub(crate) fn settings_set_blocking(
     patch: BTreeMap<String, Value>,
 ) -> Result<SettingsDocument, String> {
     let dir = config_dir(&app)?;
+    // 变更前快照 + 受影响键集：保存后据此判断哪些「托管服务 config[].env」键真的改了值。
+    let patch_keys: BTreeSet<String> = patch.keys().cloned().collect();
+    let before = load_from_path(&dir).ok();
     let sync_blacklist = patch.contains_key("core.discoveryBlacklist");
     let sync_projects_root = patch.contains_key("core.projectsRoot");
     let sync_gateway_url = patch.contains_key(crate::providers::gateway::GATEWAY_URL_SETTING_KEY);
@@ -136,6 +139,22 @@ pub(crate) fn settings_set_blocking(
             .and_then(|value| value.as_str())
             .map(str::to_string);
         crate::knowledge_service::set_configured(url.as_deref(), token.as_deref());
+    }
+    // 托管服务 env 变更 → 重启对应 sidecar，使「保存/重启后生效」承诺成立：运行中的进程
+    // 只在启动时读 env，不重启拿不到新值（如 file-gateway Prowlarr 密钥、knowledge token）。
+    // 仅重启 AFM 自启且当前在跑的实例；未改值 / 非 env 键 / 外部附着实例都不动。
+    let changed: BTreeSet<String> = patch_keys
+        .into_iter()
+        .filter(|key| {
+            before.as_ref().and_then(|doc| doc.values.get(key)) != document.values.get(key)
+        })
+        .collect();
+    if !changed.is_empty() {
+        for id in crate::managed_dependency::commands::restart_managed_for_changed_keys(
+            &app, &dir, &changed,
+        ) {
+            eprintln!("restarted managed service '{id}' after config-env change");
+        }
     }
     Ok(document)
 }
