@@ -1659,6 +1659,7 @@
     "deletedSwitched": "ワークグループを削除し、デフォルトに切り替えました",
     "renameHint": "ダブルクリックで名前変更",
     "dragReorderHint": "ドラッグで並べ替え",
+    "dragTabHint": "ドラッグで並べ替え。メンバーにドロップで追加",
     "tabsToMembersConfig": "タブ → メンバー設定",
     "errorSwitchFailed": "ワークグループの切り替えに失敗しました。",
     "membersSavedFromTabs": "開いているタブをメンバーとして保存しました"

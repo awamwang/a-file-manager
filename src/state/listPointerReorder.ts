@@ -28,6 +28,8 @@ export type ListPointerReorderApi = {
   dragPreview: Ref<ListDragPreview | null>;
   dropEdge: Ref<"before" | "after" | null>;
   landedId: Ref<string | null>;
+  /** 当前命中的额外拖放目标 id（如把标签拖到某个成员卡片上）。 */
+  dropTargetId: Ref<string | null>;
   onPointerDown: (event: PointerEvent, itemId: string) => void;
   shouldSuppressActivate: () => boolean;
   dispose: () => void;
@@ -36,6 +38,8 @@ export type ListPointerReorderApi = {
 export type ListPointerReorderOptions = {
   /** 命中检测用的列表项选择器，默认 `[data-list-item-id]`。 */
   itemSelector?: string;
+  /** 列表项 id 所在的属性名，默认 `data-list-item-id`。 */
+  itemIdAttribute?: string;
   thresholdPx?: number;
   clickSuppressMs?: number;
   landAnimMs?: number;
@@ -44,12 +48,25 @@ export type ListPointerReorderOptions = {
   /** 拖起浮层文案；缺省时从列表项 DOM 抽取。 */
   getPreview?: (itemId: string) => { label: string; meta?: string } | null;
   onReorder: (fromId: string, toId: string) => void | Promise<void>;
+  /**
+   * 额外拖放目标：列表项拖到另一区域的卡片/行上触发非排序动作。
+   * 命中优先级低于列表项排序：指针在列表项上时走 onReorder。
+   */
+  dropTargets?: {
+    selector: string;
+    /** 目标 id 所在的属性名。 */
+    targetAttribute: string;
+    /** 返回 false 的目标不高亮也不接收落点（如：已是成员则不可再添加）。 */
+    canDrop?: (sourceId: string, targetId: string) => boolean;
+    onDrop: (sourceId: string, targetId: string) => void | Promise<void>;
+  };
 };
 
 export function createListPointerReorder(
   options: ListPointerReorderOptions,
 ): ListPointerReorderApi {
   const itemSelector = options.itemSelector ?? "[data-list-item-id]";
+  const itemIdAttribute = options.itemIdAttribute ?? "data-list-item-id";
   const thresholdPx = options.thresholdPx ?? DEFAULT_THRESHOLD_PX;
   const clickSuppressMs = options.clickSuppressMs ?? DEFAULT_CLICK_SUPPRESS_MS;
   const landAnimMs = options.landAnimMs ?? DEFAULT_LAND_ANIM_MS;
@@ -63,6 +80,7 @@ export function createListPointerReorder(
   const dragPreview = ref<ListDragPreview | null>(null);
   const dropEdge = ref<"before" | "after" | null>(null);
   const landedId = ref<string | null>(null);
+  const dropTargetId = ref<string | null>(null);
 
   let pointerId: number | null = null;
   let fromId: string | null = null;
@@ -82,6 +100,7 @@ export function createListPointerReorder(
   function clearDragPreview() {
     dragPreview.value = null;
     dropEdge.value = null;
+    dropTargetId.value = null;
   }
 
   function armClickSuppress() {
@@ -112,7 +131,7 @@ export function createListPointerReorder(
         clientY >= rect.top &&
         clientY <= rect.bottom
       ) {
-        const id = node.dataset.listItemId;
+        const id = node.getAttribute(itemIdAttribute);
         return id && id.length ? id : null;
       }
     }
@@ -123,10 +142,36 @@ export function createListPointerReorder(
     const nodes = document.querySelectorAll<HTMLElement>(itemSelector);
     const ids: string[] = [];
     for (const node of nodes) {
-      const id = node.dataset.listItemId;
+      const id = node.getAttribute(itemIdAttribute);
       if (id && id.length) ids.push(id);
     }
     return ids;
+  }
+
+  function dropTargetAtPoint(
+    clientX: number,
+    clientY: number,
+    sourceId: string,
+  ): string | null {
+    const targets = options.dropTargets;
+    if (!targets) return null;
+    const nodes = document.querySelectorAll<HTMLElement>(targets.selector);
+    for (const node of nodes) {
+      const rect = node.getBoundingClientRect();
+      if (
+        clientX < rect.left ||
+        clientX > rect.right ||
+        clientY < rect.top ||
+        clientY > rect.bottom
+      ) {
+        continue;
+      }
+      const targetId = node.getAttribute(targets.targetAttribute);
+      if (!targetId || targetId.length === 0) continue;
+      if (targets.canDrop && !targets.canDrop(sourceId, targetId)) continue;
+      return targetId;
+    }
+    return null;
   }
 
   function dropEdgeFor(sourceId: string, targetId: string): "before" | "after" | null {
@@ -142,7 +187,7 @@ export function createListPointerReorder(
       typeof CSS !== "undefined" && typeof CSS.escape === "function"
         ? CSS.escape(itemId)
         : itemId.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-    return document.querySelector<HTMLElement>(`[data-list-item-id="${escaped}"]`);
+    return document.querySelector<HTMLElement>(`[${itemIdAttribute}="${escaped}"]`);
   }
 
   function resolvePreviewCopy(itemId: string): { label: string; meta: string } {
@@ -198,19 +243,22 @@ export function createListPointerReorder(
     }
     dragFromId.value = fromId;
     const overId = itemIdAtPoint(event.clientX, event.clientY);
-    if (!overId || overId === fromId) {
-      dragOverId.value = null;
-      dropEdge.value = null;
+    if (overId && overId !== fromId) {
+      dragOverId.value = overId;
+      dropEdge.value = dropEdgeFor(fromId, overId);
+      dropTargetId.value = null;
       return;
     }
-    dragOverId.value = overId;
-    dropEdge.value = dropEdgeFor(fromId, overId);
+    dragOverId.value = null;
+    dropEdge.value = null;
+    dropTargetId.value = dropTargetAtPoint(event.clientX, event.clientY, fromId);
   }
 
   async function onPointerUp(event: PointerEvent) {
     if (pointerId !== event.pointerId) return;
     const sourceId = fromId;
     const targetId = dragOverId.value;
+    const targetDropId = dropTargetId.value;
     const moved = dragMoved.value;
     clearPointerListeners();
     dragFromId.value = null;
@@ -223,10 +271,23 @@ export function createListPointerReorder(
       armClickSuppress();
     }
 
-    if (!moved || !sourceId || !targetId || sourceId === targetId || reorderBusy) return;
+    if (!moved || !sourceId || reorderBusy) return;
+    if (targetId && targetId !== sourceId) {
+      reorderBusy = true;
+      try {
+        await options.onReorder(sourceId, targetId);
+        armLanded(sourceId);
+      } finally {
+        reorderBusy = false;
+      }
+      return;
+    }
+    if (!targetDropId || !options.dropTargets) return;
+    const dropTargets = options.dropTargets;
+    if (dropTargets.canDrop && !dropTargets.canDrop(sourceId, targetDropId)) return;
     reorderBusy = true;
     try {
-      await options.onReorder(sourceId, targetId);
+      await dropTargets.onDrop(sourceId, targetDropId);
       armLanded(sourceId);
     } finally {
       reorderBusy = false;
@@ -273,6 +334,7 @@ export function createListPointerReorder(
     dragMoved.value = false;
     clearDragPreview();
     landedId.value = null;
+    dropTargetId.value = null;
     fromId = null;
   }
 
@@ -283,6 +345,7 @@ export function createListPointerReorder(
     dragPreview,
     dropEdge,
     landedId,
+    dropTargetId,
     onPointerDown,
     shouldSuppressActivate,
     dispose,

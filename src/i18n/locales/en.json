@@ -1433,6 +1433,7 @@
     "deletedSwitched": "Work Group deleted; switched to default",
     "renameHint": "Double-click to rename",
     "dragReorderHint": "Drag to reorder",
+    "dragTabHint": "Drag to reorder; drop on a member to add it",
     "tabsToMembersConfig": "Open tabs → member config",
     "errorSwitchFailed": "Failed to switch work group.",
     "membersSavedFromTabs": "Open tabs saved as members"

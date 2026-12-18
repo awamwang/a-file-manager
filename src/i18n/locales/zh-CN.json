@@ -1433,6 +1433,7 @@
     "deletedSwitched": "工作组已删除；已切换到默认",
     "renameHint": "双击可改名",
     "dragReorderHint": "拖动可调整顺序",
+    "dragTabHint": "拖动可调整顺序；拖到成员上可添加为成员",
     "tabsToMembersConfig": "打开标签 → 成员配置",
     "errorSwitchFailed": "切换工作组失败。",
     "membersSavedFromTabs": "已把打开的标签保存为成员"

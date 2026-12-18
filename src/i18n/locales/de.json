@@ -1659,6 +1659,7 @@
     "deletedSwitched": "Arbeitsgruppe gelöscht; zur Standardgruppe gewechselt",
     "renameHint": "Doppelklick zum Umbenennen",
     "dragReorderHint": "Ziehen zum Neuordnen",
+    "dragTabHint": "Ziehen zum Neuordnen; auf ein Mitglied ziehen zum Hinzufügen",
     "tabsToMembersConfig": "Tabs → Mitgliederkonfiguration",
     "errorSwitchFailed": "Wechsel der Arbeitsgruppe fehlgeschlagen.",
     "membersSavedFromTabs": "Offene Tabs als Mitglieder gespeichert"

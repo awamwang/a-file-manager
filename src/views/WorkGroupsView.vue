@@ -11,6 +11,7 @@ import {
   liveOpenState,
   openOrFocusNavigatorTab,
   rememberHydratedWorkGroups,
+  reorderNavigatorTabs,
   restoreWorkGroupOpenState,
   snapshotLeavingOpenState,
   snapshotLiveOpenState,
@@ -22,6 +23,11 @@ import { isTabPinned } from "../state/tabPins";
 import { ensureWorkGroupActive, pendingRenameWorkGroupId, workGroupDisplayName } from "../state/workGroup";
 import { workGroupsDoc } from "../state/workGroup";
 import { createListPointerReorder } from "../state/listPointerReorder";
+import {
+  canDropTabToMembers,
+  isDirectoryTab,
+  reorderTabGroupIndices,
+} from "../state/workGroupTabOrder";
 import FluentIcon from "../components/icons/FluentIcon.vue";
 import HelpLink from "../help/components/HelpLink.vue";
 import HintBubble from "../help/components/HintBubble.vue";
@@ -92,7 +98,7 @@ function isHardMember(path: string): boolean {
 
 /** 只有普通文件夹标签能作为固定成员（guide / 回收站 / provider 不是文件夹）。 */
 function canBeMember(tab: { type?: string }): boolean {
-  return (tab.type || "directory") === "directory";
+  return isDirectoryTab(tab);
 }
 
 function pathLabel(path: string): string {
@@ -424,6 +430,71 @@ async function addTabToMembers(tab: { id: string; path: string; name?: string })
     toastError(msg);
   }
 }
+
+/** 按 id 找当前运行时打开的标签。 */
+function liveTabById(tabId: string): (typeof liveTabs.value)[number] | null {
+  return liveTabs.value.find((tab) => tab.id === tabId) ?? null;
+}
+
+/** 把标签 id 映射到 Navigator 页组下标后重排 —— 同步真正已打开标签的顺序。 */
+async function reorderLiveTabs(fromTabId: string, toTabId: string) {
+  const pair = reorderTabGroupIndices(
+    liveOpenState.value.tabGroups,
+    fromTabId,
+    toTabId,
+  );
+  if (!pair) return;
+  await reorderNavigatorTabs(pair.from, pair.to);
+}
+
+function canDropLiveTabToMembers(tabId: string, _memberPath: string): boolean {
+  return canDropTabToMembers(liveTabById(tabId), isHardMember);
+}
+
+const {
+  dragFromId: tabDragFromId,
+  dragOverId: tabDragOverId,
+  dragMoved: tabDragMoved,
+  dragPreview: tabDragPreview,
+  dropTargetId: tabDropTargetId,
+  onPointerDown: onTabPointerDown,
+  dispose: disposeTabDrag,
+} = createListPointerReorder({
+  itemSelector: "[data-wg-tab-id]",
+  itemIdAttribute: "data-wg-tab-id",
+  getPreview: (tabId) => {
+    const tab = liveTabById(tabId);
+    if (!tab) return null;
+    return { label: tab.name || pathLabel(tab.path), meta: tab.path };
+  },
+  onReorder: reorderLiveTabs,
+  dropTargets: {
+    selector: "[data-wg-member-drop]",
+    targetAttribute: "data-wg-member-drop",
+    canDrop: (tabId, memberPath) => canDropLiveTabToMembers(tabId, memberPath),
+    onDrop: async (tabId) => {
+      const tab = liveTabById(tabId);
+      if (!tab || !canDropTabToMembers(tab, isHardMember)) return;
+      await addTabToMembers(tab);
+    },
+  },
+});
+
+/** 固定标签永远占 strip 最左（FIL-79），不参与拖动排序。 */
+function onLiveTabPointerDown(event: PointerEvent, tab: { id: string }) {
+  if (isTabPinned(tab.id)) return;
+  onTabPointerDown(event, tab.id);
+}
+
+const tabDragActive = computed(
+  () => tabDragMoved.value && tabDragFromId.value != null,
+);
+
+/** 拖起的是可追加为成员的标签时，成员卡片显示「可拖到这里」的虚线框。 */
+const memberDropReady = computed(() => {
+  if (!tabDragActive.value || !tabDragFromId.value) return false;
+  return canDropTabToMembers(liveTabById(tabDragFromId.value), isHardMember);
+});
 
 async function removeMember(path: string) {
   if (!active.value) return;
@@ -806,6 +877,7 @@ watch(pendingRenameWorkGroupId, (id) => {
 onUnmounted(() => {
   window.removeEventListener("pointerdown", onDetailPointerDown, true);
   disposeListReorder();
+  disposeTabDrag();
 });
 </script>
 
@@ -974,6 +1046,11 @@ onUnmounted(() => {
             v-for="path in active.memberPaths"
             :key="path"
             class="fluent-surface path-card path-card--with-action"
+            :class="{
+              'path-card--member-drop-ready': memberDropReady,
+              'path-card--member-drop-over': tabDropTargetId === path,
+            }"
+            :data-wg-member-drop="path"
             @contextmenu="openPathMenu($event, path)"
           >
             <div class="path-card-main" :title="path">
@@ -1038,7 +1115,15 @@ onUnmounted(() => {
           <div
             v-for="tab in liveTabs"
             :key="tab.id"
-            class="fluent-surface path-card path-card--with-action"
+            class="fluent-surface path-card path-card--with-action path-card--sortable"
+            :class="{
+              'path-card--tab-dragging': tabDragFromId === tab.id && tabDragMoved,
+              'path-card--tab-drop-over':
+                tabDragOverId === tab.id && tabDragMoved && tabDragOverId !== tabDragFromId,
+            }"
+            :data-wg-tab-id="tab.id"
+            :title="t('workGroups.dragTabHint')"
+            @pointerdown="onLiveTabPointerDown($event, tab)"
             @contextmenu="openPathMenu($event, tab.path)"
           >
             <div class="path-card-main" :title="tab.path">
@@ -1128,6 +1213,30 @@ onUnmounted(() => {
         </div>
         <span v-if="listDragPreview.meta" class="fluent-page-meta">{{
           listDragPreview.meta
+        }}</span>
+      </div>
+    </Teleport>
+    <Teleport to="body">
+      <div
+        v-if="tabDragPreview && tabDragMoved"
+        class="list-drag-ghost fluent-surface tab-drag-ghost"
+        :style="{
+          width: `${tabDragPreview.width}px`,
+          height: `${tabDragPreview.height}px`,
+          transform: `translate3d(${tabDragPreview.x - tabDragPreview.offsetX}px, ${tabDragPreview.y - tabDragPreview.offsetY - 6}px, 0) scale(1.03)`,
+        }"
+        aria-hidden="true"
+      >
+        <div class="group-top">
+          <span class="group-head">
+            <span class="fluent-icon-wash">
+              <FluentIcon name="folderOpen" size="md" />
+            </span>
+            <strong>{{ tabDragPreview.label }}</strong>
+          </span>
+        </div>
+        <span v-if="tabDragPreview.meta" class="fluent-page-meta">{{
+          tabDragPreview.meta
         }}</span>
       </div>
     </Teleport>
@@ -1523,6 +1632,63 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tab-drag-ghost .fluent-page-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 当前打开的标签：拖动排序 + 拖到成员卡片追加成员 ---- */
+
+.path-card--sortable {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.path-card--sortable:active {
+  cursor: grabbing;
+}
+
+.path-card--sortable .path-card-path {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.path-card--tab-dragging {
+  opacity: 0.4;
+  border-style: dashed;
+  box-shadow: none;
+  background: color-mix(
+    in srgb,
+    var(--fluent-color-fill-subtle-secondary) 80%,
+    transparent
+  );
+}
+
+.path-card--tab-dragging > * {
+  visibility: hidden;
+}
+
+.path-card--tab-drop-over {
+  outline: 2px solid var(--fluent-color-fill-accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--fluent-color-fill-accent) 12%, transparent);
+}
+
+/* 打开标签托起时：可追加为成员的整张成员卡片显示虚线框。 */
+.path-card--member-drop-ready {
+  outline: 2px dashed var(--fluent-color-fill-accent);
+  outline-offset: -2px;
+  cursor: copy;
+}
+
+.path-card--member-drop-over {
+  outline-style: solid;
+  background: color-mix(in srgb, var(--fluent-color-fill-accent) 14%, transparent);
 }
 
 .create,

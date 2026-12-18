@@ -1433,6 +1433,7 @@
     "deletedSwitched": "工作組已刪除；已切換到預設",
     "renameHint": "雙擊可改名",
     "dragReorderHint": "拖動可調整順序",
+    "dragTabHint": "拖動可調整順序；拖到成員上可新增為成員",
     "tabsToMembersConfig": "開啟標籤 → 成員配置",
     "errorSwitchFailed": "切換工作群組失敗。",
     "membersSavedFromTabs": "已把開啟的分頁儲存為成員"

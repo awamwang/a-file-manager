@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/**
+ * Work Groups — 当前打开的标签拖动排序 + 拖到成员区追加成员。
+ *
+ * 锁死的契约：
+ *  • 打开的标签卡片接入指针拖动（独立 itemSelector / data 属性，不与左侧工作组列表冲突）；
+ *  • 拖到另一个标签时把标签 id 映射到 Navigator 页组下标并调用 reorderNavigatorTabs，
+ *    即真正同步已打开标签（strip）的顺序；
+ *  • 拖到成员卡片时复用 addTabToMembers（与行内 ↑ / 添加到成员同一语义），整张卡片是投放目标；
+ *  • 标签托起且可追加为成员时，成员卡片显示虚线框；已是成员/非文件夹标签不显示；
+ *  • 固定标签固定在最左，不参与拖动；
+ *  • 纯映射/资格判断在 src/state/workGroupTabOrder.ts 真执行（scripts/wg-tab-reorder-checks.ts）。
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => readFileSync(join(root, rel), "utf8");
+
+const wg = read("src/views/WorkGroupsView.vue");
+const helper = read("src/state/listPointerReorder.ts");
+const pure = read("src/state/workGroupTabOrder.ts");
+const localeIds = ["en", "zh-CN", "zh-TW", "ja", "de", "fr"];
+const catalogs = Object.fromEntries(
+  localeIds.map((id) => [id, JSON.parse(read(`src/i18n/locales/${id}.json`))]),
+);
+
+// ---- 纯模块：无 invoke / 无 ref -----------------------------------------
+assert.ok(pure.includes("export function groupIndexForTabId"), "groupIndexForTabId exported");
+assert.ok(pure.includes("export function reorderTabGroupIndices"), "reorderTabGroupIndices exported");
+assert.ok(pure.includes("export function canDropTabToMembers"), "canDropTabToMembers exported");
+assert.ok(pure.includes("export function isDirectoryTab"), "isDirectoryTab exported");
+assert.ok(!pure.includes("invoke("), "pure tab-order module must not call invoke");
+assert.ok(!pure.includes(".value"), "pure tab-order module must not read refs");
+
+// ---- 视图接线：标签拖动排序 --------------------------------------------
+assert.ok(wg.includes("reorderNavigatorTabs"), "reorder syncs the real Navigator open tabs");
+assert.ok(
+  wg.includes("reorderTabGroupIndices") &&
+    /reorderNavigatorTabs\(pair\.from,\s*pair\.to\)/.test(wg),
+  "tab drag maps tab ids to Navigator page-group indices before reordering",
+);
+assert.ok(
+  wg.includes('itemSelector: "[data-wg-tab-id]"') &&
+    wg.includes('itemIdAttribute: "data-wg-tab-id"'),
+  "live tabs use a dedicated item selector/attribute (no clash with group list)",
+);
+assert.ok(
+  wg.includes(':data-wg-tab-id="tab.id"'),
+  "live tab cards expose their tab id for hit-testing",
+);
+assert.ok(
+  wg.includes('@pointerdown="onLiveTabPointerDown($event, tab)"'),
+  "live tab cards start pointer drag",
+);
+assert.ok(
+  wg.includes("function onLiveTabPointerDown") &&
+    /if \(isTabPinned\(tab\.id\)\) return;/.test(wg),
+  "pinned tabs stay fixed at strip start and do not drag",
+);
+assert.ok(
+  wg.includes("path-card--tab-dragging") &&
+    wg.includes("path-card--tab-drop-over") &&
+    wg.includes("tab-drag-ghost"),
+  "tab drag source / hover target / floating ghost are rendered",
+);
+assert.ok(
+  wg.includes("disposeTabDrag();"),
+  "tab drag listeners are cleaned up on unmount",
+);
+
+// ---- 视图接线：拖到成员区 = 添加到成员 ---------------------------------
+assert.ok(
+  wg.includes("dropTargets:") &&
+    wg.includes('selector: "[data-wg-member-drop]"') &&
+    wg.includes('targetAttribute: "data-wg-member-drop"'),
+  "member cards are registered as extra drop targets",
+);
+assert.ok(
+  wg.includes(':data-wg-member-drop="path"'),
+  "the whole member card carries the drop target id",
+);
+assert.ok(
+  /onDrop: async \(tabId\) => \{[\s\S]*?await addTabToMembers\(tab\);/.test(wg),
+  "dropping a tab on a member reuses addTabToMembers (same semantics as the ↑ button)",
+);
+assert.ok(
+  /canDrop: \(tabId, memberPath\) => canDropLiveTabToMembers\(tabId, memberPath\)/.test(wg) &&
+    wg.includes("canDropTabToMembers(liveTabById(tabId), isHardMember)"),
+  "drop eligibility excludes non-folder tabs and existing members",
+);
+assert.ok(
+  wg.includes("'path-card--member-drop-ready': memberDropReady") &&
+    wg.includes("'path-card--member-drop-over': tabDropTargetId === path"),
+  "acceptable member cards get ready/over state classes while a tab is lifted",
+);
+assert.ok(
+  wg.includes("outline: 2px dashed var(--fluent-color-fill-accent)"),
+  "acceptable member area shows a dashed box",
+);
+assert.ok(
+  /const memberDropReady = computed\(\(\) => \{[\s\S]*?return canDropTabToMembers\(liveTabById\(tabDragFromId\.value\), isHardMember\);/.test(wg),
+  "dashed boxes only appear when the lifted tab can actually be added as a member",
+);
+
+// ---- 共享拖动助手扩展能力 ----------------------------------------------
+assert.ok(helper.includes("itemIdAttribute"), "helper accepts a configurable item id attribute");
+assert.ok(helper.includes("dropTargetId"), "helper exposes the active drop target id");
+assert.ok(
+  helper.includes("dropTargetAtPoint") && helper.includes("targetAttribute"),
+  "helper hit-tests external drop targets and calls through onDrop",
+);
+
+// ---- i18n 六语种：拖标签提示 --------------------------------------------
+for (const id of localeIds) {
+  const value = catalogs[id].workGroups.dragTabHint;
+  assert.equal(typeof value, "string", `${id} missing workGroups.dragTabHint`);
+  assert.ok(value.trim().length > 0, `${id} empty workGroups.dragTabHint`);
+}
+
+// ---- 纯行为单元（真执行） ----------------------------------------------
+const unit = spawnSync(
+  process.execPath,
+  ["--experimental-strip-types", join(root, "scripts/wg-tab-reorder-checks.ts")],
+  { cwd: root, encoding: "utf8" },
+);
+if (unit.stdout) process.stdout.write(unit.stdout);
+if (unit.stderr) process.stderr.write(unit.stderr);
+assert.equal(unit.status, 0, "wg tab reorder behavior checks failed");
+
+console.log("check-wg-tab-reorder: ok");
