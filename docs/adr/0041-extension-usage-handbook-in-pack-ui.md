@@ -12,5 +12,7 @@
 
 ## Consequences
 
-- feed / `pack_src` 打包须保证 `docs/usage.md` 进入 zip（upstream 三包尤其要拷贝或生成到 pack 根）。
+- feed / `pack_src` 打包须保证 `docs/usage.md` 进入 zip。
+- **唯一来源（2026-12-18 收敛）**：安装包手册的权威副本是 `packs/<id>/docs/usage.md`，线上 `publish_feed`、本地 `local-feed`、ditto in-place 三条路径都读它。`PACK_UPSTREAM.include` 刻意不含 `docs`——`pack_src` 会整目录覆盖 include 列出的目录，一旦带上上游 `docs/`，包内手册就会被 upstream 那份替换，造成线上 / 本地双份漂移。upstream 子模块内的 `docs/usage.md` 只服务上游项目独立使用，改动不影响 AFM 手册。
+- upstream `docs/` 中的其它开发文档（RUNBOOK / 架构评审等）不随 AFM 安装包分发。
 - `_template` 可无手册；无文件即无入口，合法。

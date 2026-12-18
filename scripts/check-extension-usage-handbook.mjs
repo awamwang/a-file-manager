@@ -151,17 +151,18 @@ for (const pack of ["knowledge", "tool-runtime", "file-gateway", "ditto"]) {
 }
 
 const feed = read("scripts/build_pack_feed.py");
+// 手册唯一来源 = packs/<id>/docs/usage.md。pack_src 会整目录覆盖 include 列出的目录，
+// 所以上游三包的 include 不得带 "docs"，否则线上包手册被 upstream 那份替换、与本地漂移。
+for (const pack of ["tool-runtime", "knowledge", "file-gateway"]) {
+  const spec = new RegExp(`"${pack}":\\s*\\{[^}]*"include":\\s*\\[[^\\]]*"docs"`);
+  assert.ok(
+    !spec.test(feed),
+    `publish_feed 不得把上游 docs 覆盖进 ${pack} 包（手册唯一来源是 packs 内那份）`,
+  );
+}
 assert.ok(
-  /"tool-runtime":\s*\{[^}]*"include":\s*\[[^\]]*"docs"/.test(feed),
-  "publish_feed 须把上游 docs 打进 tool-runtime 包",
-);
-assert.ok(
-  /"knowledge":\s*\{[^}]*"include":\s*\[[^\]]*"docs"/.test(feed),
-  "publish_feed 须把上游 docs 打进 knowledge 包",
-);
-assert.ok(
-  /"file-gateway":\s*\{[^}]*"include":\s*\[[^\]]*"docs"/.test(feed),
-  "publish_feed 须把上游 docs 打进 file-gateway 包",
+  feed.includes('"tool-runtime": {"repo": "awam-tool-manager", "include": ["data"]}'),
+  "tool-runtime 仍须 include data（list_tools 运行期数据，与手册无关）",
 );
 
 console.log("check-extension-usage-handbook OK");

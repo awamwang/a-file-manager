@@ -15,16 +15,19 @@
 
 ## 官方扩展与使用指南
 
-四个官方扩展（全部 `extensionKind: service`）各自的项目里有一份**统一格式、统一路径**的使用指南
-（`docs/usage.md`，面向「装进 AFM 使用」；项目本身的开发文档见各自 README）。
-该文件亦是安装包内**操作手册**：须打进扩展安装产物；扩展自有页在文件存在时提供入口并用通用 Markdown 文档弹窗打开（ADR 0041）；缺文件则不展示入口：
+四个官方扩展（全部 `extensionKind: service`）在 AFM 仓库内各有一份**统一格式、统一路径**的使用指南
+（`packs/<id>/docs/usage.md`，面向「装进 AFM 使用」；项目本身的开发文档见各自 README）。
+该文件亦是安装包内**操作手册**，并且是**唯一来源**：线上 feed、本地 feed、in-place 包三条打包路径都读它；
+发布时不会用 upstream 子模块的 `docs/` 覆盖（ADR 0041）。扩展自有页在文件存在时提供入口并用通用 Markdown 文档弹窗打开；缺文件则不展示入口：
 
-| 扩展 | pack 目录 | 对应项目 | 使用指南 |
+| 扩展 | pack 目录 | 对应项目 | 使用指南（安装包内操作手册，唯一来源） |
 |------|-----------|----------|----------|
-| `awam.tool-runtime` | `packs/tool-runtime` | `upstream/awam-tool-manager`（子模块） | `upstream/awam-tool-manager/docs/usage.md` |
-| `awam.file-gateway` | `packs/file-gateway` | `upstream/awam-file`（子模块） | `upstream/awam-file/docs/usage.md` |
-| `awam.knowledge` | `packs/knowledge` | `upstream/awam-knowledge`（子模块） | `upstream/awam-knowledge/docs/usage.md` |
+| `awam.tool-runtime` | `packs/tool-runtime` | `upstream/awam-tool-manager`（子模块，仅源码） | `packs/tool-runtime/docs/usage.md` |
+| `awam.file-gateway` | `packs/file-gateway` | `upstream/awam-file`（子模块，仅源码） | `packs/file-gateway/docs/usage.md` |
+| `awam.knowledge` | `packs/knowledge` | `upstream/awam-knowledge`（子模块，仅源码） | `packs/knowledge/docs/usage.md` |
 | `awam.ditto` | `packs/ditto` | in-place（`packs/ditto/src`，随本仓） | `packs/ditto/docs/usage.md` |
+
+> upstream 各仓库的 `docs/usage.md` 保留给「独立使用上游项目」的场景，不再是 AFM 手册的来源；改它不影响安装包内容。
 
 ## 根字段
 

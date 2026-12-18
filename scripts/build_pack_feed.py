@@ -641,10 +641,14 @@ def check_source_release_ready(name: str, repo: Path, args: argparse.Namespace) 
 #: 无法从 pack.json 推导——写在这里而不是靠调用方记住。
 #: ``inplace`` 的 pack（ditto）源码随 AFM 本仓库维护在 packs/<name>/src，没有独立
 #: upstream 子模块：跳过来源校验与 pack_src 复制，直接对成形 pack 目录打 zip（同 local-feed）。
+# 操作手册的唯一来源是 packs/<name>/docs/usage.md（ADR 0041）。这里的 include
+# 刻意不带 docs/：pack_src 会整目录覆盖 pack 内同名目录，一旦 include 了 upstream
+# 的 docs/，pack 内手册就会被上游那份替换，形成线上 / 本地双份来源漂移。
+# upstream docs/ 里的其它开发文档服务上游项目自身，不随 AFM 安装包分发。
 PACK_UPSTREAM = {
-    "tool-runtime": {"repo": "awam-tool-manager", "include": ["data", "docs"]},
-    "knowledge": {"repo": "awam-knowledge", "include": ["docs"]},
-    "file-gateway": {"repo": "awam-file", "include": ["docs"]},
+    "tool-runtime": {"repo": "awam-tool-manager", "include": ["data"]},
+    "knowledge": {"repo": "awam-knowledge", "include": []},
+    "file-gateway": {"repo": "awam-file", "include": []},
     "ditto": {"inplace": True, "include": []},
 }
 
