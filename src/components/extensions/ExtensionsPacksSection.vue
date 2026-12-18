@@ -18,6 +18,8 @@ import { useRouter } from "vue-router";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openConfirmDialog } from "../../state/confirmDialog";
 import { openPromptDialog } from "../../state/promptDialog";
+import { openPackUsageHandbook } from "../../state/markdownDocument.ts";
+import { packUsageHandbookEntryVisible } from "../../state/packUsageHandbookPath.ts";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
 import { devModeEnabled, devModePacks, setPackDevMode } from "../../state/packDevLinks.ts";
 import { reloadContributions } from "../../state/uiReload";
@@ -144,6 +146,37 @@ const selectedIds = ref<Set<string>>(new Set());
 const batchRunning = ref(false);
 /** 批量进度（done 从 0 起算，展示时 +1）；null = 不在批量执行中。 */
 const batchProgress = ref<{ done: number; total: number; name: string } | null>(null);
+/** 已安装包中带操作手册的 packId 集合：商店列表只对已安装且有本地手册文件的行展示入口。 */
+const handbookAvailableIds = ref<Record<string, boolean>>({});
+
+/** 探测各已安装包根是否存在 docs/usage.md（未安装包没有本地手册文件，不探测）。 */
+async function loadHandbookAvailability(): Promise<void> {
+  const next: Record<string, boolean> = {};
+  await Promise.all(
+    localPacks.value.map(async (pack) => {
+      if (!packSupportedHere(pack.id)) return;
+      try {
+        next[pack.id] = await invoke<boolean>(
+          "extension_host_pack_usage_handbook_available",
+          { packId: pack.id },
+        );
+      } catch {
+        next[pack.id] = false;
+      }
+    }),
+  );
+  handbookAvailableIds.value = next;
+}
+
+function handbookVisible(row: PackRow): boolean {
+  return packUsageHandbookEntryVisible(
+    Boolean(row.installed && handbookAvailableIds.value[row.id]),
+  );
+}
+
+function openHandbook(row: PackRow): void {
+  openPackUsageHandbook(row.id);
+}
 
 /** ===== 异步安装 job（enqueue 立即返回 + 事件驱动，见 state/packInstallJobs.ts）===== */
 /** 全部 running job：横幅逐条展示，批量并行时可能不止一条。 */
@@ -451,6 +484,7 @@ async function refresh() {
     feedError.value = invokeErrorMessage(err);
   }
   await loadManaged();
+  await loadHandbookAvailability();
   loading.value = false;
   loadedOnce.value = true;
 }
@@ -1155,6 +1189,12 @@ onMounted(() => {
             />
             <span>{{ t("extensions.packEnable") }}</span>
           </label>
+          <button
+            v-if="handbookVisible(row)"
+            class="fluent-control"
+            type="button"
+            @click="openHandbook(row)"
+          >{{ t("extensions.openUsageHandbook") }}</button>
           <button
             v-if="row.status === 'update'"
             class="fluent-control fluent-control--accent"

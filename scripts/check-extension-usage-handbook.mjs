@@ -130,12 +130,24 @@ assert.ok(appShell.includes("MarkdownDocumentDialog"), "AppShell 挂载通用弹
 
 const packsSection = read("src/components/extensions/ExtensionsPacksSection.vue");
 assert.ok(
-  !packsSection.includes("openPackUsageHandbook"),
-  "Packs 列表不得出现操作手册入口",
+  packsSection.includes("openPackUsageHandbook"),
+  "Packs 列表须提供操作手册入口（已安装且包内存在手册的行）",
 );
 assert.ok(
-  !packsSection.includes("extension_host_pack_usage_handbook_available"),
-  "Packs 列表不得探测操作手册",
+  packsSection.includes("extension_host_pack_usage_handbook_available"),
+  "Packs 列表须探测已安装包的操作手册",
+);
+assert.ok(
+  packsSection.includes("packUsageHandbookEntryVisible"),
+  "Packs 列表手册入口可见性须经共享纯判据",
+);
+assert.ok(
+  packsSection.includes("row.installed && handbookAvailableIds.value[row.id]"),
+  "Packs 列表操作手册入口须限定已安装且探测到手册的行（未安装包无本地手册文件）",
+);
+assert.ok(
+  packsSection.includes('t("extensions.openUsageHandbook")'),
+  "Packs 列表操作手册按钮须有 i18n 文案",
 );
 
 for (const pack of ["knowledge", "tool-runtime", "file-gateway", "ditto"]) {

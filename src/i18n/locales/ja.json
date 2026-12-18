@@ -714,6 +714,7 @@
     "packsTitle": "Feature Pack",
     "packsMeta": "この PC 上の Feature Pack のみインストールします。ストアやマーケットではありません。",
     "packsSectionMeta": "インストール済みとインストール可能な Feature Pack を 1 つのリストに統合。フィルタで絞り込み、行のボタンでインストール / 更新 / 有効化 / アンインストールを行います。",
+    "openUsageHandbook": "操作マニュアル",
     "packsFilterAll": "すべて",
     "packsFilterInstalled": "インストール済み",
     "packsFilterAvailable": "利用可能",

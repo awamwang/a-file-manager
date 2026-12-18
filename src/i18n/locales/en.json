@@ -1518,6 +1518,7 @@
     "packsTitle": "Feature Packs",
     "packsMeta": "Local-only Feature Pack install. This is not a marketplace or store.",
     "packsSectionMeta": "Installed and installable Feature Packs in one list. Filters narrow the view; each row's action installs, updates, enables or removes that pack.",
+    "openUsageHandbook": "Usage handbook",
     "packsFilterAll": "All",
     "packsFilterInstalled": "Installed",
     "packsFilterAvailable": "Available",

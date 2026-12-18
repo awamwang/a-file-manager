@@ -1518,6 +1518,7 @@
     "packsTitle": "Feature Pack",
     "packsMeta": "仅本机安装 Feature Pack。这不是商店或在线市场。",
     "packsSectionMeta": "把已安装与可安装的 Feature Pack 合并到一个列表。筛选缩小范围；每行的按钮负责安装、更新、启用或卸载。",
+    "openUsageHandbook": "操作手册",
     "packsFilterAll": "全部",
     "packsFilterInstalled": "已安装",
     "packsFilterAvailable": "可安装",

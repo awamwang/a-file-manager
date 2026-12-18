@@ -714,6 +714,7 @@
     "packsTitle": "Feature Packs",
     "packsMeta": "Installation locale uniquement des Feature Packs. Ce n’est ni une marketplace ni une boutique.",
     "packsSectionMeta": "Feature Packs installés et installables dans une seule liste. Les filtres restreignent la vue ; l’action de chaque ligne installe, met à jour, active ou retire le pack.",
+    "openUsageHandbook": "Manuel d’utilisation",
     "packsFilterAll": "Tous",
     "packsFilterInstalled": "Installés",
     "packsFilterAvailable": "Disponibles",
