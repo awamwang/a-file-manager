@@ -60,6 +60,11 @@ minisign-verify = "0.3"
 cpal = { version = "0.15", optional = true }
 sysinfo = { version = "0.40.3", default-features = false, features = ["disk", "system"] }
 
+# Process-group supervision for spawned sidecars (setpgid + killpg on Unix).
+# Already in the tree transitively; declared directly for `sidecar_lifecycle`.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # AppKit bindings are macOS-only; Tauri/tao already pull the same versions.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

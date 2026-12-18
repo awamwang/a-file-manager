@@ -252,6 +252,7 @@ FE↔BE command-name parity is mandatory; an `#[ignore]`d or chain-absent gate p
 | Behavior | Layers | Gate / test | Notes |
 | --- | --- | --- | --- |
 | no console window on helper spawn (where.exe / rclone / IDE / open_with / `net use`) | STATIC | `check-no-console-flash.mjs` | AIA-177; 2026-11-21 added `net use` (navigator/places.rs) — bare `Command::new("cmd")` made Win11 default-terminal handoff launch Windows Terminal (and its persisted window) on every app start |
+| managed sidecar is reaped on app exit — no orphan holding the loopback port (macOS/Unix) | CARGO · STATIC | `sidecar_lifecycle.rs` cargo test (real `sleep` child: `process_group(0)` → `getpgid == pid`, adopt/de-dupe, `terminate_all` → ESRCH) + `check-sidecar-lifecycle.mjs` | 2026-12-18: Windows uses `KILL_ON_JOB_CLOSE` (`win_job.rs`); Unix had a no-op so exiting AFM left sidecars alive → next launch attaches (`spawnedPid=null`) → restart-on-save dead. New cross-platform `sidecar_lifecycle`: Unix spawn joins its own process group, registry records pgid, exit hook (`RunEvent::Exit/ExitRequested`) SIGTERM→grace→SIGKILL the whole group. Gate pins spawn→configure→adopt ordering, group signal, Windows job kept, exit-hook wiring, and that close-to-tray (`Window.hide`) is untouched |
 
 ## Window lifecycle / tray
 

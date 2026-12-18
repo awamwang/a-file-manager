@@ -33,6 +33,7 @@ mod projects;
 mod providers;
 mod settings;
 mod shell_menu;
+mod sidecar_lifecycle;
 mod shortcuts;
 mod system_tray;
 mod terminal;
@@ -641,6 +642,10 @@ pub fn run() {
                 tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
             ) {
                 system_tray::destroy_system_tray(app_handle);
+                // Reap every AFM-spawned sidecar process group so none survives
+                // us holding its loopback port (Unix); Windows jobs close on
+                // process exit, so this is a no-op there.
+                sidecar_lifecycle::terminate_all();
             }
             // macOS close-to-tray: with the main window hidden, clicking the Dock icon
             // (or reopening the app) fires `Reopen` instead of creating a new window.

@@ -10,6 +10,7 @@
 //! job 句柄全程不关闭，随 AFM 进程退出被 OS 关闭 → 连带杀掉所有已分配子进程，杜绝孤儿。
 //! 非 Windows 平台为 no-op。
 
+#[cfg(windows)]
 use std::sync::OnceLock;
 
 #[cfg(windows)]
@@ -72,6 +73,5 @@ fn create_kill_on_close_job() -> Result<isize, ()> {
     }
 }
 
-/// 非 Windows：sidecar 由父进程直接管理，无需 job。
-#[cfg(not(windows))]
-pub fn assign_child_to_kill_on_close_job(_child: &std::process::Child) {}
+// 非 Windows 的生命周期托管已移到 `sidecar_lifecycle`（进程组 + 退出钩子），
+// 此处不再保留 no-op 避免死代码告警。

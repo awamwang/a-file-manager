@@ -369,6 +369,9 @@ pub(crate) fn spawn_sidecar_process(
     }
     let cwd = resolve_working_dir(pack_install_dir, contrib);
     let mut cmd = win_process::command(&exe);
+    // Unix: 把 sidecar 放进独立进程组（pgid == pid），退出钩子按组带走整棵树；
+    // Windows: no-op（沿用 win_process 的 CREATE_NO_WINDOW）。
+    crate::sidecar_lifecycle::configure_command(&mut cmd);
     cmd.args(&argv)
         .current_dir(&cwd)
         .envs(spawn_env(pack_install_dir, contrib))
@@ -381,9 +384,10 @@ pub(crate) fn spawn_sidecar_process(
             cwd = cwd.display()
         )
     })?;
-    // 纳入 KILL_ON_JOB_CLOSE 的 job：AFM 退出即连带杀掉 sidecar，杜绝 DEV 重启后残留
-    // 孤儿导致下次只能附着（spawnedPid=null）、重启-on-save 失效。失败不阻断启动。
-    crate::win_job::assign_child_to_kill_on_close_job(&child);
+    // 登记托管：Windows 纳入 KILL_ON_JOB_CLOSE job；Unix 记住进程组供退出钩子清理。
+    // 杜绝 DEV 重启后残留孤儿导致下次只能附着（spawnedPid=null）、重启-on-save 失效。
+    // 登记失败不阻断启动。
+    crate::sidecar_lifecycle::adopt_child(&child);
     Ok(child.id())
 }
 
