@@ -37,9 +37,12 @@ assert.match(read("src/state/fsPath.ts"), /replace\(\/\\\/\/g,\s*"\\\\"\)/);
 
 const wg = read("src/views/WorkGroupsView.vue");
 assert.ok(wg.includes("displayNameFromPath"));
-assert.ok(!wg.includes(".path-card-grid"));
+// The shared base rule lives in styles/path-cards.css; views may only keep
+// scoped overrides (e.g. `.wg-member-drop-zone .path-card-grid { width: 100% }`),
+// which must not be mistaken for a duplicated top-level `.path-card-grid {` rule.
+assert.doesNotMatch(wg, /^\.path-card-grid\s*\{/m);
 
 const projects = read("src/views/ProjectsView.vue");
-assert.ok(!projects.includes(".path-card-grid {"));
+assert.doesNotMatch(projects, /^\.path-card-grid\s*\{/m);
 
 console.log("arch-optimize: ok");
