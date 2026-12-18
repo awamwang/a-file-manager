@@ -18,6 +18,8 @@ import {
   buildFeedUploadPlan,
   feedBaseUrlFromManifestUrl,
   feedOssPrefixFromManifestUrl,
+  findSameVersionContentChanges,
+  parseEnvFile,
   validateFeedManifest,
 } from "./publish-online-feed.mjs";
 
@@ -115,6 +117,40 @@ assert.equal(plan[0].key, "releases/a-file-manager/feed/packs/awam.tool-runtime.
 assert.ok(plan[0].filePath.endsWith(join("packs", "awam.tool-runtime.zip")));
 assert.throws(() => buildFeedUploadPlan({ manifest: good, outDir: "x", ossPrefix: "" }), /ossPrefix/);
 
+// ── 3.5 .env.local 解析与版本号护栏（纯逻辑）──────────────────────
+const parsedEnv = parseEnvFile(
+  [
+    "# comment",
+    "",
+    "OSS_BUCKET=awam-software",
+    "export OSS_ENDPOINT='oss-cn-hangzhou.aliyuncs.com'",
+    'DISPLAY_NAME="My App Display"',
+    "UNQUOTED=has space",
+    "EMPTY=",
+    "not a pair",
+  ].join("\r\n"),
+);
+assert.equal(parsedEnv.OSS_BUCKET, "awam-software", "普通 KEY=VALUE");
+assert.equal(parsedEnv.OSS_ENDPOINT, "oss-cn-hangzhou.aliyuncs.com", "支持 export 前缀与单引号");
+assert.equal(parsedEnv.DISPLAY_NAME, "My App Display", "双引号包裹值保留内部空格");
+assert.equal(parsedEnv.UNQUOTED, "has space", "无引号值含空格时保留整行（如发布者显示名）");
+assert.equal(parsedEnv.EMPTY, "", "空值保留为空串");
+assert.equal(parsedEnv["not a pair"], undefined, "非 KEY=VALUE 行忽略");
+
+const versions = [
+  { packId: "a", version: "1.0.0", sha256: "a".repeat(64) },
+  { packId: "b", version: "2.0.0", sha256: "b".repeat(64) },
+  { packId: "c", version: "3.0.0", sha256: "c".repeat(64) },
+];
+const remote = [
+  { packId: "a", version: "1.0.0", sha256: "a".repeat(64) }, // 一致：不警告
+  { packId: "b", version: "2.0.0", sha256: "d".repeat(64) }, // 内容变、版本未升：警告
+  { packId: "c", version: "3.1.0", sha256: "e".repeat(64) }, // 版本已升：不警告
+];
+const versionWarnings = findSameVersionContentChanges(versions, remote);
+assert.equal(versionWarnings.length, 1, "只对「内容变且版本号相同」的包告警");
+assert.ok(versionWarnings[0].includes("b:") && versionWarnings[0].includes("2.0.0"));
+
 // ── 4. 接线：npm 脚本 + 脚本依赖 + 不硬编码线上地址 ───────────────
 const pkg = JSON.parse(read("package.json"));
 assert.equal(pkg.scripts["publish:feed"], "node scripts/publish-online-feed.mjs");
@@ -130,6 +166,9 @@ for (const needle of [
   "subdir",
   "buildFeedUploadPlan",
   "validateFeedManifest",
+  ".env.local",
+  "loadLocalEnvFile",
+  "findSameVersionContentChanges",
 ]) {
   assert.ok(script.includes(needle), `publish-online-feed.mjs 缺少 ${needle}`);
 }

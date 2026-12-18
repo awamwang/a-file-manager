@@ -21,6 +21,7 @@
  *   npm run publish:feed -- --packs ditto --allow-partial   # 只发单包（慎用）
  *
  * 环境变量：OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET / OSS_BUCKET / OSS_ENDPOINT
+ * （已在进程环境里的优先；缺的自动从仓库根 `.env.local`（gitignored）补齐，无需手工 source）
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -138,6 +139,60 @@ export function buildFeedUploadPlan({ manifest, outDir, ossPrefix }) {
 /** 本地文件 SHA-256（用于核对 zip 与 manifest 的一致性）。 */
 export function sha256Of(filePath) {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
+}
+
+/** 解析 KEY=VALUE 形式的 .env 文本（忽略空行/注释，支持 export 前缀与成对引号；值可含空格）。 */
+export function parseEnvFile(content) {
+  const out = {};
+  for (const rawLine of String(content ?? "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
+    if (!m) continue;
+    let value = m[2].trim();
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1);
+    }
+    out[m[1]] = value;
+  }
+  return out;
+}
+
+/** 用仓库根 `.env.local`（gitignored）补齐尚未设置的环境变量；返回实际载入的键名。 */
+export function loadLocalEnvFile(filePath = join(root, ".env.local")) {
+  if (!existsSync(filePath)) return [];
+  const parsed = parseEnvFile(readFileSync(filePath, "utf8"));
+  const loaded = [];
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!value) continue;
+    if (process.env[key] === undefined || process.env[key] === "") {
+      process.env[key] = value;
+      loaded.push(key);
+    }
+  }
+  return loaded;
+}
+
+/** 本地 vs 线上 manifest：找出内容变了（sha256 不同）但版本号没升的包（客户端按版本号判更新）。 */
+export function findSameVersionContentChanges(localPacks, remotePacks) {
+  const remoteById = new Map(
+    (Array.isArray(remotePacks) ? remotePacks : []).map((p) => [p?.packId, p]),
+  );
+  const warnings = [];
+  for (const p of Array.isArray(localPacks) ? localPacks : []) {
+    const r = remoteById.get(p?.packId);
+    if (!r) continue;
+    const shaChanged =
+      String(r.sha256 ?? "").toLowerCase() !== String(p.sha256 ?? "").toLowerCase();
+    if (shaChanged && String(r.version ?? "") === String(p.version ?? "")) {
+      warnings.push(`${p.packId}: 内容已变（sha256 不同）但版本号仍是 ${p.version}`);
+    }
+  }
+  return warnings;
 }
 
 function printHelp() {
@@ -288,6 +343,10 @@ async function main() {
     printHelp();
     return;
   }
+  const envLoaded = loadLocalEnvFile();
+  if (envLoaded.length) {
+    console.log(`[env] 已从 .env.local 补齐 ${envLoaded.length} 个环境变量`);
+  }
 
   const manifestUrl = opts.manifestUrl || process.env.AFM_ONLINE_FEED_URL || ONLINE_FEED.manifestUrl;
   const baseFeedUrl = opts.baseFeedUrl || feedBaseUrlFromManifestUrl(manifestUrl);
@@ -368,6 +427,26 @@ async function main() {
   if (opts.skipUpload) {
     console.log(`\n[skip-upload] 已跳过上传（产物在 ${outDir}）。`);
     return;
+  }
+
+  // 版本号护栏：客户端按「已装版本 !== feed 版本」判更新；内容变了但版本号没升会被静默忽略。
+  // 线上清单不可达不阻塞发布（上传阶段的网络错误会自己暴露）。
+  try {
+    const res = await fetch(manifestUrl, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (res.ok) {
+      const remote = await res.json();
+      const warnings = findSameVersionContentChanges(manifest.packs, remote?.packs);
+      if (warnings.length) {
+        console.warn("\n⚠️ 以下包内容已变但版本号未升（已安装同版本的用户不会收到更新提示）：");
+        for (const w of warnings) console.warn(`  - ${w}`);
+        console.warn("  请先升 packs/<id>/pack.json 的 version 再发布。");
+      }
+    }
+  } catch {
+    // ignore
   }
 
   const creds = readCreds();
