@@ -223,8 +223,45 @@ const settingsDoc = {
 
 const ok = (paths: string[]): any => ({ ok: true, paths, error: null, errorCode: null });
 
+/* ---- E2E fault injection (test-only seam) ----
+   Playwright specs seed `window.__AFM_E2E_FAULTS__` (addInitScript) with one-shot
+   per-command outcomes: `{ cmd, result }` returns `result` once; `{ cmd, throws }`
+   rejects the invoke once with `throws`; optional `skip: N` lets N matching calls
+   through first. Absent/empty → normal demo behaviour. */
+type E2EFault = { cmd: string; skip?: number; result?: unknown; throws?: unknown };
+function takeE2EFault(cmd: string): E2EFault | null {
+  const g = globalThis as unknown as { __AFM_E2E_FAULTS__?: E2EFault[] };
+  const q = g.__AFM_E2E_FAULTS__;
+  if (!Array.isArray(q) || !q.length) return null;
+  const fault = q.find((item) => item && item.cmd === cmd);
+  if (!fault) return null;
+  if (fault.skip && fault.skip > 0) {
+    fault.skip -= 1;
+    return null;
+  }
+  q.splice(q.indexOf(fault), 1);
+  return fault;
+}
+
+/* ---- knowledge service (demo: one note with a vault-held secret) ---- */
+let vaultUnlocked = false;
+const DEMO_KNOWLEDGE_ROOT = "G:\\知识";
+const DEMO_KNOWLEDGE_DOC_PATH = "glossary/密钥笔记.md";
+const DEMO_KNOWLEDGE_DOC = [
+  "# 密钥与部署笔记",
+  "",
+  "生产 API 密钥：[REDACTED:prod-api-key:ab12cd34]",
+  "",
+  "仅作演示：查看明文需先解锁密钥窗口。",
+].join("\n");
+
 /* ---------- command router ---------- */
 export function handle(cmd: string, a: any = {}): any {
+  const fault = takeE2EFault(cmd);
+  if (fault) {
+    if ("throws" in fault) throw fault.throws;
+    return fault.result;
+  }
   switch (cmd) {
     /* settings */
     case "settings_get": return settingsDoc;
@@ -395,6 +432,40 @@ export function handle(cmd: string, a: any = {}): any {
     case "file_ops_can_recycle": return [];
     case "file_ops_fingerprints": return (a.paths || []).map(() => null);
     case "file_undo_pop": case "file_ops_undo": { const s = undoStack.pop(); if (!s) return { ok: false, paths: [], error: "没有可撤销的操作" }; restoreSnap(s); return { ok: true, paths: [], error: null }; }
+
+    /* knowledge service (demo: one note with a vaulted secret) */
+    case "knowledge_service_status": return { ok: true, indexed: 1, root: DEMO_KNOWLEDGE_ROOT };
+    case "knowledge_service_search": {
+      const q = String(a.query || "").trim().toLowerCase();
+      if (!q || !/(密钥|secret|vault|key)/.test(q)) return { hits: [], total: 0, root: DEMO_KNOWLEDGE_ROOT };
+      return {
+        root: DEMO_KNOWLEDGE_ROOT,
+        total: 1,
+        hits: [{
+          path: DEMO_KNOWLEDGE_DOC_PATH,
+          title: "密钥笔记",
+          line: 3,
+          lines: "3",
+          score: 0.92,
+          snippet: "生产 API 密钥：已脱敏（解锁密钥窗口后可查看）",
+        }],
+      };
+    }
+    case "knowledge_service_read_doc": {
+      if (a.path !== DEMO_KNOWLEDGE_DOC_PATH) throw { code: "doc_not_found" };
+      return { ok: true, path: DEMO_KNOWLEDGE_DOC_PATH, root: DEMO_KNOWLEDGE_ROOT, content: DEMO_KNOWLEDGE_DOC };
+    }
+    case "knowledge_service_vault_status": return { ok: true, window: { active: vaultUnlocked }, mapExists: false };
+    case "knowledge_service_reveal": {
+      if (!vaultUnlocked) throw { code: "unlock_required" };
+      return { name: "prod-api-key", label: "prod-api-key", sensitivity: "high", masked: "••••••••", value: "sk-demo-vault-1234" };
+    }
+    case "knowledge_service_copy": {
+      if (!vaultUnlocked) throw { code: "unlock_required" };
+      return null;
+    }
+    case "knowledge_service_unlock": { vaultUnlocked = true; return null; }
+    case "knowledge_service_lock": { vaultUnlocked = false; return null; }
 
     default: return null;
   }

@@ -281,9 +281,9 @@ mod tests {
 
     /// ADR 0022 provision 接缝的端到端最小证伪：起本地 http feed，用 **AFM 真实的 ureq 网络函数**
     /// （`store::fetch_manifest_text` + `store::http_get_bytes`）拉元清单、下载产物、SHA-256 校验、落盘。
-    /// gated（`#[ignore]`）：需本地 listener，默认 `cargo test` 不跑；`cargo test --lib -- --ignored` 触发。
+    /// 只绑 `127.0.0.1` 临时端口，不依赖外网；默认 `cargo test` 直接跑（2026-12-18 解除 ignore，
+    /// 与 `extension_host::feed_e2e` 同类本地 feed 端到端）。
     #[test]
-    #[ignore = "起本地 http feed，真 ureq 下载"]
     fn ensure_artifact_real_http_feed_download_roundtrip() {
         use std::io::{Read, Write};
         use std::net::TcpListener;

@@ -11,8 +11,9 @@
  *   1. every expected command is still registered in lib.rs's invoke_handler;
  *   2. frontend parity: every "<domain>_…" command string the frontend invokes resolves to a
  *      registered command (catches FE calling a renamed/removed command);
- *   3. the managed-dependency install chain keeps its effective offline tests + the network-stack
- *      roundtrip stays deliberately #[ignore]d (not silently deleted, not promoted to mandatory).
+ *   3. the managed-dependency install chain keeps its effective offline tests + the local
+ *      loopback feed roundtrip runs by default (no `#[ignore]`: it binds an ephemeral 127.0.0.1
+ *      listener and never touches the live internet).
  *
  * It intentionally does NOT re-run cargo (test:rust executes these tests already) and adds no
  * network dependency.
@@ -93,7 +94,7 @@ assert.deepEqual(
   "frontend invokes command names that are not registered in lib.rs:\n" + offenders.join("\n"),
 );
 
-// --- 3. managed install chain keeps its effective offline tests (+ network test stays ignored) --
+// --- 3. managed install chain keeps its effective offline tests (loopback feed runs by default)
 const provision = read("src-tauri/src/managed_dependency/provision.rs");
 for (const fn of [
   "fn force_provision_rejects_disallowed_host_before_fetch", // allow-list enforced BEFORE any fetch
@@ -102,9 +103,15 @@ for (const fn of [
 ]) {
   assert.ok(provision.includes(fn), `provision.rs lost offline install-chain test: ${fn}`);
 }
+// 2026-12-18: the loopback feed roundtrip is no longer #[ignore]d — it must stay present AND run
+// in the default cargo test (binds 127.0.0.1:0 only, no live network).
 assert.ok(
-  /#\[ignore[^\]]*\]\s*\n\s*fn ensure_artifact_real_http_feed_download_roundtrip/.test(provision),
-  "the real-HTTP feed download test must stay present AND #[ignore]d (offline CI), never deleted",
+  provision.includes("fn ensure_artifact_real_http_feed_download_roundtrip"),
+  "provision.rs lost the loopback HTTP feed download roundtrip test",
+);
+assert.ok(
+  !/#\[ignore[^\]]*\]\s*\n\s*fn ensure_artifact_real_http_feed_download_roundtrip/.test(provision),
+  "the loopback feed roundtrip must NOT be #[ignore]d (default cargo test covers the local HTTP seam)",
 );
 
 console.log(

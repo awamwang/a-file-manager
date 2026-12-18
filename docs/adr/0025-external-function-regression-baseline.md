@@ -17,7 +17,7 @@
    - 融合 reactivity/`invoke`、无法 headless 执行的 FE 编排（如 promote 的 `snapshot→invoke→restoreWorkGroupOpenState→router.push→select`）→ **诚实维持 grep（正/负向断言）**（例 `check-wg-promote-jump.mjs`），其行为正确性由后端 cargo 契约守，不谎称 FE 行为测试。
 4. **不做 e2e**：现有 160+ 门禁全用本范式；e2e 需另一套昂贵基础设施、拖慢且污染回归链；行为级已由 BE-CARGO 承担；AFM 是原生窗口 + 系统对话框桌面应用，浏览器 e2e 覆盖不到。
 5. **前后端命令名 parity 是硬钉合点**：`.mjs` 须断言 `invoke("X")` 与 `#[tauri::command] pub fn X` 同名，防改名导致的静默失联（archive 那轮即靠此）。
-6. **`#[ignore]` 的测试不算覆盖**：被忽略的真实下载测试（`managed_dependency/provision.rs:286`）不进基线；要守「下载/安装」链须改成非 ignore 的本地 feed/mock 执行测试。
+6. **`#[ignore]` 的测试不算覆盖**：被忽略的真实下载测试（`managed_dependency/provision.rs:286`）不进基线；要守「下载/安装」链须改成非 ignore 的本地 feed/mock 执行测试（2026-12-18 已解除 ignore 并纳入默认 `cargo test`，见文末修订）。
 
 ## 不做什么
 
@@ -53,3 +53,4 @@
 - 确认后添加的测试不进入聚合 `npm test` 链：E2E 走独立脚本/命令（如 `npm run e2e`，沿用 `webdemo` harness），真实网络测试保持 `#[ignore]`，由其专用命令显式触发。
 - 确定性部分仍必须用离线注入 / 本地 listener 的可执行测试覆盖（如 `extension_host::feed_e2e` 的本地 feed）；`npm test` 的确定性与首失败即停不变。
 - 原第 6 条「`#[ignore]` 的测试不算覆盖」仍适用：确认后添加的 E2E / 网络测试须在台账中登记并注明运行命令，才可作为该行为的基线记录。
+- **2026-12-18 已批准落地**：E2E 增补 `e2e/file-ops.spec.ts`（per-item Retry/Skip/Abort、连续 Ctrl+Z 跨 copy→rename→move、self-paste 冲突 Keep both/Skip/Replace）与 `e2e/knowledge-vault.spec.ts`（unlock_required → 取消/确认 → 显示 → 隐藏），经 `npm run e2e` 运行（webdemo harness，不进 `npm test`）；`managed_dependency/provision.rs` 的 loopback feed roundtrip 解除 `#[ignore]`，纳入默认 `cargo test`（仅绑 `127.0.0.1` 临时端口）。
