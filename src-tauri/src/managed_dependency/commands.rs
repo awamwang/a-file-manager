@@ -10,8 +10,9 @@ use super::provision;
 use super::registry::{self, DependencyMode, HealthState, ManagedDependencyRecord};
 use super::store;
 use crate::extension_host::types::{SidecarContribution, SidecarRuntime};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -23,6 +24,11 @@ const HEALTH_STARTUP_WINDOW: Duration = Duration::from_secs(30);
 const HEALTH_POLL_INTERVAL: Duration = Duration::from_millis(1500);
 /// 启动时产物暂不可得（feed 不可达且盘上无产物）→ 延迟一拍静默重试 ensure 的等待时长。
 const RETRY_ENSURE_DELAY: Duration = Duration::from_secs(20);
+/// 后台守护巡检周期：检查所有已启用托管记录的健康态并在异常时主动 ensure。
+const SUPERVISOR_TICK: Duration = Duration::from_secs(5);
+/// 后台守护失败重试退避：2s 起指数增长，60s 封顶（持续重试直到恢复或用户停用/停止）。
+const SUPERVISOR_BACKOFF_BASE_SECS: u64 = 2;
+const SUPERVISOR_BACKOFF_MAX_SECS: u64 = 60;
 /// 托管服务健康收敛事件（payload 为受影响记录 id）。前端 HealthView 监听后重拉依赖报告。
 pub const MANAGED_HEALTH_EVENT: &str = "managed-dependency:health-changed";
 /// awam-file 网关 pack id（managed 客户端同步用）。
@@ -80,6 +86,7 @@ where
 }
 
 /// 停止并回写记录：只 kill 自启 pid；成功后清 pid、置 Unhealthy。非自启 → `Err` 拒绝（Q8）。
+/// 同时标记用户显式停止，后台守护不再自动拉起（直到用户再次 ensure / 重新启用 / 下次启动）。
 pub(crate) fn stop_record_with<K>(
     record: &mut ManagedDependencyRecord,
     kill: K,
@@ -90,7 +97,44 @@ where
     stop_self_spawned(record.spawned_pid, kill)?;
     record.spawned_pid = None;
     record.health = HealthState::Unhealthy;
+    record.stopped_by_user = true;
     Ok(())
+}
+
+/// 后台守护的重试退避：第 `failures` 次失败后等待的时长（2s/4s/8s/…/60s 封顶）。
+pub(crate) fn supervisor_retry_backoff(failures: u32) -> Duration {
+    if failures == 0 {
+        return Duration::ZERO;
+    }
+    let exp = (failures - 1).min(6);
+    let secs = SUPERVISOR_BACKOFF_BASE_SECS
+        .saturating_mul(1u64 << exp)
+        .min(SUPERVISOR_BACKOFF_MAX_SECS);
+    Duration::from_secs(secs)
+}
+
+/// 守护判断：这条记录是否该在本轮尝试 ensure。
+/// 已停用/用户显式停止/Config 模式不拉起；Healthy 由单独探活路径处理，Starting 交给收敛线程；
+/// 仅 Unknown/Unhealthy 且退避到期时拉起。
+pub(crate) fn supervisor_should_ensure(
+    record: &ManagedDependencyRecord,
+    retry_ready: bool,
+) -> bool {
+    record.mode == DependencyMode::Managed
+        && !record.stopped_by_user
+        && retry_ready
+        && matches!(record.health, HealthState::Unknown | HealthState::Unhealthy)
+}
+
+/// 按 id 串行化 ensure，避免后台守护 / 页面挂载 / 启用后 ensure 并发时对同一服务重复 spawn。
+fn ensure_lock_for(id: &str) -> Arc<Mutex<()>> {
+    static LOCKS: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
+    let map = LOCKS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut guard = map.lock().unwrap_or_else(|err| err.into_inner());
+    guard
+        .entry(id.to_string())
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
 }
 
 /// 解析 sidecar env 值里的 `${afm:settings:<key>}` 占位（从 AFM 设置读，密钥不写进 pack.json、
@@ -444,8 +488,16 @@ pub(crate) fn ensure_record_full(
     dir: &Path,
     id: &str,
 ) -> Result<ManagedDependencyRecord, String> {
+    // 同一 id 的 ensure 串行化：守护线程、页面打开自动连接、启用后 ensure 可能同时到达。
+    let lock = ensure_lock_for(id);
+    let _guard = lock.lock().unwrap_or_else(|err| err.into_inner());
     let mut record = registry::load_record(dir, id)?
         .ok_or_else(|| format!("managed_dependency ensure: unknown id '{id}'"))?;
+    // 用户显式 ensure（或启动恢复）→ 解除「用户停止」标记并落库，使后续守护可继续接管。
+    if record.stopped_by_user {
+        record.stopped_by_user = false;
+        registry::save_record(dir, &record)?;
+    }
     // config-mode 不自动拉起（由工具页手动附着/连接）；仅托管记录走 provision+spawn。
     if record.mode != DependencyMode::Managed {
         return Ok(record);
@@ -527,6 +579,8 @@ pub async fn managed_dependency_upgrade(
                 crate::win_process::kill_process_tree(pid)
             })?;
         }
+        // 升级是「保持运行」的主动动作：停旧只为释放文件锁，不允许守护把这次停止当成用户意图。
+        record.stopped_by_user = false;
         // 2. 强制重下 + 校验 + 原子替换落盘。
         let path = provision::force_provision(
             &entry,
@@ -768,6 +822,113 @@ pub fn reconcile_managed_on_startup(app_data: &Path, app: &AppHandle) {
     }
 }
 
+#[derive(Debug, Clone)]
+struct SupervisorRetry {
+    failures: u32,
+    next_at: Instant,
+}
+
+/// 启动后台守护：周期巡检所有「已启用 + Managed」记录——
+/// - Healthy：主动探活；进程崩溃/退出 → 置 Unhealthy、广播事件并立即重新拉起；
+/// - Unknown / Unhealthy：按退避重试 ensure（2s→60s 封顶，持续到恢复）；ensure 成功但产物仍不可得也计失败退避；
+/// - Starting：交给健康收敛线程，超时未就绪由它写回 Unhealthy 后本守护接管重试；
+/// - Config 模式 / 未启用 pack / 用户显式停止（`stopped_by_user`）不干预。
+/// 守护线程随进程退出，不阻塞关闭。
+pub fn spawn_managed_supervisor(app: AppHandle, app_data: PathBuf) {
+    let spawned = std::thread::Builder::new()
+        .name("afm-managed-supervisor".to_string())
+        .spawn(move || {
+            let mut retries: HashMap<String, SupervisorRetry> = HashMap::new();
+            loop {
+                std::thread::sleep(SUPERVISOR_TICK);
+                supervisor_tick(&app, &app_data, &mut retries);
+            }
+        });
+    if let Err(err) = spawned {
+        eprintln!("managed supervisor spawn failed: {err}");
+    }
+}
+
+/// 单轮巡检（独立函数便于测试与排障）。
+fn supervisor_tick(app: &AppHandle, app_data: &Path, retries: &mut HashMap<String, SupervisorRetry>) {
+    let records = match registry::list_records(app_data) {
+        Ok(records) => records,
+        Err(err) => {
+            eprintln!("managed supervisor: list failed: {err}");
+            return;
+        }
+    };
+    let mut live_ids: HashSet<String> = HashSet::new();
+    for mut record in records {
+        if record.mode != DependencyMode::Managed || record.stopped_by_user {
+            retries.remove(&record.id);
+            continue;
+        }
+        let Some(pack) = find_pack_by_id(&record.pack_id) else {
+            retries.remove(&record.id);
+            continue;
+        };
+        if pack.state != crate::extension_host::types::ExtensionRuntimeState::Enabled {
+            retries.remove(&record.id);
+            continue;
+        }
+        live_ids.insert(record.id.clone());
+        // Healthy 也要探活：服务被 kill / 崩溃后注册表不会自己知道。
+        if record.health == HealthState::Healthy {
+            if crate::tool_runtime::health_check(&record.base_url).is_ok() {
+                retries.remove(&record.id);
+                continue;
+            }
+            record.health = HealthState::Unhealthy;
+            let _ = registry::save_record(app_data, &record);
+            let _ = app.emit(MANAGED_HEALTH_EVENT, record.id.clone());
+            retries.remove(&record.id);
+        }
+        let ready = retries
+            .get(&record.id)
+            .map(|state| Instant::now() >= state.next_at)
+            .unwrap_or(true);
+        if !supervisor_should_ensure(&record, ready) {
+            continue;
+        }
+        let outcome = ensure_record_full(app, app_data, &record.id);
+        match outcome {
+            Ok(updated)
+                if matches!(updated.health, HealthState::Healthy | HealthState::Starting) =>
+            {
+                retries.remove(&record.id);
+                if updated.health == HealthState::Healthy {
+                    let _ = app.emit(MANAGED_HEALTH_EVENT, record.id.clone());
+                }
+            }
+            Ok(updated) => {
+                // ensure 返回 Ok 但服务仍不可用（如产物暂不可得，feed 不可达且盘上无产物）：
+                // 同样计入退避，避免每个 tick 反复拉清单/探测。
+                record_failure(&record.id, &format!("health={:?}", updated.health), retries);
+            }
+            Err(err) => record_failure(&record.id, &err, retries),
+        }
+    }
+    retries.retain(|id, _| live_ids.contains(id));
+}
+
+fn record_failure(id: &str, reason: &str, retries: &mut HashMap<String, SupervisorRetry>) {
+    let state = retries
+        .entry(id.to_string())
+        .or_insert_with(|| SupervisorRetry {
+            failures: 0,
+            next_at: Instant::now(),
+        });
+    state.failures = state.failures.saturating_add(1);
+    let backoff = supervisor_retry_backoff(state.failures);
+    state.next_at = Instant::now() + backoff;
+    eprintln!(
+        "managed supervisor '{id}' ensure failed (attempt {}, retry in {}s): {reason}",
+        state.failures,
+        backoff.as_secs()
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -898,9 +1059,45 @@ mod tests {
         assert_eq!(killed.get(), 5);
         assert_eq!(rec.spawned_pid, None);
         assert_eq!(rec.health, HealthState::Unhealthy);
+        assert!(rec.stopped_by_user, "explicit stop must pause the supervisor");
 
         let mut not_spawned = record("http://x");
         assert!(stop_record_with(&mut not_spawned, |_| panic!("must not kill")).is_err());
+    }
+
+    #[test]
+    fn supervisor_should_ensure_only_for_enabled_managed_unhealthy_records() {
+        let mut rec = record("http://x");
+        rec.mode = DependencyMode::Managed;
+        rec.health = HealthState::Unhealthy;
+        assert!(supervisor_should_ensure(&rec, true));
+        assert!(!supervisor_should_ensure(&rec, false), "backoff not elapsed");
+
+        rec.stopped_by_user = true;
+        assert!(!supervisor_should_ensure(&rec, true), "user stop respected");
+        rec.stopped_by_user = false;
+
+        rec.health = HealthState::Healthy;
+        assert!(!supervisor_should_ensure(&rec, true), "healthy probed elsewhere");
+        rec.health = HealthState::Starting;
+        assert!(!supervisor_should_ensure(&rec, true), "convergence owns starting");
+
+        rec.health = HealthState::Unknown;
+        assert!(supervisor_should_ensure(&rec, true));
+        rec.mode = DependencyMode::Config;
+        assert!(!supervisor_should_ensure(&rec, true), "config mode never auto-spawns");
+    }
+
+    #[test]
+    fn supervisor_retry_backoff_grows_and_caps() {
+        assert_eq!(supervisor_retry_backoff(0), Duration::ZERO);
+        assert_eq!(supervisor_retry_backoff(1), Duration::from_secs(2));
+        assert_eq!(supervisor_retry_backoff(2), Duration::from_secs(4));
+        assert_eq!(supervisor_retry_backoff(3), Duration::from_secs(8));
+        assert_eq!(supervisor_retry_backoff(4), Duration::from_secs(16));
+        assert_eq!(supervisor_retry_backoff(5), Duration::from_secs(32));
+        assert_eq!(supervisor_retry_backoff(6), Duration::from_secs(60));
+        assert_eq!(supervisor_retry_backoff(50), Duration::from_secs(60));
     }
 
     fn entry(version: &str) -> store::StoreEntry {

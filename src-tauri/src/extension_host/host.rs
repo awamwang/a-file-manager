@@ -618,6 +618,8 @@ impl ExtensionHost {
         };
         record.spawned_pid = None;
         record.health = crate::managed_dependency::registry::HealthState::Unknown;
+        // 更新后的产物应重新拉起：解除之前的用户停止标记，交给 ensure/守护接管。
+        record.stopped_by_user = false;
         if let Err(err) = crate::managed_dependency::registry::save_record(app_data, &record) {
             eprintln!("managed_dependency reset after update '{id}' failed: {err}");
         }
@@ -1014,6 +1016,7 @@ mod tests {
                 declared_version: "0.1.0".to_string(),
                 installed_version: "0.1.0".to_string(),
                 available_version: String::new(),
+                stopped_by_user: false,
             },
         )
         .unwrap();

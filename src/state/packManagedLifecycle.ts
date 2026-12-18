@@ -6,12 +6,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import {
+  managedPackNeedsEnsure,
   matchManagedPackRecord,
   type ManagedPackRecord,
 } from "./packManagedLifecycleCore";
 
 export {
   managedPackJustSpawned,
+  managedPackNeedsEnsure,
   matchManagedPackRecord,
   type ManagedPackRecord,
 } from "./packManagedLifecycleCore";
@@ -31,6 +33,18 @@ export async function listManagedPackRecord(packId: string): Promise<ManagedPack
 /** attach-or-spawn：统一走 managed_dependency_ensure。 */
 export async function ensureManagedPack(packId: string): Promise<ManagedPackRecord> {
   return invoke<ManagedPackRecord>("managed_dependency_ensure", { id: packId });
+}
+
+/**
+ * 页面打开时的自动连接启动：读托管记录，仅当「已启用且不健康/未启动」才 ensure。
+ * 失败不在这里吞掉重试——后端守护会按退避持续重试并广播健康事件，页面订阅后自动刷新。
+ */
+export async function ensureManagedPackOnOpen(
+  packId: string,
+): Promise<ManagedPackRecord | null> {
+  const record = await listManagedPackRecord(packId);
+  if (!managedPackNeedsEnsure(record)) return record;
+  return ensureManagedPack(packId);
 }
 
 /**

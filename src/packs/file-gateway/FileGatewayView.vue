@@ -16,6 +16,7 @@ import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor } from "../../state/extensionConfig";
 import {
   ensureManagedPack,
+  ensureManagedPackOnOpen,
   listManagedPackRecord,
   restartManagedPack,
   subscribeManagedPackHealth,
@@ -89,6 +90,13 @@ onMounted(() => {
     unlisten = await subscribeManagedPackHealth(PACK_ID, () => {
       void loadManaged();
     }, "any");
+    await loadManaged();
+    // 打开页面即主动连接启动（离线/未启动时）；失败交给后端守护退避重试。
+    try {
+      await ensureManagedPackOnOpen(PACK_ID);
+    } catch {
+      /* 守护会继续重试，下方重读呈现当前记录 */
+    }
     await loadManaged();
     await refreshUsageHandbookProbe();
   })();

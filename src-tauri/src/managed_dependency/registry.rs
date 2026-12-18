@@ -84,6 +84,10 @@ pub struct ManagedDependencyRecord {
     /// 由 ensure / 启动恢复计算，**不静默替换**产物；用户点「升级」触发 `managed_dependency_upgrade` 后清空（ADR 0022）。
     #[serde(default)]
     pub available_version: String,
+    /// 用户显式停止后置 true：后台守护不再自动拉起（否则「停止」按钮会被立刻反弹）；
+    /// 用户再次 ensure / 重启 / 重新启用或下次启动时清 false。
+    #[serde(default)]
+    pub stopped_by_user: bool,
 }
 
 fn default_mode() -> DependencyMode {
@@ -107,6 +111,7 @@ impl Default for ManagedDependencyRecord {
             declared_version: String::new(),
             installed_version: String::new(),
             available_version: String::new(),
+            stopped_by_user: false,
         }
     }
 }
@@ -226,6 +231,7 @@ pub fn register_for_enabled_pack(
         declared_version,
         installed_version: String::new(),
         available_version: String::new(),
+        stopped_by_user: false,
     };
     save_record(app_data_dir, &record)?;
     Ok(record)

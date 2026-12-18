@@ -23,6 +23,7 @@ import {
 } from "./knowledgeBuildJob.ts";
 import {
   ensureManagedPack,
+  ensureManagedPackOnOpen,
   managedPackJustSpawned,
   restartManagedPack,
   subscribeManagedPackHealth,
@@ -460,6 +461,12 @@ onMounted(() => {
     unlisten = fn;
   });
   void (async () => {
+    // 打开页面即主动连接启动（离线/未启动时）；失败交给后端守护退避重试。
+    try {
+      await ensureManagedPackOnOpen(KNOWLEDGE_PACK_ID);
+    } catch {
+      /* 守护会继续重试，状态区仍按实时探活展示 */
+    }
     await refreshStatus();
     await refreshUsageHandbookProbe();
     await loadBuildJobDefaults();

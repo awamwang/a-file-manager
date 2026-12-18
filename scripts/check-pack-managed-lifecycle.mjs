@@ -55,7 +55,19 @@ for (const [label, path, mode] of views) {
   } else {
     assert.ok(text.includes("subscribeManagedPackHealth"), `${label} subscribes via lifecycle`);
   }
+  assert.ok(text.includes("ensureManagedPackOnOpen"), `${label} auto-connects on page open`);
 }
+
+// 后台守护：已启用托管扩展掉线/失败时按退避自动重试，用户显式停止不被反弹。
+const commands = read("src-tauri/src/managed_dependency/commands.rs");
+assert.ok(commands.includes("pub fn spawn_managed_supervisor"), "backend supervisor entry");
+assert.ok(commands.includes("supervisor_should_ensure"), "supervisor decision");
+assert.ok(commands.includes("supervisor_retry_backoff"), "supervisor retry backoff");
+assert.ok(read("src-tauri/src/lib.rs").includes("spawn_managed_supervisor"), "supervisor wired at startup");
+assert.ok(
+  read("src-tauri/src/managed_dependency/registry.rs").includes("stopped_by_user"),
+  "registry records explicit user stop",
+);
 
 const toolView = read("src/packs/tool-runtime/ToolRuntimeView.vue");
 assert.ok(toolView.includes("ensureManagedPack"), "tool-runtime page starts via managed ensure");

@@ -17,6 +17,7 @@ import { openConfirmDialog } from "../../state/confirmDialog";
 import { selectedPaths } from "../../state/navigatorSelection";
 import {
   ensureManagedPack,
+  ensureManagedPackOnOpen,
   managedPackJustSpawned,
   restartManagedPack,
   subscribeManagedPackHealth,
@@ -119,6 +120,18 @@ onMounted(() => {
   });
   void (async () => {
     await loadConfig();
+    // 打开页面即主动连接启动（离线/未启动时）；失败交给后端守护退避重试。
+    try {
+      const record = await ensureManagedPackOnOpen(TOOL_RUNTIME_PACK_ID);
+      if (record) {
+        managedBinding.value = {
+          managed: record.mode === "managed",
+          baseUrl: record.baseUrl ?? "",
+        };
+      }
+    } catch {
+      /* 守护会继续重试，下方 refreshStatus 呈现当前探活结果 */
+    }
     await refreshStatus({ loadToolsIfReachable: true });
     await applyRoutePreselect();
     await refreshUsageHandbookProbe();

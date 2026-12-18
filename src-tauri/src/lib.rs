@@ -331,10 +331,16 @@ pub fn run() {
             // 先纯读检查更新（清单只拉一次、刷新「有可用更新」标记），再恢复服务（拉起会下载缺失产物）。
             if let Ok(dir) = app.path().app_config_dir() {
                 let app_for_reconcile = app.handle().clone();
+                let dir_for_reconcile = dir.clone();
                 tauri::async_runtime::spawn_blocking(move || {
-                    let _ = managed_dependency::commands::check_updates(&dir);
-                    managed_dependency::commands::reconcile_managed_on_startup(&dir, &app_for_reconcile);
+                    let _ = managed_dependency::commands::check_updates(&dir_for_reconcile);
+                    managed_dependency::commands::reconcile_managed_on_startup(&dir_for_reconcile, &app_for_reconcile);
                 });
+                // 后台守护：已启用的托管扩展任何时候保持连接，掉线/失败按退避自动重试。
+                managed_dependency::commands::spawn_managed_supervisor(
+                    app.handle().clone(),
+                    dir,
+                );
             }
 
             if let Some(path) = add_favorite_path.clone() {

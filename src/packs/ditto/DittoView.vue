@@ -13,6 +13,7 @@ import PackConfigForm from "../../components/extensions/PackConfigForm.vue";
 import { configRowsFor } from "../../state/extensionConfig";
 import {
   ensureManagedPack,
+  ensureManagedPackOnOpen,
   listManagedPackRecord,
   restartManagedPack,
   subscribeManagedPackHealth,
@@ -240,7 +241,7 @@ let unlisten: UnlistenFn | null = null;
 
 onMounted(() => {
   void subscribeManagedPackHealth(PACK_ID, () => {
-    void loadManaged();
+    void refreshAll();
   }).then((fn) => {
     unlisten = fn;
   });
@@ -249,6 +250,12 @@ onMounted(() => {
       await loadToken();
     } catch {
       token.value = "";
+    }
+    // 打开页面即主动连接启动（离线/未启动时）；失败交给后端守护退避重试。
+    try {
+      await ensureManagedPackOnOpen(PACK_ID);
+    } catch {
+      /* 守护会继续重试，refreshAll 呈现当前实际状态 */
     }
     await refreshAll();
     await refreshUsageHandbookProbe();
