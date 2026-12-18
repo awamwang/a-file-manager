@@ -215,7 +215,30 @@ git submodule foreach 'git fetch --quiet origin && git status -sb | head -1'
 脏工作树 / 落后远程 / 有未推送提交，三类问题任一命中直接退出。三包实际用的提交记在
 `dist/afm-feed/.feed-src.json`（本地留档，不上传）。
 
-**发一次新版本**：
+**发一次新版本（一键脚本）**：
+
+```bash
+# 构建页面 → publish-feed 产包 → OSS 直传（先 packs 后 manifest）→ 线上校验
+# 环境变量：OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET / OSS_BUCKET / OSS_ENDPOINT
+npm run publish:feed
+
+# 常用变体
+npm run publish:feed -- --dry-run          # 只构建 + 打印上传计划，不联网
+npm run publish:feed -- --skip-build       # 复用 dist/afm-feed 已有产物，只上传 + 校验
+npm run publish:feed -- --skip-build-ui    # 页面已构建，跳过 build:pack-ui
+npm run publish:feed -- --help             # 全部选项
+```
+
+脚本 `scripts/publish-online-feed.mjs` 把下面手工步骤收敛成一条命令：线上 URL / OSS
+前缀 / 期望 pack 清单从 `scripts/online-feed-config.mjs` 的 `ONLINE_FEED` 单源推导；
+OSS 上传复用 `scripts/publish-oss-release.mjs` 的 V1 签名（不依赖 ossutil），重复发布
+时远端已一致的对象自动跳过；**manifest 最后传**，任一步失败都不会把线上清单指向未到位
+的包；上传后跑 `check-online-feed` 校验结构并核对线上 sha256 与本次产物一致。
+`--packs <a,b>` 只发部分包时必须加 `--allow-partial`（默认拒绝：否则会把没列出的包
+从线上清单里删掉）；来源逃生舱 `--allow-dirty/--allow-stale/--allow-unpushed` 原样透传。
+
+<details>
+<summary>等价的手工步骤（无脚本 / 排查时）</summary>
 
 ```bash
 # 1) 产包（页面 + upstream 源码 + 随包依赖）
@@ -229,12 +252,15 @@ ossutil cp -r dist/afm-feed/packs oss://awam-software/releases/a-file-manager/fe
 ossutil cp dist/afm-feed/manifest.json oss://awam-software/releases/a-file-manager/feed/manifest.json --force
 
 # 3) 验证：manifest 能 302、包能下完、摘要对得上
+npm run test:online-feed
 curl -sSL -o /dev/null -w "%{http_code} %{time_total}s\n" \
   "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed/manifest.json"
 curl -sSL -o /tmp/p.zip -w "%{http_code} %{size_download}B %{speed_download}B/s\n" \
   "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed/packs/awam.tool-runtime.zip"
 sha256sum /tmp/p.zip   # 与 manifest 里 packs[].sha256 比
 ```
+
+</details>
 
 **为什么不走 GitHub Release**：2026-12-04 本机实测，GitHub Release 与 `dl.awam.wang`（回源
 GitHub）都是 **22–25 KB/s**，18 MB 的 tool-runtime 包要 12 分钟、curl 直接超时；同一时刻 OSS

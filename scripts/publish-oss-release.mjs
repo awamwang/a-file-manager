@@ -73,9 +73,9 @@ export function contentTypeFor(fileName) {
   return "application/octet-stream";
 }
 
-function httpRequest({ method, url, headers, body }) {
+function httpRequest({ method, url, headers, body, timeoutMs = 60_000 }) {
   return new Promise((resolve, reject) => {
-    const req = request(url, { method, headers, timeout: 60_000 }, (res) => {
+    const req = request(url, { method, headers, timeout: timeoutMs }, (res) => {
       const chunks = [];
       res.on("data", (c) => chunks.push(c));
       res.on("end", () =>
@@ -93,7 +93,7 @@ function httpRequest({ method, url, headers, body }) {
   });
 }
 
-function readCreds() {
+export function readCreds() {
   const creds = {
     accessKeyId: process.env.OSS_ACCESS_KEY_ID?.trim() || "",
     accessKeySecret: process.env.OSS_ACCESS_KEY_SECRET?.trim() || "",
@@ -110,7 +110,7 @@ function readCreds() {
 }
 
 /** 直传一个文件对象；返回 { key, url, status }。 */
-export async function putObject({ creds, key, filePath, dryRun = false }) {
+export async function putObject({ creds, key, filePath, dryRun = false, timeoutMs = 60_000 }) {
   const body = readFileSync(filePath);
   const contentType = contentTypeFor(key);
   const date = new Date().toUTCString();
@@ -131,7 +131,7 @@ export async function putObject({ creds, key, filePath, dryRun = false }) {
   };
   if (dryRun) return { key, url, status: 0, dryRun: true };
 
-  const res = await httpRequest({ method: "PUT", url, headers, body });
+  const res = await httpRequest({ method: "PUT", url, headers, body, timeoutMs });
   if (res.status !== 200) {
     throw new Error(`PUT ${key} 失败: ${res.status} ${res.body.slice(0, 300)}`);
   }
@@ -260,7 +260,7 @@ export function aliasKeyFor(fileName) {
     : null;
 }
 
-function verifyUpload(creds, key, filePath) {
+export function verifyUpload(creds, key, filePath) {
   return headObject({ creds, key }).then((head) => {
     const localMd5 = md5Of(filePath);
     if (head.status !== 200) throw new Error(`${key} 上传后 HEAD 返回 ${head.status}`);
