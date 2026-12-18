@@ -7,6 +7,8 @@ import {
   isEditableTarget,
 } from "./chord.ts";
 import { shortcutOverridesVersion } from "./config.ts";
+import { activeGlobalChordKeys } from "./globalCore.ts";
+import { globalShortcutsVersion, globalUiState } from "./globalState.ts";
 import {
   actionIdFor,
   effectiveChordLabelsForId,
@@ -17,16 +19,22 @@ import type { ShortcutDefinition, ShortcutHandler } from "./types.ts";
 
 const handlers = new Map<string, ShortcutHandler>();
 
-/** Rebuilt whenever an override is written, so dispatch always uses final chords. */
-let dispatchCache: { version: number; map: Map<string, ShortcutDefinition> } | null = null;
+/**
+ * Rebuilt whenever an override or the global-shortcut state changes, so
+ * dispatch always uses final chords. Active OS-global chords are removed from
+ * the DOM map so the global channel owns them exclusively (no double-fire).
+ */
+let dispatchCache: { version: string; map: Map<string, ShortcutDefinition> } | null = null;
 
 function currentDispatchMap(): Map<string, ShortcutDefinition> {
-  const version = shortcutOverridesVersion.value;
+  const version = `${shortcutOverridesVersion.value}:${globalShortcutsVersion.value}`;
   if (!dispatchCache || dispatchCache.version !== version) {
-    dispatchCache = {
-      version,
-      map: resolveDispatchMap(effectiveShortcutDefinitions()),
-    };
+    const map = resolveDispatchMap(effectiveShortcutDefinitions());
+    const ui = globalUiState.value;
+    for (const key of activeGlobalChordKeys(ui.savedDocument, ui.statuses)) {
+      map.delete(key);
+    }
+    dispatchCache = { version, map };
   }
   return dispatchCache.map;
 }
@@ -89,4 +97,19 @@ export function ownerForChordKey(key: string) {
 /** Final chord label for an id (null when the function is unbound). */
 export function chordKeyForId(id: string): string | null {
   return effectiveChordLabelsForId(id)[0] ?? null;
+}
+
+/**
+ * Fire the handler registered for a canonical action id without a DOM keydown.
+ * Used by the global-shortcut runtime after the backend activated the window.
+ */
+export function triggerShortcutAction(actionId: string): boolean {
+  const handler = handlers.get(actionId);
+  if (!handler) return false;
+  if (typeof KeyboardEvent !== "undefined") {
+    void handler(new KeyboardEvent("keydown"));
+  } else {
+    void handler({ type: "keydown" } as KeyboardEvent);
+  }
+  return true;
 }

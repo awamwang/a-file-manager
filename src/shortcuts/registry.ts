@@ -404,6 +404,8 @@ function buildActions(defs: ShortcutDefinition[]): ShortcutAction[] {
       scope: primary.scope,
       allowInEditable: primary.allowInEditable,
       configurable: !FIXED_ACTION_ID.test(primary.id),
+      // Single source of truth: only the search panel can be OS-global.
+      globalCapable: primary.id === "discovery.globalSearch",
     };
   });
 }

@@ -1,5 +1,11 @@
 # 扩展 GUI 可用性审计
 
+> **历史快照（审计日期 2026-12-08）**：下表记录当时盘点出的缺口；其中多项已在后续实现中关闭——
+> 操作手册入口（四个扩展自有页 + 商店已安装行，通用 Markdown 弹窗；手册唯一来源 `packs/<id>/docs/usage.md`，ADR 0041）、
+> knowledge 扩展页内嵌建库作业与只读探测/源 id 派生（ADR 0043）、`contributions.config` 的 `folder` 类型与文件/文件夹选取、
+> ditto 单条添加与重启服务、file-gateway Prowlarr 配置。现状以 [external-behavior-baseline-coverage.md](./external-behavior-baseline-coverage.md)
+> 与 [ADR 0041](./adr/0041-extension-usage-handbook-in-pack-ui.md) / [ADR 0043](./adr/0043-knowledge-source-id-derived-and-build-probe.md) 为准；下表保留作差距台账出处。
+
 验收口径（2026-12-08 grill）：**终端用户在 AFM 扩展界面内完成每个扩展的用户主路径，不要求命令行**；允许依赖真外部 App，但扩展自有常驻服务须由托管依赖启停。权威决策见 [ADR 0040](./adr/0040-extension-gui-zero-cli-and-knowledge-build-job.md)、[ADR 0041](./adr/0041-extension-usage-handbook-in-pack-ui.md)；术语见 [glossary-feature-pack.md](./glossary-feature-pack.md)。
 
 判定：

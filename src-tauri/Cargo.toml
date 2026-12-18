@@ -59,6 +59,7 @@ minisign-verify = "0.3"
 # WAV 编码为手写 44 字节头（engine.rs），不引 hound。
 cpal = { version = "0.15", optional = true }
 sysinfo = { version = "0.40.3", default-features = false, features = ["disk", "system"] }
+tauri-plugin-global-shortcut = "2"
 
 # Process-group supervision for spawned sidecars (setpgid + killpg on Unix).
 # Already in the tree transitively; declared directly for `sidecar_lifecycle`.

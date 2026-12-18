@@ -36,6 +36,7 @@ import { applyAppLocaleFromValues } from "../i18n/index";
 import {
   getCachedPlatformCapabilities,
   hydratePlatform,
+  isMacPlatform,
   type PlatformCapabilities,
 } from "../config/platform.ts";
 import {
@@ -49,6 +50,7 @@ import {
   chordFromEvent,
   chordKey,
   effectiveChordsForId,
+  formatChordLabel,
   effectiveShortcutDefinitions,
   findShortcutConflicts,
   listShortcutActionsForDisplay,
@@ -61,6 +63,37 @@ import {
   type ShortcutChord,
   type ShortcutValidationResult,
 } from "../shortcuts/index.ts";
+import {
+  GLOBAL_BINDING_ID,
+  GLOBAL_SEARCH_ACTION_ID,
+  isGlobalCapableAction,
+  reservedChordKeys,
+  validateGlobalChord,
+  withGlobalBindingBadges,
+  type GlobalAwareActionRow,
+  type GlobalChordValidationResult,
+  type GlobalShortcutApplyResult,
+  type GlobalShortcutStatus,
+} from "../shortcuts/index.ts";
+import {
+  globalShortcutHydrated,
+  globalShortcutsVersion,
+  globalSystemReservedChords,
+  globalUiState,
+  globalVerificationEvent,
+  globalVerificationNotice,
+} from "../shortcuts/globalState.ts";
+import {
+  applyGlobalShortcut,
+  cancelGlobalVerification,
+  dismissGlobalVerificationNotice,
+  hydrateGlobalShortcuts,
+  removeGlobalShortcut,
+  retryGlobalShortcuts,
+  setGlobalShortcutEnabled,
+  setGlobalShortcutSuspended,
+  testGlobalShortcut,
+} from "../shortcuts/globalRuntime.ts";
 import { applyLaunchAtStartupPreference } from "../utils/autostartSync";
 import { toastError } from "../state/toast";
 import { openConfirmDialog } from "../state/confirmDialog";
@@ -368,11 +401,16 @@ const canCollapseUnavailable = computed(
   () => showUnavailableTools.value && unavailableBuiltinCount.value > UNAVAILABLE_COLLAPSE_THRESHOLD,
 );
 
-/** One row per function, with all FINAL chords (builtins + user overrides). */
-const shortcutActionRows = computed(() => {
+/** One row per function, with all FINAL chords (builtins + overrides + global). */
+const shortcutActionRows = computed<GlobalAwareActionRow[]>(() => {
   void locale.value;
   void shortcutOverridesVersion.value;
-  return listShortcutActionsForDisplay();
+  void globalShortcutsVersion.value;
+  return withGlobalBindingBadges(
+    listShortcutActionsForDisplay(),
+    globalUiState.value.savedDocument,
+    globalUiState.value.statuses,
+  );
 });
 
 const shortcutConflicts = computed(() => {
@@ -393,28 +431,60 @@ const recordingActionId = ref<string | null>(null);
 const recordingBindingIndex = ref<number | null>(null);
 const shortcutNotice = ref<string | null>(null);
 let recordingListenerAttached = false;
+/** In-app recorder asked the backend to unregister global hotkeys while listening. */
+let inAppRecordingSuspended = false;
+/** "Register as OS global" toggle inside the search row recorder (default off). */
+const recordAsGlobal = ref(false);
+/** In-app chord waiting for macOS press-once verification before being committed. */
+let pendingInAppAdd: { actionId: string; chord: ShortcutChord; replaceIndex: number | null } | null = null;
+
+/* ----------------------------- global shortcut state ----------------------------- */
+
+type GlobalNotice = { kind: "ok" | "error"; text: string };
+const globalNotice = ref<GlobalNotice | null>(null);
+const recordingGlobal = ref(false);
+let globalRecordingListenerAttached = false;
+const globalVerifyingCountdown = ref(0);
+let verificationCountdownTimer: ReturnType<typeof setInterval> | null = null;
+
+const globalSupported = computed(() => {
+  void globalShortcutsVersion.value;
+  return globalUiState.value.capabilities.supported;
+});
+const globalRequiresPressTest = computed(() => {
+  void globalShortcutsVersion.value;
+  return globalUiState.value.capabilities.requiresPressTest === true;
+});
+const globalBinding = computed(() => {
+  void globalShortcutsVersion.value;
+  return globalUiState.value.savedDocument.bindings[0] ?? null;
+});
+const globalBindingStatus = computed<GlobalShortcutStatus | undefined>(() => {
+  void globalShortcutsVersion.value;
+  return globalUiState.value.statuses[GLOBAL_BINDING_ID];
+});
+const globalVerification = computed(() => {
+  void globalShortcutsVersion.value;
+  return globalUiState.value.verification;
+});
+const globalReservedSet = computed(() => {
+  void globalShortcutsVersion.value;
+  return reservedChordKeys(isMacPlatform(), globalSystemReservedChords.value);
+});
+const searchGlobalCapable = computed(() => isGlobalCapableAction(GLOBAL_SEARCH_ACTION_ID));
+const globalBindingChordLabel = computed(() =>
+  globalBinding.value ? formatGlobalChord(globalBinding.value.chord) : "",
+);
+const globalVerificationChordLabel = computed(() =>
+  globalVerification.value ? formatGlobalChord(globalVerification.value.chord) : "",
+);
+
+function formatGlobalChord(chord: ShortcutChord): string {
+  return formatChordLabel(chord);
+}
 
 function currentChords(actionId: string): ShortcutChord[] {
   return effectiveChordsForId(actionId);
-}
-
-function startRecording(actionId: string, index: number | null = null) {
-  stopRecording();
-  shortcutNotice.value = null;
-  recordingActionId.value = actionId;
-  recordingBindingIndex.value = index;
-  // Capture phase: the combo must never reach the global shortcut dispatcher.
-  window.addEventListener("keydown", onRecordKeydown, true);
-  recordingListenerAttached = true;
-}
-
-function stopRecording() {
-  if (recordingListenerAttached) {
-    window.removeEventListener("keydown", onRecordKeydown, true);
-    recordingListenerAttached = false;
-  }
-  recordingActionId.value = null;
-  recordingBindingIndex.value = null;
 }
 
 function noticeForValidation(result: ShortcutValidationResult): string {
@@ -427,6 +497,133 @@ function noticeForValidation(result: ShortcutValidationResult): string {
       return String(t("shortcuts.errorConflict", { id: result.ownerId ?? "" }));
     default:
       return String(t("shortcuts.errorUnknown"));
+  }
+}
+
+function globalValidationNotice(result: GlobalChordValidationResult): string {
+  switch (result.reason) {
+    case "notCapable":
+      return String(t("shortcuts.global.errNotCapable"));
+    case "unsupportedPlatform":
+      return String(t("shortcuts.global.unsupportedPlatform"));
+    case "modifierRequired":
+      return String(t("shortcuts.global.errModifierRequired"));
+    case "reserved":
+      return String(t("shortcuts.global.errReserved"));
+    case "globalKeyUnsupported":
+      return String(t("shortcuts.global.errKeyUnsupported"));
+    case "systemReserved":
+      return String(t("shortcuts.global.errSystemReserved"));
+    case "conflict":
+      return String(t("shortcuts.global.errConflict", { id: result.ownerId ?? "" }));
+    default:
+      return String(t("shortcuts.global.errInvalid"));
+  }
+}
+
+function globalRejectedNotice(state: GlobalShortcutStatus): string {
+  switch (state.state) {
+    case "conflict":
+      return String(t("shortcuts.global.errOccupied"));
+    case "unsupported":
+      return String(t("shortcuts.global.unsupportedPlatform"));
+    case "invalid":
+      if (state.detail === "modifierRequired") {
+        return String(t("shortcuts.global.errModifierRequired"));
+      }
+      if (state.detail === "notCapable") {
+        return String(t("shortcuts.global.errNotCapable"));
+      }
+      if (state.detail === "unsupportedKey") {
+        return String(t("shortcuts.global.errKeyUnsupported"));
+      }
+      return String(t("shortcuts.global.errInvalid"));
+    default:
+      return String(t("shortcuts.global.errInvalid"));
+  }
+}
+
+/* ----------------------------- in-app recorder ----------------------------- */
+
+function addChordToAction(
+  actionId: string,
+  chord: ShortcutChord,
+  replaceIndex: number | null,
+) {
+  const chords = currentChords(actionId);
+  if (replaceIndex !== null && replaceIndex >= 0 && replaceIndex < chords.length) {
+    const next = chords.slice();
+    next[replaceIndex] = chord;
+    setActionChords(actionId, next);
+  } else {
+    setActionChords(actionId, [...chords, chord]);
+  }
+}
+
+function startRecording(actionId: string, index: number | null = null) {
+  if (recordingGlobal.value || globalRecordingListenerAttached) {
+    void stopGlobalRecordingInternal();
+  }
+  stopRecording();
+  shortcutNotice.value = null;
+  recordAsGlobal.value = false;
+  recordingActionId.value = actionId;
+  recordingBindingIndex.value = index;
+  // Capture phase: the combo must never reach the global shortcut dispatcher.
+  window.addEventListener("keydown", onRecordKeydown, true);
+  recordingListenerAttached = true;
+  // OS-level global hotkeys swallow their chord before the WebView sees it;
+  // temporarily unregister them while recording.
+  if (!inAppRecordingSuspended) {
+    inAppRecordingSuspended = true;
+    void setGlobalShortcutSuspended(true);
+  }
+}
+
+function stopRecording() {
+  if (recordingListenerAttached) {
+    window.removeEventListener("keydown", onRecordKeydown, true);
+    recordingListenerAttached = false;
+  }
+  recordingActionId.value = null;
+  recordingBindingIndex.value = null;
+  recordAsGlobal.value = false;
+  if (inAppRecordingSuspended) {
+    inAppRecordingSuspended = false;
+    void setGlobalShortcutSuspended(false);
+  }
+}
+
+async function finishRecordWithGlobal(
+  actionId: string,
+  chord: ShortcutChord,
+  code: string | undefined,
+  replaceIndex: number | null,
+) {
+  stopRecording();
+  // Ensure the backend has re-registered existing global bindings before the
+  // transactional set runs (stopRecording queued the resume first).
+  await setGlobalShortcutSuspended(false);
+  try {
+    const result = await applyGlobalShortcut(chord, code);
+    if (result.outcome === "rejected") {
+      const message = globalRejectedNotice(result.rejected.state);
+      startRecording(actionId, replaceIndex);
+      recordAsGlobal.value = true;
+      shortcutNotice.value = message;
+      return;
+    }
+    shortcutNotice.value = null;
+    if (result.outcome === "applied") {
+      addChordToAction(actionId, chord, replaceIndex);
+    } else {
+      pendingInAppAdd = { actionId, chord, replaceIndex };
+    }
+  } catch (err) {
+    const message = String(err);
+    startRecording(actionId, replaceIndex);
+    recordAsGlobal.value = true;
+    shortcutNotice.value = message;
   }
 }
 
@@ -459,14 +656,28 @@ function onRecordKeydown(event: KeyboardEvent) {
     return;
   }
   const replaceIndex = recordingBindingIndex.value;
-  const chords = currentChords(actionId);
-  if (replaceIndex !== null && replaceIndex >= 0 && replaceIndex < chords.length) {
-    const next = chords.slice();
-    next[replaceIndex] = chord;
-    setActionChords(actionId, next);
-  } else {
-    setActionChords(actionId, [...chords, chord]);
+  if (
+    recordAsGlobal.value &&
+    actionId === GLOBAL_SEARCH_ACTION_ID &&
+    searchGlobalCapable.value
+  ) {
+    const code = event.code || undefined;
+    const globalResult = validateGlobalChord({
+      actionId: GLOBAL_SEARCH_ACTION_ID,
+      chord,
+      code,
+      reserved: globalReservedSet.value,
+      platformSupported: globalSupported.value,
+      isMac: isMacPlatform(),
+    });
+    if (!globalResult.ok) {
+      shortcutNotice.value = globalValidationNotice(globalResult);
+      return;
+    }
+    void finishRecordWithGlobal(actionId, chord, code, replaceIndex);
+    return;
   }
+  addChordToAction(actionId, chord, replaceIndex);
   shortcutNotice.value = null;
   stopRecording();
 }
@@ -493,8 +704,223 @@ function restoreAll() {
   stopRecording();
 }
 
+/* ------------------------------- global recorder ------------------------------- */
+
+function attachGlobalRecorder() {
+  if (globalRecordingListenerAttached) return;
+  window.addEventListener("keydown", onGlobalRecordKeydown, true);
+  globalRecordingListenerAttached = true;
+}
+
+function detachGlobalRecorder() {
+  if (!globalRecordingListenerAttached) return;
+  window.removeEventListener("keydown", onGlobalRecordKeydown, true);
+  globalRecordingListenerAttached = false;
+}
+
+async function beginGlobalListening() {
+  if (globalRecordingListenerAttached) return;
+  await setGlobalShortcutSuspended(true);
+  recordingGlobal.value = true;
+  attachGlobalRecorder();
+}
+
+async function stopGlobalRecordingInternal() {
+  if (!globalRecordingListenerAttached) {
+    recordingGlobal.value = false;
+    return;
+  }
+  detachGlobalRecorder();
+  recordingGlobal.value = false;
+  await setGlobalShortcutSuspended(false);
+}
+
+function startGlobalRecording() {
+  globalNotice.value = null;
+  dismissGlobalVerificationNotice();
+  stopRecording();
+  void beginGlobalListening();
+}
+
+function applyGlobalOutcome(result: GlobalShortcutApplyResult) {
+  if (result.outcome === "rejected") {
+    globalNotice.value = {
+      kind: "error",
+      text: globalRejectedNotice(result.rejected.state),
+    };
+    // Keep the recorder open for another attempt (design: don't drop edit state).
+    void beginGlobalListening();
+  } else if (result.outcome === "verificationRequired") {
+    globalNotice.value = null;
+  } else {
+    globalNotice.value = { kind: "ok", text: String(t("shortcuts.global.saved")) };
+  }
+}
+
+async function onGlobalRecordKeydown(event: KeyboardEvent) {
+  if (!recordingGlobal.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === "Escape") {
+    await stopGlobalRecordingInternal();
+    return;
+  }
+  const chord = chordFromEvent(event);
+  if (!chord) return;
+  const code = event.code || undefined;
+  const validation = validateGlobalChord({
+    actionId: GLOBAL_SEARCH_ACTION_ID,
+    chord,
+    code,
+    reserved: globalReservedSet.value,
+    platformSupported: globalSupported.value,
+    isMac: isMacPlatform(),
+  });
+  if (!validation.ok) {
+    globalNotice.value = {
+      kind: "error",
+      text: globalValidationNotice(validation),
+    };
+    return;
+  }
+  await stopGlobalRecordingInternal();
+  try {
+    const result = await applyGlobalShortcut(chord, code);
+    applyGlobalOutcome(result);
+  } catch (err) {
+    globalNotice.value = { kind: "error", text: String(err) };
+  }
+}
+
+async function onGlobalEnabledChange(event: Event) {
+  const checked = (event.target as HTMLInputElement).checked;
+  globalNotice.value = null;
+  try {
+    const result = await setGlobalShortcutEnabled(checked);
+    if (result.outcome !== "applied" && result.outcome !== "verificationRequired") {
+      applyGlobalOutcome(result);
+    } else if (result.outcome === "verificationRequired") {
+      applyGlobalOutcome(result);
+    } else if (!checked) {
+      globalNotice.value = { kind: "ok", text: String(t("shortcuts.global.disabled")) };
+    }
+  } catch (err) {
+    globalNotice.value = { kind: "error", text: String(err) };
+  }
+}
+
+async function onGlobalRemove() {
+  globalNotice.value = null;
+  try {
+    const result = await removeGlobalShortcut();
+    if (result.outcome === "rejected") {
+      applyGlobalOutcome(result);
+    }
+  } catch (err) {
+    globalNotice.value = { kind: "error", text: String(err) };
+  }
+}
+
+async function onGlobalRetry() {
+  try {
+    await retryGlobalShortcuts();
+  } catch (err) {
+    globalNotice.value = { kind: "error", text: String(err) };
+  }
+}
+
+async function onGlobalTest() {
+  globalNotice.value = null;
+  dismissGlobalVerificationNotice();
+  try {
+    const result = await testGlobalShortcut();
+    applyGlobalOutcome(result);
+  } catch (err) {
+    globalNotice.value = { kind: "error", text: String(err) };
+  }
+}
+
+async function onCancelGlobalVerification() {
+  await cancelGlobalVerification();
+}
+
+function globalStatusKey(status?: GlobalShortcutStatus): string {
+  switch (status?.state) {
+    case "active":
+      return "shortcuts.global.statusActive";
+    case "verifying":
+      return "shortcuts.global.statusVerifying";
+    case "conflict":
+      return "shortcuts.global.statusConflict";
+    case "invalid":
+      return "shortcuts.global.statusInvalid";
+    case "unsupported":
+      return "shortcuts.global.statusUnsupported";
+    case "error":
+      return "shortcuts.global.statusError";
+    default:
+      return "shortcuts.global.statusDisabled";
+  }
+}
+
+function globalStatusDetail(status?: GlobalShortcutStatus): string {
+  if (!status) return "";
+  if ("detail" in status) return status.detail;
+  return String(t(globalStatusKey(status)));
+}
+
+watch(globalVerification, (verification) => {
+  if (verificationCountdownTimer) {
+    clearInterval(verificationCountdownTimer);
+    verificationCountdownTimer = null;
+  }
+  if (!verification) {
+    globalVerifyingCountdown.value = 0;
+    return;
+  }
+  globalVerifyingCountdown.value = Math.ceil(verification.timeoutMs / 1000);
+  verificationCountdownTimer = setInterval(() => {
+    if (globalVerifyingCountdown.value > 0) {
+      globalVerifyingCountdown.value -= 1;
+    }
+    if (globalVerifyingCountdown.value <= 0 && verificationCountdownTimer) {
+      clearInterval(verificationCountdownTimer);
+      verificationCountdownTimer = null;
+    }
+  }, 1000);
+});
+
+watch(globalVerificationEvent, (payload) => {
+  if (!payload) return;
+  if (payload.result === "verified") {
+    if (pendingInAppAdd) {
+      const add = pendingInAppAdd;
+      pendingInAppAdd = null;
+      addChordToAction(add.actionId, add.chord, add.replaceIndex);
+    }
+    globalNotice.value = { kind: "ok", text: String(t("shortcuts.global.verifySuccess")) };
+  } else if (payload.result === "timeout") {
+    pendingInAppAdd = null;
+    globalNotice.value = { kind: "error", text: String(t("shortcuts.global.verifyTimeout")) };
+  } else {
+    pendingInAppAdd = null;
+  }
+});
+
+watch(globalVerificationNotice, (notice) => {
+  // Clear the runtime's one-shot marker so the same result can fire again later.
+  if (notice) dismissGlobalVerificationNotice();
+});
+
 onUnmounted(() => {
   stopRecording();
+  if (recordingGlobal.value || globalRecordingListenerAttached) {
+    void stopGlobalRecordingInternal();
+  }
+  if (verificationCountdownTimer) {
+    clearInterval(verificationCountdownTimer);
+    verificationCountdownTimer = null;
+  }
   disposeOpenToolReorder();
 });
 
@@ -996,6 +1422,9 @@ watch(locale, () => {
 });
 
 onMounted(() => {
+  if (!globalShortcutHydrated.value) {
+    void hydrateGlobalShortcuts();
+  }
   // Re-read after the single-flight IPC so rows appear/disappear when the
   // capability answer arrives (cold start may beat the bootstrap warm-up).
   void hydratePlatform().then((caps) => {
@@ -1366,6 +1795,102 @@ onMounted(() => {
 
         <p class="shortcuts-meta">{{ t("shortcuts.meta") }}</p>
 
+        <section class="global-shortcut-section" data-testid="global-shortcuts-section">
+          <div class="global-shortcut-head">
+            <h3 class="global-shortcut-title">{{ t("shortcuts.global.title") }}</h3>
+            <p class="global-shortcut-meta">{{ t("shortcuts.global.meta") }}</p>
+          </div>
+          <p
+            v-if="!globalSupported"
+            class="fluent-banner fluent-banner--info global-shortcut-banner"
+          >
+            {{ t("shortcuts.global.unsupportedPlatform") }}
+          </p>
+          <p
+            v-else-if="globalRequiresPressTest"
+            class="fluent-banner fluent-banner--info global-shortcut-banner"
+          >
+            {{ t("shortcuts.global.macosSharedWarning") }}
+          </p>
+          <div v-if="globalBinding" class="global-shortcut-row">
+            <div class="global-shortcut-label">
+              <span class="title">{{ t("shortcuts.items.discoveryGlobalSearch") }}</span>
+              <span
+                class="global-shortcut-status"
+                :class="`global-shortcut-status--${globalBindingStatus?.state ?? 'disabled'}`"
+                :title="globalStatusDetail(globalBindingStatus)"
+              >
+                {{ t(globalStatusKey(globalBindingStatus)) }}
+              </span>
+            </div>
+            <div class="global-shortcut-controls">
+              <kbd
+                class="chord chord--editable"
+                role="button"
+                tabindex="0"
+                :title="t('shortcuts.global.changeChord')"
+                @click="startGlobalRecording"
+                @keydown.enter.prevent="startGlobalRecording"
+                @keydown.space.prevent="startGlobalRecording"
+                >{{ globalBindingChordLabel }}</kbd
+              >
+              <label class="global-shortcut-enable">
+                <input
+                  type="checkbox"
+                  :checked="globalBinding.enabled"
+                  :aria-label="t('shortcuts.global.enable')"
+                  :title="t('shortcuts.global.enable')"
+                  @change="onGlobalEnabledChange"
+                />
+              </label>
+              <button
+                v-if="globalRequiresPressTest && globalBinding.enabled && globalBindingStatus?.state === 'active'"
+                type="button"
+                class="fluent-control"
+                @click="onGlobalTest"
+              >
+                {{ t("shortcuts.global.test") }}
+              </button>
+              <button type="button" class="fluent-control" @click="onGlobalRetry">
+                {{ t("shortcuts.global.retry") }}
+              </button>
+              <button type="button" class="fluent-control" @click="onGlobalRemove">
+                {{ t("shortcuts.global.remove") }}
+              </button>
+            </div>
+          </div>
+          <div v-else class="global-shortcut-empty">
+            <span class="desc">{{ t("shortcuts.global.empty") }}</span>
+            <button
+              type="button"
+              class="fluent-control"
+              :disabled="!globalSupported || !searchGlobalCapable"
+              :title="!globalSupported ? t('shortcuts.global.unsupportedPlatform') : undefined"
+              @click="startGlobalRecording"
+            >
+              {{ t("shortcuts.global.add") }}
+            </button>
+          </div>
+          <div v-if="recordingGlobal" class="global-shortcut-recording">
+            <span class="shortcut-recording">{{ t("shortcuts.global.recording") }}</span>
+            <button
+              type="button"
+              class="fluent-control"
+              @click="stopGlobalRecordingInternal"
+            >
+              {{ t("shortcuts.global.cancel") }}
+            </button>
+          </div>
+          <p
+            v-if="globalNotice"
+            class="global-shortcut-notice"
+            :class="{ 'global-shortcut-notice--ok': globalNotice.kind === 'ok' }"
+          >
+            {{ globalNotice.text }}
+          </p>
+          <p class="global-shortcut-meta">{{ t("shortcuts.global.windowMustStayRunning") }}</p>
+        </section>
+
         <div class="shortcut-toolbar">
           <button type="button" class="fluent-control" @click="restoreAll">
             {{ t("shortcuts.resetAll") }}
@@ -1436,6 +1961,12 @@ onMounted(() => {
                 @keydown.space.prevent="row.configurable && startRecording(row.id, index)"
                 >{{ binding.label }}</kbd
               >
+              <span
+                v-if="binding.isGlobal"
+                class="shortcut-global-badge"
+                :title="t(globalStatusKey(binding.globalStatus))"
+                >{{ t("shortcuts.global.badge") }}</span
+              >
               <button
                 v-if="row.configurable"
                 type="button"
@@ -1464,6 +1995,19 @@ onMounted(() => {
                 <span class="shortcut-recording">{{
                   t("shortcuts.recording")
                 }}</span>
+                <label
+                  v-if="row.id === GLOBAL_SEARCH_ACTION_ID && searchGlobalCapable"
+                  class="shortcut-global-toggle"
+                  :title="!globalSupported ? t('shortcuts.global.unsupportedPlatform') : undefined"
+                >
+                  <input
+                    v-model="recordAsGlobal"
+                    type="checkbox"
+                    :disabled="!globalSupported"
+                    :aria-label="t('shortcuts.global.globalToggle')"
+                  />
+                  <span>{{ t("shortcuts.global.globalToggle") }}</span>
+                </label>
                 <button
                   type="button"
                   class="fluent-control shortcut-action"
@@ -1483,6 +2027,43 @@ onMounted(() => {
             </template>
           </div>
         </div>
+
+        <Teleport to="body">
+          <div
+            v-if="globalVerification"
+            class="global-verify-overlay"
+            role="presentation"
+          >
+            <div
+              class="global-verify-dialog fluent-surface"
+              role="dialog"
+              aria-modal="true"
+              :aria-label="t('shortcuts.global.verifyTitle')"
+            >
+              <h3 class="global-verify-title">{{ t("shortcuts.global.verifyTitle") }}</h3>
+              <p class="global-verify-chord">
+                <kbd class="chord">{{ globalVerificationChordLabel }}</kbd>
+              </p>
+              <p class="global-verify-hint">{{ t("shortcuts.global.verifyHint") }}</p>
+              <p class="global-verify-countdown">
+                {{
+                  t("shortcuts.global.verifyCountdown", {
+                    seconds: globalVerifyingCountdown,
+                  })
+                }}
+              </p>
+              <div class="global-verify-actions">
+                <button
+                  type="button"
+                  class="fluent-control"
+                  @click="onCancelGlobalVerification"
+                >
+                  {{ t("shortcuts.global.verifyCancel") }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </Teleport>
       </div>
 
       <template v-else>
@@ -2281,5 +2862,185 @@ onMounted(() => {
     /* 窄窗下允许控件换行到名称下方，避免 flex-shrink:0 把名称列挤没。 */
     flex-wrap: wrap;
   }
+}
+
+/* Global (OS-level) shortcut section + macOS press-once verification dialog. */
+.global-shortcut-section {
+  margin: 0 var(--fluent-space-lg) var(--fluent-space-md);
+  padding: var(--fluent-space-md);
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-md);
+  background: var(--fluent-color-fill-control);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-sm);
+}
+
+.global-shortcut-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-xs);
+}
+
+.global-shortcut-title {
+  margin: 0;
+  font-size: var(--fluent-font-size-body);
+  font-weight: var(--fluent-font-weight-semibold);
+}
+
+.global-shortcut-meta {
+  margin: 0;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+}
+
+.global-shortcut-banner {
+  margin: 0;
+}
+
+.global-shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+  flex-wrap: wrap;
+}
+
+.global-shortcut-label {
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+  min-width: 0;
+}
+
+.global-shortcut-label .title {
+  font-weight: var(--fluent-font-weight-semibold);
+}
+
+.global-shortcut-status {
+  padding: 2px var(--fluent-space-sm);
+  border-radius: var(--fluent-radius-sm);
+  background: var(--fluent-color-fill-selected);
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  white-space: nowrap;
+}
+
+.global-shortcut-status--active {
+  color: var(--fluent-color-status-success, var(--fluent-color-text-primary));
+}
+
+.global-shortcut-status--conflict,
+.global-shortcut-status--error,
+.global-shortcut-status--invalid {
+  color: var(--fluent-color-status-danger);
+}
+
+.global-shortcut-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--fluent-space-xs);
+}
+
+.global-shortcut-enable {
+  display: inline-flex;
+  align-items: center;
+}
+
+.global-shortcut-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+}
+
+.global-shortcut-empty .desc {
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+}
+
+.global-shortcut-recording {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
+}
+
+.global-shortcut-notice {
+  margin: 0;
+  color: var(--fluent-color-status-danger);
+  font-size: var(--fluent-font-size-caption);
+}
+
+.global-shortcut-notice--ok {
+  color: var(--fluent-color-text-secondary);
+}
+
+.shortcut-global-badge {
+  margin-left: var(--fluent-space-xs);
+  padding: 1px var(--fluent-space-xs);
+  border-radius: var(--fluent-radius-sm);
+  background: var(--fluent-color-fill-selected);
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  white-space: nowrap;
+}
+
+.shortcut-global-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  white-space: nowrap;
+}
+
+.global-verify-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--fluent-space-lg);
+  background: color-mix(in srgb, var(--fluent-color-text-primary) 28%, transparent);
+}
+
+.global-verify-dialog {
+  width: min(26rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-sm);
+  padding: var(--fluent-space-lg);
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-md);
+  box-shadow: var(--fluent-shadow-flyout);
+  text-align: center;
+  align-items: center;
+}
+
+.global-verify-title {
+  margin: 0;
+  font-size: var(--fluent-font-size-subtitle);
+  font-weight: var(--fluent-font-weight-semibold);
+}
+
+.global-verify-chord .chord {
+  font-size: var(--fluent-font-size-body);
+}
+
+.global-verify-hint,
+.global-verify-countdown {
+  margin: 0;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+}
+
+.global-verify-actions {
+  display: flex;
+  justify-content: center;
+  gap: var(--fluent-space-sm);
 }
 </style>

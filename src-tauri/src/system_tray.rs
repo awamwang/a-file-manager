@@ -292,6 +292,11 @@ pub fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         #[cfg(windows)]
         crate::drag_focus::begin_forced_activation();
+        // macOS: unhide + activate the NSApplication itself; show/set_focus
+        // only orders the window and does not make a background app active
+        // (required when a global hotkey fires from another app).
+        #[cfg(target_os = "macos")]
+        crate::shortcuts::global::platform::macos_activate_app();
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();

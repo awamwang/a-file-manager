@@ -1,4 +1,4 @@
-# 扩展操作手册：包内 `docs/usage.md` + 扩展页通用 Markdown 弹窗
+# 扩展操作手册：包内 `docs/usage.md` + 扩展页/商店通用 Markdown 弹窗
 
 各扩展面向「装进 AFM 使用」的操作手册约定为安装包根相对路径 `docs/usage.md`（与 `feature-pack-format.md` 已有路径一致）。手册须打进扩展安装产物；宿主只探测已安装扩展目录，不回退仓库 upstream 子模块路径。扩展自有注入页在文件存在时展示「操作手册」入口，用与知识文档同阅读体验的**通用 Markdown 文档弹窗**打开；不存在则不展示入口。Packs 列表（扩展商店）对**已安装且包内存在手册**的行同样展示「操作手册」入口（未安装包没有本地手册文件，不展示），复用同一通用 Markdown 文档弹窗。手册纯渲染，不走知识 vault chip / 解锁通道。不把手册塞进 `KnowledgeDocDialog` / `openKnowledgeDoc`（那条链路绑定知识服务索引根）。
 

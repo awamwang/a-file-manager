@@ -8,6 +8,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
+pub mod global;
+
 pub const SHORTCUT_OVERRIDES_FILE_NAME: &str = "shortcut-overrides.json";
 
 /// 与前端 `MAX_CHORDS_PER_ACTION` 一致：防止坏档灌爆 dispatch map。

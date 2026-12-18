@@ -144,6 +144,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Global (OS-level) shortcut for the search panel. The plugin is
+        // initialized Rust-side only; capabilities never grant
+        // `global-shortcut:allow-*` to the WebView.
+        .plugin(shortcuts::global::build_plugin())
         // Native OLE/file drag-out (CF_HDROP) for dropping onto players / Explorer / etc.
         // NOTE: on macOS this plugin's `start_dragging` command aborts the process (a `RecvError`
         // from an `unwrap` inside the plugin); the frontend never calls it on macOS — see
@@ -345,6 +349,18 @@ pub fn run() {
                 );
             }
 
+            // Global shortcut coordinator: load persisted document, manage it,
+            // and reconcile on a worker thread (the plugin dispatches every
+            // register/unregister call to the main thread and blocks, so this
+            // must never run synchronously on the main thread during setup).
+            match shortcuts::global::init_state(app.handle()) {
+                Ok(coordinator) => {
+                    app.manage(coordinator.clone());
+                    std::thread::spawn(move || coordinator.reconcile());
+                }
+                Err(err) => eprintln!("global shortcuts init failed: {err}"),
+            }
+
             if let Some(path) = add_favorite_path.clone() {
                 match favorites::apply_add_favorite_cli(app.handle(), &path) {
                     Ok(added) => eprintln!(
@@ -436,6 +452,13 @@ pub fn run() {
                     folder_view::folder_view_probe_system,
                     shortcuts::shortcuts_overrides_get,
                     shortcuts::shortcuts_overrides_set,
+                    shortcuts::global::global_shortcuts_get,
+                    shortcuts::global::global_shortcuts_set,
+                    shortcuts::global::global_shortcuts_cancel_verification,
+                    shortcuts::global::global_shortcuts_test,
+                    shortcuts::global::global_shortcuts_set_suspended,
+                    shortcuts::global::global_shortcuts_retry,
+                    shortcuts::global::global_shortcut_system_reserved,
                     discovery::discovery_status,
                     discovery::discovery_estimate_count,
                     discovery::discovery_set_fallback_enabled,
@@ -654,6 +677,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = event {
                 system_tray::show_main_window(app_handle);
+            }
+            // Self-heal global shortcuts after sleep / lock-screen resume.
+            if let tauri::RunEvent::Resumed = event {
+                if let Some(state) = app_handle
+                    .try_state::<std::sync::Arc<shortcuts::global::GlobalShortcutCoordinator>>()
+                {
+                    let coordinator = state.inner().clone();
+                    std::thread::spawn(move || coordinator.reconcile());
+                }
             }
         });
 }

@@ -41,6 +41,8 @@ export type ShortcutAction = {
   allowInEditable?: boolean;
   /** x+N groups (Ctrl/Alt + 1…9) are fixed and cannot be remapped. */
   configurable: boolean;
+  /** Only the search panel may be registered as an OS-level global shortcut. */
+  globalCapable?: boolean;
 };
 
 /** Persisted user bindings, keyed by canonical action id. Empty array = unbound. */

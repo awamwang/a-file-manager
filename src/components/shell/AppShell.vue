@@ -52,6 +52,10 @@ import { UI_THEME_CHOICES, loadUiTheme, setUiTheme, uiThemeLabelKey } from "../.
 import { getUiTheme, type UiTheme } from "../../state/uiChrome";
 import { requestGlobalSearchFocus } from "../../state/globalSearch";
 import {
+  disposeGlobalShortcutRuntime,
+  initGlobalShortcutRuntime,
+} from "../../shortcuts/globalRuntime.ts";
+import {
   ariaKeyshortcutsForId,
   dispatchShortcutEvent,
   effectiveChordLabelsForId,
@@ -2640,6 +2644,9 @@ onMounted(() => {
   // Shares work_groups_get single-flight with bootstrap (tabs + WG chrome).
   void loadWorkGroupsChrome().catch(() => undefined);
   registerShellShortcuts();
+  // OS-level global shortcut (search panel only): hydrate state and listen
+  // for backend-triggered / verification events.
+  void initGlobalShortcutRuntime();
   // FIL-51：鼠标侧键 / History traverse → Navigator 历史，而非 WebView SPA 历史。
   unlisteners.push(
     installBrowserNavGestureGuards({
@@ -2732,6 +2739,7 @@ onUnmounted(() => {
   disposeUpdateAutoCheck?.();
   disposeUpdateAutoCheck = null;
   unregisterShellShortcuts();
+  void disposeGlobalShortcutRuntime();
   for (const unlisten of unlisteners) {
     unlisten();
   }
