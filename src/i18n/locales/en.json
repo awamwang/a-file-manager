@@ -132,7 +132,8 @@
     "folder": "Folder",
     "file": "File",
     "more": "More",
-    "retry": "Retry"
+    "retry": "Retry",
+    "renameHint": "Double-click to rename"
   },
   "dialog": {
     "confirmTitle": "Confirm",

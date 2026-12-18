@@ -171,10 +171,8 @@ pub fn rename_work_group_in_list(
     work_group_id: &str,
     name: &str,
 ) -> Result<Vec<WorkGroup>, String> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err("Work Group name must not be empty".to_string());
-    }
+    let trimmed = crate::name_rules::validate_display_name(name)
+        .map_err(|err| format!("Work Group name: {}", err.code()))?;
     let mut next = work_groups.to_vec();
     let index = next
         .iter()

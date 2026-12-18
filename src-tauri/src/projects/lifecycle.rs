@@ -100,11 +100,9 @@ pub fn rename_workspace(
     let old_path = PathBuf::from(&item.path);
 
     if let Some(name) = display_name {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Err(ERR_PROJECT_DISPLAY_NAME_EMPTY.to_string());
-        }
-        meta.display_name = trimmed.to_string();
+        let trimmed = crate::name_rules::validate_display_name(name)
+            .map_err(|_| ERR_PROJECT_DISPLAY_NAME_EMPTY.to_string())?;
+        meta.display_name = trimmed;
     }
 
     let slug_changed = match new_slug.map(str::trim).filter(|s| !s.is_empty()) {

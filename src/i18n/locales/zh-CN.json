@@ -132,7 +132,8 @@
     "folder": "文件夹",
     "file": "文件",
     "more": "更多",
-    "retry": "重试"
+    "retry": "重试",
+    "renameHint": "双击可改名"
   },
   "dialog": {
     "confirmTitle": "确认",

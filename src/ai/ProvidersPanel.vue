@@ -1,10 +1,11 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
 /** AIA-220 / A7 — AI Providers MVP: mainstream presets + Compatible. No billing. */
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { toastSuccess } from "../state/toast";
 import { openConfirmDialog } from "../state/confirmDialog";
+import { normalizeDisplayName } from "../state/displayName";
 import {
   aiProvidersList,
   aiProvidersRemove,
@@ -26,6 +27,10 @@ const draftId = ref("");
 const draftBaseUrl = ref("");
 const draftApiKey = ref("");
 const draftModel = ref("");
+
+const renamingProviderId = ref<string | null>(null);
+const providerRenameDraft = ref("");
+const providerRenameInputEl = ref<HTMLInputElement | null>(null);
 
 const ERROR_KEYS: Record<string, string> = {
   AI_PROVIDER_ID_EMPTY: "ai.providers.errorIdEmpty",
@@ -87,6 +92,65 @@ async function toggleEnabled(row: AiProvider) {
     toastSuccess(
       row.enabled ? t("ai.providers.noticeDisabled") : t("ai.providers.noticeEnabled"),
     );
+  } catch (err) {
+    error.value = mapError(err);
+  }
+}
+
+function setProviderRenameInputEl(el: unknown) {
+  providerRenameInputEl.value = el instanceof HTMLInputElement ? el : null;
+}
+
+/** Preset providers keep their built-in name; only Compatible rows are editable. */
+function startProviderRename(row: AiProvider, event?: Event) {
+  if (row.kind !== "compatible") return;
+  event?.stopPropagation();
+  selectedId.value = row.id;
+  draftName.value = row.displayName;
+  draftBaseUrl.value = row.baseUrl;
+  draftApiKey.value = row.apiKey;
+  draftModel.value = row.defaultModel;
+  renamingProviderId.value = row.id;
+  providerRenameDraft.value = row.displayName;
+  void nextTick(() => {
+    providerRenameInputEl.value?.focus();
+    providerRenameInputEl.value?.select();
+  });
+}
+
+function cancelProviderRename() {
+  renamingProviderId.value = null;
+  providerRenameDraft.value = "";
+}
+
+/** Transient blur (window switch) must not exit rename; outside pointerdown does. */
+function onProviderRenameBlur() {
+  queueMicrotask(() => {
+    if (!renamingProviderId.value) return;
+    const input = providerRenameInputEl.value;
+    if (!input || window.document.activeElement === input) return;
+    input.focus({ preventScroll: true });
+  });
+}
+
+function onProviderPanelPointerDown(event: PointerEvent) {
+  if (!renamingProviderId.value) return;
+  const target = event.target as Node | null;
+  if (target && providerRenameInputEl.value?.contains(target)) return;
+  cancelProviderRename();
+}
+
+async function commitProviderRename(row: AiProvider) {
+  if (renamingProviderId.value !== row.id) return;
+  const next = normalizeDisplayName(providerRenameDraft.value);
+  renamingProviderId.value = null;
+  providerRenameDraft.value = "";
+  if (!next || next === row.displayName) return;
+  error.value = null;
+  try {
+    document.value = await aiProvidersUpdate(row.id, { displayName: next });
+    draftName.value = next;
+    toastSuccess(t("ai.providers.noticeSaved"));
   } catch (err) {
     error.value = mapError(err);
   }
@@ -161,7 +225,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="providers-panel" data-ai-panel="providers">
+  <div class="providers-panel" data-ai-panel="providers" @pointerdown="onProviderPanelPointerDown">
     <p class="hint">{{ t("ai.providers.hint") }}</p>
     <p class="summary">{{ summary }}</p>
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
@@ -190,11 +254,25 @@ onMounted(() => {
         @click="select(row)"
       >
         <div class="row-main">
+          <input
+            v-if="renamingProviderId === row.id"
+            :ref="setProviderRenameInputEl"
+            v-model="providerRenameDraft"
+            class="fluent-control inline-name-input provider-inline-rename"
+            :aria-label="t('ai.providers.fieldName')"
+            @click.stop
+            @keydown.enter.prevent="commitProviderRename(row)"
+            @keydown.escape.prevent="cancelProviderRename"
+            @blur="onProviderRenameBlur"
+          />
           <strong
+            v-else
             class="provider-name"
             role="button"
             tabindex="0"
+            :title="row.kind === 'compatible' ? t('common.renameHint') : undefined"
             @click.stop="select(row)"
+            @dblclick.stop="startProviderRename(row)"
             @keydown.enter.prevent="select(row)"
             @keydown.space.prevent="select(row)"
           >{{ row.displayName }}</strong>
@@ -310,6 +388,14 @@ onMounted(() => {
   flex-direction: column;
   gap: 0.1rem;
 }
+.provider-name {
+  overflow-wrap: anywhere;
+}
+
+.provider-inline-rename {
+  max-width: 100%;
+}
+
 .meta {
   opacity: 0.7;
   font-size: 0.8rem;

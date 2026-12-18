@@ -17,6 +17,7 @@ import {
 import { normalizePathKey } from "../state/pathKey";
 import { ensureWorkGroupActive, openWorkGroupMemberTab } from "../state/workGroup";
 import { openConfirmDialog } from "../state/confirmDialog";
+import { normalizeDisplayName } from "../state/displayName";
 import { toastError, toastInfo, toastSuccess } from "../state/toast";
 import { createListPointerReorder } from "../state/listPointerReorder";
 import FluentIcon from "../components/icons/FluentIcon.vue";
@@ -487,7 +488,7 @@ function onProjectRenameBlur() {
 
 async function commitProjectInlineRename() {
   if (!selected.value || !renamingProject.value) return;
-  const next = projectRenameDraft.value.trim();
+  const next = normalizeDisplayName(projectRenameDraft.value);
   renamingProject.value = false;
   projectRenameDraft.value = "";
   if (!next || next === selected.value.name) return;
@@ -591,7 +592,7 @@ function onListRenameBlur() {
 async function commitListRename(projectId: string) {
   if (listRenamingId.value !== projectId) return;
   const project = document.value?.projects.find((p) => p.id === projectId);
-  const next = listRenameDraft.value.trim();
+  const next = normalizeDisplayName(listRenameDraft.value);
   listRenamingId.value = null;
   listRenameDraft.value = "";
   if (!project || !next || next === project.name) return;
@@ -1082,7 +1083,7 @@ onUnmounted(() => {
                   v-if="listRenamingId === project.id"
                   :ref="setListRenameInputEl"
                   v-model="listRenameDraft"
-                  class="fluent-control list-inline-rename"
+                  class="fluent-control list-inline-rename inline-name-input inline-name-input--fill"
                   @click.stop
                   @keydown.enter.prevent="commitListRename(project.id)"
                   @keydown.escape.prevent="cancelListRename"
@@ -1093,7 +1094,9 @@ onUnmounted(() => {
                   class="group-title"
                   role="button"
                   tabindex="0"
+                  :title="t('projects.renameHint')"
                   @click.stop="onProjectActivate(project.id)"
+                  @dblclick.stop="startListRename(project, $event)"
                   @keydown.enter.prevent="onProjectActivate(project.id)"
                   @keydown.space.prevent="onProjectActivate(project.id)"
                 >{{ project.name }}</strong>
@@ -1169,7 +1172,7 @@ onUnmounted(() => {
             v-if="renamingProject"
             ref="projectRenameInputEl"
             v-model="projectRenameDraft"
-            class="fluent-control inline-rename"
+            class="fluent-control inline-rename inline-name-input inline-name-input--title"
             @keydown.enter.prevent="commitProjectInlineRename"
             @keydown.escape.prevent="cancelProjectInlineRename"
             @blur="onProjectRenameBlur"
@@ -1675,8 +1678,7 @@ onUnmounted(() => {
 }
 
 .list-inline-rename {
-  min-width: 0;
-  flex: 1;
+  /* Shared .inline-name-input--fill supplies sizing + typography. */
   font-weight: var(--fluent-font-weight-semibold);
 }
 
@@ -1915,11 +1917,8 @@ onUnmounted(() => {
 }
 
 .inline-rename {
-  /* Compact width — no longer stretches across the whole title row. */
-  width: 16rem;
-  max-width: 100%;
-  font-size: var(--fluent-font-size-title);
-  font-weight: var(--fluent-font-weight-semibold);
+  /* Geometry + typography come from the shared .inline-name-input classes. */
+  flex: 0 1 auto;
 }
 
 .more-menu {

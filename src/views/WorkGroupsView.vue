@@ -32,6 +32,7 @@ import FluentIcon from "../components/icons/FluentIcon.vue";
 import HelpLink from "../help/components/HelpLink.vue";
 import HintBubble from "../help/components/HintBubble.vue";
 import { openConfirmDialog } from "../state/confirmDialog";
+import { normalizeDisplayName } from "../state/displayName";
 import { toastError, toastInfo, toastSuccess } from "../state/toast";
 import { EXAMPLE_WORK_GROUP_ID } from "../config/examples.ts";
 
@@ -629,7 +630,7 @@ function onRenameBlur() {
 
 async function commitInlineRename() {
   if (!active.value || !renaming.value) return;
-  const next = renameDraft.value.trim();
+  const next = normalizeDisplayName(renameDraft.value);
   renaming.value = false;
   renameDraft.value = "";
   if (!next || next === active.value.name) return;
@@ -707,7 +708,7 @@ function onListRenameBlur() {
 async function commitListRename(groupId: string) {
   if (listRenamingId.value !== groupId) return;
   const group = document.value?.workGroups.find((g) => g.id === groupId);
-  const next = listRenameDraft.value.trim();
+  const next = normalizeDisplayName(listRenameDraft.value);
   listRenamingId.value = null;
   listRenameDraft.value = "";
   if (!group || !next || next === group.name) return;
@@ -952,7 +953,7 @@ onUnmounted(() => {
                   v-if="listRenamingId === group.id"
                   :ref="setListRenameInputEl"
                   v-model="listRenameDraft"
-                  class="fluent-control list-inline-rename"
+                  class="fluent-control list-inline-rename inline-name-input inline-name-input--fill"
                   @click.stop
                   @keydown.enter.prevent="commitListRename(group.id)"
                   @keydown.escape.prevent="cancelListRename"
@@ -963,7 +964,9 @@ onUnmounted(() => {
                   class="group-title"
                   role="button"
                   tabindex="0"
+                  :title="group.isDefault ? undefined : t('workGroups.renameHint')"
                   @click.stop="onGroupActivate(group.id)"
+                  @dblclick.stop="startListRename(group, $event)"
                   @keydown.enter.prevent="onGroupActivate(group.id)"
                   @keydown.space.prevent="onGroupActivate(group.id)"
                 >{{ workGroupDisplayName(group, t("workGroups.defaultName")) }}</strong>
@@ -1015,7 +1018,7 @@ onUnmounted(() => {
             v-if="renaming"
             ref="renameInputEl"
             v-model="renameDraft"
-            class="fluent-control inline-rename"
+            class="fluent-control inline-rename inline-name-input inline-name-input--title"
             @keydown.enter.prevent="commitInlineRename"
             @keydown.escape.prevent="cancelInlineRename"
             @blur="onRenameBlur"
@@ -1408,10 +1411,8 @@ onUnmounted(() => {
 }
 
 .inline-rename {
-  min-width: 12rem;
-  flex: 1;
-  font-size: var(--fluent-font-size-title);
-  font-weight: var(--fluent-font-weight-semibold);
+  /* Geometry + typography come from the shared .inline-name-input classes. */
+  flex: 0 1 auto;
 }
 
 .more-menu {
@@ -1542,8 +1543,7 @@ onUnmounted(() => {
 }
 
 .list-inline-rename {
-  min-width: 0;
-  flex: 1;
+  /* Shared .inline-name-input--fill supplies sizing + typography. */
   font-weight: var(--fluent-font-weight-semibold);
 }
 

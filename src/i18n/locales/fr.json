@@ -612,7 +612,8 @@
     "remove": "Retirer",
     "yes": "oui",
     "more": "Plus",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "renameHint": "Double-cliquez pour renommer"
   },
   "dialog": {
     "confirmTitle": "Confirmer",

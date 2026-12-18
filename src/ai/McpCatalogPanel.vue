@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
 /** 公共 MCP 目录：导入区按来源分段；多 Agent 一次扫描合并；添加到指定单个项目。 */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   aiAgentTargetsList,
@@ -22,6 +22,7 @@ import {
 } from "./harvestDedupe";
 import { openConfirmDialog } from "../state/confirmDialog";
 import { toastSuccess } from "../state/toast";
+import { normalizeDisplayName } from "../state/displayName";
 import { listProjectOptions, type ProjectOption } from "./projectOptions";
 import type {
   AgentTarget,
@@ -47,6 +48,9 @@ const harvestCandidates = ref<HarvestMcpCandidateView[]>([]);
 const harvestSelected = ref<Record<string, boolean>>({});
 const harvestRename = ref<Record<string, string>>({});
 const harvestScanning = ref(false);
+const renamingMcpId = ref<string | null>(null);
+const mcpRenameDraft = ref("");
+const mcpRenameInputEl = ref<HTMLInputElement | null>(null);
 const sourceOptions = [
   { source: "agent", labelKey: "ai.mcp.fromAgent" },
   { source: "file", labelKey: "ai.mcp.fromFile" },
@@ -303,6 +307,65 @@ function selectEntry(entry: McpCatalogEntry) {
   selectedId.value = entry.id;
 }
 
+function setMcpRenameInputEl(el: unknown) {
+  mcpRenameInputEl.value = el instanceof HTMLInputElement ? el : null;
+}
+
+function startMcpRename(entry: McpCatalogEntry, event?: Event) {
+  event?.stopPropagation();
+  selectedId.value = entry.id;
+  draftId.value = entry.id;
+  draftName.value = entry.displayName;
+  renamingMcpId.value = entry.id;
+  mcpRenameDraft.value = entry.displayName;
+  void nextTick(() => {
+    mcpRenameInputEl.value?.focus();
+    mcpRenameInputEl.value?.select();
+  });
+}
+
+function cancelMcpRename() {
+  renamingMcpId.value = null;
+  mcpRenameDraft.value = "";
+}
+
+/** Transient blur must not exit rename; outside pointerdown cancels it. */
+function onMcpRenameBlur() {
+  queueMicrotask(() => {
+    if (!renamingMcpId.value) return;
+    const input = mcpRenameInputEl.value;
+    if (!input || window.document.activeElement === input) return;
+    input.focus({ preventScroll: true });
+  });
+}
+
+function onMcpListPointerDown(event: PointerEvent) {
+  if (!renamingMcpId.value) return;
+  const target = event.target as Node | null;
+  if (target && mcpRenameInputEl.value?.contains(target)) return;
+  cancelMcpRename();
+}
+
+async function commitMcpRename(entry: McpCatalogEntry) {
+  if (renamingMcpId.value !== entry.id) return;
+  const next = normalizeDisplayName(mcpRenameDraft.value);
+  renamingMcpId.value = null;
+  mcpRenameDraft.value = "";
+  if (!next || next === entry.displayName) return;
+  error.value = null;
+  try {
+    document.value = await aiMcpCatalogUpsert({
+      id: entry.id,
+      displayName: next,
+      serverJson: entry.serverJson,
+    });
+    draftName.value = next;
+    toastSuccess(t("ai.mcp.noticeSaved"));
+  } catch (err) {
+    error.value = mapError(err);
+  }
+}
+
 function startNew() {
   selectedId.value = null;
   draftId.value = "";
@@ -373,7 +436,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="mcp-panel" data-ai-mcp-panel>
+  <div class="mcp-panel" data-ai-mcp-panel @pointerdown="onMcpListPointerDown">
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
     <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
 
@@ -521,7 +584,20 @@ onMounted(() => {
             :aria-selected="entry.id === selectedId"
             @click="selectEntry(entry)"
           >
-            <strong>{{ entry.displayName }}</strong>
+            <input
+              v-if="renamingMcpId === entry.id"
+              :ref="setMcpRenameInputEl"
+              v-model="mcpRenameDraft"
+              class="fluent-control inline-name-input mcp-inline-rename"
+              :aria-label="t('ai.mcp.fieldName')"
+              @click.stop
+              @keydown.enter.prevent="commitMcpRename(entry)"
+              @keydown.escape.prevent="cancelMcpRename"
+              @blur="onMcpRenameBlur"
+            />
+            <strong v-else :title="t('common.renameHint')" @dblclick.stop="startMcpRename(entry)">{{
+              entry.displayName
+            }}</strong>
             <span class="mcp-meta">{{ entry.id }}</span>
           </li>
         </ul>
@@ -744,6 +820,10 @@ onMounted(() => {
   background: var(--fluent-color-fill-selected);
   font-weight: var(--fluent-font-weight-semibold);
   box-shadow: inset 3px 0 0 var(--fluent-color-stroke-accent-soft);
+}
+.mcp-inline-rename {
+  max-width: 100%;
+  align-self: flex-start;
 }
 .mcp-detail {
   padding: var(--fluent-space-md) var(--fluent-space-lg);

@@ -18,6 +18,7 @@ mod folder_view;
 mod knowledge_service;
 mod knowledge_build_job;
 mod managed_dependency;
+mod name_rules;
 mod navigator;
 mod perf_log;
 mod paths;

@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Shared inline-rename chrome for display names that live in a label
+ * (Work Group, Project, AI Provider, MCP entry). Mirrors the Navigator inline
+ * rename box: the field hugs its content, scrolls when the text exceeds the
+ * available width, and keeps the surrounding typography.
+ */
+.inline-name-input {
+  box-sizing: border-box;
+  min-width: 0;
+  width: max-content;
+  max-width: 100%;
+  min-height: 0;
+  height: auto;
+  padding: 0 2px;
+  border-radius: 2px;
+  font: inherit;
+  font-weight: var(--fluent-font-weight-semibold);
+  line-height: inherit;
+  resize: none;
+  white-space: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  field-sizing: content;
+  user-select: text;
+  caret-color: var(--fluent-color-text-primary);
+  cursor: text;
+  scrollbar-width: none;
+}
+
+.inline-name-input::-webkit-scrollbar {
+  display: none;
+}
+
+/* Card / list rows fill the remaining head space instead of hugging content. */
+.inline-name-input--fill {
+  width: auto;
+  flex: 1;
+}
+
+/* Detail-page titles use the page title typography. */
+.inline-name-input--title {
+  font-size: var(--fluent-font-size-title);
+  font-weight: var(--fluent-font-weight-semibold);
+}

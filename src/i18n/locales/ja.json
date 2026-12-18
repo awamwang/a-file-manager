@@ -612,7 +612,8 @@
     "remove": "削除",
     "yes": "はい",
     "more": "その他",
-    "retry": "再試行"
+    "retry": "再試行",
+    "renameHint": "ダブルクリックで名前変更"
   },
   "dialog": {
     "confirmTitle": "確認",

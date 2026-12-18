@@ -612,7 +612,8 @@
     "remove": "Entfernen",
     "yes": "ja",
     "more": "Mehr",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "renameHint": "Doppelklick zum Umbenennen"
   },
   "dialog": {
     "confirmTitle": "Bestätigen",

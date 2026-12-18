@@ -17,6 +17,7 @@ import { hydrateShortcutOverridesFromBackend } from "./shortcuts/config.ts";
 import "./styles/fluent-tokens.css";
 import "./styles/base.css";
 import "./styles/path-cards.css";
+import "./styles/inline-name.css";
 
 /**
  * AIA-130: suppress WebView2/Chromium native context menu globally
