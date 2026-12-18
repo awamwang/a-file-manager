@@ -492,10 +492,13 @@ const tabDragActive = computed(
   () => tabDragMoved.value && tabDragFromId.value != null,
 );
 
-/** 拖起的是可追加为成员的标签时，成员卡片显示「可拖到这里」的虚线框。 */
+/**
+ * 只要托起的是文件夹标签，成员整区就显示虚线框作为拖放提示；
+ * 已是成员的标签同样给提示（实际落下时 addTabToMembers 自会去重跳过）。
+ */
 const memberDropReady = computed(() => {
   if (!tabDragActive.value || !tabDragFromId.value) return false;
-  return canDropTabToMembers(liveTabById(tabDragFromId.value), isHardMember);
+  return isDirectoryTab(liveTabById(tabDragFromId.value));
 });
 
 async function removeMember(path: string) {

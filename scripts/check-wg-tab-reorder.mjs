@@ -116,8 +116,8 @@ assert.ok(
   "the member grid is stretched to the full zone width even when the last row is incomplete",
 );
 assert.ok(
-  /const memberDropReady = computed\(\(\) => \{[\s\S]*?return canDropTabToMembers\(liveTabById\(tabDragFromId\.value\), isHardMember\);/.test(wg),
-  "the dashed box only appears when the lifted tab can actually be added as a member",
+  /const memberDropReady = computed\(\(\) => \{[\s\S]*?return isDirectoryTab\(liveTabById\(tabDragFromId\.value\)\);/.test(wg),
+  "the dashed box appears whenever a folder tab is lifted (even if already a member)",
 );
 
 // ---- 已打开标签卡片：可拖动视觉 + 悬停提示 ------------------------------
