@@ -52,7 +52,7 @@ export {
 } from "./runtime.ts";
 export {
   GLOBAL_BINDING_ID,
-  GLOBAL_SEARCH_ACTION_ID,
+  GLOBAL_ACTION_ID,
   GLOBAL_VERIFICATION_TIMEOUT_MS,
   activeGlobalChordKeys,
   buildGlobalDocument,

@@ -65,7 +65,7 @@ import {
 } from "../shortcuts/index.ts";
 import {
   GLOBAL_BINDING_ID,
-  GLOBAL_SEARCH_ACTION_ID,
+  GLOBAL_ACTION_ID,
   isGlobalCapableAction,
   reservedChordKeys,
   validateGlobalChord,
@@ -433,16 +433,14 @@ const shortcutNotice = ref<string | null>(null);
 let recordingListenerAttached = false;
 /** In-app recorder asked the backend to unregister global hotkeys while listening. */
 let inAppRecordingSuspended = false;
-/** "Register as OS global" toggle inside the search row recorder (default off). */
-const recordAsGlobal = ref(false);
-/** In-app chord waiting for macOS press-once verification before being committed. */
-let pendingInAppAdd: { actionId: string; chord: ShortcutChord; replaceIndex: number | null } | null = null;
 
 /* ----------------------------- global shortcut state ----------------------------- */
 
 type GlobalNotice = { kind: "ok" | "error"; text: string };
 const globalNotice = ref<GlobalNotice | null>(null);
 const recordingGlobal = ref(false);
+/** Whether the per-action global-shortcut settings dialog is open. */
+const globalDialogOpen = ref(false);
 let globalRecordingListenerAttached = false;
 const globalVerifyingCountdown = ref(0);
 let verificationCountdownTimer: ReturnType<typeof setInterval> | null = null;
@@ -471,7 +469,7 @@ const globalReservedSet = computed(() => {
   void globalShortcutsVersion.value;
   return reservedChordKeys(isMacPlatform(), globalSystemReservedChords.value);
 });
-const searchGlobalCapable = computed(() => isGlobalCapableAction(GLOBAL_SEARCH_ACTION_ID));
+const globalShortcutCapable = computed(() => isGlobalCapableAction(GLOBAL_ACTION_ID));
 const globalBindingChordLabel = computed(() =>
   globalBinding.value ? formatGlobalChord(globalBinding.value.chord) : "",
 );
@@ -566,7 +564,6 @@ function startRecording(actionId: string, index: number | null = null) {
   }
   stopRecording();
   shortcutNotice.value = null;
-  recordAsGlobal.value = false;
   recordingActionId.value = actionId;
   recordingBindingIndex.value = index;
   // Capture phase: the combo must never reach the global shortcut dispatcher.
@@ -587,43 +584,9 @@ function stopRecording() {
   }
   recordingActionId.value = null;
   recordingBindingIndex.value = null;
-  recordAsGlobal.value = false;
   if (inAppRecordingSuspended) {
     inAppRecordingSuspended = false;
     void setGlobalShortcutSuspended(false);
-  }
-}
-
-async function finishRecordWithGlobal(
-  actionId: string,
-  chord: ShortcutChord,
-  code: string | undefined,
-  replaceIndex: number | null,
-) {
-  stopRecording();
-  // Ensure the backend has re-registered existing global bindings before the
-  // transactional set runs (stopRecording queued the resume first).
-  await setGlobalShortcutSuspended(false);
-  try {
-    const result = await applyGlobalShortcut(chord, code);
-    if (result.outcome === "rejected") {
-      const message = globalRejectedNotice(result.rejected.state);
-      startRecording(actionId, replaceIndex);
-      recordAsGlobal.value = true;
-      shortcutNotice.value = message;
-      return;
-    }
-    shortcutNotice.value = null;
-    if (result.outcome === "applied") {
-      addChordToAction(actionId, chord, replaceIndex);
-    } else {
-      pendingInAppAdd = { actionId, chord, replaceIndex };
-    }
-  } catch (err) {
-    const message = String(err);
-    startRecording(actionId, replaceIndex);
-    recordAsGlobal.value = true;
-    shortcutNotice.value = message;
   }
 }
 
@@ -656,27 +619,6 @@ function onRecordKeydown(event: KeyboardEvent) {
     return;
   }
   const replaceIndex = recordingBindingIndex.value;
-  if (
-    recordAsGlobal.value &&
-    actionId === GLOBAL_SEARCH_ACTION_ID &&
-    searchGlobalCapable.value
-  ) {
-    const code = event.code || undefined;
-    const globalResult = validateGlobalChord({
-      actionId: GLOBAL_SEARCH_ACTION_ID,
-      chord,
-      code,
-      reserved: globalReservedSet.value,
-      platformSupported: globalSupported.value,
-      isMac: isMacPlatform(),
-    });
-    if (!globalResult.ok) {
-      shortcutNotice.value = globalValidationNotice(globalResult);
-      return;
-    }
-    void finishRecordWithGlobal(actionId, chord, code, replaceIndex);
-    return;
-  }
   addChordToAction(actionId, chord, replaceIndex);
   shortcutNotice.value = null;
   stopRecording();
@@ -735,6 +677,19 @@ async function stopGlobalRecordingInternal() {
   await setGlobalShortcutSuspended(false);
 }
 
+function openGlobalDialog() {
+  globalNotice.value = null;
+  globalDialogOpen.value = true;
+}
+
+function closeGlobalDialog() {
+  if (recordingGlobal.value || globalRecordingListenerAttached) {
+    void stopGlobalRecordingInternal();
+  }
+  globalDialogOpen.value = false;
+  globalNotice.value = null;
+}
+
 function startGlobalRecording() {
   globalNotice.value = null;
   dismissGlobalVerificationNotice();
@@ -769,7 +724,7 @@ async function onGlobalRecordKeydown(event: KeyboardEvent) {
   if (!chord) return;
   const code = event.code || undefined;
   const validation = validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord,
     code,
     reserved: globalReservedSet.value,
@@ -893,17 +848,9 @@ watch(globalVerification, (verification) => {
 watch(globalVerificationEvent, (payload) => {
   if (!payload) return;
   if (payload.result === "verified") {
-    if (pendingInAppAdd) {
-      const add = pendingInAppAdd;
-      pendingInAppAdd = null;
-      addChordToAction(add.actionId, add.chord, add.replaceIndex);
-    }
     globalNotice.value = { kind: "ok", text: String(t("shortcuts.global.verifySuccess")) };
   } else if (payload.result === "timeout") {
-    pendingInAppAdd = null;
     globalNotice.value = { kind: "error", text: String(t("shortcuts.global.verifyTimeout")) };
-  } else {
-    pendingInAppAdd = null;
   }
 });
 
@@ -1795,102 +1742,6 @@ onMounted(() => {
 
         <p class="shortcuts-meta">{{ t("shortcuts.meta") }}</p>
 
-        <section class="global-shortcut-section" data-testid="global-shortcuts-section">
-          <div class="global-shortcut-head">
-            <h3 class="global-shortcut-title">{{ t("shortcuts.global.title") }}</h3>
-            <p class="global-shortcut-meta">{{ t("shortcuts.global.meta") }}</p>
-          </div>
-          <p
-            v-if="!globalSupported"
-            class="fluent-banner fluent-banner--info global-shortcut-banner"
-          >
-            {{ t("shortcuts.global.unsupportedPlatform") }}
-          </p>
-          <p
-            v-else-if="globalRequiresPressTest"
-            class="fluent-banner fluent-banner--info global-shortcut-banner"
-          >
-            {{ t("shortcuts.global.macosSharedWarning") }}
-          </p>
-          <div v-if="globalBinding" class="global-shortcut-row">
-            <div class="global-shortcut-label">
-              <span class="title">{{ t("shortcuts.items.discoveryGlobalSearch") }}</span>
-              <span
-                class="global-shortcut-status"
-                :class="`global-shortcut-status--${globalBindingStatus?.state ?? 'disabled'}`"
-                :title="globalStatusDetail(globalBindingStatus)"
-              >
-                {{ t(globalStatusKey(globalBindingStatus)) }}
-              </span>
-            </div>
-            <div class="global-shortcut-controls">
-              <kbd
-                class="chord chord--editable"
-                role="button"
-                tabindex="0"
-                :title="t('shortcuts.global.changeChord')"
-                @click="startGlobalRecording"
-                @keydown.enter.prevent="startGlobalRecording"
-                @keydown.space.prevent="startGlobalRecording"
-                >{{ globalBindingChordLabel }}</kbd
-              >
-              <label class="global-shortcut-enable">
-                <input
-                  type="checkbox"
-                  :checked="globalBinding.enabled"
-                  :aria-label="t('shortcuts.global.enable')"
-                  :title="t('shortcuts.global.enable')"
-                  @change="onGlobalEnabledChange"
-                />
-              </label>
-              <button
-                v-if="globalRequiresPressTest && globalBinding.enabled && globalBindingStatus?.state === 'active'"
-                type="button"
-                class="fluent-control"
-                @click="onGlobalTest"
-              >
-                {{ t("shortcuts.global.test") }}
-              </button>
-              <button type="button" class="fluent-control" @click="onGlobalRetry">
-                {{ t("shortcuts.global.retry") }}
-              </button>
-              <button type="button" class="fluent-control" @click="onGlobalRemove">
-                {{ t("shortcuts.global.remove") }}
-              </button>
-            </div>
-          </div>
-          <div v-else class="global-shortcut-empty">
-            <span class="desc">{{ t("shortcuts.global.empty") }}</span>
-            <button
-              type="button"
-              class="fluent-control"
-              :disabled="!globalSupported || !searchGlobalCapable"
-              :title="!globalSupported ? t('shortcuts.global.unsupportedPlatform') : undefined"
-              @click="startGlobalRecording"
-            >
-              {{ t("shortcuts.global.add") }}
-            </button>
-          </div>
-          <div v-if="recordingGlobal" class="global-shortcut-recording">
-            <span class="shortcut-recording">{{ t("shortcuts.global.recording") }}</span>
-            <button
-              type="button"
-              class="fluent-control"
-              @click="stopGlobalRecordingInternal"
-            >
-              {{ t("shortcuts.global.cancel") }}
-            </button>
-          </div>
-          <p
-            v-if="globalNotice"
-            class="global-shortcut-notice"
-            :class="{ 'global-shortcut-notice--ok': globalNotice.kind === 'ok' }"
-          >
-            {{ globalNotice.text }}
-          </p>
-          <p class="global-shortcut-meta">{{ t("shortcuts.global.windowMustStayRunning") }}</p>
-        </section>
-
         <div class="shortcut-toolbar">
           <button type="button" class="fluent-control" @click="restoreAll">
             {{ t("shortcuts.resetAll") }}
@@ -1926,6 +1777,22 @@ onMounted(() => {
             <p v-if="!row.configurable" class="desc">
               {{ t("shortcuts.fixedGroup") }}
             </p>
+            <button
+              v-if="row.id === GLOBAL_ACTION_ID && globalShortcutCapable"
+              type="button"
+              class="fluent-control shortcut-global-set"
+              :title="t('shortcuts.global.settingsButton')"
+              @click="openGlobalDialog"
+            >
+              <span class="global-badge-inline">{{ t("shortcuts.global.badge") }}</span>
+              {{ t("shortcuts.global.settingsButton") }}
+              <span
+                v-if="globalBindingStatus"
+                class="global-shortcut-status global-shortcut-status--inline"
+                :class="`global-shortcut-status--${globalBindingStatus.state}`"
+                :title="globalStatusDetail(globalBindingStatus)"
+              >{{ t(globalStatusKey(globalBindingStatus)) }}</span>
+            </button>
           </div>
 
           <div class="shortcut-bindings">
@@ -1995,19 +1862,6 @@ onMounted(() => {
                 <span class="shortcut-recording">{{
                   t("shortcuts.recording")
                 }}</span>
-                <label
-                  v-if="row.id === GLOBAL_SEARCH_ACTION_ID && searchGlobalCapable"
-                  class="shortcut-global-toggle"
-                  :title="!globalSupported ? t('shortcuts.global.unsupportedPlatform') : undefined"
-                >
-                  <input
-                    v-model="recordAsGlobal"
-                    type="checkbox"
-                    :disabled="!globalSupported"
-                    :aria-label="t('shortcuts.global.globalToggle')"
-                  />
-                  <span>{{ t("shortcuts.global.globalToggle") }}</span>
-                </label>
                 <button
                   type="button"
                   class="fluent-control shortcut-action"
@@ -2027,6 +1881,133 @@ onMounted(() => {
             </template>
           </div>
         </div>
+
+        <Teleport to="body">
+          <div
+            v-if="globalDialogOpen"
+            class="global-dialog-overlay"
+            role="presentation"
+            @click.self="closeGlobalDialog"
+          >
+            <div
+              class="global-dialog fluent-surface"
+              role="dialog"
+              aria-modal="true"
+              data-testid="global-shortcut-dialog"
+              :aria-label="t('shortcuts.global.title')"
+            >
+              <div class="global-dialog-head">
+                <h3 class="global-dialog-title">
+                  {{ t("shortcuts.global.title") }} ·
+                  {{ t("shortcuts.items.commandPanelToggle") }}
+                </h3>
+                <button
+                  type="button"
+                  class="fluent-control global-dialog-close"
+                  :aria-label="t('shortcuts.global.close')"
+                  :title="t('shortcuts.global.close')"
+                  @click="closeGlobalDialog"
+                >
+                  ×
+                </button>
+              </div>
+
+              <p class="global-dialog-meta">{{ t("shortcuts.global.meta") }}</p>
+              <p
+                v-if="!globalSupported"
+                class="fluent-banner fluent-banner--info global-shortcut-banner"
+              >
+                {{ t("shortcuts.global.unsupportedPlatform") }}
+              </p>
+              <p
+                v-else-if="globalRequiresPressTest"
+                class="fluent-banner fluent-banner--info global-shortcut-banner"
+              >
+                {{ t("shortcuts.global.macosSharedWarning") }}
+              </p>
+
+              <div v-if="recordingGlobal" class="global-shortcut-recording">
+                <span class="shortcut-recording">{{ t("shortcuts.global.recording") }}</span>
+                <button
+                  type="button"
+                  class="fluent-control"
+                  @click="stopGlobalRecordingInternal"
+                >
+                  {{ t("shortcuts.global.cancel") }}
+                </button>
+              </div>
+              <template v-else-if="globalBinding">
+                <div class="global-shortcut-row">
+                  <div class="global-shortcut-label">
+                    <span class="title">{{ globalBindingChordLabel }}</span>
+                    <span
+                      class="global-shortcut-status"
+                      :class="`global-shortcut-status--${globalBindingStatus?.state ?? 'disabled'}`"
+                      :title="globalStatusDetail(globalBindingStatus)"
+                    >
+                      {{ t(globalStatusKey(globalBindingStatus)) }}
+                    </span>
+                  </div>
+                  <div class="global-shortcut-controls">
+                    <kbd
+                      class="chord chord--editable"
+                      role="button"
+                      tabindex="0"
+                      :title="t('shortcuts.global.changeChord')"
+                      @click="startGlobalRecording"
+                      @keydown.enter.prevent="startGlobalRecording"
+                      @keydown.space.prevent="startGlobalRecording"
+                      >{{ globalBindingChordLabel }}</kbd
+                    >
+                    <label class="global-shortcut-enable">
+                      <input
+                        type="checkbox"
+                        :checked="globalBinding.enabled"
+                        :aria-label="t('shortcuts.global.enable')"
+                        :title="t('shortcuts.global.enable')"
+                        @change="onGlobalEnabledChange"
+                      />
+                    </label>
+                    <button
+                      v-if="globalRequiresPressTest && globalBinding.enabled && globalBindingStatus?.state === 'active'"
+                      type="button"
+                      class="fluent-control"
+                      @click="onGlobalTest"
+                    >
+                      {{ t("shortcuts.global.test") }}
+                    </button>
+                    <button type="button" class="fluent-control" @click="onGlobalRetry">
+                      {{ t("shortcuts.global.retry") }}
+                    </button>
+                    <button type="button" class="fluent-control" @click="onGlobalRemove">
+                      {{ t("shortcuts.global.remove") }}
+                    </button>
+                  </div>
+                </div>
+              </template>
+              <div v-else class="global-shortcut-empty">
+                <span class="desc">{{ t("shortcuts.global.empty") }}</span>
+                <button
+                  type="button"
+                  class="fluent-control"
+                  :disabled="!globalSupported || !globalShortcutCapable"
+                  :title="!globalSupported ? t('shortcuts.global.unsupportedPlatform') : undefined"
+                  @click="startGlobalRecording"
+                >
+                  {{ t("shortcuts.global.add") }}
+                </button>
+              </div>
+
+              <p
+                v-if="globalNotice"
+                class="global-shortcut-notice"
+                :class="{ 'global-shortcut-notice--ok': globalNotice.kind === 'ok' }"
+              >
+                {{ globalNotice.text }}
+              </p>
+            </div>
+          </div>
+        </Teleport>
 
         <Teleport to="body">
           <div
@@ -2864,31 +2845,71 @@ onMounted(() => {
   }
 }
 
-/* Global (OS-level) shortcut section + macOS press-once verification dialog. */
-.global-shortcut-section {
-  margin: 0 var(--fluent-space-lg) var(--fluent-space-md);
-  padding: var(--fluent-space-md);
-  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
-  border-radius: var(--fluent-radius-md);
-  background: var(--fluent-color-fill-control);
+/* Per-action global shortcut entry button (only on global-capable rows). */
+.shortcut-global-set {
+  margin-top: var(--fluent-space-xs);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  font-size: var(--fluent-font-size-caption);
+}
+
+.global-badge-inline {
+  padding: 1px var(--fluent-space-xs);
+  border-radius: var(--fluent-radius-sm);
+  background: var(--fluent-color-fill-selected);
+  color: var(--fluent-color-text-secondary);
+}
+
+.global-shortcut-status--inline {
+  padding: 1px var(--fluent-space-xs);
+}
+
+/* Global shortcut settings dialog + macOS press-once verification dialog. */
+.global-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--fluent-space-lg);
+  background: color-mix(in srgb, var(--fluent-color-text-primary) 28%, transparent);
+}
+
+.global-dialog {
+  width: min(34rem, 100%);
+  max-height: 85vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: var(--fluent-space-sm);
+  padding: var(--fluent-space-lg);
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-md);
+  box-shadow: var(--fluent-shadow-flyout);
 }
 
-.global-shortcut-head {
+.global-dialog-head {
   display: flex;
-  flex-direction: column;
-  gap: var(--fluent-space-xs);
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fluent-space-md);
 }
 
-.global-shortcut-title {
+.global-dialog-title {
   margin: 0;
-  font-size: var(--fluent-font-size-body);
+  font-size: var(--fluent-font-size-subtitle);
   font-weight: var(--fluent-font-weight-semibold);
 }
 
-.global-shortcut-meta {
+.global-dialog-close {
+  flex: 0 0 auto;
+  font-size: var(--fluent-font-size-body);
+  line-height: 1;
+}
+
+.global-dialog-meta {
   margin: 0;
   color: var(--fluent-color-text-secondary);
   font-size: var(--fluent-font-size-caption);
@@ -2983,15 +3004,6 @@ onMounted(() => {
   padding: 1px var(--fluent-space-xs);
   border-radius: var(--fluent-radius-sm);
   background: var(--fluent-color-fill-selected);
-  color: var(--fluent-color-text-secondary);
-  font-size: var(--fluent-font-size-caption);
-  white-space: nowrap;
-}
-
-.shortcut-global-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--fluent-space-xs);
   color: var(--fluent-color-text-secondary);
   font-size: var(--fluent-font-size-caption);
   white-space: nowrap;

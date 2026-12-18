@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Gate for OS-level global shortcut registration (search panel only).
+ * Gate for OS-level global shortcut registration (Command Panel toggle only).
  * Design: docs/superpowers/specs/2026-12-18-global-shortcut-registration-design.md §10
  */
 import { spawnSync } from "node:child_process";
@@ -71,7 +71,7 @@ assert.ok(
 );
 assert.ok(rustMod.includes("pub const MAX_GLOBAL_BINDINGS: usize = 1"));
 assert.ok(rustMod.includes("pub const VERIFICATION_TIMEOUT_MS: u64 = 15_000"));
-assert.ok(rustMod.includes('pub const SEARCH_ACTION_ID: &str = "discovery.globalSearch"'));
+assert.ok(rustMod.includes('pub const GLOBAL_ACTION_ID: &str = "commandPanel.toggle"'));
 
 // WebView must NOT be granted global-shortcut plugin permissions (Rust owns registration).
 assert.ok(
@@ -80,10 +80,10 @@ assert.ok(
 );
 assert.ok(!capabilities.includes('"global-shortcut"'), "global-shortcut plugin permission leaked into capabilities");
 
-// ---- only the search panel is global-capable; no seeded default ----
+// ---- only the Command Panel toggle is global-capable; no seeded default ----
 assert.ok(
-  registry.includes('globalCapable: primary.id === "discovery.globalSearch"'),
-  "only discovery.globalSearch may be globalCapable",
+  registry.includes('globalCapable: primary.id === "commandPanel.toggle"'),
+  "only commandPanel.toggle may be globalCapable",
 );
 assert.equal(
   (registry.match(/globalCapable\s*:/g) ?? []).length,
@@ -101,9 +101,9 @@ assert.ok(
 );
 assert.ok(shortcutRuntime.includes("triggerShortcutAction"), "global runtime needs a programmatic handler trigger");
 
-// Settings: section, toggle, suspend while recording, verification overlay, test button
-assert.ok(settings.includes('data-testid="global-shortcuts-section"'), "settings global section missing");
-assert.ok(settings.includes("recordAsGlobal"), "record-as-global toggle missing");
+// Settings: per-action dialog, suspend while recording, verification overlay, test button
+assert.ok(settings.includes('data-testid="global-shortcut-dialog"'), "global shortcut dialog missing");
+assert.ok(settings.includes("globalDialogOpen"), "global shortcut dialog open state missing");
 assert.ok(settings.includes("setGlobalShortcutSuspended(true)"), "recorder must suspend global hotkeys");
 assert.ok(settings.includes("setGlobalShortcutSuspended(false)"), "recorder must resume global hotkeys");
 assert.ok(settings.includes("global-verify-dialog"), "macOS press-test overlay missing");
@@ -113,11 +113,15 @@ assert.ok(settings.includes("retryGlobalShortcuts"), "retry action missing");
 assert.ok(settings.includes("withGlobalBindingBadges"), "action rows must show the global badge");
 assert.ok(settings.includes("validateGlobalChord"), "global validation must guard recording");
 assert.ok(settings.includes("globalSupported"), "unsupported platform hint missing");
-
-// Recorder template only offers the global toggle for the search action.
 assert.ok(
-  /v-if="row\.id === GLOBAL_SEARCH_ACTION_ID && searchGlobalCapable"[\s\S]{0,400}recordAsGlobal/.test(settings),
-  "global toggle must only render on the search action row",
+  !settings.includes('data-testid="global-shortcuts-section"'),
+  "standalone global shortcut section must be removed",
+);
+
+// The per-action "set global shortcut" button only renders on the global-capable row.
+assert.ok(
+  /v-if="row\.id === GLOBAL_ACTION_ID && globalShortcutCapable"[\s\S]{0,400}openGlobalDialog/.test(settings),
+  "global settings button must only render on the command-panel toggle row",
 );
 
 // macOS activation for foreground bring-up in the shared show window path
@@ -158,7 +162,8 @@ for (const key of [
   "disabled",
   "macosSharedWarning",
   "unsupportedPlatform",
-  "windowMustStayRunning",
+  "settingsButton",
+  "close",
   "statusActive",
   "statusVerifying",
   "statusConflict",

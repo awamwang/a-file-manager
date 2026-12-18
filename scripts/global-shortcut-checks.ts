@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import {
   GLOBAL_BINDING_ID,
-  GLOBAL_SEARCH_ACTION_ID,
+  GLOBAL_ACTION_ID,
   GLOBAL_VERIFICATION_TIMEOUT_MS,
   activeGlobalChordKeys,
   buildGlobalDocument,
@@ -30,10 +30,10 @@ import { listShortcutActionsForDisplay } from "../src/shortcuts/registry.ts";
 
 const chord = (partial: { ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean; key: string }) => partial;
 
-// ---- capability surface: only the search panel is global-capable, no default binding ----
-assert.deepEqual(listGlobalCapableActions(), ["discovery.globalSearch"]);
-assert.equal(isGlobalCapableAction("discovery.globalSearch"), true);
-assert.equal(isGlobalCapableAction("commandPanel.toggle"), false);
+// ---- capability surface: only the Command Panel toggle is global-capable, no default binding ----
+assert.deepEqual(listGlobalCapableActions(), ["commandPanel.toggle"]);
+assert.equal(isGlobalCapableAction("commandPanel.toggle"), true);
+assert.equal(isGlobalCapableAction("discovery.globalSearch"), false);
 assert.equal(isGlobalCapableAction("navigator.folderSearch"), false);
 assert.deepEqual(emptyGlobalDocument(), { version: 1, bindings: [] });
 assert.equal(emptyGlobalDocument().bindings.length, 0, "no default global binding is seeded");
@@ -46,9 +46,9 @@ assert.deepEqual(normalizeGlobalDocument({ bindings: "nope" }), emptyGlobalDocum
   const doc = normalizeGlobalDocument({
     version: 99,
     bindings: [
-      { id: "evil", actionId: "commandPanel.toggle", chord: { ctrl: true, key: "p" } },
-      { id: "x", actionId: GLOBAL_SEARCH_ACTION_ID, chord: { ctrl: true, alt: false, key: " K " }, code: "KeyK", enabled: false },
-      { id: "y", actionId: GLOBAL_SEARCH_ACTION_ID, chord: { alt: true, key: "j" } },
+      { id: "evil", actionId: "discovery.globalSearch", chord: { ctrl: true, key: "f" } },
+      { id: "x", actionId: GLOBAL_ACTION_ID, chord: { ctrl: true, alt: false, key: " K " }, code: "KeyK", enabled: false },
+      { id: "y", actionId: GLOBAL_ACTION_ID, chord: { alt: true, key: "j" } },
     ],
   });
   assert.equal(doc.version, 1);
@@ -60,12 +60,12 @@ assert.deepEqual(normalizeGlobalDocument({ bindings: "nope" }), emptyGlobalDocum
 }
 {
   const badCode = normalizeGlobalDocument({
-    bindings: [{ actionId: GLOBAL_SEARCH_ACTION_ID, chord: { ctrl: true, key: "k" }, code: "bad code!" }],
+    bindings: [{ actionId: GLOBAL_ACTION_ID, chord: { ctrl: true, key: "k" }, code: "bad code!" }],
   });
   assert.equal(badCode.bindings[0].code, undefined, "invalid code stripped");
   assert.equal(badCode.bindings[0].enabled, true, "enabled defaults to true");
   assert.equal(
-    normalizeGlobalDocument({ bindings: [{ actionId: GLOBAL_SEARCH_ACTION_ID, chord: { ctrl: true, key: "" } }] })
+    normalizeGlobalDocument({ bindings: [{ actionId: GLOBAL_ACTION_ID, chord: { ctrl: true, key: "" } }] })
       .bindings.length,
     0,
     "empty key dropped",
@@ -76,7 +76,7 @@ assert.deepEqual(buildGlobalDocument(chord({ ctrl: true, shift: true, key: "Spac
   bindings: [
     {
       id: GLOBAL_BINDING_ID,
-      actionId: GLOBAL_SEARCH_ACTION_ID,
+      actionId: GLOBAL_ACTION_ID,
       chord: { ctrl: true, shift: true, key: "space" },
       code: "Space",
       enabled: true,
@@ -94,12 +94,12 @@ assert.equal(isSupportedGlobalKey(chord({ ctrl: true, key: "k" }), "invalid-code
 // ---- validation matrix ----
 const noReserved = new Set<string>();
 assert.deepEqual(
-  validateGlobalChord({ actionId: "commandPanel.toggle", chord: chord({ ctrl: true, key: "k" }), reserved: noReserved }),
+  validateGlobalChord({ actionId: "discovery.globalSearch", chord: chord({ ctrl: true, key: "k" }), reserved: noReserved }),
   { ok: false, reason: "notCapable" },
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, key: "k" }),
     reserved: noReserved,
     platformSupported: false,
@@ -107,12 +107,12 @@ assert.deepEqual(
   { ok: false, reason: "unsupportedPlatform" },
 );
 assert.deepEqual(
-  validateGlobalChord({ actionId: GLOBAL_SEARCH_ACTION_ID, chord: chord({ key: "k" }), reserved: noReserved }),
+  validateGlobalChord({ actionId: GLOBAL_ACTION_ID, chord: chord({ key: "k" }), reserved: noReserved }),
   { ok: false, reason: "modifierRequired" },
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ shift: true, key: "k" }),
     reserved: noReserved,
   }),
@@ -121,7 +121,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, key: "1" }),
     reserved: noReserved,
   }),
@@ -130,7 +130,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, key: "pause" }),
     reserved: noReserved,
   }),
@@ -138,7 +138,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, key: "space" }),
     reserved: reservedChordKeys(true),
     isMac: true,
@@ -148,7 +148,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ alt: true, key: "tab" }),
     reserved: reservedChordKeys(false),
     isMac: false,
@@ -158,7 +158,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ meta: true, key: "k" }),
     reserved: noReserved,
     isMac: false,
@@ -168,7 +168,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ meta: true, key: "k" }),
     reserved: noReserved,
     isMac: true,
@@ -178,27 +178,27 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
-    chord: chord({ ctrl: true, shift: true, key: "p" }),
-    reserved: noReserved,
-    isMac: true,
-  }),
-  { ok: false, reason: "conflict", ownerId: "commandPanel.toggle" },
-  "must not shadow another in-app action",
-);
-assert.deepEqual(
-  validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, shift: true, key: "f" }),
     reserved: noReserved,
     isMac: true,
   }),
-  { ok: true },
-  "search's own chord is allowed (idempotent replace)",
+  { ok: false, reason: "conflict", ownerId: "discovery.globalSearch" },
+  "must not shadow another in-app action",
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
+    chord: chord({ ctrl: true, shift: true, key: "p" }),
+    reserved: noReserved,
+    isMac: true,
+  }),
+  { ok: true },
+  "command panel toggle's own chord is allowed (idempotent replace)",
+);
+assert.deepEqual(
+  validateGlobalChord({
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, alt: true, key: "k" }),
     reserved: noReserved,
     isMac: false,
@@ -208,7 +208,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, alt: true, key: "k" }),
     reserved: noReserved,
     isMac: true,
@@ -222,7 +222,7 @@ const dynReserved = reservedChordKeys(true, [chord({ ctrl: true, shift: true, ke
 assert.equal(dynReserved.has("Ctrl+Shift+K"), true);
 assert.equal(
   validateGlobalChord({
-    actionId: GLOBAL_SEARCH_ACTION_ID,
+    actionId: GLOBAL_ACTION_ID,
     chord: chord({ ctrl: true, shift: true, key: "k" }),
     reserved: dynReserved,
     isMac: true,
@@ -236,30 +236,32 @@ const rows = listShortcutActionsForDisplay();
   const doc = buildGlobalDocument(chord({ ctrl: true, shift: true, key: "k" }), "KeyK");
   const statuses: Record<string, GlobalShortcutStatus> = { [GLOBAL_BINDING_ID]: { state: "active" } };
   const merged = withGlobalBindingBadges(rows, doc, statuses);
-  const search = merged.find((row) => row.id === GLOBAL_SEARCH_ACTION_ID)!;
+  const search = merged.find((row) => row.id === GLOBAL_ACTION_ID)!;
   const added = search.bindings.find((binding) => binding.isGlobal);
   assert.ok(added, "global-only chord appended to the search row");
   assert.equal(added?.label, "Ctrl+Shift+K");
   assert.deepEqual(added?.globalStatus, { state: "active" });
-  const other = merged.find((row) => row.id === "commandPanel.toggle")!;
+  const other = merged.find((row) => row.id === "discovery.globalSearch")!;
   assert.equal(other.bindings.some((binding) => binding.isGlobal), false);
 }
 {
   // same chord as an existing binding: marked in place, not duplicated
-  const doc = buildGlobalDocument(chord({ ctrl: true, shift: true, key: "f" }), "KeyF");
+  const doc = buildGlobalDocument(chord({ ctrl: true, shift: true, key: "p" }), "KeyP");
   const statuses: Record<string, GlobalShortcutStatus> = {
     [GLOBAL_BINDING_ID]: { state: "conflict" },
   };
   const merged = withGlobalBindingBadges(rows, doc, statuses);
-  const search = merged.find((row) => row.id === GLOBAL_SEARCH_ACTION_ID)!;
-  assert.equal(search.bindings.length, 1);
-  assert.equal(search.bindings[0].isGlobal, true);
-  assert.deepEqual(search.bindings[0].globalStatus, { state: "conflict" });
+  const panel = merged.find((row) => row.id === GLOBAL_ACTION_ID)!;
+  // commandPanel.toggle has two default chords (Ctrl+Shift+P and `); the global
+  // chord marks the first in place instead of appending a duplicate.
+  assert.equal(panel.bindings.length, 2);
+  assert.equal(panel.bindings[0].isGlobal, true);
+  assert.deepEqual(panel.bindings[0].globalStatus, { state: "conflict" });
 }
 {
   // empty doc adds nothing
   const merged = withGlobalBindingBadges(rows, emptyGlobalDocument(), {});
-  const search = merged.find((row) => row.id === GLOBAL_SEARCH_ACTION_ID)!;
+  const search = merged.find((row) => row.id === GLOBAL_ACTION_ID)!;
   assert.equal(search.bindings.some((binding) => binding.isGlobal), false);
 }
 

@@ -7,9 +7,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { nextTick } from "vue";
 import {
-  GLOBAL_SEARCH_ACTION_ID,
+  GLOBAL_BINDING_ID,
+  GLOBAL_ACTION_ID,
   buildGlobalDocument,
   emptyGlobalDocument,
   normalizeGlobalDocument,
@@ -34,7 +34,6 @@ import {
   globalVerificationNotice,
   replaceGlobalUiState,
 } from "./globalState.ts";
-import { requestGlobalSearchFocus } from "../state/globalSearch.ts";
 import { triggerShortcutAction } from "./runtime.ts";
 
 const EVENT_TRIGGERED = "global-shortcuts://triggered";
@@ -43,7 +42,6 @@ const EVENT_VERIFICATION = "global-shortcuts://verification";
 
 let initialized = false;
 let unlisteners: UnlistenFn[] = [];
-let lastTriggeredAt = 0;
 
 /** Serialize suspend/resume IPC so a recorder start/stop pair never reorders. */
 let suspendChain: Promise<unknown> = Promise.resolve();
@@ -73,42 +71,20 @@ export async function hydrateGlobalShortcuts(): Promise<void> {
   }
 }
 
-function openSearchPanelFromGlobalHotkey(): void {
-  lastTriggeredAt = Date.now();
-  if (!triggerShortcutAction(GLOBAL_SEARCH_ACTION_ID)) {
-    // Handler not registered yet (very early startup) — fall back to the
-    // focus token so DiscoveryView picks it up once mounted.
-    requestGlobalSearchFocus();
-  }
-  // Between the backend activation and the WebView actually gaining focus
-  // the input may not accept focus yet; re-request after the next frame.
-  void nextTick(() => {
-    if (Date.now() - lastTriggeredAt < 1500) {
-      requestGlobalSearchFocus();
-    }
-  });
-}
-
-function onWindowFocus(): void {
-  // The backend emitted `triggered` while the window was still being
-  // activated; once focus lands, run the handler once more so the search
-  // input is guaranteed to receive focus.
-  if (lastTriggeredAt && Date.now() - lastTriggeredAt < 1500) {
-    lastTriggeredAt = 0;
-    triggerShortcutAction(GLOBAL_SEARCH_ACTION_ID);
-  }
+function openCommandPanelFromGlobalHotkey(): void {
+  // AppShell registers the `commandPanel.toggle` handler, which toggles the
+  // Command Panel overlay. The panel focuses its own input on open
+  // (CommandPanel.vue watches commandPanelOpen).
+  triggerShortcutAction(GLOBAL_ACTION_ID);
 }
 
 export async function initGlobalShortcutRuntime(): Promise<void> {
   if (initialized) return;
   initialized = true;
-  if (typeof window !== "undefined") {
-    window.addEventListener("focus", onWindowFocus);
-  }
   try {
     unlisteners.push(
       await listen<GlobalShortcutTriggeredEvent>(EVENT_TRIGGERED, () => {
-        openSearchPanelFromGlobalHotkey();
+        openCommandPanelFromGlobalHotkey();
       }),
     );
     unlisteners.push(
@@ -134,9 +110,6 @@ export async function initGlobalShortcutRuntime(): Promise<void> {
 export async function disposeGlobalShortcutRuntime(): Promise<void> {
   if (!initialized) return;
   initialized = false;
-  if (typeof window !== "undefined") {
-    window.removeEventListener("focus", onWindowFocus);
-  }
   for (const unlisten of unlisteners.splice(0)) {
     try {
       unlisten();
@@ -194,7 +167,7 @@ export async function cancelGlobalVerification(): Promise<void> {
   try {
     const snapshot = await invoke<GlobalShortcutSnapshot>("global_shortcuts_cancel_verification");
     const { state } = reduceVerificationEvent(globalUiState.value, {
-      bindingId: "g:discovery.globalSearch",
+      bindingId: GLOBAL_BINDING_ID,
       result: "cancelled",
       snapshot,
     });

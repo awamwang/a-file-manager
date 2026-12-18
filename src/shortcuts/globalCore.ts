@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
- * Pure core for OS-level global shortcuts (only the search panel).
+ * Pure core for OS-level global shortcuts (only the Command Panel toggle).
  *
  * Design: docs/superpowers/specs/2026-12-18-global-shortcut-registration-design.md
  * No Vue / Tauri imports so `scripts/global-shortcut-checks.ts` can exercise it
@@ -21,8 +21,8 @@ import type {
   ShortcutOverrides,
 } from "./types.ts";
 
-export const GLOBAL_SEARCH_ACTION_ID = "discovery.globalSearch";
-export const GLOBAL_BINDING_ID = "g:discovery.globalSearch";
+export const GLOBAL_ACTION_ID = "commandPanel.toggle";
+export const GLOBAL_BINDING_ID = "g:commandPanel.toggle";
 export const GLOBAL_MAX_BINDINGS = 1;
 export const GLOBAL_VERIFICATION_TIMEOUT_MS = 15000;
 export const GLOBAL_KEY_MAX_LEN = 24;
@@ -129,7 +129,7 @@ function normalizeChord(chord: ShortcutChord): ShortcutChord {
   };
 }
 
-/** Sanitize persisted/wire JSON: only the search panel, normalized, max 1. */
+/** Sanitize persisted/wire JSON: only the Command Panel toggle, normalized, max 1. */
 export function normalizeGlobalDocument(raw: unknown): GlobalShortcutsDocument {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return emptyGlobalDocument();
   const source = raw as Record<string, unknown>;
@@ -139,7 +139,7 @@ export function normalizeGlobalDocument(raw: unknown): GlobalShortcutsDocument {
     if (bindings.length >= GLOBAL_MAX_BINDINGS) break;
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) continue;
     const entry = candidate as Record<string, unknown>;
-    if (entry.actionId !== GLOBAL_SEARCH_ACTION_ID) continue;
+    if (entry.actionId !== GLOBAL_ACTION_ID) continue;
     if (!isChord(entry.chord)) continue;
     const chord = normalizeChord(entry.chord);
     if (!chord.key) continue;
@@ -149,7 +149,7 @@ export function normalizeGlobalDocument(raw: unknown): GlobalShortcutsDocument {
         : undefined;
     bindings.push({
       id: GLOBAL_BINDING_ID,
-      actionId: GLOBAL_SEARCH_ACTION_ID,
+      actionId: GLOBAL_ACTION_ID,
       chord,
       ...(code ? { code } : {}),
       enabled: entry.enabled !== false,
@@ -168,7 +168,7 @@ export function buildGlobalDocument(chord: ShortcutChord, code?: string, enabled
     bindings: [
       {
         id: GLOBAL_BINDING_ID,
-        actionId: GLOBAL_SEARCH_ACTION_ID,
+        actionId: GLOBAL_ACTION_ID,
         chord,
         ...(code ? { code } : {}),
         enabled,
@@ -177,9 +177,9 @@ export function buildGlobalDocument(chord: ShortcutChord, code?: string, enabled
   });
 }
 
-/** Only the search panel supports being set as an OS global shortcut. */
+/** Only the Command Panel toggle supports being set as an OS global shortcut. */
 export function isGlobalCapableAction(actionId: string): boolean {
-  if (actionId !== GLOBAL_SEARCH_ACTION_ID) return false;
+  if (actionId !== GLOBAL_ACTION_ID) return false;
   return findShortcutAction(actionId)?.globalCapable === true;
 }
 
@@ -283,7 +283,7 @@ export type GlobalChordValidationInput = {
   reserved: ReadonlySet<string>;
   platformSupported?: boolean;
   isMac?: boolean;
-  /** Search's own global chord already registered — same chord is an idempotent replace. */
+  /** The action's own global chord already registered — same chord is an idempotent replace. */
   previousGlobalChord?: ShortcutChord;
 };
 
@@ -354,7 +354,7 @@ export function withGlobalBindingBadges(
         globalStatus: statuses[match.id],
       };
     });
-    if (row.id === GLOBAL_SEARCH_ACTION_ID) {
+    if (row.id === GLOBAL_ACTION_ID) {
       for (const entry of document.bindings) {
         if (entry.actionId !== row.id) continue;
         if (bindings.some((binding) => chordKey(binding.chord) === chordKey(entry.chord))) continue;

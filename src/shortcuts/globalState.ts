@@ -11,7 +11,7 @@ import type {
   GlobalShortcutUiState,
   GlobalShortcutVerificationEvent,
 } from "./globalCore.ts";
-import { createEmptyGlobalUiState } from "./globalCore.ts";
+import { GLOBAL_BINDING_ID, createEmptyGlobalUiState } from "./globalCore.ts";
 import type { ShortcutChord } from "./types.ts";
 
 export const globalUiState = ref<GlobalShortcutUiState>(createEmptyGlobalUiState());
@@ -30,5 +30,5 @@ export function replaceGlobalUiState(next: GlobalShortcutUiState): void {
 }
 
 export function currentBindingStatus(): GlobalShortcutStatus | undefined {
-  return globalUiState.value.statuses["g:discovery.globalSearch"];
+  return globalUiState.value.statuses[GLOBAL_BINDING_ID];
 }

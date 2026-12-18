@@ -1,11 +1,12 @@
 # 快捷键全局（系统级）注册能力：调研与设计
 
-Status: **Draft v3 — 已确认（决策见 §9）**
-Scope: 系统级全局快捷键（应用失焦/最小化/隐藏到托盘时仍能触发）。不改动现有应用内快捷键模型，只在其上叠加"搜索面板这一条绑定可注册为全局"。
+Status: **Draft v4 — 已确认（决策见 §9 + 本文末尾 v4 修订）**
+Scope: 系统级全局快捷键（应用失焦/最小化/隐藏到托盘时仍能触发）。不改动现有应用内快捷键模型，只在其上叠加"一条绑定可注册为全局"。
 变更记录:
 - v1 初稿（调研 14 项技术能力 + 架构）
 - v2 按评审：默认不注册任何全局快捷键；设置时冲突落盘前拦截；macOS 实机验证（§7）；Wayland 降级说明（§6.1）
 - v3 按评审：**只有搜索面板（`discovery.globalSearch`）允许设为全局**；触发时先做**前台检查**，不在前台先激活；macOS 采用**按一下测试**作为设置时校验环节（§5.2）；明确 `CopySymbolicHotKeys` 的兼容策略（§5.3）；触发链路与命令契约随之收敛（§4）
+- v4（2026-12-18 实施后修订）：**全局能力白名单改为「切换搜索面板」（`commandPanel.toggle`）**，不再是 `discovery.globalSearch`；设置 UI 收敛为**该条目行内的「设置全局快捷键」按钮 + 录制弹窗**，移除顶部独立的全局快捷键区块；全局热键触发改为 `toggleCommandPanel`（不再补做 Discovery 搜索聚焦）；删去"应用需保持运行"的说明文案。机制（默认空、事务提交、macOS 按一下验证、Wayland 降级、保留表/冲突拦截、命令契约）全部不变，下文出现 `discovery.globalSearch` / "搜索面板" 处凡指全局能力白名单与触发目标，均以本条 v4 为准。
 
 ## 0. 现状核对（基于 master 代码）
 
@@ -67,10 +68,10 @@ Scope: 系统级全局快捷键（应用失焦/最小化/隐藏到托盘时仍�
   "version": 1,
   "bindings": [
     {
-      "id": "g:discovery.globalSearch",   // 稳定 id，用于状态回填与 diff
-      "actionId": "discovery.globalSearch", // 唯一允许值
-      "chord": { "ctrl": true, "shift": true, "key": "f" },
-      "code": "KeyF",                      // 录制时的 KeyboardEvent.code（物理键），注册以它为准
+      "id": "g:commandPanel.toggle",       // 稳定 id，用于状态回填与 diff（v4）
+      "actionId": "commandPanel.toggle",    // 唯一允许值（v4）
+      "chord": { "ctrl": true, "shift": true, "key": "p" },
+      "code": "KeyP",                      // 录制时的 KeyboardEvent.code（物理键），注册以它为准
       "enabled": true
     }
   ]

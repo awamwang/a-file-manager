@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! System-wide (OS-level) global shortcut for the search panel.
+//! System-wide (OS-level) global shortcut for the Command Panel toggle.
 //!
 //! Design: `docs/superpowers/specs/2026-12-18-global-shortcut-registration-design.md`.
 //!
 //! Invariants:
-//! - Only `discovery.globalSearch` may be registered globally; one binding max.
+//! - Only `commandPanel.toggle` may be registered globally; one binding max.
 //! - Default document is empty (no seeded global shortcuts).
 //! - Setting a shortcut is transactional: static validation + a real OS
 //!   registration; on macOS a press-once verification must succeed before the
@@ -35,8 +35,8 @@ use crate::shortcuts::ShortcutChord;
 use platform::{PlatformKind, SystemReservedResult};
 
 pub const GLOBAL_SHORTCUTS_FILE_NAME: &str = "global-shortcuts.json";
-pub const SEARCH_ACTION_ID: &str = "discovery.globalSearch";
-pub const SEARCH_BINDING_ID: &str = "g:discovery.globalSearch";
+pub const GLOBAL_ACTION_ID: &str = "commandPanel.toggle";
+pub const GLOBAL_BINDING_ID: &str = "g:commandPanel.toggle";
 pub const MAX_GLOBAL_BINDINGS: usize = 1;
 pub const VERIFICATION_TIMEOUT_MS: u64 = 15_000;
 pub const TRIGGER_DEBOUNCE_MS: u64 = 300;
@@ -203,7 +203,7 @@ pub fn sanitize_document(raw: &GlobalShortcutsDocument) -> GlobalShortcutsDocume
         if bindings.len() >= MAX_GLOBAL_BINDINGS {
             break;
         }
-        if binding.action_id != SEARCH_ACTION_ID {
+        if binding.action_id != GLOBAL_ACTION_ID {
             continue;
         }
         let chord = normalize_chord(&binding.chord);
@@ -220,8 +220,8 @@ pub fn sanitize_document(raw: &GlobalShortcutsDocument) -> GlobalShortcutsDocume
             .filter(|code| valid_code(code))
             .map(|code| code.to_string());
         bindings.push(GlobalShortcutBinding {
-            id: SEARCH_BINDING_ID.to_string(),
-            action_id: SEARCH_ACTION_ID.to_string(),
+            id: GLOBAL_BINDING_ID.to_string(),
+            action_id: GLOBAL_ACTION_ID.to_string(),
             chord,
             code,
             enabled: binding.enabled,
@@ -428,7 +428,7 @@ pub fn accelerator_for(
     binding: &GlobalShortcutBinding,
     platform: PlatformKind,
 ) -> Result<Shortcut, GlobalShortcutStatus> {
-    if binding.action_id != SEARCH_ACTION_ID {
+    if binding.action_id != GLOBAL_ACTION_ID {
         return Err(GlobalShortcutStatus::Invalid {
             detail: "notCapable".to_string(),
         });
@@ -865,7 +865,7 @@ impl GlobalShortcutCoordinator {
                 return GlobalShortcutApplyResult::Rejected {
                     snapshot: self.snapshot_locked(&inner),
                     rejected: RejectedBinding {
-                        binding_id: SEARCH_BINDING_ID.to_string(),
+                        binding_id: GLOBAL_BINDING_ID.to_string(),
                         state: GlobalShortcutStatus::Error { detail: err },
                     },
                 };
@@ -912,7 +912,7 @@ impl GlobalShortcutCoordinator {
                 return GlobalShortcutApplyResult::Rejected {
                     snapshot: self.snapshot_locked(&inner),
                     rejected: RejectedBinding {
-                        binding_id: SEARCH_BINDING_ID.to_string(),
+                        binding_id: GLOBAL_BINDING_ID.to_string(),
                         state: GlobalShortcutStatus::Error { detail: err },
                     },
                 };
@@ -1059,7 +1059,7 @@ impl GlobalShortcutCoordinator {
             return GlobalShortcutApplyResult::Rejected {
                 snapshot,
                 rejected: RejectedBinding {
-                    binding_id: SEARCH_BINDING_ID.to_string(),
+                    binding_id: GLOBAL_BINDING_ID.to_string(),
                     state: GlobalShortcutStatus::Error { detail: err },
                 },
             };
@@ -1084,7 +1084,7 @@ impl GlobalShortcutCoordinator {
             return GlobalShortcutApplyResult::Rejected {
                 snapshot,
                 rejected: RejectedBinding {
-                    binding_id: SEARCH_BINDING_ID.to_string(),
+                    binding_id: GLOBAL_BINDING_ID.to_string(),
                     state: GlobalShortcutStatus::Invalid {
                         detail: "testUnavailable".to_string(),
                     },
@@ -1095,7 +1095,7 @@ impl GlobalShortcutCoordinator {
             return GlobalShortcutApplyResult::Rejected {
                 snapshot,
                 rejected: RejectedBinding {
-                    binding_id: SEARCH_BINDING_ID.to_string(),
+                    binding_id: GLOBAL_BINDING_ID.to_string(),
                     state: GlobalShortcutStatus::Error {
                         detail: "busy".to_string(),
                     },
@@ -1112,7 +1112,7 @@ impl GlobalShortcutCoordinator {
             return GlobalShortcutApplyResult::Rejected {
                 snapshot,
                 rejected: RejectedBinding {
-                    binding_id: SEARCH_BINDING_ID.to_string(),
+                    binding_id: GLOBAL_BINDING_ID.to_string(),
                     state: GlobalShortcutStatus::Invalid {
                         detail: "testUnavailable".to_string(),
                     },
@@ -1312,7 +1312,7 @@ impl GlobalShortcutCoordinator {
             let mut inner = self.inner.lock().unwrap();
 
             // Verification capture first: consumes the press, never triggers
-            // the search panel or activates the window.
+            // the command panel or activates the window.
             if let Some(pending) = inner.pending.clone() {
                 if pending.shortcut.id() == shortcut_id {
                     if !pending.is_new_binding {
@@ -1396,7 +1396,7 @@ impl GlobalShortcutCoordinator {
             }
             self.events.emit_triggered(TriggeredPayload {
                 binding_id,
-                action_id: SEARCH_ACTION_ID.to_string(),
+                action_id: GLOBAL_ACTION_ID.to_string(),
                 activated,
             });
         }
@@ -1676,10 +1676,10 @@ mod tests {
         }
     }
 
-    fn search_binding(chord: ShortcutChord, code: Option<&str>) -> GlobalShortcutBinding {
+    fn global_binding(chord: ShortcutChord, code: Option<&str>) -> GlobalShortcutBinding {
         GlobalShortcutBinding {
-            id: SEARCH_BINDING_ID.to_string(),
-            action_id: SEARCH_ACTION_ID.to_string(),
+            id: GLOBAL_BINDING_ID.to_string(),
+            action_id: GLOBAL_ACTION_ID.to_string(),
             chord,
             code: code.map(|c| c.to_string()),
             enabled: true,
@@ -1704,7 +1704,7 @@ mod tests {
     }
 
     fn default_binding() -> GlobalShortcutBinding {
-        search_binding(chord(true, true, false, false, "f"), Some("KeyF"))
+        global_binding(chord(true, true, false, false, "f"), Some("KeyF"))
     }
 
     fn shortcut_of(binding: &GlobalShortcutBinding, platform: PlatformKind) -> Shortcut {
@@ -1721,7 +1721,7 @@ mod tests {
 
         let other = GlobalShortcutBinding {
             id: "x".to_string(),
-            action_id: "commandPanel.toggle".to_string(),
+            action_id: "discovery.globalSearch".to_string(),
             chord: chord(true, true, false, false, "p"),
             code: Some("KeyP".to_string()),
             enabled: true,
@@ -1731,8 +1731,8 @@ mod tests {
             bindings: vec![other, default_binding(), default_binding()],
         });
         assert_eq!(cleaned.bindings.len(), 1);
-        assert_eq!(cleaned.bindings[0].id, SEARCH_BINDING_ID);
-        assert_eq!(cleaned.bindings[0].action_id, SEARCH_ACTION_ID);
+        assert_eq!(cleaned.bindings[0].id, GLOBAL_BINDING_ID);
+        assert_eq!(cleaned.bindings[0].action_id, GLOBAL_ACTION_ID);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1748,41 +1748,41 @@ mod tests {
         assert_eq!(mac.mods, Modifiers::SUPER | Modifiers::SHIFT);
 
         // canonical meta -> literal Control on macOS, SUPER (Win) elsewhere.
-        let meta_binding = search_binding(chord(false, false, false, true, "f"), Some("KeyF"));
+        let meta_binding = global_binding(chord(false, false, false, true, "f"), Some("KeyF"));
         let mac_meta = accelerator_for(&meta_binding, PlatformKind::MacOs).unwrap();
         assert_eq!(mac_meta.mods, Modifiers::CONTROL);
         let win_meta = accelerator_for(&meta_binding, PlatformKind::Windows).unwrap();
         assert_eq!(win_meta.mods, Modifiers::SUPER);
 
         // code wins over layout-dependent key name.
-        let code_binding = search_binding(chord(true, false, false, false, "q"), Some("KeyF"));
+        let code_binding = global_binding(chord(true, false, false, false, "q"), Some("KeyF"));
         let mapped = accelerator_for(&code_binding, PlatformKind::Windows).unwrap();
         assert_eq!(mapped.key, Code::KeyF);
 
         // fallback by key name.
-        let fallback = search_binding(chord(true, false, false, false, "k"), None);
+        let fallback = global_binding(chord(true, false, false, false, "k"), None);
         assert_eq!(
             accelerator_for(&fallback, PlatformKind::Windows).unwrap().key,
             Code::KeyK
         );
 
         // shift-only is rejected.
-        let shift_only = search_binding(chord(false, true, false, false, "f"), Some("KeyF"));
+        let shift_only = global_binding(chord(false, true, false, false, "f"), Some("KeyF"));
         assert!(matches!(
             accelerator_for(&shift_only, PlatformKind::Windows),
             Err(GlobalShortcutStatus::Invalid { detail }) if detail == "modifierRequired"
         ));
 
         // browser-only keys have no native mapping.
-        let browser = search_binding(chord(true, false, false, false, "browserback"), None);
+        let browser = global_binding(chord(true, false, false, false, "browserback"), None);
         assert!(matches!(
             accelerator_for(&browser, PlatformKind::Windows),
             Err(GlobalShortcutStatus::Invalid { detail }) if detail == "unsupportedKey"
         ));
 
-        // non-search actions can never be registered.
+        // non-capable actions can never be registered.
         let other = GlobalShortcutBinding {
-            action_id: "commandPanel.toggle".to_string(),
+            action_id: "discovery.globalSearch".to_string(),
             ..default_binding()
         };
         assert!(matches!(
@@ -1840,7 +1840,7 @@ mod tests {
         let result = h.coordinator.apply_document(doc(default_binding()));
         match result {
             GlobalShortcutApplyResult::Applied { snapshot } => {
-                assert_eq!(snapshot.statuses.get(SEARCH_BINDING_ID), Some(&GlobalShortcutStatus::Active));
+                assert_eq!(snapshot.statuses.get(GLOBAL_BINDING_ID), Some(&GlobalShortcutStatus::Active));
                 assert_eq!(snapshot.document.bindings.len(), 1);
             }
             other => panic!("expected applied, got {other:?}"),
@@ -1852,7 +1852,7 @@ mod tests {
         // Serialized document uses camelCase actionId.
         let raw = fs::read_to_string(global_shortcuts_file_path(&h.dir)).unwrap();
         assert!(raw.contains("\"actionId\""), "{raw}");
-        assert!(raw.contains("\"discovery.globalSearch\""), "{raw}");
+        assert!(raw.contains("\"commandPanel.toggle\""), "{raw}");
     }
 
     #[test]
@@ -1861,18 +1861,18 @@ mod tests {
         h.coordinator.apply_document(doc(default_binding()));
         let old_shortcut = shortcut_of(&default_binding(), PlatformKind::Windows);
 
-        let replacement = search_binding(chord(true, true, false, false, "g"), Some("KeyG"));
+        let replacement = global_binding(chord(true, true, false, false, "g"), Some("KeyG"));
         let new_shortcut = shortcut_of(&replacement, PlatformKind::Windows);
         h.backend
             .fail_for(new_shortcut, BackendError::Conflict("already registered".into()));
 
         match h.coordinator.apply_document(doc(replacement.clone())) {
             GlobalShortcutApplyResult::Rejected { snapshot, rejected } => {
-                assert_eq!(rejected.binding_id, SEARCH_BINDING_ID);
+                assert_eq!(rejected.binding_id, GLOBAL_BINDING_ID);
                 assert_eq!(rejected.state, GlobalShortcutStatus::Conflict);
                 // document and statuses unchanged.
                 assert_eq!(snapshot.document.bindings[0].chord.key, "f");
-                assert_eq!(snapshot.statuses.get(SEARCH_BINDING_ID), Some(&GlobalShortcutStatus::Active));
+                assert_eq!(snapshot.statuses.get(GLOBAL_BINDING_ID), Some(&GlobalShortcutStatus::Active));
             }
             other => panic!("expected rejected, got {other:?}"),
         }
@@ -1887,7 +1887,7 @@ mod tests {
         let h = harness(PlatformKind::Windows);
         h.coordinator.apply_document(doc(default_binding()));
         // Successful replacement.
-        let replacement = search_binding(chord(true, true, false, false, "g"), Some("KeyG"));
+        let replacement = global_binding(chord(true, true, false, false, "g"), Some("KeyG"));
         let res = h.coordinator.apply_document(doc(replacement.clone()));
         assert!(matches!(res, GlobalShortcutApplyResult::Applied { .. }));
         let new_shortcut = shortcut_of(&replacement, PlatformKind::Windows);
@@ -1912,11 +1912,11 @@ mod tests {
         let result = h.coordinator.apply_document(doc(binding.clone()));
         match &result {
             GlobalShortcutApplyResult::VerificationRequired { snapshot, verification } => {
-                assert_eq!(verification.binding_id, SEARCH_BINDING_ID);
+                assert_eq!(verification.binding_id, GLOBAL_BINDING_ID);
                 assert_eq!(verification.timeout_ms, VERIFICATION_TIMEOUT_MS);
                 assert_eq!(verification.chord.key, "f");
                 assert_eq!(snapshot.document.bindings.len(), 0, "not persisted yet");
-                assert_eq!(snapshot.statuses.get(SEARCH_BINDING_ID), Some(&GlobalShortcutStatus::Verifying));
+                assert_eq!(snapshot.statuses.get(GLOBAL_BINDING_ID), Some(&GlobalShortcutStatus::Verifying));
             }
             other => panic!("expected verificationRequired, got {other:?}"),
         }
@@ -1930,7 +1930,7 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].result, "verified");
         assert_eq!(events[0].snapshot.document.bindings.len(), 1);
-        assert_eq!(events[0].snapshot.statuses.get(SEARCH_BINDING_ID), Some(&GlobalShortcutStatus::Active));
+        assert_eq!(events[0].snapshot.statuses.get(GLOBAL_BINDING_ID), Some(&GlobalShortcutStatus::Active));
         assert!(h.events.take_triggered().is_empty(), "verification press must not trigger search");
         assert_eq!(h.events.activations.load(Ordering::SeqCst), 0);
         let saved = load_global_shortcuts_from_path(&h.dir).unwrap();
@@ -1941,7 +1941,7 @@ mod tests {
         h.coordinator.handle_hotkey_pressed(&shortcut);
         let triggered = h.events.take_triggered();
         assert_eq!(triggered.len(), 1);
-        assert_eq!(triggered[0].action_id, SEARCH_ACTION_ID);
+        assert_eq!(triggered[0].action_id, GLOBAL_ACTION_ID);
         assert!(!triggered[0].activated);
         assert_eq!(h.events.activations.load(Ordering::SeqCst), 0);
     }
@@ -2000,7 +2000,7 @@ mod tests {
         assert_eq!(events.last().map(|e| e.result.as_str()), Some("timeout"));
         // Active binding survived the test timeout.
         let snapshot = h.coordinator.snapshot();
-        assert_eq!(snapshot.statuses.get(SEARCH_BINDING_ID), Some(&GlobalShortcutStatus::Active));
+        assert_eq!(snapshot.statuses.get(GLOBAL_BINDING_ID), Some(&GlobalShortcutStatus::Active));
         assert_eq!(snapshot.document.bindings.len(), 1);
         assert_eq!(h.backend.ids(), vec![shortcut.id()]);
     }
@@ -2014,7 +2014,7 @@ mod tests {
         h.coordinator.handle_hotkey_pressed(&old_shortcut);
         let _ = h.events.take_verification();
 
-        let replacement = search_binding(chord(true, true, false, false, "g"), Some("KeyG"));
+        let replacement = global_binding(chord(true, true, false, false, "g"), Some("KeyG"));
         let new_shortcut = shortcut_of(&replacement, PlatformKind::MacOs);
         h.coordinator.apply_document(doc(replacement));
         assert_eq!(h.backend.ids(), vec![new_shortcut.id()]);
@@ -2065,7 +2065,7 @@ mod tests {
         match result {
             GlobalShortcutApplyResult::Applied { snapshot } => {
                 assert_eq!(
-                    snapshot.statuses.get(SEARCH_BINDING_ID),
+                    snapshot.statuses.get(GLOBAL_BINDING_ID),
                     Some(&GlobalShortcutStatus::Unsupported {
                         detail: "wayland".to_string()
                     })
@@ -2091,13 +2091,13 @@ mod tests {
         h.coordinator.set_suspended(false);
         assert_eq!(h.backend.ids(), vec![shortcut.id()]);
         assert_eq!(
-            h.coordinator.snapshot().statuses.get(SEARCH_BINDING_ID),
+            h.coordinator.snapshot().statuses.get(GLOBAL_BINDING_ID),
             Some(&GlobalShortcutStatus::Active)
         );
         // Reconcile idempotent: no duplicate registration failure.
         h.coordinator.reconcile();
         assert_eq!(
-            h.coordinator.snapshot().statuses.get(SEARCH_BINDING_ID),
+            h.coordinator.snapshot().statuses.get(GLOBAL_BINDING_ID),
             Some(&GlobalShortcutStatus::Active)
         );
     }
@@ -2114,13 +2114,13 @@ mod tests {
             .fail_for(shortcut, BackendError::Conflict("already registered".into()));
         h.coordinator.retry();
         assert_eq!(
-            h.coordinator.snapshot().statuses.get(SEARCH_BINDING_ID),
+            h.coordinator.snapshot().statuses.get(GLOBAL_BINDING_ID),
             Some(&GlobalShortcutStatus::Conflict)
         );
         h.backend.clear_failures();
         h.coordinator.retry();
         assert_eq!(
-            h.coordinator.snapshot().statuses.get(SEARCH_BINDING_ID),
+            h.coordinator.snapshot().statuses.get(GLOBAL_BINDING_ID),
             Some(&GlobalShortcutStatus::Active)
         );
         assert_eq!(h.backend.ids(), vec![shortcut.id()]);
@@ -2137,14 +2137,14 @@ mod tests {
         h.coordinator.load_document().unwrap();
         h.coordinator.reconcile();
         let snapshot = h.coordinator.snapshot();
-        assert_eq!(snapshot.statuses.get(SEARCH_BINDING_ID), Some(&GlobalShortcutStatus::Conflict));
+        assert_eq!(snapshot.statuses.get(GLOBAL_BINDING_ID), Some(&GlobalShortcutStatus::Conflict));
         assert_eq!(snapshot.document.bindings.len(), 1, "config preserved");
     }
 
     #[test]
     fn invalid_accelerator_is_rejected_before_touching_backend() {
         let h = harness(PlatformKind::Windows);
-        let bad = search_binding(chord(false, true, false, false, "f"), Some("KeyF"));
+        let bad = global_binding(chord(false, true, false, false, "f"), Some("KeyF"));
         let result = h.coordinator.apply_document(doc(bad));
         match result {
             GlobalShortcutApplyResult::Rejected { rejected, snapshot } => {
