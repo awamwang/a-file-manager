@@ -447,7 +447,9 @@ async function reorderLiveTabs(fromTabId: string, toTabId: string) {
   await reorderNavigatorTabs(pair.from, pair.to);
 }
 
-function canDropLiveTabToMembers(tabId: string, _memberPath: string): boolean {
+const MEMBER_DROP_ZONE_ID = "work-group-members";
+
+function canDropLiveTabToMembers(tabId: string, _targetId: string): boolean {
   return canDropTabToMembers(liveTabById(tabId), isHardMember);
 }
 
@@ -471,7 +473,7 @@ const {
   dropTargets: {
     selector: "[data-wg-member-drop]",
     targetAttribute: "data-wg-member-drop",
-    canDrop: (tabId, memberPath) => canDropLiveTabToMembers(tabId, memberPath),
+    canDrop: (tabId, targetId) => canDropLiveTabToMembers(tabId, targetId),
     onDrop: async (tabId) => {
       const tab = liveTabById(tabId);
       if (!tab || !canDropTabToMembers(tab, isHardMember)) return;
@@ -1041,18 +1043,22 @@ onUnmounted(() => {
         </p>
 
         <h3>{{ t("workGroups.hardMembers") }}</h3>
-        <div v-if="active.memberPaths.length" class="path-card-grid">
-          <div
-            v-for="path in active.memberPaths"
-            :key="path"
-            class="fluent-surface path-card path-card--with-action"
-            :class="{
-              'path-card--member-drop-ready': memberDropReady,
-              'path-card--member-drop-over': tabDropTargetId === path,
-            }"
-            :data-wg-member-drop="path"
-            @contextmenu="openPathMenu($event, path)"
-          >
+        <!-- 整个成员区域是单一拖放目标：虚线框覆盖全部成员行（不满一行也撑满整行）。 -->
+        <div
+          class="wg-member-drop-zone"
+          :class="{
+            'wg-member-drop-zone--ready': memberDropReady,
+            'wg-member-drop-zone--over': tabDropTargetId === MEMBER_DROP_ZONE_ID,
+          }"
+          :data-wg-member-drop="MEMBER_DROP_ZONE_ID"
+        >
+          <div v-if="active.memberPaths.length" class="path-card-grid">
+            <div
+              v-for="path in active.memberPaths"
+              :key="path"
+              class="fluent-surface path-card path-card--with-action"
+              @contextmenu="openPathMenu($event, path)"
+            >
             <div class="path-card-main" :title="path">
               <span class="fluent-icon-wash">
                 <FluentIcon name="folder" size="md" />
@@ -1092,8 +1098,11 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
+          </div>
+          <p v-else class="fluent-page-meta wg-member-drop-empty">
+            {{ t("workGroups.noHardMembers") }}
+          </p>
         </div>
-        <p v-else class="fluent-page-meta">{{ t("workGroups.noHardMembers") }}</p>
 
         <form class="row" @submit.prevent="addMember">
           <input
@@ -1115,57 +1124,66 @@ onUnmounted(() => {
           <div
             v-for="tab in liveTabs"
             :key="tab.id"
-            class="fluent-surface path-card path-card--with-action path-card--sortable"
-            :class="{
-              'path-card--tab-dragging': tabDragFromId === tab.id && tabDragMoved,
-              'path-card--tab-drop-over':
-                tabDragOverId === tab.id && tabDragMoved && tabDragOverId !== tabDragFromId,
-            }"
-            :data-wg-tab-id="tab.id"
-            :title="t('workGroups.dragTabHint')"
-            @pointerdown="onLiveTabPointerDown($event, tab)"
-            @contextmenu="openPathMenu($event, tab.path)"
+            class="tab-card-shell"
           >
-            <div class="path-card-main" :title="tab.path">
-              <span class="fluent-icon-wash">
-                <FluentIcon name="folderOpen" size="md" />
-              </span>
-              <span class="path-card-body">
-                <span class="path-card-name">{{ tab.name || pathLabel(tab.path) }}</span>
-                <span class="fluent-page-meta path-card-path">{{ tab.path }}</span>
-              </span>
+            <div
+              class="fluent-surface path-card path-card--with-action path-card--sortable"
+              :class="{
+                'path-card--tab-dragging': tabDragFromId === tab.id && tabDragMoved,
+                'path-card--tab-drop-over':
+                  tabDragOverId === tab.id && tabDragMoved && tabDragOverId !== tabDragFromId,
+              }"
+              :data-wg-tab-id="tab.id"
+              @pointerdown="onLiveTabPointerDown($event, tab)"
+              @contextmenu="openPathMenu($event, tab.path)"
+            >
+              <span class="path-card-drag-grip" aria-hidden="true"></span>
+              <div class="path-card-main">
+                <span class="fluent-icon-wash">
+                  <FluentIcon name="folderOpen" size="md" />
+                </span>
+                <span class="path-card-body">
+                  <span class="path-card-name">{{ tab.name || pathLabel(tab.path) }}</span>
+                  <span class="fluent-page-meta path-card-path">{{ tab.path }}</span>
+                </span>
+              </div>
+              <div class="path-card-actions">
+                <button
+                  type="button"
+                  class="fluent-control path-card-open"
+                  :title="t('projects.openDirectory')"
+                  :aria-label="t('projects.openDirectory')"
+                  @click.stop="openPathInNavigator(tab.path, activeWorkGroupId)"
+                >
+                  <FluentIcon name="folderOpen" size="sm" />
+                </button>
+                <button
+                  type="button"
+                  class="fluent-control path-card-copy"
+                  :title="t('contextMenu.copyPath')"
+                  :aria-label="t('contextMenu.copyPath')"
+                  @click.stop="copyMemberPath(tab.path)"
+                >
+                  <FluentIcon name="copyPath" size="sm" />
+                </button>
+                <button
+                  v-if="canBeMember(tab)"
+                  type="button"
+                  class="fluent-control path-card-promote"
+                  :title="isHardMember(tab.path) ? t('workGroups.alreadyMember') : t('workGroups.addTabToMembers')"
+                  :aria-label="isHardMember(tab.path) ? t('workGroups.alreadyMember') : t('workGroups.addTabToMembers')"
+                  :disabled="isHardMember(tab.path)"
+                  @click.stop="addTabToMembers(tab)"
+                >
+                  <FluentIcon name="arrowUp" size="sm" />
+                </button>
+              </div>
             </div>
-            <div class="path-card-actions">
-              <button
-                type="button"
-                class="fluent-control path-card-open"
-                :title="t('projects.openDirectory')"
-                :aria-label="t('projects.openDirectory')"
-                @click.stop="openPathInNavigator(tab.path, activeWorkGroupId)"
-              >
-                <FluentIcon name="folderOpen" size="sm" />
-              </button>
-              <button
-                type="button"
-                class="fluent-control path-card-copy"
-                :title="t('contextMenu.copyPath')"
-                :aria-label="t('contextMenu.copyPath')"
-                @click.stop="copyMemberPath(tab.path)"
-              >
-                <FluentIcon name="copyPath" size="sm" />
-              </button>
-              <button
-                v-if="canBeMember(tab)"
-                type="button"
-                class="fluent-control path-card-promote"
-                :title="isHardMember(tab.path) ? t('workGroups.alreadyMember') : t('workGroups.addTabToMembers')"
-                :aria-label="isHardMember(tab.path) ? t('workGroups.alreadyMember') : t('workGroups.addTabToMembers')"
-                :disabled="isHardMember(tab.path)"
-                @click.stop="addTabToMembers(tab)"
-              >
-                <FluentIcon name="arrowUp" size="sm" />
-              </button>
-            </div>
+            <span
+              v-if="!tabDragMoved"
+              class="tab-drag-tip"
+              role="tooltip"
+            >{{ t("workGroups.dragTabHint") }}</span>
           </div>
         </div>
         <p v-else class="fluent-page-meta">{{ t("workGroups.noOpenTabs") }}</p>
@@ -1641,12 +1659,81 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-/* ---- 当前打开的标签：拖动排序 + 拖到成员卡片追加成员 ---- */
+/* ---- 当前打开的标签：拖动排序 + 拖到成员整区追加成员 ---- */
 
+.tab-card-shell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+/* 浮动提示：悬停已打开标签时出现，说明可拖动排序和拖到成员区。 */
+.tab-drag-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  z-index: 6;
+  max-width: min(20rem, 80vw);
+  padding: 4px 8px;
+  border: 1px solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-sm);
+  background: var(--fluent-color-fill-control);
+  color: var(--fluent-color-text-primary);
+  box-shadow: var(--fluent-shadow-flyout);
+  font-size: var(--fluent-font-size-caption);
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, 4px);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease,
+    visibility 0.12s;
+}
+
+.tab-card-shell:hover .tab-drag-tip,
+.tab-card-shell:focus-within .tab-drag-tip {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+/* 已打开标签卡片：虚线描边 + 左侧抓手点阵，悬停抬起，明示可拖动。 */
 .path-card--sortable {
+  position: relative;
   cursor: grab;
   touch-action: none;
   user-select: none;
+  border-style: dashed;
+  border-color: color-mix(
+    in srgb,
+    var(--fluent-color-fill-accent) 38%,
+    var(--fluent-color-stroke-divider)
+  );
+  background: color-mix(
+    in srgb,
+    var(--fluent-color-fill-accent) 4%,
+    var(--fluent-color-fill-control)
+  );
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease,
+    box-shadow 0.12s ease,
+    transform 0.12s ease;
+}
+
+.path-card--sortable:hover {
+  border-color: var(--fluent-color-fill-accent);
+  background: color-mix(
+    in srgb,
+    var(--fluent-color-fill-accent) 8%,
+    var(--fluent-color-fill-control)
+  );
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+  transform: translateY(-1px);
 }
 
 .path-card--sortable:active {
@@ -1658,9 +1745,28 @@ onUnmounted(() => {
   user-select: none;
 }
 
-.path-card--tab-dragging {
+.path-card-drag-grip {
+  flex-shrink: 0;
+  align-self: center;
+  width: 10px;
+  height: 18px;
+  background-image: radial-gradient(
+    circle,
+    var(--fluent-color-text-secondary) 1.15px,
+    transparent 1.35px
+  );
+  background-size: 5px 5px;
+  opacity: 0.55;
+  transition: opacity 0.12s ease;
+}
+
+.path-card--sortable:hover .path-card-drag-grip {
+  opacity: 1;
+}
+
+.path-card--sortable.path-card--tab-dragging {
   opacity: 0.4;
-  border-style: dashed;
+  transform: none;
   box-shadow: none;
   background: color-mix(
     in srgb,
@@ -1679,16 +1785,37 @@ onUnmounted(() => {
   background: color-mix(in srgb, var(--fluent-color-fill-accent) 12%, transparent);
 }
 
-/* 打开标签托起时：可追加为成员的整张成员卡片显示虚线框。 */
-.path-card--member-drop-ready {
+/* 成员区整体是单一拖放目标（非单个成员卡片）：整区撑满整行，
+   多行时覆盖到最后一行尾部空白。 */
+.wg-member-drop-zone {
+  width: 100%;
+  min-height: 3.5rem;
+  border-radius: var(--fluent-radius-md);
+  box-sizing: border-box;
+  transition: background 0.12s ease;
+}
+
+.wg-member-drop-zone .path-card-grid {
+  width: 100%;
+}
+
+.wg-member-drop-empty {
+  display: flex;
+  align-items: center;
+  min-height: 3.25rem;
+  margin: 0;
+}
+
+.wg-member-drop-zone--ready {
   outline: 2px dashed var(--fluent-color-fill-accent);
-  outline-offset: -2px;
+  outline-offset: 3px;
+  background: color-mix(in srgb, var(--fluent-color-fill-accent) 6%, transparent);
   cursor: copy;
 }
 
-.path-card--member-drop-over {
+.wg-member-drop-zone--over {
   outline-style: solid;
-  background: color-mix(in srgb, var(--fluent-color-fill-accent) 14%, transparent);
+  background: color-mix(in srgb, var(--fluent-color-fill-accent) 12%, transparent);
 }
 
 .create,

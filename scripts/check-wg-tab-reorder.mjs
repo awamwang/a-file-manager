@@ -80,30 +80,74 @@ assert.ok(
   "member cards are registered as extra drop targets",
 );
 assert.ok(
-  wg.includes(':data-wg-member-drop="path"'),
-  "the whole member card carries the drop target id",
+  wg.includes('const MEMBER_DROP_ZONE_ID = "work-group-members";') &&
+    wg.includes(':data-wg-member-drop="MEMBER_DROP_ZONE_ID"'),
+  "the entire member zone is a single drop target (not an individual member card)",
+);
+assert.ok(
+  !wg.includes(':data-wg-member-drop="path"'),
+  "individual member cards must not carry their own drop-target id",
+);
+assert.ok(
+  /class="wg-member-drop-zone"[\s\S]*?<div v-if="active\.memberPaths\.length" class="path-card-grid">/.test(wg),
+  "the drop zone wraps the whole member grid (and the empty placeholder)",
 );
 assert.ok(
   /onDrop: async \(tabId\) => \{[\s\S]*?await addTabToMembers\(tab\);/.test(wg),
   "dropping a tab on a member reuses addTabToMembers (same semantics as the ↑ button)",
 );
 assert.ok(
-  /canDrop: \(tabId, memberPath\) => canDropLiveTabToMembers\(tabId, memberPath\)/.test(wg) &&
+  /canDrop: \(tabId, targetId\) => canDropLiveTabToMembers\(tabId, targetId\)/.test(wg) &&
     wg.includes("canDropTabToMembers(liveTabById(tabId), isHardMember)"),
   "drop eligibility excludes non-folder tabs and existing members",
 );
 assert.ok(
-  wg.includes("'path-card--member-drop-ready': memberDropReady") &&
-    wg.includes("'path-card--member-drop-over': tabDropTargetId === path"),
-  "acceptable member cards get ready/over state classes while a tab is lifted",
+  wg.includes("'wg-member-drop-zone--ready': memberDropReady") &&
+    wg.includes("'wg-member-drop-zone--over': tabDropTargetId === MEMBER_DROP_ZONE_ID"),
+  "the member zone gets ready/over state classes while a tab is lifted",
 );
 assert.ok(
-  wg.includes("outline: 2px dashed var(--fluent-color-fill-accent)"),
-  "acceptable member area shows a dashed box",
+  /\.wg-member-drop-zone \{[\s\S]*?width: 100%;/.test(wg) &&
+    /\.wg-member-drop-zone--ready \{[\s\S]*?outline: 2px dashed var\(--fluent-color-fill-accent\);/.test(wg),
+  "the whole member zone spans the full row and shows one dashed box",
+);
+assert.ok(
+  /\.wg-member-drop-zone \.path-card-grid \{[\s\S]*?width: 100%;/.test(wg),
+  "the member grid is stretched to the full zone width even when the last row is incomplete",
 );
 assert.ok(
   /const memberDropReady = computed\(\(\) => \{[\s\S]*?return canDropTabToMembers\(liveTabById\(tabDragFromId\.value\), isHardMember\);/.test(wg),
-  "dashed boxes only appear when the lifted tab can actually be added as a member",
+  "the dashed box only appears when the lifted tab can actually be added as a member",
+);
+
+// ---- 已打开标签卡片：可拖动视觉 + 悬停提示 ------------------------------
+assert.ok(
+  wg.includes("tab-card-shell") &&
+    wg.includes("path-card-drag-grip") &&
+    wg.includes("tab-drag-tip"),
+  "open-tab cards carry the draggable grip and hover tooltip shell",
+);
+assert.ok(
+  wg.includes('role="tooltip"') &&
+    wg.includes('t("workGroups.dragTabHint")') &&
+    wg.includes("!tabDragMoved"),
+  "hovering an open-tab card shows the drag / add-to-members hint (hidden while dragging)",
+);
+assert.ok(
+  /\.tab-card-shell:hover \.tab-drag-tip/.test(wg) &&
+    /\.tab-drag-tip \{[\s\S]*?position: absolute;/.test(wg),
+  "the hint floats above the hovered card",
+);
+assert.ok(
+  /\.path-card--sortable \{[\s\S]*?cursor: grab;/.test(wg) &&
+    /\.path-card--sortable \{[\s\S]*?border-style: dashed;/.test(wg) &&
+    /\.path-card--sortable:hover \{[\s\S]*?transform: translateY\(-1px\);/.test(wg) &&
+    wg.includes(".path-card-drag-grip"),
+  "open-tab cards look draggable (grab cursor, dashed accent border, grip, hover lift)",
+);
+assert.ok(
+  !wg.includes(':title="tab.path"'),
+  "the path title must not override the drag/help hint on open-tab cards",
 );
 
 // ---- 共享拖动助手扩展能力 ----------------------------------------------
