@@ -637,24 +637,16 @@ onUnmounted(() => {
         {{ t("knowledgePage.buildJob.mismatchWarning", { id: existingId || "" }) }}
       </p>
 
-        <div class="actions">
-          <button
-            v-if="status?.online"
-            class="fluent-control"
-            type="button"
-            :disabled="busy"
-            @click="restartService"
-          >
-            {{ busy ? t("knowledgePage.restarting") : t("knowledgePage.restart") }}
-          </button>
-          <button
-            class="fluent-control fluent-control--accent"
-            type="button"
-            :disabled="busy"
-            @click="startOrAttach"
-          >
-            {{ busy ? t("knowledgePage.startingNow") : t("knowledgePage.start") }}
-          </button>
+      <div class="actions">
+        <button
+          v-if="status?.online"
+          class="fluent-control"
+          type="button"
+          :disabled="busy"
+          @click="restartService"
+        >
+          {{ busy ? t("knowledgePage.restarting") : t("knowledgePage.restart") }}
+        </button>
         <button
           class="fluent-control fluent-control--accent"
           type="button"
