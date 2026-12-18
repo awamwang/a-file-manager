@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { buildCatalog, OFFICIAL_DIRS, OFFICIAL_LOCALES } from "./gen-extension-catalog.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const read = (rel) => readFileSync(join(root, rel), "utf8");
+const read = (rel) => readFileSync(join(root, rel), "utf8").replace(/\r\n/g, "\n");
 
 // 1) 生成物新鲜度：committed officialPacks.ts 必须等于重新生成的结果。
 const targetRel = "src/components/extensions/officialPacks.ts";

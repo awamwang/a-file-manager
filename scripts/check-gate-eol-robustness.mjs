@@ -52,13 +52,19 @@ const MULTILINE_NEEDLE = [
 // Folds CRLF away so multi-line needles are EOL-agnostic.
 const NORMALIZES = /replace\(\s*\/\\r\\n\s*\/[gimsuvy]*\s*,\s*(["'`])\\n\1/;
 
+// Whole-file equality against generated text (`assert.equal(read(file), buildX())`)
+// is EOL-sensitive too: on a CRLF checkout the disk read carries CRLF while the
+// generator emits LF, giving a false "stale" failure on Windows only.
+const WHOLE_FILE_EQUAL = /assert\.(?:equal|deepEqual|strictEqual)\(\s*read\(/;
+
 const offenders = [];
 for (const name of files) {
   const src = read(join("scripts", name));
   const readsDisk = READS_DISK.test(src);
   const hasMultiLineNeedle = MULTILINE_NEEDLE.some((re) => re.test(src));
+  const hasWholeFileEqual = WHOLE_FILE_EQUAL.test(src);
   const normalizes = NORMALIZES.test(src);
-  if (readsDisk && hasMultiLineNeedle && !normalizes) {
+  if (readsDisk && (hasMultiLineNeedle || hasWholeFileEqual) && !normalizes) {
     offenders.push(name);
   }
 }
@@ -67,8 +73,8 @@ assert.equal(
   offenders.length,
   0,
   "Gate scripts must be EOL-agnostic. These read source files and assert a " +
-    "multi-line needle without normalizing CRLF, so they give false negatives " +
-    "on a Windows (CRLF) checkout. Fold CRLF in the read(), e.g. " +
+    "multi-line needle or whole-file equality without normalizing CRLF, so they " +
+    "give false negatives on a Windows (CRLF) checkout. Fold CRLF in the read(), e.g. " +
     '`.replace(/\\r\\n/g, "\\n")`:\n  ' +
     offenders.join("\n  "),
 );
