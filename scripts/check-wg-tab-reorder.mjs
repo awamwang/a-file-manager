@@ -98,8 +98,12 @@ assert.ok(
 );
 assert.ok(
   /canDrop: \(tabId, targetId\) => canDropLiveTabToMembers\(tabId, targetId\)/.test(wg) &&
-    wg.includes("canDropTabToMembers(liveTabById(tabId), isHardMember)"),
-  "drop eligibility excludes non-folder tabs and existing members",
+    /function canDropLiveTabToMembers\([\s\S]*?return !!tab && isDirectoryTab\(tab\);/.test(wg),
+  "hover target accepts folder tabs (existing members are skipped on drop)",
+);
+assert.ok(
+  /onDrop: async \(tabId\) => \{[\s\S]*?await addTabToMembers\(tab\);/.test(wg),
+  "drop still routes through addTabToMembers which dedupes existing members",
 );
 assert.ok(
   wg.includes("'wg-member-drop-zone--ready': memberDropReady") &&

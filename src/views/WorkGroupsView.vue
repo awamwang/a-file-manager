@@ -449,8 +449,10 @@ async function reorderLiveTabs(fromTabId: string, toTabId: string) {
 
 const MEMBER_DROP_ZONE_ID = "work-group-members";
 
+/** 悬停高亮目标区：文件夹标签都可拖入（已是成员的落点由 onDrop 去重跳过）。 */
 function canDropLiveTabToMembers(tabId: string, _targetId: string): boolean {
-  return canDropTabToMembers(liveTabById(tabId), isHardMember);
+  const tab = liveTabById(tabId);
+  return !!tab && isDirectoryTab(tab);
 }
 
 const {
