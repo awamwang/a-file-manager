@@ -11,8 +11,9 @@ Legend — each behavior is guarded by one or more layers:
 - **FE** — `scripts/*-checks.ts` pure-logic behavior unit, `spawn`ed by a `.mjs`.
 - **CARGO** — `#[cfg(test)]` under `src-tauri/src/**`, executed by `npm run test:rust`.
 
-Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is mandatory; an
-`#[ignore]`d or chain-absent gate protects nothing.
+Rule reminders: E2E / live-network tests need explicit user confirmation before adding and stay
+out of the deterministic `npm test` chain (ADR 0025 amendment); `#[ignore]` ≠ coverage;
+FE↔BE command-name parity is mandatory; an `#[ignore]`d or chain-absent gate protects nothing.
 
 ## Core file operations
 
@@ -301,4 +302,4 @@ Rule reminders: no e2e; `#[ignore]` ≠ coverage; FE↔BE command-name parity is
 | R5 | "Close all tabs" (tab context menu) | **Removed as a feature**: menu entry, `onCloseAllTabsFromContext` handler and the 6-locale `chrome.closeAllTabs` keys are gone. Gates therefore assert the entry **must not reappear**, and deliberately no longer require `navigatorBrowse.closeAllNavigatorTabs` / `model.openStateAfterCloseAllGroups`, which are currently unreferenced dead API. `openStateAfterCloseAllGroups` keeps real behavior coverage via `scripts/open-state-checks.ts`, so dropping the grep pin loses no executed coverage and unblocks deleting the dead function. | this ledger (2026-11-22) + `check-tab-copy-path.mjs` comment |
 | R6 | LC-003 delete post-state wording vs code | **Resolved 2026-11-24: select neighbor (用户拍板)**. The shipped code and gate were already the Explorer neighbor rule (`nextSelectionAfterRemoval`: successor → last-item fallback → null on empty dir); the 2026-11-23 "keep the selection" wording was a doc error and is corrected across `file-ops-scenario-baseline.md` / `PR-baseline-decisions.md`. No code change. Gate keeps its historical `check-delete-keep-selection.mjs` name but asserts the neighbor rule. | this ledger (2026-11-24) + `check-delete-keep-selection.mjs` |
 | R7 | LC-005/LC-007 Abort rollback granularity | **Resolved 2026-11-24: keep current behavior (用户拍板「保存现状」)**. On Abort, `transferEntries` deletes the copies created so far (lossless) and deliberately leaves completed **moves** in place — an auto move-back of already-committed items risks clobbering foreign writes at the original path and has no crash-safe primitive. The failed item's partial dest is scrubbed by `safe_io` staging. No code change. | this ledger (2026-11-24) + `transfer-error-checks.ts` / `fileClipboard.ts` abort branch |
-| R8 | GUI smoke for the per-item dialog + multi-step Ctrl+Z | The dialog against a **real** locked file / full disk and consecutive Ctrl+Z over a mixed copy/move/rename/create/delete sequence need live window interaction (can't run headless; ADR 0025 forbids e2e). The pure dialog state machine + LIFO stack + backend error-class are guarded offline; end-to-end click-through is a manual todo for the user. | this ledger (2026-11-23) |
+| R8 | GUI smoke for the per-item dialog + multi-step Ctrl+Z | The dialog against a **real** locked file / full disk and consecutive Ctrl+Z over a mixed copy/move/rename/create/delete sequence need live window interaction (can't run headless; candidate for a user-approved webdemo E2E). The pure dialog state machine + LIFO stack + backend error-class are guarded offline; end-to-end click-through is a manual todo for the user. | this ledger (2026-11-23) |

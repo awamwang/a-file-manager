@@ -6,7 +6,7 @@
 D5 tasks.json、粘贴目标 / 选中新项 / 滚动排序 / Shift 顺序 / 父子去重，以及 undo 多步
 逆序撤销与传输单项失败逐项 Retry/Skip/Abort。
 
-依据 ADR 0025 本仓库**不做 e2e**：这些行为的纯逻辑 / 后端契约已由 cargo（真执行）+
+依据 ADR 0025 默认**不把 e2e 纳入门禁**（新增 E2E 需用户确认）：这些行为的纯逻辑 / 后端契约已由 cargo（真执行）+
 FE `*-checks.ts` + grep 接线 gate 钉住（见
 [`external-behavior-baseline-coverage.md`](../external-behavior-baseline-coverage.md)），
 但「真实卷 / 真实被锁定文件 / 真实点击弹窗 / 真实窗口滚动」是自动层覆盖不到的，需人工在

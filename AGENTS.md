@@ -83,13 +83,19 @@ managed-dependency feed drives download/install → in scope). An `#[ignore]`d t
 count as coverage.
 
 Hard rules (see ADR 0025):
-- **No e2e.** Do not add Playwright / app-driving / browser tests. This is a native windowed app;
-  behavior is covered by cargo (real execution) + FE pure units (headless logic).
-- **No mandatory network/flaky test in `npm test`.** Cover the deterministic part offline — inject
-  the fetch/IO seam, use temp dirs (see `managed_dependency/provision.rs`). Keep a real-network test
-  `#[ignore]`d; the `&&` chain halts on the first failure.
+- **E2E and live-network tests need explicit user confirmation first.** Default coverage stays
+  cargo (real execution) + FE pure units (headless logic) + static gates. If a change really needs
+  a Playwright / app-driving / browser E2E test, or a test that depends on live network / external
+  endpoints, stop and ask the user (what it covers, why the default layers can't) — only add it
+  after the user confirms the scope. Confirmed additions stay out of the deterministic `npm test`
+  chain (dedicated script/command such as `npm run e2e`, or a `#[ignore]`d cargo test driven by its
+  own command).
+- **Keep `npm test` deterministic.** Cover the deterministic part offline — inject the fetch/IO
+  seam, use temp dirs (see `managed_dependency/provision.rs`). Real-network / E2E runs are separate
+  commands; the `&&` chain halts on the first failure.
 - **Don't fake a FE behavior test** for reactivity/`invoke`-fused code that can't run headless — keep
-  pos+neg grep assertions and let the backend cargo contract hold the behavior.
+  pos+neg grep assertions and let the backend cargo contract hold the behavior; a user-confirmed E2E
+  through the webdemo harness is the alternative when the flow really needs UI execution.
 
 After writing the test, **wire it in** (an orphan gate never runs): add the `test:<name>` key in
 `package.json` **and** insert `npm run test:<name>` into the aggregated `test` chain (H8 once found
@@ -147,6 +153,8 @@ Reach for the feature map table when a row above does not name the file.
   do not wait to be asked; stage only your own files and never push.
 
 **Ask first**
+- Adding an E2E (Playwright / app-driving / browser) test or a live-network-dependent test —
+  confirm what it covers and the command it runs under before writing it.
 - Bumping `SETTINGS_SCHEMA_VERSION` or editing `migrate.rs` beyond an additive change.
 - Removing, weakening, or skipping a `check-*.mjs` gate, or loosening an i18n/colour token.
 - Anything touching version/release plumbing (`sync-version`, `prepare-release`,
@@ -188,5 +196,5 @@ Root `GLOSSARY-MAP.md` points at per-area glossaries; ADRs in `docs/adr/`. See `
 - 不确定用什么：用该仓库 `ask-code-all` 技能
 - 有效做法要固化：说「沉淀」，走该仓库 `sediment` 技能（写入发生在 awam-workflow 仓库，不是本项目）
 - 活跃阶段：全阶段。本项目为 Tauri 桌面应用（Vue/TS 前端 + Rust 后端）——
-  - **testing** 依本仓 No-e2e 策略裁掉端到端 / UI 浏览器走查类技能，仅保留 `baseline`、`tdd`、确定性门禁；
+  - **testing** 默认只启用 `baseline`、`tdd`、确定性门禁；端到端 / UI 浏览器走查类技能默认不用，**需要新增 E2E 或依赖网络的测试时必须先取得用户确认**，确认后才可添加；
   - **ai-agents** 激活（产品含 AI/Agent 能力：`src-tauri/src/ai`、MCP 分发、技能开发与评测）。
