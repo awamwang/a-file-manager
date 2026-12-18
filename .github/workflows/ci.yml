@@ -28,7 +28,11 @@ jobs:
         include:
           - os: windows-latest
             rust_target: x86_64-pc-windows-msvc
-          - os: macos-latest
+          # GitHub 托管 macos-latest（arm64）容量紧张时，job 会排队 15 分钟后被以
+          # "not acquired by Runner" 取消（2026-12-16、2026-12-18 各一次），整条 CI 变红。
+          # CI 的 macOS 行验证的是 macOS cfg + aarch64 目标可编译，不依赖 arm64 宿主：
+          # 改用排队更稳定的 Intel 托管 runner 执行测试，仍按 aarch64 目标做 cargo check。
+          - os: macos-15-intel
             rust_target: aarch64-apple-darwin
           # 与 release.yml 的 build-app-linux 固定同一个镜像：WebKitGTK 4.1 /
           # glibc 基线一致，否则「CI 编得过、发版编不过」。

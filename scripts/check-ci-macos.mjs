@@ -42,7 +42,10 @@ const readmeText = read("README.md");
 // 1. CI is a real two-OS matrix, not a Windows job with a Mac afterthought.
 assert.ok(ci.includes("runs-on: ${{ matrix.os }}"), "CI must select runner from matrix");
 assert.ok(ci.includes("windows-latest"), "CI must keep the Windows runner");
-assert.ok(ci.includes("macos-latest"), "CI must add the macOS runner");
+assert.ok(
+  ci.includes("macos-15-intel"),
+  "CI must add the macOS runner (macos-15-intel avoids macos-latest arm64 acquisition timeouts)",
+);
 assert.ok(ci.includes("rust_target"), "matrix must pin a Rust target per runner");
 assert.ok(
   ci.includes("shared-key: ci-${{ matrix.os }}-${{ matrix.rust_target }}"),
