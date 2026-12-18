@@ -137,13 +137,21 @@ function onDocClick(event: MouseEvent): void {
 </template>
 
 <style scoped>
-.markdown-document-backdrop {
+/* 复用 KnowledgeDocDialog 的阅读版式（那套规则是 scoped 的，本组件必须自带一份，
+   否则弹窗会落到无样式裸排版）。容器尺寸按手册阅读需求单独收窄。 */
+.knowledge-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  /* 面板 1000 之上、解锁确认框 1100 之下。 */
   z-index: 1050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--fluent-space-lg);
+  background: color-mix(in srgb, var(--fluent-color-text-primary) 28%, transparent);
 }
 
-.markdown-document-dialog {
-  width: min(52rem, 92vw);
-  max-height: min(40rem, 88vh);
+.knowledge-dialog {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -152,7 +160,168 @@ function onDocClick(event: MouseEvent): void {
   box-shadow: var(--fluent-shadow-flyout);
 }
 
-.markdown-document-body :deep(pre) {
+.markdown-document-dialog {
+  width: min(52rem, 92vw);
+  max-height: min(40rem, 88vh);
+}
+
+.knowledge-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-sm);
+  padding: var(--fluent-space-sm) var(--fluent-space-md);
+  border-bottom: var(--fluent-stroke-width) solid
+    var(--fluent-color-stroke-divider);
+}
+
+.knowledge-header-icon {
+  color: var(--fluent-color-fill-accent);
+}
+
+.knowledge-header-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.knowledge-title {
+  margin: 0;
+  font-size: var(--fluent-font-size-subtitle);
+  font-weight: var(--fluent-font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.knowledge-path {
+  margin: 0;
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.knowledge-action {
+  flex-shrink: 0;
+}
+
+.knowledge-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--fluent-space-lg);
+}
+
+.knowledge-status {
+  margin: var(--fluent-space-xl) auto;
+  max-width: 44rem;
+  text-align: center;
+  color: var(--fluent-color-text-secondary);
+}
+
+.knowledge-status--error {
+  color: var(--fluent-color-text-primary);
+}
+
+/* markdown 正文（渲染产物为消毒 HTML，深度选择器穿透 v-html）。 */
+.knowledge-doc {
+  max-width: 52rem;
+  margin: 0 auto;
+  font-size: var(--fluent-font-size-body);
+  line-height: 1.7;
+  word-wrap: break-word;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.knowledge-doc :deep(h1),
+.knowledge-doc :deep(h2),
+.knowledge-doc :deep(h3),
+.knowledge-doc :deep(h4) {
+  margin: 1.4em 0 0.6em;
+  line-height: 1.3;
+}
+
+.knowledge-doc :deep(h1) {
+  font-size: 1.6em;
+}
+
+.knowledge-doc :deep(h2) {
+  font-size: 1.35em;
+}
+
+.knowledge-doc :deep(h3) {
+  font-size: 1.15em;
+}
+
+.knowledge-doc :deep(p),
+.knowledge-doc :deep(ul),
+.knowledge-doc :deep(ol),
+.knowledge-doc :deep(blockquote),
+.knowledge-doc :deep(pre),
+.knowledge-doc :deep(table) {
+  margin: 0.6em 0;
+}
+
+.knowledge-doc :deep(ul),
+.knowledge-doc :deep(ol) {
+  padding-left: 1.5em;
+}
+
+.knowledge-doc :deep(li) {
+  margin: 0.2em 0;
+}
+
+.knowledge-doc :deep(a) {
+  color: var(--fluent-color-fill-accent);
+}
+
+.knowledge-doc :deep(blockquote) {
+  padding: 0.2em 1em;
+  border-left: 3px solid var(--fluent-color-stroke-divider);
+  color: var(--fluent-color-text-secondary);
+}
+
+.knowledge-doc :deep(code) {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fluent-color-text-primary) 8%, transparent);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.knowledge-doc :deep(pre) {
+  padding: var(--fluent-space-sm);
+  border-radius: var(--fluent-radius-md);
+  background: color-mix(in srgb, var(--fluent-color-text-primary) 8%, transparent);
   overflow-x: auto;
+}
+
+.knowledge-doc :deep(pre code) {
+  padding: 0;
+  background: transparent;
+}
+
+.knowledge-doc :deep(table) {
+  border-collapse: collapse;
+}
+
+.knowledge-doc :deep(th),
+.knowledge-doc :deep(td) {
+  padding: 0.3em 0.7em;
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+}
+
+.knowledge-doc :deep(img) {
+  max-width: 100%;
+}
+
+.knowledge-doc :deep(hr) {
+  margin: 1.5em 0;
+  border: 0;
+  border-top: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
 }
 </style>

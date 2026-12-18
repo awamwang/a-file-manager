@@ -124,6 +124,16 @@ assert.ok(
   "手册弹窗不得走知识索引读文档",
 );
 assert.ok(!mdDialog.includes("openKnowledgeDoc"), "手册弹窗负针 openKnowledgeDoc");
+// 弹窗模板复用了 KnowledgeDocDialog 的 knowledge-* 类名，但那套样式是 scoped 的、
+// 不会作用到本组件 —— 本组件必须自带完整版式（遮罩/容器/正文排版），否则退化成裸排版。
+assert.ok(
+  /\.knowledge-dialog-backdrop\s*\{[^}]*position:\s*fixed/s.test(mdDialog),
+  "手册弹窗须自带全屏遮罩样式（knowledge-* 样式在 KnowledgeDocDialog 内是 scoped 的）",
+);
+assert.ok(
+  /\.knowledge-body\s*\{/.test(mdDialog) && /\.knowledge-doc\s*:deep\(h1\)/.test(mdDialog),
+  "手册弹窗须自带正文排版样式",
+);
 
 const appShell = read("src/components/shell/AppShell.vue");
 assert.ok(appShell.includes("MarkdownDocumentDialog"), "AppShell 挂载通用弹窗");
