@@ -12,6 +12,7 @@ import { getHelpEntry, tourRegistry } from "../registry.ts";
 import { isSeen, markSeen } from "../progress.ts";
 import { startTour } from "../tourState.ts";
 import { isHintPageActive } from "../hintRouteScope.ts";
+import { isExplanationHidden } from "../../i18n/hiddenExplanations";
 
 const props = defineProps<{
   entryId: string;
@@ -24,7 +25,11 @@ const route = useRoute();
 const visible = ref(false);
 
 const entry = computed(() => getHelpEntry(props.entryId));
-const hintKey = computed<string>(() => entry.value?.hintKey ?? "");
+/** A hidden hint is treated as absent: no body, no bubble, no state write. */
+const hintKey = computed<string>(() => {
+  const key = entry.value?.hintKey ?? "";
+  return isExplanationHidden(key) ? "" : key;
+});
 /** `hintEnabled` defaults to true; a missing entry is a safe no-op. */
 const hintAllowed = computed<boolean>(() => entry.value?.hintEnabled !== false);
 /** `tourEnabled` defaults to true and gates the opt-in button too. */
@@ -99,7 +104,7 @@ function tryTour(): void {
       :aria-label="t('help.hintLabel')"
     >
       <div class="hint-title">{{ t("help.hintLabel") }}</div>
-      <p class="hint-body">{{ t(hintKey) }}</p>
+      <p class="hint-body" v-if="!isExplanationHidden(hintKey)">{{ t(hintKey) }}</p>
       <div class="hint-actions">
         <button
           v-if="canTryTour"

@@ -29,6 +29,7 @@ import {
   PROVIDER_ROOT,
   type ProviderBackendInfo,
 } from "../../state/provider";
+import { isExplanationHidden } from "../../i18n/hiddenExplanations";
 
 const props = defineProps<{
   /** Navigate the current tab to this OS path. */
@@ -249,7 +250,9 @@ function onClearRecent() {
   <div class="navigator-guide" role="region" :aria-label="t('guide.title')">
     <header class="guide-header">
       <h1 class="guide-title">{{ t("guide.title") }}</h1>
-      <p class="guide-subtitle">{{ t("guide.subtitle") }}</p>
+      <p class="guide-subtitle" v-if="!isExplanationHidden('guide.subtitle')">
+        {{ t("guide.subtitle") }}
+      </p>
     </header>
 
     <section class="guide-section" :aria-label="t('guide.sections.folders')">

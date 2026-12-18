@@ -20,6 +20,7 @@ import {
 import { resetAllProgress } from "../progress.ts";
 import { startTour, startTourWhenAnchorReady } from "../tourState.ts";
 import type { HelpCategory, HelpEntry } from "../types.ts";
+import { isExplanationHidden } from "../../i18n/hiddenExplanations";
 
 const props = withDefaults(
   defineProps<{
@@ -137,9 +138,12 @@ onMounted(maybeAutoTour);
             </span>
           </button>
           <div v-if="expandedId === entry.id" class="help-item-body">
-            <section class="help-block">
+            <section
+              class="help-block"
+              v-if="entry.hintKey && !isExplanationHidden(entry.hintKey)"
+            >
               <h4 class="help-block-title">{{ t("help.hintLabel") }}</h4>
-              <p class="help-block-text">{{ entry.hintKey ? t(entry.hintKey) : "" }}</p>
+              <p class="help-block-text">{{ t(entry.hintKey) }}</p>
             </section>
             <section class="help-block">
               <h4 class="help-block-title">{{ t("help.articleLabel") }}</h4>

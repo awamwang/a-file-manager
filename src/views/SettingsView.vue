@@ -43,6 +43,7 @@ import {
   settingEnumOptionPath,
   settingFieldMessagePath,
 } from "../i18n/settingsFields";
+import { isExplanationHidden } from "../i18n/hiddenExplanations";
 import { useI18n } from "vue-i18n";
 import FluentIcon from "../components/icons/FluentIcon.vue";
 import { settingsIconForKey, type FluentGlyphId } from "../components/icons/glyphs";
@@ -203,6 +204,7 @@ function fieldTitle(def: SettingDefinition): string {
 }
 function fieldDescription(def: SettingDefinition): string {
   const path = settingFieldMessagePath(def.key, "description");
+  if (isExplanationHidden(path)) return "";
   const fallbackDefault =
     isSettingsEmptyMeansDefaultKey(def.key)
       ? effectiveDefaults.value[def.key]
@@ -2078,7 +2080,7 @@ onMounted(() => {
 
                 <div class="field-text">
                   <label class="title" :for="def.key">{{ fieldTitle(def) }}</label>
-                  <p class="desc">{{ fieldDescription(def) }}</p>
+                  <p class="desc" v-if="fieldDescription(def)">{{ fieldDescription(def) }}</p>
                   <code v-if="def.tier === 'experimental'" class="key">{{ def.key }}</code>
                 </div>
 
