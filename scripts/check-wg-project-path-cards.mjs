@@ -110,15 +110,14 @@ assert.match(pathCards, /\.path-card-path\s*\{[^}]*overflow-wrap:\s*anywhere/s);
 assert.match(pathCards, /\.path-card-path\s*\{[^}]*white-space:\s*normal/s);
 assert.ok(!/\.path-card-path\s*\{[^}]*text-overflow:\s*ellipsis/s.test(pathCards));
 assert.ok(!/\.path-card-path\s*\{[^}]*white-space:\s*nowrap/s.test(pathCards));
-// 每排最多两张卡片（宽窗 2 列，窄窗单列）。
 assert.match(
   pathCards,
-  /\.path-card-grid\s*\{[^}]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/s,
+  /\.path-card-grid\s*\{[^}]*minmax\(min\(100%,\s*22rem\),\s*1fr\)/s,
 );
-assert.ok(!/\.path-card-grid\s*\{[^}]*auto-fill/s.test(pathCards));
+// 每张卡右侧操作按钮组排成多行，每排最多两个（2 列网格，3~4 个按钮自动换行）。
 assert.match(
   pathCards,
-  /@media\s*\(max-width:\s*720px\)\s*\{\s*\.path-card-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/s,
+  /\.path-card-actions\s*\{[^}]*display:\s*grid[^}]*grid-template-columns:\s*repeat\(2,\s*auto\)/s,
 );
 
 console.log("wg/project path cards + list ⋯ + scroll chrome OK.");
