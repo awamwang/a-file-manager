@@ -3,9 +3,13 @@
 /** AIA-220 / A7 — AI Providers MVP: mainstream presets + Compatible. No billing. */
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
-import { toastSuccess } from "../state/toast";
+import { toastError, toastSuccess } from "../state/toast";
 import { openConfirmDialog } from "../state/confirmDialog";
-import { normalizeDisplayName } from "../state/displayName";
+import {
+  DISPLAY_NAME_LIMITS,
+  invalidNameMessage,
+  normalizeDisplayName,
+} from "../state/displayName";
 import {
   aiProvidersList,
   aiProvidersRemove,
@@ -142,9 +146,15 @@ function onProviderPanelPointerDown(event: PointerEvent) {
 
 async function commitProviderRename(row: AiProvider) {
   if (renamingProviderId.value !== row.id) return;
-  const next = normalizeDisplayName(providerRenameDraft.value);
+  const raw = providerRenameDraft.value;
+  const message = invalidNameMessage(raw, DISPLAY_NAME_LIMITS.provider);
+  const next = normalizeDisplayName(raw, DISPLAY_NAME_LIMITS.provider);
   renamingProviderId.value = null;
   providerRenameDraft.value = "";
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   if (!next || next === row.displayName) return;
   error.value = null;
   try {
@@ -158,6 +168,11 @@ async function commitProviderRename(row: AiProvider) {
 
 async function saveSelected() {
   if (!selected.value) return;
+  const message = invalidNameMessage(draftName.value, DISPLAY_NAME_LIMITS.provider);
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   error.value = null;
   try {
     document.value = await aiProvidersUpdate(selected.value.id, {
@@ -173,6 +188,11 @@ async function saveSelected() {
 }
 
 async function addCompatible() {
+  const message = invalidNameMessage(draftName.value, DISPLAY_NAME_LIMITS.provider);
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   error.value = null;
   try {
     document.value = await aiProvidersUpsertCompatible({
@@ -258,6 +278,7 @@ onMounted(() => {
             v-if="renamingProviderId === row.id"
             :ref="setProviderRenameInputEl"
             v-model="providerRenameDraft"
+            :maxlength="DISPLAY_NAME_LIMITS.provider"
             class="fluent-control inline-name-input provider-inline-rename"
             :aria-label="t('ai.providers.fieldName')"
             @click.stop
@@ -292,6 +313,7 @@ onMounted(() => {
           v-model="draftName"
           class="fluent-control"
           type="text"
+          :maxlength="DISPLAY_NAME_LIMITS.provider"
           :disabled="!!selected && selected.kind === 'preset'"
         />
       </label>

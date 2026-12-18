@@ -14,6 +14,9 @@ const read = (p) => readFileSync(join(root, p), "utf8").replace(/\r\n/g, "\n");
 const pure = read("src/state/displayName.ts");
 assert.ok(pure.includes("export function normalizeDisplayName"));
 assert.ok(pure.includes("export function checkDisplayName"));
+assert.ok(pure.includes("export const DISPLAY_NAME_LIMITS"));
+assert.ok(pure.includes('problem: "too-long"'));
+assert.ok(pure.includes("Array.from(value).length"));
 assert.ok(!pure.includes("invoke("), "display-name helper must stay pure");
 assert.ok(!pure.includes(" from \"vue\""), "display-name helper must not import Vue reactivity");
 
@@ -54,6 +57,8 @@ for (const [name, source, commit] of [
   assert.ok(source.includes("inline-name-input--fill"), `${name} list input uses shared style`);
   assert.ok(source.includes("inline-name-input--title"), `${name} detail input uses shared style`);
   assert.ok(source.includes(commit), `${name} detail commit kept`);
+  assert.ok(source.includes("invalidNameMessage("), `${name} reports invalid names`);
+  assert.ok(source.includes(":maxlength=\"DISPLAY_NAME_LIMITS."), `${name} caps input length`);
 }
 
 // --- AI Provider: inline rename on compatible rows only --------------------
@@ -66,6 +71,8 @@ assert.ok(providers.includes("row.kind !== \"compatible\""), "preset providers m
 assert.ok(providers.includes("aiProvidersUpdate(row.id, { displayName: next })"));
 assert.ok(providers.includes("inline-name-input provider-inline-rename"));
 assert.ok(providers.includes("onProviderRenameBlur") || providers.includes("onProviderRename"));
+assert.ok(providers.includes(':maxlength="DISPLAY_NAME_LIMITS.provider"'));
+assert.ok(providers.includes("invalidNameMessage("));
 
 // --- MCP catalog: inline rename on list entries ----------------------------
 const mcp = read("src/ai/McpCatalogPanel.vue");
@@ -77,17 +84,27 @@ assert.ok(mcp.includes('id: entry.id,\n      displayName: next,\n      serverJso
   "MCP inline rename must preserve the server JSON and id");
 assert.ok(mcp.includes("inline-name-input mcp-inline-rename"));
 assert.ok(mcp.includes("onMcpRenameBlur"));
+assert.ok(mcp.includes(':maxlength="DISPLAY_NAME_LIMITS.mcpCatalog"'));
+assert.ok(mcp.includes("invalidNameMessage("));
 
 // --- i18n parity for the shared rename hint --------------------------------
 for (const locale of ["en", "de", "fr", "ja", "zh-CN", "zh-TW"]) {
   const json = JSON.parse(read(`src/i18n/locales/${locale}.json`));
   assert.ok(json.common.renameHint, `${locale} missing common.renameHint`);
+  assert.ok(json.common.nameTooLong?.includes("{max}"), `${locale} missing nameTooLong`);
+  assert.ok(json.common.nameInvalidChars, `${locale} missing nameInvalidChars`);
 }
 
 // --- BE: shared validator wired into every rename path ---------------------
 const rules = read("src-tauri/src/name_rules.rs");
 assert.ok(rules.includes("pub fn validate_display_name"));
 assert.ok(rules.includes("pub enum DisplayNameError"));
+assert.ok(rules.includes("TooLong"), "BE validator must enforce the length cap");
+assert.ok(rules.includes("MAX_WORK_GROUP_NAME"));
+assert.ok(rules.includes("MAX_PROJECT_DISPLAY_NAME"));
+assert.ok(rules.includes("MAX_PROVIDER_DISPLAY_NAME"));
+assert.ok(rules.includes("MAX_MCP_CATALOG_DISPLAY_NAME"));
+assert.ok(rules.includes("length_counts_unicode_scalar_values_at_the_boundary"));
 assert.ok(rules.includes("#[test]"), "shared validator needs cargo contract tests");
 const lib = read("src-tauri/src/lib.rs");
 assert.ok(lib.includes("mod name_rules;"));

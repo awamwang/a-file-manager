@@ -17,7 +17,11 @@ import {
 import { normalizePathKey } from "../state/pathKey";
 import { ensureWorkGroupActive, openWorkGroupMemberTab } from "../state/workGroup";
 import { openConfirmDialog } from "../state/confirmDialog";
-import { normalizeDisplayName } from "../state/displayName";
+import {
+  DISPLAY_NAME_LIMITS,
+  invalidNameMessage,
+  normalizeDisplayName,
+} from "../state/displayName";
 import { toastError, toastInfo, toastSuccess } from "../state/toast";
 import { createListPointerReorder } from "../state/listPointerReorder";
 import FluentIcon from "../components/icons/FluentIcon.vue";
@@ -349,6 +353,11 @@ const creatingProject = ref(false);
 async function createProject() {
   // 并发建项目会真建出两个目录（slug 后缀递增），必须挡住双击/连按回车。
   if (creatingProject.value) return;
+  const message = invalidNameMessage(newName.value, DISPLAY_NAME_LIMITS.project);
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   error.value = null;
   creatingProject.value = true;
   try {
@@ -488,9 +497,15 @@ function onProjectRenameBlur() {
 
 async function commitProjectInlineRename() {
   if (!selected.value || !renamingProject.value) return;
-  const next = normalizeDisplayName(projectRenameDraft.value);
+  const raw = projectRenameDraft.value;
+  const message = invalidNameMessage(raw, DISPLAY_NAME_LIMITS.project);
+  const next = normalizeDisplayName(raw, DISPLAY_NAME_LIMITS.project);
   renamingProject.value = false;
   projectRenameDraft.value = "";
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   if (!next || next === selected.value.name) return;
   error.value = null;
   try {
@@ -592,9 +607,15 @@ function onListRenameBlur() {
 async function commitListRename(projectId: string) {
   if (listRenamingId.value !== projectId) return;
   const project = document.value?.projects.find((p) => p.id === projectId);
-  const next = normalizeDisplayName(listRenameDraft.value);
+  const raw = listRenameDraft.value;
+  const message = invalidNameMessage(raw, DISPLAY_NAME_LIMITS.project);
+  const next = normalizeDisplayName(raw, DISPLAY_NAME_LIMITS.project);
   listRenamingId.value = null;
   listRenameDraft.value = "";
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   if (!project || !next || next === project.name) return;
   error.value = null;
   try {
@@ -1083,6 +1104,7 @@ onUnmounted(() => {
                   v-if="listRenamingId === project.id"
                   :ref="setListRenameInputEl"
                   v-model="listRenameDraft"
+                  :maxlength="DISPLAY_NAME_LIMITS.project"
                   class="fluent-control list-inline-rename inline-name-input inline-name-input--fill"
                   @click.stop
                   @keydown.enter.prevent="commitListRename(project.id)"
@@ -1130,6 +1152,7 @@ onUnmounted(() => {
           <input
             v-model="newName"
             class="fluent-control"
+            :maxlength="DISPLAY_NAME_LIMITS.project"
             :placeholder="t('projects.newNamePlaceholder')"
           />
           <button
@@ -1172,6 +1195,7 @@ onUnmounted(() => {
             v-if="renamingProject"
             ref="projectRenameInputEl"
             v-model="projectRenameDraft"
+            :maxlength="DISPLAY_NAME_LIMITS.project"
             class="fluent-control inline-rename inline-name-input inline-name-input--title"
             @keydown.enter.prevent="commitProjectInlineRename"
             @keydown.escape.prevent="cancelProjectInlineRename"

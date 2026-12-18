@@ -199,8 +199,14 @@ pub fn update_provider(
         .find(|p| p.id == id)
         .ok_or_else(|| ERR_PROVIDER_UNKNOWN.to_string())?;
     if let Some(name) = patch.display_name {
-        let name = crate::name_rules::validate_display_name(&name)
-            .map_err(|_| ERR_PROVIDER_NAME_EMPTY.to_string())?;
+        let name = crate::name_rules::validate_display_name(
+            &name,
+            crate::name_rules::MAX_PROVIDER_DISPLAY_NAME,
+        )
+        .map_err(|err| match err {
+            crate::name_rules::DisplayNameError::Empty => ERR_PROVIDER_NAME_EMPTY.to_string(),
+            other => format!("{}_{}", ERR_PROVIDER_NAME_EMPTY, other.code()),
+        })?;
         if row.kind == "compatible" {
             row.display_name = name;
         }
@@ -230,8 +236,14 @@ pub fn upsert_compatible(
     api_key: String,
     default_model: String,
 ) -> Result<AiConfigDocument, String> {
-    let name = crate::name_rules::validate_display_name(&display_name)
-        .map_err(|_| ERR_PROVIDER_NAME_EMPTY.to_string())?;
+    let name = crate::name_rules::validate_display_name(
+        &display_name,
+        crate::name_rules::MAX_PROVIDER_DISPLAY_NAME,
+    )
+    .map_err(|err| match err {
+        crate::name_rules::DisplayNameError::Empty => ERR_PROVIDER_NAME_EMPTY.to_string(),
+        other => format!("{}_{}", ERR_PROVIDER_NAME_EMPTY, other.code()),
+    })?;
     let id = match id {
         Some(raw) => normalize_id(&raw)?,
         None => {

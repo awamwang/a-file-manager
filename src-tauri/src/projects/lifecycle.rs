@@ -100,8 +100,14 @@ pub fn rename_workspace(
     let old_path = PathBuf::from(&item.path);
 
     if let Some(name) = display_name {
-        let trimmed = crate::name_rules::validate_display_name(name)
-            .map_err(|_| ERR_PROJECT_DISPLAY_NAME_EMPTY.to_string())?;
+        let trimmed = crate::name_rules::validate_display_name(
+            name,
+            crate::name_rules::MAX_PROJECT_DISPLAY_NAME,
+        )
+        .map_err(|err| match err {
+            crate::name_rules::DisplayNameError::Empty => ERR_PROJECT_DISPLAY_NAME_EMPTY.to_string(),
+            other => format!("PROJECT_DISPLAY_NAME_{}", other.code()),
+        })?;
         meta.display_name = trimmed;
     }
 

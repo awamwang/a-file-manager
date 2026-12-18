@@ -613,7 +613,9 @@
     "yes": "oui",
     "more": "Plus",
     "retry": "Réessayer",
-    "renameHint": "Double-cliquez pour renommer"
+    "renameHint": "Double-cliquez pour renommer",
+    "nameTooLong": "Le nom ne doit pas dépasser {max} caractères",
+    "nameInvalidChars": "Le nom ne peut pas contenir de retours à la ligne ou de caractères de contrôle"
   },
   "dialog": {
     "confirmTitle": "Confirmer",

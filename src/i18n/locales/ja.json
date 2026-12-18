@@ -613,7 +613,9 @@
     "yes": "はい",
     "more": "その他",
     "retry": "再試行",
-    "renameHint": "ダブルクリックで名前変更"
+    "renameHint": "ダブルクリックで名前変更",
+    "nameTooLong": "名前は{max}文字以内にしてください",
+    "nameInvalidChars": "名前に改行や制御文字は使用できません"
   },
   "dialog": {
     "confirmTitle": "確認",

@@ -32,7 +32,11 @@ import FluentIcon from "../components/icons/FluentIcon.vue";
 import HelpLink from "../help/components/HelpLink.vue";
 import HintBubble from "../help/components/HintBubble.vue";
 import { openConfirmDialog } from "../state/confirmDialog";
-import { normalizeDisplayName } from "../state/displayName";
+import {
+  DISPLAY_NAME_LIMITS,
+  invalidNameMessage,
+  normalizeDisplayName,
+} from "../state/displayName";
 import { toastError, toastInfo, toastSuccess } from "../state/toast";
 import { EXAMPLE_WORK_GROUP_ID } from "../config/examples.ts";
 
@@ -191,6 +195,11 @@ const creating = ref(false);
 async function createGroup() {
   // 双击/连按回车不允许并发建组：后端会真的建出两个。
   if (creating.value) return;
+  const message = invalidNameMessage(newName.value, DISPLAY_NAME_LIMITS.workGroup);
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   error.value = null;
   creating.value = true;
   try {
@@ -630,9 +639,15 @@ function onRenameBlur() {
 
 async function commitInlineRename() {
   if (!active.value || !renaming.value) return;
-  const next = normalizeDisplayName(renameDraft.value);
+  const raw = renameDraft.value;
+  const message = invalidNameMessage(raw, DISPLAY_NAME_LIMITS.workGroup);
+  const next = normalizeDisplayName(raw, DISPLAY_NAME_LIMITS.workGroup);
   renaming.value = false;
   renameDraft.value = "";
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   if (!next || next === active.value.name) return;
   error.value = null;
   try {
@@ -708,9 +723,15 @@ function onListRenameBlur() {
 async function commitListRename(groupId: string) {
   if (listRenamingId.value !== groupId) return;
   const group = document.value?.workGroups.find((g) => g.id === groupId);
-  const next = normalizeDisplayName(listRenameDraft.value);
+  const raw = listRenameDraft.value;
+  const message = invalidNameMessage(raw, DISPLAY_NAME_LIMITS.workGroup);
+  const next = normalizeDisplayName(raw, DISPLAY_NAME_LIMITS.workGroup);
   listRenamingId.value = null;
   listRenameDraft.value = "";
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   if (!group || !next || next === group.name) return;
   error.value = null;
   try {
@@ -953,6 +974,7 @@ onUnmounted(() => {
                   v-if="listRenamingId === group.id"
                   :ref="setListRenameInputEl"
                   v-model="listRenameDraft"
+                  :maxlength="DISPLAY_NAME_LIMITS.workGroup"
                   class="fluent-control list-inline-rename inline-name-input inline-name-input--fill"
                   @click.stop
                   @keydown.enter.prevent="commitListRename(group.id)"
@@ -1000,6 +1022,7 @@ onUnmounted(() => {
           <input
             v-model="newName"
             class="fluent-control"
+            :maxlength="DISPLAY_NAME_LIMITS.workGroup"
             :placeholder="t('workGroups.newNamePlaceholder')"
           />
           <button
@@ -1018,6 +1041,7 @@ onUnmounted(() => {
             v-if="renaming"
             ref="renameInputEl"
             v-model="renameDraft"
+            :maxlength="DISPLAY_NAME_LIMITS.workGroup"
             class="fluent-control inline-rename inline-name-input inline-name-input--title"
             @keydown.enter.prevent="commitInlineRename"
             @keydown.escape.prevent="cancelInlineRename"

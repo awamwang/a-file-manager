@@ -21,8 +21,12 @@ import {
   type HarvestMcpCandidateView,
 } from "./harvestDedupe";
 import { openConfirmDialog } from "../state/confirmDialog";
-import { toastSuccess } from "../state/toast";
-import { normalizeDisplayName } from "../state/displayName";
+import { toastError, toastSuccess } from "../state/toast";
+import {
+  DISPLAY_NAME_LIMITS,
+  invalidNameMessage,
+  normalizeDisplayName,
+} from "../state/displayName";
 import { listProjectOptions, type ProjectOption } from "./projectOptions";
 import type {
   AgentTarget,
@@ -184,6 +188,11 @@ async function refresh() {
 }
 
 async function saveEntry() {
+  const message = invalidNameMessage(draftName.value, DISPLAY_NAME_LIMITS.mcpCatalog);
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   error.value = null;
   try {
     document.value = await aiMcpCatalogUpsert({
@@ -348,9 +357,15 @@ function onMcpListPointerDown(event: PointerEvent) {
 
 async function commitMcpRename(entry: McpCatalogEntry) {
   if (renamingMcpId.value !== entry.id) return;
-  const next = normalizeDisplayName(mcpRenameDraft.value);
+  const raw = mcpRenameDraft.value;
+  const message = invalidNameMessage(raw, DISPLAY_NAME_LIMITS.mcpCatalog);
+  const next = normalizeDisplayName(raw, DISPLAY_NAME_LIMITS.mcpCatalog);
   renamingMcpId.value = null;
   mcpRenameDraft.value = "";
+  if (message) {
+    toastError(t(message.key, message.values ?? {}));
+    return;
+  }
   if (!next || next === entry.displayName) return;
   error.value = null;
   try {
@@ -588,6 +603,7 @@ onMounted(() => {
               v-if="renamingMcpId === entry.id"
               :ref="setMcpRenameInputEl"
               v-model="mcpRenameDraft"
+              :maxlength="DISPLAY_NAME_LIMITS.mcpCatalog"
               class="fluent-control inline-name-input mcp-inline-rename"
               :aria-label="t('ai.mcp.fieldName')"
               @click.stop
@@ -607,7 +623,12 @@ onMounted(() => {
       <article class="fluent-surface mcp-detail">
         <label class="mcp-field">
           <span>{{ t("ai.mcp.fieldName") }}</span>
-          <input v-model="draftName" class="fluent-control" type="text" />
+          <input
+            v-model="draftName"
+            class="fluent-control"
+            type="text"
+            :maxlength="DISPLAY_NAME_LIMITS.mcpCatalog"
+          />
         </label>
         <label class="mcp-field">
           <span>{{ t("ai.mcp.fieldId") }}</span>

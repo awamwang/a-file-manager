@@ -133,7 +133,9 @@
     "file": "文件",
     "more": "更多",
     "retry": "重试",
-    "renameHint": "双击可改名"
+    "renameHint": "双击可改名",
+    "nameTooLong": "名称不能超过 {max} 个字符",
+    "nameInvalidChars": "名称不能包含换行或控制字符"
   },
   "dialog": {
     "confirmTitle": "确认",

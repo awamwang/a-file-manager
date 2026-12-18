@@ -613,7 +613,9 @@
     "yes": "ja",
     "more": "Mehr",
     "retry": "Erneut versuchen",
-    "renameHint": "Doppelklick zum Umbenennen"
+    "renameHint": "Doppelklick zum Umbenennen",
+    "nameTooLong": "Der Name darf höchstens {max} Zeichen lang sein",
+    "nameInvalidChars": "Der Name darf keine Zeilenumbrüche oder Steuerzeichen enthalten"
   },
   "dialog": {
     "confirmTitle": "Bestätigen",

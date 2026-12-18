@@ -171,8 +171,11 @@ pub fn rename_work_group_in_list(
     work_group_id: &str,
     name: &str,
 ) -> Result<Vec<WorkGroup>, String> {
-    let trimmed = crate::name_rules::validate_display_name(name)
-        .map_err(|err| format!("Work Group name: {}", err.code()))?;
+    let trimmed = crate::name_rules::validate_display_name(
+        name,
+        crate::name_rules::MAX_WORK_GROUP_NAME,
+    )
+    .map_err(|err| format!("Work Group name: {}", err.code()))?;
     let mut next = work_groups.to_vec();
     let index = next
         .iter()

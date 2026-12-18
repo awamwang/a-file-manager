@@ -85,8 +85,14 @@ pub fn upsert_entry(
     display_name: String,
     server_json: String,
 ) -> Result<AiConfigDocument, String> {
-    let name = crate::name_rules::validate_display_name(&display_name)
-        .map_err(|_| ERR_MCP_ID_EMPTY.to_string())?;
+    let name = crate::name_rules::validate_display_name(
+        &display_name,
+        crate::name_rules::MAX_MCP_CATALOG_DISPLAY_NAME,
+    )
+    .map_err(|err| match err {
+        crate::name_rules::DisplayNameError::Empty => ERR_MCP_ID_EMPTY.to_string(),
+        other => format!("{}_{}", ERR_MCP_ID_EMPTY, other.code()),
+    })?;
     // Validate JSON object
     let parsed: Value = serde_json::from_str(&server_json)
         .map_err(|err| format!("Invalid MCP server JSON: {err}"))?;

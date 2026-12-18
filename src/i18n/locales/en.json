@@ -133,7 +133,9 @@
     "file": "File",
     "more": "More",
     "retry": "Retry",
-    "renameHint": "Double-click to rename"
+    "renameHint": "Double-click to rename",
+    "nameTooLong": "Name must be at most {max} characters",
+    "nameInvalidChars": "Name cannot contain line breaks or control characters"
   },
   "dialog": {
     "confirmTitle": "Confirm",
