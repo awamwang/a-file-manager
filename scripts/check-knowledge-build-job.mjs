@@ -22,7 +22,6 @@ const cargo = spawnSync(
   "cargo",
   [
     "test",
-    "--lib",
     "knowledge_build_job",
     "--manifest-path",
     join(root, "src-tauri/Cargo.toml"),

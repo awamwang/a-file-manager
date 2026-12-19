@@ -63,7 +63,6 @@ const aiTest = spawnSync(
     "test",
     "--manifest-path",
     "src-tauri/Cargo.toml",
-    "--lib",
     "health_get_returns_ok_payload",
     "--",
     "--nocapture",

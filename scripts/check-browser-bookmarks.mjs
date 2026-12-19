@@ -55,8 +55,15 @@ assert.ok(
 
 const cargo = spawnSync(
   "cargo",
-  ["test", "-p", "a-file-manager", "--lib", "providers::browser", "--", "--nocapture"],
-  { cwd: join(root, "src-tauri"), encoding: "utf8" },
+  [
+    "test",
+    "--manifest-path",
+    join(root, "src-tauri", "Cargo.toml"),
+    "providers::browser",
+    "--",
+    "--nocapture",
+  ],
+  { cwd: root, encoding: "utf8" },
 );
 if (cargo.stdout) process.stdout.write(cargo.stdout);
 if (cargo.stderr) process.stderr.write(cargo.stderr);

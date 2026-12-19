@@ -246,7 +246,7 @@ assert.ok(
 
 const cargo = spawnSync(
   "cargo",
-  ["test", "--manifest-path", "src-tauri/Cargo.toml", "--lib", "ai::", "--", "--nocapture"],
+  ["test", "--manifest-path", "src-tauri/Cargo.toml", "ai::", "--", "--nocapture"],
   { cwd: root, encoding: "utf8" },
 );
 if (cargo.stdout) process.stdout.write(cargo.stdout);

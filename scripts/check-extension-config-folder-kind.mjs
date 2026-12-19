@@ -22,7 +22,7 @@ assert.equal(unit.status, 0, "extension-config-folder-kind behavior checks faile
 
 const cargo = spawnSync(
   "cargo",
-  ["test", "--lib", "kind_", "--manifest-path", join(root, "src-tauri/Cargo.toml")],
+  ["test", "kind_", "--manifest-path", join(root, "src-tauri/Cargo.toml")],
   { cwd: root, encoding: "utf8" },
 );
 if (cargo.stdout) process.stdout.write(cargo.stdout);
