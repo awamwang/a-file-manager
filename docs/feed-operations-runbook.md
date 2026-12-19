@@ -339,7 +339,7 @@ AFM 通过 `upstream/` 下的 git submodule 锁定三个后端源码（`awam-fil
 - 四个 pack 均已成形并进 feed：`awam.tool-runtime` / `awam.file-gateway` / `awam.knowledge` / `awam.ditto`。前三个是 onefile 后端；knowledge **非版本特例、与另两者同构**（`runtime: self` PyInstaller onefile、`--paths src --collect awam_knowledge` 随包分发 `config/*.json`、probe 端口 18790），不再"内置安装器"（ADR 0024）。包式后端的数据在包目录内、靠 `--collect` 携带；扁平 `server.py` 类（tool-runtime）才用 `--add-data "<src>/data;data"`。
 - **ditto 是 in-place 扩展**（ADR 0038）：源码随 AFM 本仓库维护在 `packs/ditto/src`，无独立 upstream 子模块、纯 stdlib 无 onefile。`publish-feed` / `local-feed` 的 `--packs` 默认含 `ditto`，打包走 `pack_dir` 直接对成形目录出源 zip；CI 里只在 Windows slice 的 `pack-dir` 步骤出一次包（平台无关）。发布时若只想加 ditto、不动另三包，用 `publish-feed --packs ditto` 出单包 zip 与条目，再把条目并进线上现网 manifest（`merge_documents` 按 packId 去重），这样另三包的 sha/installUrl 原样保留、老用户不会收到虚假更新。
 - `runtime: shared`（AFM 自带共享运行时）语义已决策但**产物仍全走 `runtime: self`（onefile 自带解释器）**；共享 env 安装/薄产物分发未落地。
-- 遗留任务全清单见本次交付说明与 ADR0022「跨仓待办 / 落地记录」。
+- 遗留任务全清单见 [ADR 0022](./adr/0022-afm-integrator-in-tree-backend-build.md)「跨仓待办 / 落地记录」、[ADR 0037](./adr/0037-vscode-style-extension-host.md)「实现状态」以及 `upstream/awam-knowledge/docs/OPEN-ISSUES.md` 等各子仓遗留清单。
 
 ## 7. 排障速查
 

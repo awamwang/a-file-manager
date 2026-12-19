@@ -304,7 +304,7 @@ Verified in `explorer-baseline.md §选择` as 对齐: single, Ctrl, Shift, Ctrl
 | Undo cancel 的回滚 (UN-009) | cancel + rollback 是传输本身的收尾，**不入 undo 栈**；Ctrl+Z 撤销上一个完整操作 |
 | 长路径 >260 (LC-009) | 启用 `\\?\` 路径处理（Tauri manifest `longPathAware=true` + 代码层前缀拼接） |
 | Esc 行为边界 (SEL-010) | 三层：rename inline → 取消 rename；有选中 → 清空选中；无选中 → 不消费 |
-| 回收卷判定依据 (DEL-003) | **按卷文件系统类型判定**：仅 NTFS 可进回收站；FAT32/exFAT/UNC 弹确认后永久删除。现状 `path_can_use_recycle_bin`(`mod.rs:209`) 只挡 UNC，FAT32/exFAT 被误判可回收→静默永久删除（**BUG，改后端判定，FE 链路自动生效**）。2026-11-23 拍板 |
+| 回收卷判定依据 (DEL-003) | **按卷文件系统类型判定**：仅 NTFS 可进回收站；FAT32/exFAT/UNC 弹确认后永久删除。2026-11-23 拍板。拍板时旧实现 `path_can_use_recycle_bin` 只挡 UNC，FAT32/exFAT 会被误判可回收→静默永久删除；**已修（`843ab704`）**：`platform/windows.rs` 按卷 FS 判定（`filesystem_supports_recycle_bin` / `volume_supports_recycle_bin`），CARGO `only_ntfs_recycles` / `fat_and_exfat_do_not_recycle` / `unknown_filesystem_defers_to_trash` / `unc_cannot_recycle`，见下方 ledger。 |
 | 重命名撞名 (NM-002) | 复用 name-conflict 对话框（**Replace / Skip**），对齐 Explorer；后端 `rename_path` 需返回可识别冲突信号而非笼统 error。2026-11-23 拍板 |
 
 ### 已拍板（2026-11-23）

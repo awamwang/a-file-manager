@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # 搜索实现盘点（AIA-84）
 
-盘点日期：对照当前 `master` Discovery / Everything / 黑名单实现。本文档**只做能力与样式核对**，不做大范围 UI 改造。
+盘点日期：对照当时 `master` Discovery / Everything / 黑名单实现。本文档**只做能力与样式核对**，不做大范围 UI 改造。
+
+> **2026-12-19 核对注**：此后新增了统一搜索面板（[ADR 0015](./adr/0015-unified-search-palette.md)，`Ctrl+Shift+P`，实现于 `src/search/`）：已支持输入即搜（`watch(query)` 即触发、多源并行，无 debounce）与跨源分组；文件组 Top 8 +「查看全部」跳 Discovery。下文 §4 的「未做」仅指 Discovery 页 / Navigator 当时范围——搜索面板已有输入即搜与查看全部入口，但「搜索框内嵌 Navigator chrome」「结果分栏预览」「分页控件」仍未做（Discovery 仍单次 `offset:0 / limit:50`，搜索面板也不分页）。
 
 ## 1. 产品入口
 

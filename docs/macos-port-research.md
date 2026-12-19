@@ -3,6 +3,8 @@
 
 调研日期：2026-11-14。初版为只读调研；当晚已追加 **PoC 落地与 macOS 实机验证**（第 7 节）。第 1–6 节保留调研时点的原始结论与估算，第 7 节记录实际改了什么、验证了什么、还剩什么。
 
+> ⚠️ **阅读提示**：第 1–6 节与第 7 节前半是历史记录，其中的「仍未启动 GUI / 7.6 第 4 步待办 / 仍未解决」等状态已被后续轮次（7.12 起实机 GUI 验证、7.16 平台 trait 收敛、7.26–7.29 打包签名/distribution）覆盖或部分收口。**当前状态以最后一轮（7.29）与 [macos-feature-availability-2026-11-26.md](./macos-feature-availability-2026-11-26.md) 为准**；本文前半只作为过程证据保留。
+
 本文合并三轮调研：① macOS 兼容缺口（Rust 后端 / 前端 / 构建发布三路并行排查）；② 跨平台浏览器实现底层能力的通用机制；③ 生态里可复用的开源中间层与协议层。**第 2、3 节是缺口与证据，第 4、5 节是解法与现成供给，第 6 节是建议的落地顺序。**
 
 相关文档：`docs/explorer-baseline.md`（Windows 基线）、`docs/afm-explorer-dnd-interop-design.md`（OLE 拖放设计）、`docs/adr/0011-skill-deploy-junction-or-copy.md`（Junction 与 copy 回退）、`docs/adr/0014-feature-pack-local-install-only-v1.md`（Feature Pack 安装）。
@@ -317,7 +319,7 @@
 
 **结构性缺口**（复盘当时）：`PlatformCapabilities` 的 24 个字段是静态 bool（macOS 侧仅 4 项为 `true`），`Platform` trait 只有路径 / 比较 / home / 能力 4 个方法；图标、废纸篓、剪贴板、拖放、搜索仍散落在各自模块的 `#[cfg]` 里。5.6 承诺的「一层 trait 包住现成 crate」尚未排期，所以能力协商只能用于 UI 显隐，不能用来绑定或替换实现。
 
-> **7.16 部分回收**：卷列表 / 磁盘空间 / 隐藏文件 / 窗口 chrome 四项已收进 `Platform` trait（12 个方法、26 个字段），前端真实路径收敛到 `src/state/fsPath.ts`，并补了上一条「架构归位门禁」。图标、废纸篓、剪贴板、搜索仍在各自模块的 `#[cfg]` 里；`PlatformCapabilities` 仍是静态 bool，6.5 第 4 条的「由实现动态回报」与 5.6 第 1 条的 `FsPath` 新类型仍属未做，别误判为已完成。
+> **7.16 部分回收**：卷列表 / 磁盘空间 / 隐藏文件 / 窗口 chrome 四项已收进 `Platform` trait（12 个方法、26 个字段），前端真实路径收敛到 `src/state/fsPath.ts`，并补了上一条「架构归位门禁」。图标、废纸篓、剪贴板、搜索仍在各自模块的 `#[cfg]` 里；~~`PlatformCapabilities` 仍是静态 bool，6.5 第 4 条的「由实现动态回报」与 5.6 第 1 条的 `FsPath` 新类型仍属未做~~（**2026-12-19 核对修正**：自 7.24 起 `PlatformCapabilities` 已由 `Platform::capabilities()` + provider 派生的 `apply_provider_capabilities` 动态回报，6.5 第 4 条已落地；废纸篓/剪贴板/预览已收进 `TrashProvider` / `ClipboardProvider` / `PreviewProvider` trait；5.6 第 1 条的 Rust `FsPath` 新类型仍未做）。
 >
 > **7.20 再回收一项**：P1 第一行「终端 / IDE」的发现与启动也归位适配层（trait 12 → 17 个方法），macOS 用 `.app` + `/usr/bin/open -a`，Windows 侧逐字搬迁。仍未归位的是图标 / 废纸篓 / 剪贴板 / 搜索四个 provider，以及静态 bool 能力层。
 >
@@ -671,7 +673,7 @@
 
 **Windows 侧限制**：`platform/windows.rs` 的 Win32 代码是逐字搬迁（仅 `DriveKind` → `VolumeKind`），本机 macOS 无法编译 Windows target；静态契约守住了调用点，仍需 Windows CI 实机编译确认。
 
-**效果与边界**：平台 `#[cfg]` 210 → 205（多数是整模块 Windows-only 集成，不算散落，故降幅有限）；真正的变化是 4 项能力的**实现位置**从业务模块移到适配器，trait 8 → 12 个方法。仍未做（勿误判为完成）：6.5 第 4 条的动态能力探测（仍是静态 bool）、5.6 第 1 条的 `FsPath` 新类型（`typed-path` 未回排期）、6.1 第 1 条的 IPC 契约清洗（`DriveInfo.letter` 等 Windows 名词仍在）、图标 / 废纸篓 / 剪贴板 / 搜索四个 provider 仍在各自模块的 `#[cfg]` 里。
+**效果与边界**：平台 `#[cfg]` 210 → 205（多数是整模块 Windows-only 集成，不算散落，故降幅有限）；真正的变化是 4 项能力的**实现位置**从业务模块移到适配器，trait 8 → 12 个方法。仍未做（勿误判为完成）：~~6.5 第 4 条的动态能力探测（仍是静态 bool）~~（**2026-12-19 核对修正：7.24 起已由 `Platform::capabilities()` + provider 派生动态回报**）、5.6 第 1 条的 Rust `FsPath` 新类型（`typed-path` 未回排期）、6.1 第 1 条的 IPC 契约清洗（`DriveInfo.letter` 等 Windows 名词仍在）、~~图标 / 废纸篓 / 剪贴板 / 搜索四个 provider 仍在各自模块的 `#[cfg]` 里~~（**核对修正**：废纸篓/剪贴板/预览已进 `platform/mod.rs` 的 provider trait）。
 
 ### 7.17 交通灯与自绘标题栏真正同一行（第 12 轮）
 

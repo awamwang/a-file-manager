@@ -3,7 +3,7 @@
 
 把 AFM 的「扩展」从单一 Feature Pack 升级为 VS Code 式三段式模型：清单声明贡献点、独立 Extension Host 进程运行插件代码、宿主 API 经 RPC 代理回主线程执行。插件包内是代码 + 配置而非预构建可执行文件；运行时优先平台 Python、不满足时 AFM 自装兜底；插件声明版本与权限，显式适配。
 
-**Status**: accepted（第一期已落地：清单 v2 + 世代判别 + 插件进程/JSON-RPC + 钩子分发 + Webview 宿主 + 三扩展改源码分发；未落地的部分见「实现状态」）
+**Status**: accepted（第一期已落并在 master：清单 v2 + 世代判别 + 插件进程/JSON-RPC + 钩子分发 + Webview 宿主 + 三扩展改源码分发；未落地的部分见「实现状态」）
 
 **Supersedes**: ADR 0012「不建进程内任意热加载插件 OS」的前提被本决策替换——本决策引入独立进程 Extension Host（非进程内热加载），但明确仍不把插件代码放进 AFM 主进程。ADR 0022「一个 pack = UI 贡献 + 后端 onefile sidecar」的分发形态对旧 pack 仍有效，新模型下的服务型插件改为源码 + 配置分发。
 
@@ -118,7 +118,7 @@ VS Code 官方文档确认的三段式：
 
 ## 实现状态（第一期）
 
-已落地（本仓 `feat/vscode-style-extension-host` 分支）：
+已落地（已合并 master；原开发分支名 `feat/vscode-style-extension-host`）：
 
 | 决策段 | 落点 | 说明 |
 |--------|------|------|
@@ -148,6 +148,13 @@ VS Code 官方文档确认的三段式：
   外链资源；当前靠 asset 协议 scope 与 opaque origin 兜底。
 - **activationEvents 的实际触发**：字段已解析进 `PackRuntimeMeta`，但第一期尚未按事件惰性激活
   （启用即拉起 sidecar 的旧语义不变）。
+
+> **2026-12-19 复核（对照 master）**：以上 5 项均仍属**未实现**（不是文档过期）——
+> `service` 档钩子仍显式拒绝（`extension_host/hook_dispatch.rs`）；`ProvisionShared` 生产未接线
+> （`extension_host/engines.rs` 注释与 `resolve_python` 只报错）；插件进程仅 `activate` / `invokeHook` /
+> `deactivate`（`extension_host/runtime.rs`）；全仓无 `Content-Security-Policy` 注入
+> （`ExtensionWebview.vue` 直接经 asset URL 载入）；`activationEvents` 只进 `PackRuntimeMeta`，
+> 运行路径无按事件触发的分发（`extension_host/host.rs`）。
 
 回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 67 个
 cargo 测试（含真 Python 的 RPC 往返、钩子端到端、**三个真包的安装→归一化→启用→贡献聚合→webview 分区→

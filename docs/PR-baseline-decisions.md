@@ -1,5 +1,7 @@
 # PR：文件操作基线纠正 + 项目功能（D1/D2/D4/D5）+ FE 行为簇 + 传输错误/undo
 
+> **历史存档（2026-11-23 PR 记录）**：文中「全部本地未 push」「GUI 冒烟未完成」是当时状态；该批改动已合入 master，后续场景项状态以 `file-ops-scenario-baseline.md` 台账与 `docs/qa/gui-smoke-checklist.md` 为准。
+
 分支 `feat/baseline-decisions` → `master`（基线 `7749fb99`）。19 个提交，53 文件，+1872 / −1027。**全部本地未 push**；合并前需人工 GUI 冒烟 + `file_ops/mod.rs` 合并复核（见「风险与合并注意」）。
 
 来源：2026-11-23 与需求方 grill 复核 `docs/file-ops-scenario-baseline.md` 后逐项拍板的改动。
