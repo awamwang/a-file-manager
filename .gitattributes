@@ -1,2 +1,7 @@
+# Canonical line ending for every text file: LF in the index and in every checkout.
+# Without this, Windows runners (core.autocrlf=true) and Windows dev machines get
+# CRLF while Linux/macOS get LF, so line-oriented gates read different bytes per OS.
+* text=auto eol=lf
+
 # macOS shell assets must keep LF even when the release-prepare job checks out on Windows.
 scripts/install-macos.sh text eol=lf

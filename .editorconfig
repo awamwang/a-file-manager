@@ -1,0 +1,8 @@
+root = true
+
+# Repository-wide baseline: UTF-8, LF line endings, trailing newline.
+# Pairs with .gitattributes (`* text=auto eol=lf`) so editors never save CRLF back.
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true

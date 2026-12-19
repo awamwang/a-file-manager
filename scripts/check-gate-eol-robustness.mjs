@@ -30,6 +30,7 @@
  * pattern without normalizing, so the CI red-on-Windows class cannot return.
  */
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,6 +99,40 @@ assert.equal(
     offenders.join("\n  "),
 );
 
+// ── Repository-level contract (the layer above per-script heuristics) ─────────
+// Per-script normalization is belt-and-suspenders; the durable fix is that the
+// repository itself declares LF and carries no CRLF blobs, so every platform
+// checks out identical bytes in the first place.
+const gitattributes = read(".gitattributes");
+assert.match(
+  gitattributes,
+  /^\*\s+text=auto\s+eol=lf\s*$/m,
+  ".gitattributes 必须声明 `* text=auto eol=lf`，否则 Windows 检出为 CRLF",
+);
+const editorconfig = read(".editorconfig");
+assert.match(
+  editorconfig,
+  /^end_of_line\s*=\s*lf$/m,
+  ".editorconfig 必须声明 end_of_line = lf，防止编辑器把文件存回 CRLF",
+);
+
+const eolLines = execFileSync("git", ["ls-files", "--eol"], {
+  cwd: root,
+  encoding: "utf8",
+})
+  .split(/\r?\n/)
+  .filter(Boolean);
+const crlfBlobs = eolLines
+  .filter((line) => line.startsWith("i/crlf"))
+  .map((line) => line.split("\t").pop());
+assert.equal(
+  crlfBlobs.length,
+  0,
+  "index 中不得再有 CRLF blob（执行 `git add --renormalize .` 归一）: " +
+    crlfBlobs.join(", "),
+);
+
 console.log(
-  `gate-eol-robustness checks OK (${files.length} check scripts are EOL-agnostic).`,
+  `gate-eol-robustness checks OK (${files.length} check scripts are EOL-agnostic; ` +
+    `${eolLines.length} tracked paths, 0 CRLF blobs in index).`,
 );
