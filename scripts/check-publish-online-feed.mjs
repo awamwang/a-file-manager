@@ -19,6 +19,7 @@ import {
   feedBaseUrlFromManifestUrl,
   feedOssPrefixFromManifestUrl,
   findSameVersionContentChanges,
+  loadLocalEnvFile,
   parseEnvFile,
   validateFeedManifest,
 } from "./publish-online-feed.mjs";
@@ -191,6 +192,19 @@ assert.ok(
 assert.ok(script.includes("runCheck({ manifestUrl })"), "上传后须调用 check-online-feed 的 runCheck");
 assert.ok(script.includes("线上 packs[${p.packId}].sha256"), "须比对线上 sha256 与本地 manifest");
 
+// ── 4.5 OSS 配置文件：.env.example 模板 + publish:oss 也自动加载 .env.local ──
+assert.equal(typeof loadLocalEnvFile, "function", "loadLocalEnvFile 须可从发布脚本导出");
+const envExample = read(".env.example");
+for (const key of ["OSS_ACCESS_KEY_ID", "OSS_ACCESS_KEY_SECRET", "OSS_BUCKET", "OSS_ENDPOINT"]) {
+  assert.ok(new RegExp(`^${key}=`, "m").test(envExample), `.env.example 须列出 ${key}`);
+}
+const ossScript = read("scripts/publish-oss-release.mjs");
+assert.ok(ossScript.includes("loadLocalEnvFile"), "publish-oss-release.mjs 须加载 .env.local");
+assert.ok(
+  ossScript.includes("parseEnvFile"),
+  "publish-oss-release.mjs 须提供 .env 解析（publish:feed 复用同一实现）",
+);
+
 // ── 5. 文档接线：runbook 记录一键命令 ─────────────────────────────
 const runbook = read("docs/feed-operations-runbook.md");
 assert.ok(runbook.includes("npm run publish:feed"), "runbook 须记录 npm run publish:feed");
@@ -198,5 +212,6 @@ assert.ok(
   runbook.includes("scripts/publish-online-feed.mjs"),
   "runbook 须指向 publish-online-feed.mjs 脚本",
 );
+assert.ok(runbook.includes(".env.example"), "runbook 须指向仓库根 .env.example 模板");
 
 console.log("publish-online-feed checks OK");

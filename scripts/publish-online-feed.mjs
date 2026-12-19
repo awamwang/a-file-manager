@@ -31,11 +31,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { ONLINE_FEED } from "./online-feed-config.mjs";
 import {
   headObject,
+  loadLocalEnvFile,
   md5Of,
+  parseEnvFile,
   putObject,
   readCreds,
   verifyUpload,
 } from "./publish-oss-release.mjs";
+
+// 与 publish:oss 共用同一套 `.env.local` 解析/加载实现（单源在 publish-oss-release.mjs），这里保留导出供门禁与外部脚本引用。
+export { loadLocalEnvFile, parseEnvFile };
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_OUT = "dist/afm-feed";
@@ -139,42 +144,6 @@ export function buildFeedUploadPlan({ manifest, outDir, ossPrefix }) {
 /** 本地文件 SHA-256（用于核对 zip 与 manifest 的一致性）。 */
 export function sha256Of(filePath) {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
-}
-
-/** 解析 KEY=VALUE 形式的 .env 文本（忽略空行/注释，支持 export 前缀与成对引号；值可含空格）。 */
-export function parseEnvFile(content) {
-  const out = {};
-  for (const rawLine of String(content ?? "").split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith("#")) continue;
-    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
-    if (!m) continue;
-    let value = m[2].trim();
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    }
-    out[m[1]] = value;
-  }
-  return out;
-}
-
-/** 用仓库根 `.env.local`（gitignored）补齐尚未设置的环境变量；返回实际载入的键名。 */
-export function loadLocalEnvFile(filePath = join(root, ".env.local")) {
-  if (!existsSync(filePath)) return [];
-  const parsed = parseEnvFile(readFileSync(filePath, "utf8"));
-  const loaded = [];
-  for (const [key, value] of Object.entries(parsed)) {
-    if (!value) continue;
-    if (process.env[key] === undefined || process.env[key] === "") {
-      process.env[key] = value;
-      loaded.push(key);
-    }
-  }
-  return loaded;
 }
 
 /** 本地 vs 线上 manifest：找出内容变了（sha256 不同）但版本号没升的包（客户端按版本号判更新）。 */

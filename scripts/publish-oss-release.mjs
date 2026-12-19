@@ -13,6 +13,7 @@
  *   node scripts/publish-oss-release.mjs --version 0.4.0 --files a.exe --dry-run
  *
  * 环境变量：OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET / OSS_BUCKET / OSS_ENDPOINT
+ * （已在进程环境里的优先；缺的自动从仓库根 `.env.local`（gitignored）补齐，模板见 `.env.example`）
  */
 import { createHash, createHmac } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -91,6 +92,42 @@ function httpRequest({ method, url, headers, body, timeoutMs = 60_000 }) {
     if (body) req.write(body);
     req.end();
   });
+}
+
+/** 解析 KEY=VALUE 形式的 .env 文本（忽略空行/注释，支持 export 前缀与成对引号；值可含空格）。 */
+export function parseEnvFile(content) {
+  const out = {};
+  for (const rawLine of String(content ?? "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = /^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
+    if (!m) continue;
+    let value = m[2].trim();
+    if (
+      value.length >= 2 &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
+    ) {
+      value = value.slice(1, -1);
+    }
+    out[m[1]] = value;
+  }
+  return out;
+}
+
+/** 用仓库根 `.env.local`（gitignored）补齐尚未设置的环境变量；返回实际载入的键名。 */
+export function loadLocalEnvFile(filePath = join(repoRoot(), ".env.local")) {
+  if (!existsSync(filePath)) return [];
+  const parsed = parseEnvFile(readFileSync(filePath, "utf8"));
+  const loaded = [];
+  for (const [key, value] of Object.entries(parsed)) {
+    if (!value) continue;
+    if (process.env[key] === undefined || process.env[key] === "") {
+      process.env[key] = value;
+      loaded.push(key);
+    }
+  }
+  return loaded;
 }
 
 export function readCreds() {
@@ -207,6 +244,10 @@ function parseArgs(argv) {
 }
 
 async function main() {
+  const envLoaded = loadLocalEnvFile();
+  if (envLoaded.length) {
+    console.log(`[env] 已从 .env.local 补齐 ${envLoaded.length} 个环境变量`);
+  }
   const opts = parseArgs(process.argv.slice(2));
   const version = String(opts.version || "").replace(/^v/, "");
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(version)) {

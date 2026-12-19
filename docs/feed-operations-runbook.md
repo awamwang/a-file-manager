@@ -220,8 +220,11 @@ git submodule foreach 'git fetch --quiet origin && git status -sb | head -1'
 ```bash
 # 构建页面 → publish-feed 产包 → OSS 直传（先 packs 后 manifest）→ 线上校验
 # 环境变量：OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET / OSS_BUCKET / OSS_ENDPOINT
-#   写在仓库根 .env.local（gitignored，已被 *.local 忽略）即可：脚本自动补齐缺失项，
-#   不覆盖进程里已 export 的同名变量；也可手工 export。AFM 扩展/应用发布共用这份配置。
+#   写在仓库根 .env.local（gitignored，已被 *.local 忽略，模板见仓库根 .env.example）即可：
+#   publish:feed 与 publish:oss 都会自动补齐缺失项，不覆盖进程里已 export 的同名变量；
+#   也可手工 export。AFM 扩展/应用发布共用这份配置。
+#   模板：cp .env.example .env.local，填四个 OSS_* 值（bucket/endpoint 已给默认 awam-software /
+#   oss-cn-hangzhou.aliyuncs.com，AK/SK 与 download-api、release.yml 的 secrets 同组）。
 npm run publish:feed
 
 # 发新内容前先升 packs/<id>/pack.json 的 version：客户端按「已装版本 !== feed 版本」判更新，
