@@ -756,6 +756,10 @@
     "installPathPlaceholder": "C:\\\\path\\\\to\\\\pack ou pack.zip",
     "noPacks": "Aucun Feature Pack installé.",
     "packEnable": "Activé",
+    "packLazyActivation": "Chargement à la demande",
+    "packLazyActivationHint": "Une fois activé, le service de cette extension ne démarre plus avec l'application ; il démarre à l'ouverture de sa page ou au déclenchement d'une action. Désactivé par défaut (préchauffé au lancement).",
+    "noticePackLazyOn": "Chargement à la demande activé pour {id} : démarrage à l'ouverture de sa page.",
+    "noticePackLazyOff": "Chargement à la demande désactivé pour {id} : préchauffé au lancement.",
     "packState": {
       "installed": "installé",
       "enabled": "activé",

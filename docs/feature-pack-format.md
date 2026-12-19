@@ -44,7 +44,7 @@
 | `extensionKind` | enum | 否 | `script`（默认）/ `service` / `uiOnly`，见下 |
 | `engines` | object | 否 | `afm`（宿主 API 版本）+ `python`（Python 版本范围） |
 | `permissions` | string[] | 否 | 显式权限声明，安装时展示，见「权限」 |
-| `activationEvents` | string[] | 否 | 激活事件，如 `onStartup` / `onCommand:<id>` / `onView:<id>` |
+| `activationEvents` | string[] | 否 | 激活事件，如 `onStartup` / `onCommand:<id>` / `onView:<id>` / `*`；决定「按需加载」开启时哪些事件唤醒包，见下 |
 | `main` | string | script/service 必填 | 代码入口（相对包根，如 `src/server.py`） |
 | `contributions` | object | 是 | 见下表 |
 | `gatewayCompat` | object | 否 | `minVersion` / `maxVersion`：被连接方（网关）的版本兼容区间。这是 versionCompat 的**唯一实现**——每次网关 MCP 调用前由 `tool_runtime`（`semver_compat::check_gateway_compat`）用实例上报版本比对；版本未知或非 `x.y.z` 三元组时**降级跳过**（不阻断）。 |
@@ -139,8 +139,15 @@ ADR 0037 允许的插入位置只有两处：**扩展自己的页面**与**扩�
   `packs/<id>/ui/index.html`。`packs/<id>/ui/` 是构建产物（已 gitignore），打包时随 zip 分发；
   `npm run package:feature-packs` 发现「声明了 webviews 却没有产物」会**直接报错**，避免发出
   一个点开是空白的包（CI 里记得先 `npm run build:pack-ui`）。
-- 页面经 Tauri asset 协议加载到**沙箱 iframe**（`sandbox="allow-scripts allow-forms"`，
-  `assetProtocol.scope` 限定在已安装 pack 目录）。
+- 页面 HTML 由宿主命令 `extension_host_read_webview_html` 从已安装 pack 内读取原文（入口必须是纯
+  相对路径，绝对路径 / 盘符 / `..` 被拒），宿主再往 `<head>` 起始处注入
+  `<meta http-equiv="Content-Security-Policy">` 与 `<base href>`（指向该 pack 的 asset URL 来源）
+  后经沙箱 iframe 的 `srcdoc` 装载（`sandbox="allow-scripts allow-forms"`，opaque origin，无 Tauri IPC）。
+- 自动注入的 CSP（`src/webview/hostBridge.ts::buildWebviewCsp`）：`default-src 'none'`；
+  `script-src` / `style-src` / `img-src` / `font-src` / `base-uri` 只允许 asset 来源
+  （`script-src` 不含 `'unsafe-inline'`，页面不能写内联脚本；`style-src` 允许 `'unsafe-inline'`）；
+  `connect-src` 只放开 `http://127.0.0.1:*` 与 `http://localhost:*`（供页面访问本机回环服务），
+  外链资源与外网请求一律拦掉。`assetProtocol.scope` 仍限定在已安装 pack 目录。
 - 页面**没有 Tauri IPC**：宿主在 `afm:init` 里下发语言词典、`--fluent-*` 变量、配置声明、
   选中项与允许的命令/事件；页面通过 `afm.invoke(...)` / `afm.events.on(...)` /
   `afm.toast(...)` / `afm.confirm(...)` 与宿主往返（协议见 `src/webview/protocol.ts`）。
@@ -197,7 +204,25 @@ ADR 0037 允许的插入位置只有两处：**扩展自己的页面**与**扩�
 - `Installed` 只剩两种情况：安装时启用失败（旧清单没有有效 manifest），或从缺
   `state.json` 记录的旧版本升上来；两者在「已安装」列表里都有显式启用开关；
 - 扩展页「已安装」列表会把声明的 `hooks` 渲染成动作按钮（禁用态扩展不可点），
-  「服务配置」页在同一张配置卡片下方给出同一组按钮——**点一下就能看到扩展自己代码的返回值**。
+  「服务配置」页在同一张配置卡片下方给出同一行——**点一下就能看到扩展自己代码的返回值**。
+
+### 按需加载（`activationEvents` 惰性激活，默认关闭）
+
+插件管理页（扩展 → 已安装 Packs 行）每个已启用/已安装的包都有一个「按需加载」checkbox，
+开关持久化在 `<app_data_dir>/feature-packs/state.json` 的 `lazy` map（按 pack id，缺省 `false`）。
+
+- **默认（关）= 旧语义**：启用即由启动 reconcile / 后台守护 supervisor 拉起 sidecar（若该包由
+  托管依赖驱动）。
+- **开启（按需）**：推迟自动拉起（`onStartup` 不自动 ensure）。首次命中以下任一事件时唤醒并拉起，
+  之后本会话内保持正常守护：
+  - 打开该包的 Webview 页 → 前端发 `onView:<webviewId>`（`extension_host_activate_pack`）；
+  - 触发该包声明的钩子 → `extension_host_invoke_hook` 以 `onCommand:<event>` 唤醒；
+  - 显式 `managed_dependency_ensure` / 升级 → 以 `onDemand` 永远命中。
+- 事件匹配规则（`extension_host/activation.rs`）：`onDemand` 永远命中；清单 `activationEvents`
+  为空或含 `*` 命中；精确匹配命中；声明含 `onStartup` 时任一 `onView:` / `onCommand:` 均唤醒
+  （兼容只声明 `["onStartup"]` 的自带 4 个 service 包，避免按需开启后永远点不醒）。
+- 激活态只记在内存（`ExtensionHost.activated`），不落盘：应用重启后重新按需；关闭开关或禁用 /
+  卸载包会清除激活态。
 
 ## 运行时依赖（随包分发优先，本机 venv 兜底）
 

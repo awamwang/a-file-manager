@@ -8,6 +8,7 @@ use super::types::{
 use super::usage_handbook::{read_pack_usage_handbook, PackUsageHandbookDoc, pack_usage_handbook_exists};
 use std::path::Path;
 use std::sync::OnceLock;
+use tauri::Manager;
 
 pub(super) fn host() -> &'static ExtensionHost {
     static HOST: OnceLock<ExtensionHost> = OnceLock::new();
@@ -130,6 +131,65 @@ pub fn extension_host_list_contributions() -> Result<AggregatedContributions, St
     host().list_contributions()
 }
 
+/// 设置某扩展的「按需加载」开关（默认 false = 随应用启动预热；true = 不自动拉起，按需事件唤醒）。
+#[tauri::command]
+pub fn extension_host_set_pack_lazy(id: String, lazy: bool) -> Result<(), String> {
+    host().set_pack_lazy_activation(&id, lazy)
+}
+
+/// 该 pack 当前是否允许自动拉起服务（按需加载且本会话未激活 → false）。
+/// 非 Tauri 命令：启动恢复 / 后台守护 / 安装 job / dev 重载共用同一判据。
+pub fn pack_auto_start_allowed(pack_id: &str) -> bool {
+    host().pack_auto_start_allowed(pack_id)
+}
+
+/// 显式需求（ensure / 升级）唤醒按需加载 pack：不关心事件匹配，一律命中。
+pub fn activate_pack_on_demand(pack_id: &str) -> bool {
+    host()
+        .try_activate_pack(pack_id, "onDemand")
+        .unwrap_or(false)
+}
+
+/// 惰性 pack 首次被事件唤醒后拉起其托管服务（失败不撤销激活；服务状态由托管层/页面展示）。
+fn ensure_after_activation(app: &tauri::AppHandle, pack_id: &str) {
+    let Ok(dir) = app.path().app_config_dir() else {
+        return;
+    };
+    if let Err(err) = crate::managed_dependency::commands::ensure_record_full(app, &dir, pack_id) {
+        eprintln!("activate pack '{pack_id}' ensure failed: {err}");
+    }
+}
+
+/// 按需加载激活入口：`event` 形如 `onView:<webviewId>` / `onCommand:<hookEvent>` / `onDemand`。
+/// 命中清单 `activationEvents` 时把惰性 pack 标记为本会话已激活并拉起托管服务；
+/// 非惰性或未命中返回 `Ok(false)`（不做事，也不报错）。
+#[tauri::command]
+pub async fn extension_host_activate_pack(
+    app: tauri::AppHandle,
+    pack_id: String,
+    event: String,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let newly = host().try_activate_pack(&pack_id, &event)?;
+        if newly {
+            ensure_after_activation(&app, &pack_id);
+        }
+        Ok(newly)
+    })
+    .await
+    .map_err(|err| format!("extension_host_activate_pack worker failed: {err}"))?
+}
+
+/// 读取 pack 内的 Webview HTML 原文（宿主注入 CSP + `<base>` 后经 `srcdoc` 装载）。
+/// 只接受 pack 根内的相对入口路径；绝对路径 / `..` 一律拒绝。
+#[tauri::command]
+pub fn extension_host_read_webview_html(pack_id: String, entry: String) -> Result<String, String> {
+    let install_path = host()
+        .install_path(&pack_id)
+        .ok_or_else(|| format!("未安装扩展: {pack_id}"))?;
+    super::webview_doc::read_webview_html(Path::new(&install_path), &entry)
+}
+
 /// 供托管命令层取某 Pack 清单声明的 `config[]`（managed spawn 前据此注入子进程 env）。
 /// 非 Tauri 命令，仅 crate 内调用。
 pub fn pack_config_contributions(id: &str) -> Vec<super::types::ConfigContribution> {
@@ -138,13 +198,21 @@ pub fn pack_config_contributions(id: &str) -> Vec<super::types::ConfigContributi
 
 /// 触发某扩展声明的钩子：临时拉起插件进程 → activate → invokeHook → deactivate。
 /// 第一期每次调用一个短生命周期会话（不做常驻会话缓存）。
+/// 按需加载：钩子事件同时作为 `onCommand:<event>` 激活需求（惰性 pack 首次触发时先唤醒）。
 #[tauri::command]
 pub async fn extension_host_invoke_hook(
+    app: tauri::AppHandle,
     pack_id: String,
     event: String,
     payload: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let activation_event = format!("onCommand:{event}");
+        if let Ok(newly) = host().try_activate_pack(&pack_id, &activation_event) {
+            if newly {
+                ensure_after_activation(&app, &pack_id);
+            }
+        }
         invoke_hook_inner(
             host(),
             &pack_id,

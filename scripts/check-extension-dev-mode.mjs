@@ -7,7 +7,7 @@
  * 1. FE↔BE 名称奇偶：invoke("extension_host_dev_mode_status"/"..._set") 与
  *    dev_link.rs 命令定义、lib.rs invoke_handler 注册逐字成对（重命名 = 静默断连）；
  * 2. 事件常量成对：PACK_RELOADED_EVENT（FE state）↔ extension-host:pack-reloaded（BE）；
- * 3. 热重载链路锚点：ExtensionWebview cache-bust（?afm-reload=<nonce>）、App 全局订阅、
+ * 3. 热重载链路锚点：ExtensionWebview 以 `<!-- afm-reload:<nonce> -->` srcdoc 标记重载、App 全局订阅、
  *    开关接线（toggleDevMode → setPackDevMode）、卸载停监视（on_pack_uninstalled）、
  *    启动重挂（reattach_dev_mode）；
  * 4. 安全边界（负面断言）：webview_api.rs 白名单绝不出现安装/开关类命令；
@@ -103,8 +103,8 @@ assert.ok(
   "ExtensionWebview must read packReloadEpochs for its pack",
 );
 assert.ok(
-  webview.includes("?afm-reload=${nonce}"),
-  "ExtensionWebview must cache-bust the iframe src with ?afm-reload=<nonce>",
+  webview.includes("afm-reload:${nonce}"),
+  "ExtensionWebview must reload the srcdoc iframe with an afm-reload nonce marker",
 );
 // Packs 分区：devBuild 门控 + 全局开关接线（一个 checkbox，无逐包控制）
 assert.ok(

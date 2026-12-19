@@ -51,6 +51,8 @@ const DOMAINS = {
     "extension_host_pack_usage_handbook_available",
     "extension_host_read_pack_usage_handbook",
     "extension_host_dev_mode_status", "extension_host_dev_mode_set",
+    "extension_host_set_pack_lazy", "extension_host_activate_pack",
+    "extension_host_read_webview_html",
   ] },
 };
 

@@ -756,6 +756,10 @@
     "installPathPlaceholder": "C:\\\\path\\\\to\\\\pack oder pack.zip",
     "noPacks": "Keine Feature Packs installiert.",
     "packEnable": "Aktiviert",
+    "packLazyActivation": "Bedarfsgesteuert laden",
+    "packLazyActivationHint": "Wenn aktiviert, startet der Dienst dieser Erweiterung nicht mit der App, sondern erst beim Öffnen ihrer Seite oder beim Auslösen einer Aktion. Standard ist aus (beim Start vorwärmen).",
+    "noticePackLazyOn": "Bedarfsgesteuertes Laden für {id} aktiviert: Start erst beim Öffnen der Seite.",
+    "noticePackLazyOff": "Bedarfsgesteuertes Laden für {id} deaktiviert: wird beim App-Start vorwärmt.",
     "packState": {
       "installed": "installiert",
       "enabled": "aktiviert",

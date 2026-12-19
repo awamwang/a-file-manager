@@ -236,6 +236,7 @@ mod tests {
             permissions: vec![ExtensionPermission::Network],
             install_path: "/tmp/pack".to_string(),
             last_error: None,
+            lazy_activation: false,
         }
     }
 

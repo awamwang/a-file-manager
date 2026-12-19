@@ -10,7 +10,7 @@ use super::types::{
 use super::types_v2::{
     Engines, ExtensionContributionsV2, ExtensionKind, ManifestGeneration,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -43,6 +43,8 @@ pub struct ExtensionHost {
     pack_contributions: Mutex<BTreeMap<String, ExtensionContributionsV2>>,
     /// 运行时所需的 v2 元数据（main / engines / kind / activationEvents）。
     pack_runtime: Mutex<BTreeMap<String, NormalizedExtension>>,
+    /// 按需加载：本会话内已被激活事件唤醒的 pack（不落盘；下次启动重新按需）。
+    activated: Mutex<BTreeSet<String>>,
 }
 
 impl ExtensionHost {
@@ -114,6 +116,7 @@ impl ExtensionHost {
                                 permissions: Vec::new(),
                                 install_path: path.to_string_lossy().into_owned(),
                                 last_error: Some(err),
+                                lazy_activation: false,
                             },
                         );
                     }
@@ -129,6 +132,10 @@ impl ExtensionHost {
             .pack_runtime
             .lock()
             .map_err(|err| err.to_string())? = runtime;
+        // 激活态只在本次进程会话内有效：启动时一律重新按需。
+        if let Ok(mut activated) = self.activated.lock() {
+            activated.clear();
+        }
         // 1:1 兜底（Q21）：清掉指向已卸载 pack 的孤儿托管记录。尽力而为，不阻断加载。
         let valid_pack_ids: std::collections::BTreeSet<String> = self
             .packs
@@ -325,6 +332,12 @@ impl ExtensionHost {
         }
         let pack_snapshot = pack.clone();
         drop(packs);
+        // 停用或按需加载的 pack 不保留激活态：停用后重新启用（惰性）应从休眠开始。
+        if !enabled || pack_snapshot.lazy_activation {
+            if let Ok(mut activated) = self.activated.lock() {
+                activated.remove(id);
+            }
+        }
         // 1:1 托管记录同步（Q21）：仅对「声明 sidecars 且有 spawnSidecar 权限」的 pack 建/销记录。
         // 尽力而为——注册失败不阻断启用结果（缺失记录时投影面自然回退 config-mode 展示）。
         let contrib = self
@@ -376,6 +389,9 @@ impl ExtensionHost {
             .lock()
             .map_err(|err| err.to_string())?
             .remove(id);
+        if let Ok(mut activated) = self.activated.lock() {
+            activated.remove(id);
+        }
         // 1:1 单写出口（Q21）：卸载 pack 必销其托管记录。尽力而为。
         if let Err(err) = crate::managed_dependency::registry::unregister_for_pack(&app_data, id) {
             eprintln!("managed_dependency unregister for pack '{id}' failed: {err}");
@@ -631,11 +647,9 @@ impl ExtensionHost {
         normalized: NormalizedExtension,
     ) -> Result<InstalledPackRecord, String> {
         let dest = pack_fs::pack_dir(&pack_fs::packs_root(app_data), &normalized.id);
-        let enabled = pack_fs::load_state(&pack_fs::packs_root(app_data))?
-            .enabled
-            .get(&normalized.id)
-            .copied()
-            .unwrap_or(false);
+        let state = pack_fs::load_state(&pack_fs::packs_root(app_data))?;
+        let enabled = state.enabled.get(&normalized.id).copied().unwrap_or(false);
+        let lazy_activation = state.lazy.get(&normalized.id).copied().unwrap_or(false);
         let legacy = normalized.generation == ManifestGeneration::LegacyFeaturePack;
         let record = InstalledPackRecord {
             id: normalized.id.clone(),
@@ -652,6 +666,7 @@ impl ExtensionHost {
             permissions: normalized.permissions.clone(),
             install_path: dest.to_string_lossy().into_owned(),
             last_error: legacy.then(|| legacy_marker()),
+            lazy_activation,
         };
         self.packs
             .lock()
@@ -693,6 +708,7 @@ impl ExtensionHost {
             permissions: normalized.permissions.clone(),
             install_path: pack_path.to_string_lossy().into_owned(),
             last_error: legacy.then(|| legacy_marker()),
+            lazy_activation: state.lazy.get(&normalized.id).copied().unwrap_or(false),
         };
         Ok((record, normalized))
     }
@@ -725,6 +741,83 @@ impl ExtensionHost {
                 .map(|h| h.event.clone())
                 .collect::<Vec<_>>()
         })
+    }
+
+    /// 设置某 pack 的按需加载开关（持久化到 `state.json` 的 `lazy`，默认 false）。
+    pub fn set_pack_lazy_activation(&self, id: &str, lazy: bool) -> Result<(), String> {
+        let app_data = self.require_app_data_dir()?;
+        {
+            let packs = self.packs.lock().map_err(|err| err.to_string())?;
+            if !packs.contains_key(id) {
+                return Err(format!("Unknown Feature Pack: {id}"));
+            }
+        }
+        let root = pack_fs::packs_root(&app_data);
+        pack_fs::write_lazy_state(&root, id, lazy)?;
+        {
+            let mut packs = self.packs.lock().map_err(|err| err.to_string())?;
+            if let Some(pack) = packs.get_mut(id) {
+                pack.lazy_activation = lazy;
+            }
+        }
+        // 改为按需加载：清掉本会话激活态，回到休眠（下次启动 / 首次按需事件再拉起）。
+        if lazy {
+            if let Ok(mut activated) = self.activated.lock() {
+                activated.remove(id);
+            }
+        }
+        Ok(())
+    }
+
+    /// 本会话内该 pack 是否已被按需事件唤醒。
+    pub fn is_pack_activated(&self, id: &str) -> bool {
+        self.activated
+            .lock()
+            .map(|set| set.contains(id))
+            .unwrap_or(false)
+    }
+
+    /// 该 pack 当前是否允许自动拉起（启动恢复 / 后台守护 / 安装后 ensure）：
+    /// 非按需加载恒为 true；按需加载需先被激活事件唤醒。
+    pub fn pack_auto_start_allowed(&self, id: &str) -> bool {
+        let lazy = self
+            .packs
+            .lock()
+            .ok()
+            .and_then(|packs| packs.get(id).map(|pack| pack.lazy_activation))
+            .unwrap_or(false);
+        super::activation::should_auto_start(lazy, self.is_pack_activated(id))
+    }
+
+    /// 按需加载的激活入口：命中 `activationEvents` 时把 pack 标记为本会话已唤醒。
+    /// 返回 `true` 表示本次调用刚完成激活（调用方应随即 ensure 其托管服务）。
+    pub fn try_activate_pack(&self, id: &str, event: &str) -> Result<bool, String> {
+        let (enabled, lazy) = {
+            let packs = self.packs.lock().map_err(|err| err.to_string())?;
+            let pack = packs
+                .get(id)
+                .ok_or_else(|| format!("Unknown Feature Pack: {id}"))?;
+            (
+                pack.state == ExtensionRuntimeState::Enabled,
+                pack.lazy_activation,
+            )
+        };
+        if !enabled || !lazy {
+            return Ok(false);
+        }
+        let declared = self
+            .pack_runtime_meta(id)
+            .map(|meta| meta.activation_events)
+            .unwrap_or_default();
+        if !super::activation::event_triggers_activation(&declared, event) {
+            return Ok(false);
+        }
+        let mut activated = self.activated.lock().map_err(|err| err.to_string())?;
+        if activated.contains(id) {
+            return Ok(false);
+        }
+        activated.insert(id.to_string());
+        Ok(true)
     }
 }
 
@@ -851,6 +944,101 @@ fn validate_pack_permissions(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn write_lazy_pack(dir: &std::path::Path, activation_events: &str) {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(
+            dir.join("pack.json"),
+            format!(
+                r#"{{
+                    "id":"demo.lazy","name":"Lazy Demo","version":"0.1.0",
+                    "apiVersion":"afm-extension.1","extensionKind":"uiOnly",
+                    "activationEvents":{activation_events},
+                    "contributions":{{}}
+                }}"#
+            ),
+        )
+        .unwrap();
+    }
+
+    /// 按需加载：默认关闭（随启动预热）；开启后持久化，重启仍保持。
+    #[test]
+    fn lazy_activation_defaults_off_and_persists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        let src = tmp.path().join("lazy-src");
+        write_lazy_pack(&src, r#"["onStartup"]"#);
+        assert!(host.install_pack(&src).success);
+        assert!(!host.list_packs().unwrap()[0].lazy_activation, "default must be eager");
+        assert!(host.pack_auto_start_allowed("demo.lazy"));
+
+        host.set_pack_lazy_activation("demo.lazy", true).unwrap();
+        assert!(host.list_packs().unwrap()[0].lazy_activation);
+        assert!(!host.pack_auto_start_allowed("demo.lazy"), "lazy pack stays dormant until activated");
+        assert!(
+            crate::extension_host::pack_fs::load_state(
+                &crate::extension_host::pack_fs::packs_root(&app)
+            )
+            .unwrap()
+            .lazy
+            .get("demo.lazy")
+            == Some(&true),
+            "lazy flag must be persisted to state.json"
+        );
+
+        let reloaded = ExtensionHost::new();
+        reloaded.load_from_disk(&app).unwrap();
+        assert!(reloaded.list_packs().unwrap()[0].lazy_activation);
+        assert!(!reloaded.pack_auto_start_allowed("demo.lazy"));
+    }
+
+    /// 惰性 pack 命中 activationEvents 后被唤醒；同一会话只报告一次「刚激活」。
+    #[test]
+    fn lazy_pack_activates_on_matching_event_only_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        let src = tmp.path().join("lazy-src");
+        write_lazy_pack(&src, r#"["onStartup"]"#);
+        assert!(host.install_pack(&src).success);
+        // 非惰性 pack：激活事件不改变任何状态（本来就是 eager）。
+        assert!(!host.try_activate_pack("demo.lazy", "onView:main").unwrap());
+
+        host.set_pack_lazy_activation("demo.lazy", true).unwrap();
+        assert!(
+            !host.try_activate_pack("demo.lazy", "onSomethingElse").unwrap(),
+            "unknown demand event must not wake an onStartup-only pack"
+        );
+        assert!(!host.pack_auto_start_allowed("demo.lazy"));
+        assert!(host.try_activate_pack("demo.lazy", "onView:main").unwrap());
+        assert!(host.is_pack_activated("demo.lazy"));
+        assert!(host.pack_auto_start_allowed("demo.lazy"));
+        assert!(
+            !host.try_activate_pack("demo.lazy", "onCommand:x").unwrap(),
+            "already activated in this session → no second wake"
+        );
+    }
+
+    /// 只声明细粒度事件的惰性 pack：不匹配的按需事件不唤醒，onDemand（显式启动）永远可唤醒。
+    #[test]
+    fn lazy_pack_respects_strict_activation_events() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("appdata");
+        let host = ExtensionHost::new();
+        host.load_from_disk(&app).unwrap();
+        let src = tmp.path().join("strict-src");
+        write_lazy_pack(&src, r#"["onView:main"]"#);
+        assert!(host.install_pack(&src).success);
+        host.set_pack_lazy_activation("demo.lazy", true).unwrap();
+
+        assert!(!host.try_activate_pack("demo.lazy", "onCommand:hello").unwrap());
+        assert!(!host.pack_auto_start_allowed("demo.lazy"));
+        assert!(host.try_activate_pack("demo.lazy", "onDemand").unwrap());
+        assert!(host.pack_auto_start_allowed("demo.lazy"));
+    }
 
     #[test]
     fn status_starts_empty_for_pack_host() {

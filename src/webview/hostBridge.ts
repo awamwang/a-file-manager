@@ -28,6 +28,82 @@ export function normalizeAssetSrc(converted: string): string {
   return converted.replace(/%2F/g, "/");
 }
 
+/**
+ * 从 asset URL 推导 CSP 源表达式：http(s) 取 origin（不放开整站），
+ * 其他自定义 scheme（如 Tauri 的 `asset://localhost/...`）用 `scheme:`。
+ */
+export function assetSourceExpression(assetUrl: string): string {
+  const url = normalizeAssetSrc(assetUrl);
+  const match = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url);
+  if (!match) return "'none'";
+  const scheme = match[1].toLowerCase();
+  if (scheme === "http" || scheme === "https") {
+    try {
+      return new URL(url).origin;
+    } catch {
+      return `${scheme}:`;
+    }
+  }
+  return `${scheme}:`;
+}
+
+/**
+ * 扩展 Webview 页面的 CSP（ADR 0037 §7）：页面跑在沙箱 iframe 里，宿主经 srcdoc 注入
+ * `<meta http-equiv="Content-Security-Policy">`，只允许加载包内资源（asset 协议来源）：
+ * - `script-src` 不给 `'unsafe-inline'`（禁止内联脚本，ADR 明确要求）；
+ * - `style-src` 允许 `'unsafe-inline'`（页面自带 `<style>` 与 Vue 动态 style）；
+ * - `connect-src` 只放开本机回环（Ditto 页直接 fetch 自己的 127.0.0.1 回环服务），
+ *   外部域名一律拦掉。
+ */
+export function buildWebviewCsp(assetUrl: string): string {
+  const source = assetSourceExpression(assetUrl);
+  return [
+    "default-src 'none'",
+    `script-src ${source}`,
+    `style-src ${source} 'unsafe-inline'`,
+    `img-src ${source} data: blob:`,
+    `font-src ${source} data:`,
+    "connect-src http://127.0.0.1:* http://localhost:*",
+    "media-src 'none'",
+    "object-src 'none'",
+    "frame-src 'none'",
+    "worker-src 'none'",
+    `base-uri ${source}`,
+    "form-action 'none'",
+  ].join("; ");
+}
+
+function escapeHtmlAttribute(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/**
+ * 把 pack 内 HTML 原文变成可交给 `srcdoc` 的文档：在 `<head>` 起始处注入 CSP meta 与
+ * `<base href>`（相对路径仍按 asset URL 解析到包内 assets；`srcdoc` 没有自己的基址）。
+ * 注入点必须在任何 `<link>` / `<script>` 之前，否则首个资源已加载、CSP 尚未生效。
+ */
+export function buildWebviewDocument(rawHtml: string, assetUrl: string): string {
+  const baseHref = normalizeAssetSrc(assetUrl);
+  const head =
+    `<meta http-equiv="Content-Security-Policy" content="${escapeHtmlAttribute(buildWebviewCsp(baseHref))}">` +
+    `<base href="${escapeHtmlAttribute(baseHref)}">`;
+  const headOpen = /<head\b[^>]*>/i.exec(rawHtml);
+  if (headOpen?.index !== undefined) {
+    const at = headOpen.index + headOpen[0].length;
+    return `${rawHtml.slice(0, at)}${head}${rawHtml.slice(at)}`;
+  }
+  const htmlOpen = /<html\b[^>]*>/i.exec(rawHtml);
+  if (htmlOpen?.index !== undefined) {
+    const at = htmlOpen.index + htmlOpen[0].length;
+    return `${rawHtml.slice(0, at)}<head>${head}</head>${rawHtml.slice(at)}`;
+  }
+  return `${head}${rawHtml}`;
+}
+
 /** 路由 query → init 载荷：剔除 null，数组去掉非 string。 */
 export function normalizeInitQuery(
   query: Record<string, string | (string | null)[] | null | undefined> | undefined,

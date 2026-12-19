@@ -72,6 +72,8 @@ type InstalledPack = {
   permissions: string[];
   installPath: string;
   lastError: string | null;
+  /** 按需加载（activationEvents 惰性激活）：默认 false = 随应用启动预热。 */
+  lazyActivation?: boolean;
 };
 
 type InstallablePack = {
@@ -122,6 +124,8 @@ type PackRow = {
   source: "feed" | "local" | "both";
   installPath: string;
   lastError: string | null;
+  /** 按需加载开关（未安装行恒 false）。 */
+  lazyActivation: boolean;
 };
 
 const localPacks = ref<InstalledPack[]>([]);
@@ -360,6 +364,7 @@ const rows = computed<PackRow[]>(() => {
       source: feed ? "both" : "local",
       installPath: pack.installPath,
       lastError: pack.lastError,
+      lazyActivation: pack.lazyActivation === true,
     });
   }
 
@@ -380,6 +385,7 @@ const rows = computed<PackRow[]>(() => {
       source: "feed",
       installPath: "",
       lastError: null,
+      lazyActivation: false,
     });
   }
 
@@ -820,6 +826,14 @@ async function reinstallPack(row: PackRow) {
   }
 }
 
+function packEnabledStateOf(id: string): boolean {
+  return localPacks.value.find((p) => p.id === id)?.state === "enabled";
+}
+
+function packLazyActivationOf(id: string): boolean {
+  return localPacks.value.find((p) => p.id === id)?.lazyActivation === true;
+}
+
 async function setPackEnabled(id: string, enabled: boolean) {
   if (busyId.value || runningInstallJobFor(id)) return;
   busyId.value = id;
@@ -831,7 +845,8 @@ async function setPackEnabled(id: string, enabled: boolean) {
     );
     await refresh();
     await reloadContributions();
-    if (enabled) {
+    // 按需加载的扩展启用后先保持休眠：等打开页面 / 触发动作 / 显式启动再拉起服务。
+    if (enabled && packEnabledStateOf(id) && !packLazyActivationOf(id)) {
       try {
         await invoke("managed_dependency_ensure", { id });
       } catch (err) {
@@ -848,6 +863,37 @@ async function setPackEnabled(id: string, enabled: boolean) {
 function onPackEnabledChange(row: PackRow, event: Event) {
   const checked = (event.target as HTMLInputElement).checked;
   void setPackEnabled(row.id, checked);
+}
+
+/** 切换按需加载（默认关 = 随应用启动预热）。开启不杀正在跑的服务；关闭后立即 ensure 恢复预热。 */
+async function onPackLazyChange(row: PackRow, event: Event) {
+  const box = event.target as HTMLInputElement;
+  const lazy = box.checked;
+  if (rowBusy(row.id)) {
+    box.checked = !lazy;
+    return;
+  }
+  busyId.value = row.id;
+  error.value = null;
+  try {
+    await invoke("extension_host_set_pack_lazy", { id: row.id, lazy });
+    toastSuccess(
+      t(lazy ? "extensions.noticePackLazyOn" : "extensions.noticePackLazyOff", { id: row.id }),
+    );
+    await refresh();
+    if (!lazy && packEnabledStateOf(row.id)) {
+      try {
+        await invoke("managed_dependency_ensure", { id: row.id });
+      } catch (err) {
+        toastInfo(t("extensions.noticePackEnsureDeferred", { error: invokeErrorMessage(err) }));
+      }
+    }
+  } catch (err) {
+    box.checked = !lazy; // 保存失败：回滚 checkbox 到真实状态。
+    error.value = invokeErrorMessage(err);
+  } finally {
+    busyId.value = null;
+  }
 }
 
 async function uninstallPack(row: PackRow) {
@@ -920,7 +966,7 @@ async function installPackFromLocalPath(expectedId?: string) {
     }
     await refresh();
     await reloadContributions();
-    if (result.pack?.state === "enabled") {
+    if (result.pack?.state === "enabled" && !packLazyActivationOf(id)) {
       try {
         await invoke("managed_dependency_ensure", { id });
       } catch (err) {
@@ -1188,6 +1234,20 @@ onMounted(() => {
               @change="onPackEnabledChange(row, $event)"
             />
             <span>{{ t("extensions.packEnable") }}</span>
+          </label>
+          <label
+            v-if="row.installed && row.status !== 'crashed'"
+            class="pack-toggle"
+            :title="t('extensions.packLazyActivationHint')"
+          >
+            <input
+              type="checkbox"
+              class="fluent-field-check"
+              :checked="row.lazyActivation"
+              :disabled="rowBusy(row.id)"
+              @change="onPackLazyChange(row, $event)"
+            />
+            <span>{{ t("extensions.packLazyActivation") }}</span>
           </label>
           <button
             v-if="handbookVisible(row)"

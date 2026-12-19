@@ -324,6 +324,10 @@ fn ensure_if_managed_enabled(
     if record.state != ExtensionRuntimeState::Enabled {
         return None;
     }
+    // 按需加载（ADR 0037）：热重载不替惰性 pack 自动拉起服务，等首次按需事件。
+    if !super::pack_auto_start_allowed(pack_id) {
+        return None;
+    }
     let has_record = crate::managed_dependency::registry::load_record(config_dir, pack_id)
         .ok()
         .flatten()

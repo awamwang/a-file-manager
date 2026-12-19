@@ -3,6 +3,7 @@
 //! 遗留 vNext 扩展宿主（marketplace / JS-UI command / fs provider 钩子）已移除，
 //! 「能力扩展」唯一单元即 Feature Pack。
 
+mod activation;
 mod commands;
 pub mod deps;
 mod dev_link;
@@ -22,6 +23,7 @@ pub mod runtime;
 pub mod types;
 pub mod types_v2;
 pub mod webview_api;
+mod webview_doc;
 
 pub use commands::*;
 pub use dev_link::*;

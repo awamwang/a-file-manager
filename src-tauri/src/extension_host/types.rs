@@ -281,6 +281,10 @@ pub struct InstalledPackRecord {
     pub install_path: String,
     #[serde(default)]
     pub last_error: Option<String>,
+    /// 按需加载（activationEvents 惰性激活）：true = 不随应用启动自动拉起 sidecar，
+    /// 等首次激活事件（打开页面 / 触发钩子 / 显式启动）再拉起。默认 false。
+    #[serde(default)]
+    pub lazy_activation: bool,
 }
 
 /// 启用态 Feature Pack 的聚合贡献。

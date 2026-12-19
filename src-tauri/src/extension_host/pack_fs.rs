@@ -66,10 +66,15 @@ impl AnyManifest {
 }
 
 /// Feature Pack 启用状态（`{root}/state.json`）。
+///
+/// `lazy` 是按需加载（activationEvents 惰性激活）开关，逐 pack 持久化，缺省 `false`
+/// （随应用启动预热 = 旧语义）。旧 state.json 没有该字段时由 `serde(default)` 补齐。
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct PackStateFile {
     #[serde(default)]
     pub enabled: BTreeMap<String, bool>,
+    #[serde(default)]
+    pub lazy: BTreeMap<String, bool>,
 }
 
 /// `{app_data_dir}/feature-packs`
@@ -134,6 +139,14 @@ pub fn write_enabled_state(root: &Path, id: &str, enabled: bool) -> Result<(), S
     validate_pack_id(id)?;
     let mut state = load_state(root)?;
     state.enabled.insert(id.to_string(), enabled);
+    save_state(root, &state)
+}
+
+/// 写入 `{root}/state.json` 中指定 Pack 的按需加载标记（`true` = 不随启动自动拉起服务）。
+pub fn write_lazy_state(root: &Path, id: &str, lazy: bool) -> Result<(), String> {
+    validate_pack_id(id)?;
+    let mut state = load_state(root)?;
+    state.lazy.insert(id.to_string(), lazy);
     save_state(root, &state)
 }
 
@@ -268,7 +281,9 @@ pub fn uninstall_pack(app_data_dir: &Path, id: &str) -> Result<(), String> {
         remove_path(&dest)?;
     }
     let mut state = load_state(&root)?;
-    if state.enabled.remove(id).is_some() {
+    let removed_enabled = state.enabled.remove(id).is_some();
+    let removed_lazy = state.lazy.remove(id).is_some();
+    if removed_enabled || removed_lazy {
         save_state(&root, &state)?;
     }
     Ok(())
@@ -524,6 +539,42 @@ mod tests {
         write_enabled_state(&root, "demo.pack", false).unwrap();
         let state = load_state(&root).unwrap();
         assert_eq!(state.enabled.get("demo.pack"), Some(&false));
+    }
+
+    #[test]
+    fn write_lazy_state_round_trip_and_uninstall_clears_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = packs_root(tmp.path());
+        // 旧 state.json（无 lazy 字段）必须能读：缺省 = 非惰性。
+        let state = load_state(&root).unwrap();
+        assert_eq!(state.lazy.get("demo.pack"), None);
+        write_lazy_state(&root, "demo.pack", true).unwrap();
+        assert_eq!(load_state(&root).unwrap().lazy.get("demo.pack"), Some(&true));
+        write_lazy_state(&root, "demo.pack", false).unwrap();
+        assert_eq!(load_state(&root).unwrap().lazy.get("demo.pack"), Some(&false));
+
+        let src = tmp.path().join("src-pack");
+        write_pack_json(
+            &src,
+            r#"{"id":"demo.pack","name":"Demo","version":"0.1.0","apiVersion":"feature-pack.1","permissions":[],"contributions":{}}"#,
+        );
+        let app = tmp.path().join("appdata");
+        install_from_directory(&app, &src).unwrap();
+        let root = packs_root(&app);
+        write_lazy_state(&root, "demo.pack", true).unwrap();
+        uninstall_pack(&app, "demo.pack").unwrap();
+        assert!(!load_state(&root).unwrap().lazy.contains_key("demo.pack"));
+    }
+
+    #[test]
+    fn legacy_state_file_without_lazy_field_still_loads() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = packs_root(tmp.path());
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join(STATE_FILE_NAME), r#"{"enabled":{"demo.pack":true}}"#).unwrap();
+        let state = load_state(&root).unwrap();
+        assert_eq!(state.enabled.get("demo.pack"), Some(&true));
+        assert!(state.lazy.is_empty());
     }
 
     #[test]

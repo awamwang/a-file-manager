@@ -756,6 +756,10 @@
     "installPathPlaceholder": "C:\\\\path\\\\to\\\\pack または pack.zip",
     "noPacks": "Feature Pack はインストールされていません。",
     "packEnable": "有効",
+    "packLazyActivation": "オンデマンド読み込み",
+    "packLazyActivationHint": "オンにするとアプリ起動時にこの拡張のサービスを自動起動せず、拡張ページを開いたときやアクションを実行したときに起動します。オフ（既定）は起動時に事前起動します。",
+    "noticePackLazyOn": "{id} のオンデマンド読み込みを有効にしました：ページを開いたときに起動します。",
+    "noticePackLazyOff": "{id} のオンデマンド読み込みを無効にしました：起動時に事前起動します。",
     "packState": {
       "installed": "インストール済み",
       "enabled": "有効",

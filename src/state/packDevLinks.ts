@@ -56,7 +56,7 @@ export const devModePacks = ref<DevModePackInfo[]>([]);
 
 /**
  * packId → 重载次数（nonce）。后端每完成一次热重载 +1；
- * ExtensionWebview watch 它把 `?afm-reload=<nonce>` 拼进 iframe src 做 cache-bust。
+ * ExtensionWebview watch 它并重读 HTML，把 `<!-- afm-reload:<nonce> -->` 注释拼进 srcdoc 强制重载。
  */
 export const packReloadEpochs = reactive<Record<string, number>>({});
 

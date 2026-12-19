@@ -392,6 +392,10 @@ fn schedule_retry_ensure(app: AppHandle, app_data: PathBuf, id: String) {
         };
         // 仅当仍未拉起且未健康时才重试；期间用户已手动 ensure/stop 的不做二次干预。
         if record.spawned_pid.is_none() && record.health != HealthState::Healthy {
+            // 按需加载的 pack 未激活前不重试拉起。
+            if !crate::extension_host::pack_auto_start_allowed(&id) {
+                return;
+            }
             let _ = ensure_record_full(&app, &app_data, &id);
         }
     });
@@ -493,6 +497,9 @@ pub(crate) fn ensure_record_full(
     let _guard = lock.lock().unwrap_or_else(|err| err.into_inner());
     let mut record = registry::load_record(dir, id)?
         .ok_or_else(|| format!("managed_dependency ensure: unknown id '{id}'"))?;
+    // 按需加载（ADR 0037）：显式 ensure 本身就是需求信号——先把惰性 pack 唤醒
+    // （非惰性 pack 为无操作）。启动恢复 / 守护 / 安装 job 的自动 ensure 已在调用方门控。
+    let _ = crate::extension_host::activate_pack_on_demand(&record.pack_id);
     // 用户显式 ensure（或启动恢复）→ 解除「用户停止」标记并落库，使后续守护可继续接管。
     if record.stopped_by_user {
         record.stopped_by_user = false;
@@ -557,6 +564,8 @@ pub async fn managed_dependency_upgrade(
     tauri::async_runtime::spawn_blocking(move || {
         let mut record = registry::load_record(&dir, &id)?
             .ok_or_else(|| format!("managed_dependency upgrade: unknown id '{id}'"))?;
+        // 用户主动升级即需求信号：唤醒按需加载的惰性 pack。
+        let _ = crate::extension_host::activate_pack_on_demand(&record.pack_id);
         if record.mode != DependencyMode::Managed {
             return Err(format!("managed_dependency upgrade: '{id}' is not managed"));
         }
@@ -783,6 +792,10 @@ pub fn reconcile_managed_on_startup(app_data: &Path, app: &AppHandle) {
             if pack.state != crate::extension_host::types::ExtensionRuntimeState::Enabled {
                 continue;
             }
+            // 按需加载（ADR 0037）：未收到激活事件前不随应用启动预热。
+            if !crate::extension_host::pack_auto_start_allowed(&record.pack_id) {
+                continue;
+            }
         }
         let outcome = (|| -> Result<(), String> {
             let (pack_install_dir, contrib) = resolve_pack_sidecar(&record)?;
@@ -869,6 +882,11 @@ fn supervisor_tick(app: &AppHandle, app_data: &Path, retries: &mut HashMap<Strin
             continue;
         };
         if pack.state != crate::extension_host::types::ExtensionRuntimeState::Enabled {
+            retries.remove(&record.id);
+            continue;
+        }
+        // 按需加载（ADR 0037）：未激活的惰性 pack 不巡检、不自动拉起。
+        if !crate::extension_host::pack_auto_start_allowed(&record.pack_id) {
             retries.remove(&record.id);
             continue;
         }
@@ -963,6 +981,7 @@ mod tests {
             permissions: vec![ExtensionPermission::SpawnSidecar],
             install_path: dir.path().to_string_lossy().into_owned(),
             last_error: None,
+            lazy_activation: false,
         };
 
         let mut rec = record("");

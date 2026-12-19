@@ -135,7 +135,9 @@ pub struct AfmExtensionManifest {
     /// 按 `platform_support` 判定，不兼容的 pack 不落盘、不启用、不贡献入口。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub platforms: Option<Vec<String>>,
-    /// 激活事件，如 `onCommand:x` / `onView:x` / `onStartup`。
+    /// 激活事件，如 `onCommand:x` / `onView:x` / `onStartup` / `*`。
+    /// 按需加载（`lazy_activation`）开启时由宿主按这些事件唤醒；缺省/`*`/`onStartup`
+    /// 都接受按需事件（规则见 `activation.rs`）。
     #[serde(default)]
     pub activation_events: Vec<String>,
     /// 脚本入口（相对 pack 根的 `.py`）；script / service 档必填。

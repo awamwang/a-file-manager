@@ -287,6 +287,7 @@ mod tests {
             permissions: vec![crate::extension_host::types::ExtensionPermission::SpawnSidecar],
             install_path: "/tmp/pack".to_string(),
             last_error: None,
+            lazy_activation: false,
         }
     }
 

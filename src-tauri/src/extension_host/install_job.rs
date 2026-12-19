@@ -186,6 +186,10 @@ fn run_job(app: &AppHandle, pack_id: &str) {
             super::commands::host().install_pack_from_feed_with_progress(pack_id, progress)
         },
         || {
+            // 按需加载（ADR 0037）：安装/更新后不替惰性 pack 预热服务，等首次按需事件。
+            if !super::pack_auto_start_allowed(pack_id) {
+                return Ok(());
+            }
             crate::managed_dependency::commands::ensure_record_full(&app, &dir, pack_id)
                 .map(|_| ())
         },
@@ -226,6 +230,7 @@ mod tests {
                 permissions: vec![],
                 install_path: "/tmp/pack-a".to_string(),
                 last_error: None,
+                lazy_activation: false,
             }),
             error: if success { None } else { Some("boom".to_string()) },
             updated: false,

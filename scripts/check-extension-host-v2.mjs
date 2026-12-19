@@ -651,6 +651,10 @@ const REQUIRED_KEYS = [
   "actionResultTitle",
   "actionResultEmpty",
   "webviewUnavailable",
+  "packLazyActivation",
+  "packLazyActivationHint",
+  "noticePackLazyOn",
+  "noticePackLazyOff",
 ];
 for (const locale of LOCALES) {
   const doc = json(`src/i18n/locales/${locale}.json`);
@@ -692,6 +696,70 @@ const extDir = join(root, "src-tauri/src/extension_host");
 for (const name of readdirSync(extDir)) {
   assert.ok(!name.endsWith(".rs.orig"), `stray backup file in extension_host: ${name}`);
 }
+
+// --- 8. 按需加载（activationEvents 惰性激活）与 Webview CSP 接线 --------------------------------
+const hostCommands = read("src-tauri/src/extension_host/commands.rs");
+const libRs = read("src-tauri/src/lib.rs");
+const managedCommands = read("src-tauri/src/managed_dependency/commands.rs");
+const packsSection = read("src/components/extensions/ExtensionsPacksSection.vue");
+const webviewVue = read("src/components/extensions/ExtensionWebview.vue");
+
+for (const cmd of [
+  "extension_host_set_pack_lazy",
+  "extension_host_activate_pack",
+  "extension_host_read_webview_html",
+]) {
+  assert.ok(
+    hostCommands.includes(`pub fn ${cmd}`) || hostCommands.includes(`pub async fn ${cmd}`),
+    `extension_host commands.rs must define ${cmd}`,
+  );
+  assert.ok(
+    libRs.includes(cmd),
+    `lib.rs invoke_handler must register ${cmd}`,
+  );
+}
+// 后端门控 / 激活链锚点（行为由 extension_host::activation / host / webview_doc 的 cargo 测试把守）
+assert.ok(
+  managedCommands.includes("pack_auto_start_allowed") &&
+    managedCommands.includes("activate_pack_on_demand"),
+  "managed_dependency commands must gate auto-ensure on pack_auto_start_allowed and wake on demand",
+);
+assert.ok(
+  read("src-tauri/src/extension_host/activation.rs").includes(
+    "pub fn should_auto_start",
+  ),
+  "activation.rs must own should_auto_start",
+);
+assert.ok(
+  read("src-tauri/src/extension_host/webview_doc.rs").includes(
+    "pub fn read_webview_html",
+  ),
+  "webview_doc.rs must own read_webview_html",
+);
+// Packs 分区：逐包按需加载复选框 + 调用命令 + 失败回滚
+assert.ok(
+  packsSection.includes("onPackLazyChange") &&
+    packsSection.includes('"extension_host_set_pack_lazy"'),
+  "ExtensionsPacksSection must wire the per-pack 按需加载 checkbox to extension_host_set_pack_lazy",
+);
+assert.ok(
+  packsSection.includes("packLazyActivationOf") &&
+    packsSection.includes("noticePackLazyOn") &&
+    packsSection.includes("noticePackLazyOff"),
+  "ExtensionsPacksSection must read lazy state and toast both toggle directions",
+);
+// ExtensionWebview：srcdoc + 注入 CSP 文档 + 打开页面发 onView 激活信号
+assert.ok(
+  webviewVue.includes("buildWebviewDocument") &&
+    webviewVue.includes(":srcdoc=") &&
+    webviewVue.includes('"extension_host_read_webview_html"'),
+  "ExtensionWebview must load srcdoc via extension_host_read_webview_html + buildWebviewDocument",
+);
+assert.ok(
+  webviewVue.includes("extension_host_activate_pack") &&
+    webviewVue.includes("onView:"),
+  "ExtensionWebview must send onView:<webviewId> via extension_host_activate_pack on open",
+);
 
 console.log(
   `extension-host-v2: ok (${PACKS.length} shipped packs on afm-extension.1, ` +

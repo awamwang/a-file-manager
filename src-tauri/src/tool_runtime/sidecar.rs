@@ -521,6 +521,7 @@ mod tests {
             permissions: vec![ExtensionPermission::Network],
             install_path: "/tmp/pack".to_string(),
             last_error: None,
+            lazy_activation: false,
         };
         let err = authorize_sidecar_spawn(Some(&pack), false).unwrap_err();
         assert_eq!(err, "missing permission: spawnSidecar");

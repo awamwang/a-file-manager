@@ -209,6 +209,7 @@ mod tests {
             permissions: vec![ExtensionPermission::SpawnSidecar],
             install_path: dir.to_string_lossy().into_owned(),
             last_error: None,
+            lazy_activation: false,
         };
         let picked = pick_sidecar_for_pack(&pack).expect("should read first sidecar");
         assert_eq!(picked.command, "awam-file-gateway.exe");

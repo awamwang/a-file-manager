@@ -1560,6 +1560,10 @@
     "installPathPlaceholder": "C:\\\\path\\\\to\\\\pack or pack.zip",
     "noPacks": "No Feature Packs installed.",
     "packEnable": "Enabled",
+    "packLazyActivation": "Load on demand",
+    "packLazyActivationHint": "When on, this extension's service is not started with the app; it starts when you open its page or trigger an action. Off by default (pre-warmed at launch).",
+    "noticePackLazyOn": "Load on demand enabled for {id}: it will start when its page opens.",
+    "noticePackLazyOff": "Load on demand disabled for {id}: it pre-warms at app launch.",
     "packState": {
       "installed": "installed",
       "enabled": "enabled",

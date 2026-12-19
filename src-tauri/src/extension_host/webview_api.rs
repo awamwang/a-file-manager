@@ -69,6 +69,9 @@ mod tests {
             "extension_host_install_pack_from_feed_async",
             "extension_host_install_jobs",
             "extension_host_set_pack_enabled",
+            "extension_host_set_pack_lazy",
+            "extension_host_activate_pack",
+            "extension_host_read_webview_html",
             "extension_host_uninstall_pack",
             "extension_host_invoke_hook",
         ] {

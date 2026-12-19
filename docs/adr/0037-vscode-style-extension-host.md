@@ -127,7 +127,8 @@ VS Code 官方文档确认的三段式：
 | 进程模型 | `runtime.rs::PluginSession` | NDJSON 上的 JSON-RPC 2.0（`activate` / `invokeHook` / `deactivate`）；`Drop` 必杀子进程。**不做常驻会话缓存**（第一期每次调用一个短生命周期会话） |
 | 钩子分发 | `commands.rs::extension_host_invoke_hook` | 界面按钮 → 该命令 → 进程 → 插件代码；`uiOnly` 与 `service` 显式拒绝 |
 | 运行时适配 | `engines.rs` | `engines.python` 范围解析 + 平台解释器探测 + `UsePlatform / ProvisionShared` 判定 |
-| Webview 宿主 | `ExtensionWebview.vue` + `ExtensionsView.vue` + `tauri.conf.json` | 沙箱 iframe 经 asset 协议加载包内 HTML，scope 限定 `$APPDATA/feature-packs/**`；`place` 只允许「扩展自己的页面」与「扩展设置页」 |
+| Webview 宿主 | `ExtensionWebview.vue` + `ExtensionsView.vue` + `tauri.conf.json` + `extension_host/webview_doc.rs` | 沙箱 iframe 经 `extension_host_read_webview_html` 读 pack 内 HTML 原文，前端注入 `<meta http-equiv="Content-Security-Policy">` 与 `<base href>` 后经 `srcdoc` 装入（2026-12-19 起不再直接 `:src` asset URL）；`place` 只允许「扩展自己的页面」与「扩展设置页」 |
+| **按需加载（`activationEvents` 惰性激活）** | `extension_host/activation.rs` + `host.rs` + `pack_fs.rs` + `managed_dependency/commands.rs` | 默认**不**按需（缺省 eager = 旧语义：启用即由启动 reconcile / 后台 supervisor 拉起 sidecar）。逐包开关存 `state.json` 的 `lazy` map（`InstalledPackRecord.lazy_activation`，默认 false），插件管理页 Packs 行的「按需加载」checkbox 经 `extension_host_set_pack_lazy` 切换。lazy 包推迟 `onStartup` 启动：`reconcile_managed_on_startup` / `supervisor_tick` / `schedule_retry_ensure` / install job / dev_link ensure 全经 `pack_auto_start_allowed` 门控（未激活即跳过）；唤醒事件命中则记入会话内 `activated` 集合并 `ensure_record_full`：显式 ensure / upgrade 以 `onDemand` 永远命中、`extension_host_activate_pack(packId, event)`（打开 Webview 页发 `onView:<webviewId>`）、`extension_host_invoke_hook` 以 `onCommand:<event>`；声明含 `onStartup` 或 `*` 的包任一 `onView:`/`onCommand:` 均唤醒（兼容自带 4 个 `onStartup` service 包）。激活态不落盘（重启后重新按需）。 |
 | 动作按钮 | `ExtensionActionsPanel.vue` | 把 `contributions.hooks` 渲染成按钮（已安装列表 + 服务配置页两处），返回值直接展示 |
 | 分发改造 | 三个 `packs/*/pack.json` + `build_pack_feed.py pack_src` | 三扩展改为 `service` 档源码分发；打包侧从「PyInstaller onefile」增补「源码 + 依赖声明」通道 |
 | 依赖落点 | `extension_host/deps.rs` + `sidecar.rs::spawn_sidecar_process` | **随包优先**：`pack-deps` 用 `pip install --target <pack>/deps` 把依赖做成 pack 内容，`spawn_env` 追加进 `PYTHONPATH`，目录存在即在任何 pip 之前短路（安装后零网络）。**本机 venv 降为兜底**（`<pack>/.venv`，stamp 去重、失败写 err stamp） |
@@ -144,20 +145,26 @@ VS Code 官方文档确认的三段式：
 - **`afm` API 注入层（插件进程侧）**：插件进程目前只有 `activate` / `invokeHook` / `deactivate` 三个方法，
   尚无 `afm.fs.*` / `afm.ui.*` 之类方法表。注意这与 Webview 页面的 `afm` 桥是两回事：页面已经能用
   `afm.invoke` 走宿主代理，插件进程还不行——对应上面 Open questions 第一条。
-- **Webview CSP 白名单**：已用沙箱 iframe 隔离，但尚未注入 `Content-Security-Policy` 头限制页面内的
-  外链资源；当前靠 asset 协议 scope 与 opaque origin 兜底。
-- **activationEvents 的实际触发**：字段已解析进 `PackRuntimeMeta`，但第一期尚未按事件惰性激活
-  （启用即拉起 sidecar 的旧语义不变）。
 
-> **2026-12-19 复核（对照 master）**：以上 5 项均仍属**未实现**（不是文档过期）——
+> **2026-12-19 复核（对照 master）**：原 5 项中 3 项仍属**未实现**（不是文档过期）——
 > `service` 档钩子仍显式拒绝（`extension_host/hook_dispatch.rs`）；`ProvisionShared` 生产未接线
 > （`extension_host/engines.rs` 注释与 `resolve_python` 只报错）；插件进程仅 `activate` / `invokeHook` /
-> `deactivate`（`extension_host/runtime.rs`）；全仓无 `Content-Security-Policy` 注入
-> （`ExtensionWebview.vue` 直接经 asset URL 载入）；`activationEvents` 只进 `PackRuntimeMeta`，
-> 运行路径无按事件触发的分发（`extension_host/host.rs`）。
+> `deactivate`（`extension_host/runtime.rs`）。
+>
+> **2026-12-19 追加落地**：原另 2 项已按用户要求实现——
+> - **Webview CSP**：`ExtensionWebview.vue` 改走 `extension_host_read_webview_html`（`webview_doc.rs` 只接受
+>   pack 内纯相对入口，拒绝绝对路径 / 盘符 / `..`）读 HTML 原文，前端 `hostBridge.ts` 的
+>   `buildWebviewCsp` / `buildWebviewDocument` 在 `<head>` 起始处注入 `<meta http-equiv="Content-Security-Policy">`
+>   与 `<base href>`（解析到 asset URL 来源）后经 iframe `srcdoc` 装载。策略：`default-src 'none'`；
+>   `script-src` / `style-src` / `img-src` / `font-src` / `base-uri` 限 asset 来源（`script-src` 不给
+>   `'unsafe-inline'`；`style-src` 保留 `'unsafe-inline'` 以兼容页面自带 `<style>` 与 Vue 动态 style）；
+>   `connect-src` 只放开 `http://127.0.0.1:*` / `http://localhost:*`（Ditto 页直接 fetch 自己的回环服务），
+>   外链一律拦掉。dev 热重载改由 `<!-- afm-reload:<nonce> -->` 注释触发重读重装；`tauri.conf.json` 主窗口
+>   CSP 不变（仍是 `null`）。
+> - **activationEvents 按需加载**：见上表「按需加载」行；**默认不惰性激活**（`lazy_activation: false`）。
 
-回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 67 个
+回归基线：`scripts/check-extension-host-v2.mjs`（STATIC，已入 `npm test`）+ `extension_host::` 126 个
 cargo 测试（含真 Python 的 RPC 往返、钩子端到端、**三个真包的安装→归一化→启用→贡献聚合→webview 分区→
 sidecar 解析全链路**、**本地模拟 feed 的端到端安装（真 HTTP + 真 zip + 真摘要校验）**、随包依赖短路、
-webview 权限白名单）+ `managed_dependency::` 75 个（含源码包离线兜底路径解析与 shared 档跳过产物下载）。
+webview 权限白名单、**按需加载激活语义与 Webview DOM/CSP 文档构建**）+ `managed_dependency::` 80 个（含源码包离线兜底路径解析与 shared 档跳过产物下载）。
 台账见 `docs/external-behavior-baseline-coverage.md` §「Extension host v2」。

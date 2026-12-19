@@ -1560,6 +1560,10 @@
     "installPathPlaceholder": "C:\\\\path\\\\to\\\\pack 或 pack.zip",
     "noPacks": "尚未安装 Feature Pack。",
     "packEnable": "启用",
+    "packLazyActivation": "按需加载",
+    "packLazyActivationHint": "开启后不随应用启动自动拉起该扩展服务，打开扩展页面或触发其动作时才启动；关闭则随应用启动预热（默认）。",
+    "noticePackLazyOn": "已开启 {id} 的按需加载：下次启动不自动拉起，打开扩展页面时按需启动。",
+    "noticePackLazyOff": "已关闭 {id} 的按需加载：恢复随应用启动预热。",
     "packState": {
       "installed": "已安装",
       "enabled": "已启用",

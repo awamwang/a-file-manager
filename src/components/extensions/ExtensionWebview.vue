@@ -5,8 +5,8 @@
  *
  * 页面跑在 `sandbox="allow-scripts"` 的隔离 iframe 里（opaque origin）：没有 Tauri
  * IPC、拿不到宿主 DOM。桥接语义在 `webview/hostBridge`；本组件只接线：
- * - 把 pack 内 HTML 经 asset 协议装进 iframe；
- * - 下发 init / 主题；
+ * - 经后端命令读 pack 内 HTML 原文，注入 CSP + `<base>` 后经 `srcdoc` 装进 iframe；
+ * - 下发 init / 主题；打开页面即发送 `onView:<id>` 按需加载激活信号；
  * - 按清单代调命令、转发事件；
  * - 把 toast / 确认框 / 路由跳转接回宿主。
  */
@@ -28,6 +28,7 @@ import {
   buildInitMessage,
   buildPackHtmlPath,
   buildThemeMessage,
+  buildWebviewDocument,
   clampExplicitHeight,
   cloneForPostMessage,
   computeFrameHeight,
@@ -71,21 +72,83 @@ const frameHeight = computed(() =>
   computeFrameHeight(viewportHeight.value, explicitHeight.value),
 );
 
-const src = computed(() => {
+/** 页面入口的 asset URL（只用于推导 CSP 来源与 `<base href>`，不再直接当 iframe src）。 */
+const assetHtmlUrl = computed(() => {
   const path = buildPackHtmlPath(props.installPath, props.entry);
   if (!path) return "";
-  const base = normalizeAssetSrc(convertFileSrc(path));
-  // dev link 热重载后 cache-bust：nonce 变化 → src 变化 → iframe 重新加载新 UI。
-  const nonce = packReloadEpochs[props.packId] ?? 0;
-  return nonce > 0 ? `${base}?afm-reload=${nonce}` : base;
+  return normalizeAssetSrc(convertFileSrc(path));
 });
 
-// 热重载后页面会重新上报 afm:resize；重载瞬间先回退默认视口高度。
+/** 从已安装 pack 读出的 HTML 原文（后端做入口相对路径防穿越）。 */
+const rawHtml = ref("");
+const htmlLoadFailed = ref(false);
+let htmlLoadToken = 0;
+
+const reloadEpoch = computed(() => packReloadEpochs[props.packId] ?? 0);
+
+/**
+ * 注入 CSP + `<base>` 后的 srcdoc（ADR 0037 §7）。
+ * dev link 热重载时靠 nonce 注释强制 iframe 重新解析 srcdoc（内容不变浏览器不会重载）。
+ */
+const srcdoc = computed(() => {
+  if (!rawHtml.value || !assetHtmlUrl.value) return "";
+  const documentHtml = buildWebviewDocument(rawHtml.value, assetHtmlUrl.value);
+  const nonce = reloadEpoch.value;
+  return nonce > 0 ? `${documentHtml}\n<!-- afm-reload:${nonce} -->` : documentHtml;
+});
+
+async function loadHtml(): Promise<void> {
+  const token = ++htmlLoadToken;
+  htmlLoadFailed.value = false;
+  if (!props.packId || !props.entry || !props.installPath) {
+    rawHtml.value = "";
+    htmlLoadFailed.value = true;
+    return;
+  }
+  try {
+    const text = await invoke<string>("extension_host_read_webview_html", {
+      packId: props.packId,
+      entry: props.entry,
+    });
+    if (token !== htmlLoadToken) return;
+    rawHtml.value = text;
+  } catch {
+    if (token !== htmlLoadToken) return;
+    rawHtml.value = "";
+    htmlLoadFailed.value = true;
+  }
+}
+
+/** 按需加载：打开本页即 `onView:<webviewId>` 需求（惰性 pack 首次访问时唤醒其服务）。 */
+async function activatePack(): Promise<void> {
+  if (!props.packId) return;
+  try {
+    await invoke("extension_host_activate_pack", {
+      packId: props.packId,
+      event: `onView:${props.webviewId}`,
+    });
+  } catch {
+    /* 激活失败不挡页面渲染；服务可用性由页面自身的托管状态展示 */
+  }
+}
+
+// 安装路径可能比组件挂载晚到（ExtensionsView 异步取 list_packs）；路径/入口/热重载变化都重读。
 watch(
-  () => packReloadEpochs[props.packId] ?? 0,
+  [() => props.packId, () => props.entry, () => props.installPath, reloadEpoch],
   () => {
+    // 热重载后页面会重新上报 afm:resize；重载瞬间先回退默认视口高度。
     explicitHeight.value = null;
+    void loadHtml();
   },
+  { immediate: true },
+);
+
+watch(
+  [() => props.packId, () => props.webviewId],
+  () => {
+    void activatePack();
+  },
+  { immediate: true },
 );
 
 const allowedCommands = computed(() => props.permissions ?? []);
@@ -305,14 +368,18 @@ watch(configExtras, () => {
 
 <template>
   <div class="ext-webview-wrap">
-    <div v-if="!src" class="ext-webview-empty">
-      {{ t("extensions.webviewUnavailable", { id: packId }) }}
+    <div v-if="!srcdoc" class="ext-webview-empty">
+      {{
+        htmlLoadFailed
+          ? t("extensions.webviewUnavailable", { id: packId })
+          : t("common.loading")
+      }}
     </div>
     <iframe
       v-else
       ref="frame"
       class="ext-webview"
-      :src="src"
+      :srcdoc="srcdoc"
       :title="title ?? packId"
       :style="{ height: `${frameHeight}px` }"
       @load="sendInit"
