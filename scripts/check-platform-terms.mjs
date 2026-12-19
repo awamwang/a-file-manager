@@ -181,7 +181,7 @@ function lookup(catalog, dotted) {
 function codeOnly(source) {
   return source
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
+    .split(/\r?\n/)
     .map((line) => line.replace(/\/\/.*$/, ""))
     .join("\n");
 }

@@ -22,7 +22,7 @@ const read = (rel) => readFileSync(join(root, rel), "utf8");
 const code = (source) =>
   source
     .replace(/\/\*[\s\S]*?\*\//g, "")
-    .split("\n")
+    .split(/\r?\n/)
     .map((line) => line.replace(/(^|\s)#.*$/, "$1").replace(/\/\/.*$/, ""))
     .join("\n");
 

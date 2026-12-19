@@ -47,7 +47,9 @@ const EXPECTED_KEYS = [
 // 1) audited key list intact — extract the Set literal from the module.
 const moduleSrc = read("src/i18n/hiddenExplanations.ts");
 const codeOnly = moduleSrc
-  .split("\n")
+  // Windows CI checks out CRLF; split on both so the trailing \r can't block
+  // the comment strip below (`.` never matches \r, so `// comment $"` leaked).
+  .split(/\r?\n/)
   .map((line) => line.replace(/\/\/.*$/, ""))
   .join("\n");
 const literal = codeOnly.match(/new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? "";
