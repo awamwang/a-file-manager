@@ -12,6 +12,12 @@
 //!   only entries whose bits fit the Carbon modifier mask are trusted.
 //! - Non-macOS targets compile the pure data/parser types with an empty list.
 
+// On non-macOS targets this module's data/parser items are kept only so the
+// cross-platform unit tests can run; the production call site in `platform.rs`
+// is compiled out. Their `dead_code` there is intentional, so silence the lint
+// only on non-macOS and keep the check strict on macOS.
+#![cfg_attr(not(target_os = "macos"), allow(dead_code))]
+
 use crate::shortcuts::ShortcutChord;
 
 const CMD_KEY: i64 = 0x0100;

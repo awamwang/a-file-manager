@@ -9,8 +9,6 @@ pub const MAX_WORK_GROUP_NAME: usize = 40;
 pub const MAX_PROJECT_DISPLAY_NAME: usize = 60;
 pub const MAX_PROVIDER_DISPLAY_NAME: usize = 40;
 pub const MAX_MCP_CATALOG_DISPLAY_NAME: usize = 60;
-/// Default used when a caller has no domain-specific cap.
-pub const MAX_DISPLAY_NAME: usize = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DisplayNameError {

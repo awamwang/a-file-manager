@@ -9,6 +9,7 @@
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
+#[cfg(target_os = "macos")]
 use super::macos_symbolic;
 
 /// Platform buckets that change global-shortcut behaviour.
