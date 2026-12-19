@@ -160,6 +160,30 @@ assert.ok(
   "Packs 列表操作手册按钮须有 i18n 文案",
 );
 
+const extensionsView = read("src/views/ExtensionsView.vue");
+assert.ok(
+  extensionsView.includes("extension_host_pack_usage_handbook_available"),
+  "扩展页标题栏须探测当前扩展包的 docs/usage.md",
+);
+assert.ok(
+  extensionsView.includes("openPackUsageHandbook") &&
+    extensionsView.includes('t("extensions.openUsageHandbook")'),
+  "扩展页标题栏须提供操作手册入口（各扩展配置界面共用）",
+);
+assert.ok(
+  extensionsView.includes("packUsageHandbookEntryVisible"),
+  "扩展页标题栏手册入口可见性须经共享纯判据",
+);
+assert.ok(
+  extensionsView.includes("activePackSection.value?.packId") &&
+    extensionsView.includes("activeWebview.value?.packId"),
+  "标题栏手册入口须按当前激活分区/webview 归属的 packId 解析（静态分区无入口）",
+);
+assert.ok(
+  /class="ext-panel-head"[\s\S]*?ext-panel-handbook[\s\S]*?<\/header>/.test(extensionsView),
+  "手册按钮须位于扩展面板标题栏（ext-panel-head）内",
+);
+
 for (const pack of ["knowledge", "tool-runtime", "file-gateway", "ditto"]) {
   const handbookPath = join(root, "packs", pack, "docs", "usage.md");
   assert.ok(existsSync(handbookPath), `${pack} 包须含 docs/usage.md`);

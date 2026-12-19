@@ -23,6 +23,8 @@ import {
   formatWebviewEntry,
   parseWebviewEntry,
 } from "../state/featurePack/contributionEntry.ts";
+import { openPackUsageHandbook } from "../state/markdownDocument.ts";
+import { packUsageHandbookEntryVisible } from "../state/packUsageHandbookPath.ts";
 
 import { capabilityIconForSection } from "../components/extensions/capabilityIcons.ts";
 import { officialName } from "../components/extensions/officialPacks.ts";
@@ -156,6 +158,46 @@ const activeWebview = computed<FeaturePackWebviewContribution | null>(() => {
   return ref ? findWebview(ref.packId, ref.webviewId) : null;
 });
 
+/** 当前激活分区对应的扩展 packId（静态分区没有归属扩展 → null）。 */
+const activePackId = computed<string | null>(
+  () => activePackSection.value?.packId ?? activeWebview.value?.packId ?? null,
+);
+
+/** 当前扩展安装包内是否存在操作手册 `docs/usage.md`（按激活 pack 探测，防旧结果串台）。 */
+const activePackHandbookAvailable = ref(false);
+
+async function probeActivePackHandbook(packId: string | null): Promise<void> {
+  activePackHandbookAvailable.value = false;
+  if (!packId) return;
+  try {
+    const available = await invoke<boolean>(
+      "extension_host_pack_usage_handbook_available",
+      { packId },
+    );
+    if (activePackId.value === packId) activePackHandbookAvailable.value = available;
+  } catch {
+    if (activePackId.value === packId) activePackHandbookAvailable.value = false;
+  }
+}
+
+watch(
+  activePackId,
+  (packId) => {
+    void probeActivePackHandbook(packId);
+  },
+  { immediate: true },
+);
+
+/** 扩展标题栏的手册入口：包内存在 docs/usage.md 才展示（ADR 0041）。 */
+const showActivePackHandbookEntry = computed(() =>
+  packUsageHandbookEntryVisible(activePackHandbookAvailable.value),
+);
+
+function openActivePackHandbook(): void {
+  const packId = activePackId.value;
+  if (packId) openPackUsageHandbook(packId);
+}
+
 /** 缓存已解析的 Pack section 组件。 */
 const resolvedComponents = shallowRef<Record<string, Component>>({});
 
@@ -280,6 +322,14 @@ watch(() => route.path, syncFromRoute);
           <div class="ext-panel-titles">
             <h2 class="ext-panel-title">{{ activeDef.titleText ?? t(activeDef.labelKey) }}</h2>
           </div>
+          <button
+            v-if="showActivePackHandbookEntry"
+            type="button"
+            class="fluent-control ext-panel-handbook"
+            @click="openActivePackHandbook"
+          >
+            {{ t("extensions.openUsageHandbook") }}
+          </button>
         </header>
 
         <ExtensionsDashboardSection v-if="activeSection === 'dashboard'" />
@@ -394,6 +444,10 @@ watch(() => route.path, syncFromRoute);
   margin: 0;
   font-size: var(--fluent-font-size-body);
   font-weight: 600;
+}
+
+.ext-panel-handbook {
+  flex: none;
 }
 
 .section-placeholder {

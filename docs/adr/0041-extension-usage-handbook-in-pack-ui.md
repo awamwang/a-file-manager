@@ -16,4 +16,5 @@
 - **唯一来源（2026-12-18 收敛）**：安装包手册的权威副本是 `packs/<id>/docs/usage.md`，线上 `publish_feed`、本地 `local-feed`、ditto in-place 三条路径都读它。`PACK_UPSTREAM.include` 刻意不含 `docs`——`pack_src` 会整目录覆盖 include 列出的目录，一旦带上上游 `docs/`，包内手册就会被 upstream 那份替换，造成线上 / 本地双份漂移。upstream 子模块内的 `docs/usage.md` 只服务上游项目独立使用，改动不影响 AFM 手册。
 - upstream `docs/` 中的其它开发文档（RUNBOOK / 架构评审等）不随 AFM 安装包分发。
 - 商店入口（2026-12-18）：`Packs` 列表行仅 `row.installed` 且 `extension_host_pack_usage_handbook_available` 为真时展示「操作手册」按钮；未安装（`available`）行没有本地手册文件，不展示入口。
+- 扩展页标题栏入口（2026-12-19）：扩展各分区在 `ExtensionsView` 面板标题栏（`ext-panel-head`）展示「操作手册」按钮；按当前激活分区 / webview 归属的 `packId` 探测 `docs/usage.md`，存在才展示，经同一通用 Markdown 弹窗打开。静态分区（仪表盘 / Packs / 提供程序）无归属扩展，不展示入口。嵌入 iframe 的扩展页自身标题栏隐藏（`embedded`），由宿主标题栏统一承担该入口。
 - `_template` 可无手册；无文件即无入口，合法。
