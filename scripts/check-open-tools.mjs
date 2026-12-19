@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(join(root, rel), "utf8");
@@ -155,8 +156,8 @@ assert.equal(
   "package.json must register test:open-tools",
 );
 assert.ok(
-  pkg.scripts.test.includes("test:open-tools"),
-  "npm test chain must include test:open-tools",
+  isGateWired(pkg, "test:open-tools"),
+  "npm test must execute test:open-tools (aggregated chain or run-gates runner)",
 );
 
 console.log("Open tools expansion gate OK (10 new presets, extension scope, unified drag list + config dialog).");

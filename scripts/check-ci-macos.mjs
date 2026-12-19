@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 import {
   appZipAssetName,
   dmgAssetName,
@@ -399,8 +400,8 @@ assert.ok(conf.bundle.icon.includes("icons/icon.icns"), "icns must be bundled");
 assert.equal(conf.bundle.macOS.minimumSystemVersion, "10.15");
 assert.equal(conf.bundle.macOS.signingIdentity, undefined, "signing stays opt-in for now");
 
-// 6. The contract itself runs on both CI runners via the shared npm chain.
-assert.ok(pkg.scripts.test.includes("npm run test:macos-bundle"));
-assert.ok(pkg.scripts.test.includes("npm run test:ci-macos"));
+// 6. The contract itself runs on both CI runners via the shared npm test entry point.
+assert.ok(isGateWired(pkg, "test:macos-bundle"));
+assert.ok(isGateWired(pkg, "test:ci-macos"));
 
 console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + macOS 15 script guidance + 7.29 Homebrew tap + 3-host feed).");

@@ -14,6 +14,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { isGateWired } from "./gate-wiring.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -153,8 +154,8 @@ assert.ok(
   "package.json 有 test:type-category-config",
 );
 assert.ok(
-  String(pkg.scripts?.test ?? "").includes("test:type-category-config"),
-  "test 链包含 test:type-category-config",
+  isGateWired(pkg, "test:type-category-config"),
+  "test:type-category-config 被 npm test 执行（聚合链或并发 runner）",
 );
 
 // ---- 真执行：纯逻辑回归 ----

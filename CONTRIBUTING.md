@@ -61,7 +61,7 @@ make sure the relevant checks pass locally:
 cargo test --lib                              # Rust backend tests
 npm run build                                 # TypeScript / vue-tsc type-check
 node scripts/check-i18n.mjs                   # i18n key parity across locales
-npm test                                      # aggregated static gates (see package.json)
+npm test                                      # full gate suite via the parallel runner
 ```
 
 Notes:
@@ -69,8 +69,9 @@ Notes:
 - **i18n parity:** translations live in every locale file under `src/i18n/locales/`
   and the key sets must stay identical. If you add or rename a string, update **all**
   locales (`npm run test:i18n` fails on any drift).
-- `npm test` runs many `scripts/check-*.mjs` gates and stops at the first failure, so run
-  individual gates while iterating to isolate new failures from pre-existing ones.
+- `npm test` runs every `test:*` gate through `scripts/run-gates.mjs` (static gates in
+  parallel, cargo gates serially, all failures reported at the end), so run individual
+  gates while iterating to isolate new failures from pre-existing ones.
 
 ## Branches & commits
 

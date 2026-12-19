@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const libRs = readFileSync(join(root, "src-tauri/src/lib.rs"), "utf8");
@@ -73,11 +74,11 @@ assert.ok(
 
 // Boot wiring + gate wired into the aggregated chain.
 assert.ok(mainTs.includes("runPerfBaselineIfEnabled"), "runner wired at boot");
+const pkgJson = JSON.parse(pkg);
 assert.ok(pkg.includes('"test:perf-baseline"'), "test:perf-baseline defined");
-assert.match(
-  pkg,
-  /"test": "[^"]*test:perf-baseline/,
-  "test:perf-baseline in the aggregated test chain",
+assert.ok(
+  isGateWired(pkgJson, "test:perf-baseline"),
+  "test:perf-baseline executed by npm test (aggregated chain or run-gates runner)",
 );
 
 console.log(

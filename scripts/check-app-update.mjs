@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -59,8 +60,8 @@ const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 if (!pkg.scripts["gen:update-manifest"]) fail("package.json 缺少 gen:update-manifest");
 if (!pkg.scripts["publish:oss"]) fail("package.json 缺少 publish:oss");
 if (!pkg.scripts["test:app-update"]) fail("package.json 缺少 test:app-update");
-if (!String(pkg.scripts.test || "").includes("npm run test:app-update")) {
-  fail("聚合 test 链缺少 npm run test:app-update");
+if (!isGateWired(pkg, "test:app-update")) {
+  fail("test:app-update 未接入 npm test（聚合链或并发 runner 均未覆盖）");
 }
 
 // ── 5. 发版流水线真的会产出并上传清单 ─────────────────────────

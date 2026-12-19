@@ -29,8 +29,11 @@ change, not everything, while iterating:
   fast pass, then `npm run test:rust` (or `cargo test --lib`) for behaviour.
 - Frontend types / templates: `npm run build` (runs `vue-tsc --noEmit` then `vite build`).
 - A specific feature's static gate: `node scripts/check-<feature>.mjs`.
-- The whole gate suite: `npm test` — a chain that **stops at the first failure**, so isolate
-  your own change by running its gate(s) directly (see gotcha below).
+- The whole gate suite: `npm test` — `node scripts/run-gates.mjs` discovers every `test:*`
+  key in `package.json`, runs the static gates in a bounded pool and the cargo-spawning
+  gates one at a time, then reports **all** failures together (it does not stop at the
+  first one). Use `npm test -- --filter <substr>` for a subset, or run a single gate
+  directly while iterating (see gotcha below).
 
 A change is verified when the checks that cover it pass — backend tests when you touched
 `src-tauri/`, `npm run build` for any frontend/template change, and the matching
@@ -98,8 +101,10 @@ Hard rules (see ADR 0025):
   through the webdemo harness is the alternative when the flow really needs UI execution.
 
 After writing the test, **wire it in** (an orphan gate never runs): add the `test:<name>` key in
-`package.json` **and** insert `npm run test:<name>` into the aggregated `test` chain (H8 once found
-5 gates that were defined but absent from the chain). Then run your gate green in isolation, and
+`package.json` — the `npm test` runner auto-discovers every `test:*` key, so there is no chain
+to edit (H8 once found 5 gates defined but absent from the old chain, which is why
+`test:test-hygiene` still pins the invariant). Only release-time/network gates belong in
+`RELEASE_ONLY_TEST_KEYS` (`scripts/gate-wiring.mjs`). Then run your gate green in isolation, and
 add/refresh its row in the coverage ledger
 [docs/external-behavior-baseline-coverage.md](./docs/external-behavior-baseline-coverage.md).
 Removing, weakening, or `#[ignore]`-ing an existing gate is an **Ask-first** boundary (§Boundaries).
@@ -135,9 +140,10 @@ Reach for the feature map table when a row above does not name the file.
   (`src-tauri/src/settings/types.rs`) and add the upgrade step in `migrate.rs` whenever the
   settings document gains, renames, or drops a key. `migrate.rs` rejects a stored version
   newer than supported, so a missing migration means user settings silently fail to load.
-- **Isolate your gate failure from history.** Because `npm test` halts on the first failing
-  gate, run the gates your change actually touches so a pre-existing failure is not mistaken
-  for yours, then run the full suite once near the end.
+- **Isolate your gate failure from history.** `npm test` now runs every gate and lists all
+  failures together (no early stop), so a pre-existing red gate appears alongside yours. Run
+  the gates your change actually touches first (`npm test -- --filter <substr>`, or
+  `node scripts/check-<feature>.mjs`) to isolate, then the full suite once near the end.
 - **Invoke Node tools from the repo.** On this machine `npx <tool>` can fail by shelling out
   to `wsl.exe` (no WSL distro). Run gates and the type-checker through the repo's
   `node_modules` (e.g. `node scripts/check-*.mjs`, or the `npm run …` script) rather than
@@ -149,8 +155,9 @@ Reach for the feature map table when a row above does not name the file.
 - Run the checks that cover the change and see them pass before calling the work done.
 - Update every dependent locale and every dependent gate needle together with the change.
 - Stage only the files you modified for the current task.
-- Commit locally once a feature/change is verified green (convention since 2026-11-29) —
-  do not wait to be asked; stage only your own files and never push.
+- Commit locally once a feature/change is verified green — i.e. the checks that cover the
+  change pass (`§Verification order`), not necessarily the whole suite (convention since
+  2026-11-29) — do not wait to be asked; stage only your own files and never push.
 
 **Ask first**
 - Adding an E2E (Playwright / app-driving / browser) test or a live-network-dependent test —

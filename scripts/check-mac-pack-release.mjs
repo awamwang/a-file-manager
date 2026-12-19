@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(join(root, rel), "utf8");
@@ -23,8 +24,8 @@ const builder = read("scripts/build_pack_feed.py");
 // 1. Gate itself must be wired — an orphan gate protects nothing (AGENTS.md / H8).
 assert.equal(pkg.scripts["test:mac-pack-release"], "node scripts/check-mac-pack-release.mjs");
 assert.ok(
-  pkg.scripts.test.includes("npm run test:mac-pack-release"),
-  "test:mac-pack-release must be part of the aggregated npm test chain",
+  isGateWired(pkg, "test:mac-pack-release"),
+  "test:mac-pack-release must be executed by npm test (aggregated chain or run-gates runner)",
 );
 
 // 2. Job slices. Slice by job id so a needle in an unrelated job cannot satisfy us.

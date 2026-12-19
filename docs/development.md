@@ -50,7 +50,7 @@ npm run test:rust      # cargo test（Rust 后端）
 - 产品语义拍板：[explorer-baseline.md](./explorer-baseline.md)
 - 覆盖率账本：[external-behavior-baseline-coverage.md](./external-behavior-baseline-coverage.md)
 
-`npm test` 串联大量 `scripts/check-*.mjs` 静态门禁并在首个失败处停止；i18n key 集必须在全部 locale（en / zh-CN / zh-TW / ja / de / fr）保持一致（`npm run test:i18n` 会校验）。
+`npm test` 由 `scripts/run-gates.mjs` 执行：自动发现全部 `test:*` 门禁，静态门禁并发跑、内嵌 `cargo test` 的门禁串行跑，最后汇总报告所有失败（不在首个失败处中断）；i18n key 集必须在全部 locale（en / zh-CN / zh-TW / ja / de / fr）保持一致（`npm run test:i18n` 会校验）。
 
 ## 性能与 UI 约定
 

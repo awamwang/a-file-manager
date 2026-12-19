@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 import {
   AFM_LICENSE,
   AFM_REPO,
@@ -32,8 +33,8 @@ const pkg = JSON.parse(read("package.json"));
 assert.equal(pkg.scripts["package:winget"], "node scripts/package-winget.mjs");
 assert.equal(pkg.scripts["test:winget-channel"], "node scripts/check-winget-channel.mjs");
 assert.ok(
-  pkg.scripts.test.includes("npm run test:winget-channel"),
-  "test:winget-channel 必须接入聚合 test 链",
+  isGateWired(pkg, "test:winget-channel"),
+  "test:winget-channel 必须被 npm test 执行（聚合链或并发 runner）",
 );
 
 // --- 安装器元数据与脚本静态针 ---

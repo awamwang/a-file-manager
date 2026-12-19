@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(join(root, rel), "utf8");
@@ -184,6 +185,6 @@ assert.equal(
   "node scripts/check-launch-targets.mjs",
   "register test:launch-targets",
 );
-assert.ok(pkg.scripts.test.includes("test:launch-targets"), "npm test must include the gate");
+assert.ok(isGateWired(pkg, "test:launch-targets"), "npm test must run the gate");
 
 console.log("check-launch-targets: ok (adapters own launchers + no Windows path rewrites)");

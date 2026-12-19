@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 import {
   PRODUCT_ASSET_PREFIX,
   appImageAssetName,
@@ -193,8 +194,8 @@ assert.equal(
   "package.json 需要 test:ci-linux 键",
 );
 assert.ok(
-  String(pkg.scripts.test).includes("npm run test:ci-linux"),
-  "test:ci-linux 必须出现在聚合 test 链里（孤儿门禁等于没写）",
+  isGateWired(pkg, "test:ci-linux"),
+  "test:ci-linux 必须被 npm test 执行（聚合链或并发 runner；孤儿门禁等于没写）",
 );
 
 console.log("ci-linux: ok (release job + deps + naming + non-blocking rollout pinned)");

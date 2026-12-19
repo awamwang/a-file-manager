@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isGateWired } from "./gate-wiring.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => readFileSync(join(root, rel), "utf8");
@@ -68,8 +69,8 @@ for (const id of ["en", "zh-CN", "ja", "de", "fr"]) {
 
 assert.ok(pkg.scripts["test:open-in-second-pane"], "package.json must expose the check");
 assert.ok(
-  pkg.scripts.test.includes("test:open-in-second-pane"),
-  "check must be part of the npm test chain",
+  isGateWired(pkg, "test:open-in-second-pane"),
+  "check must be executed by npm test (aggregated chain or run-gates runner)",
 );
 
 const runtime = spawnSync(

@@ -101,9 +101,9 @@ jobs:
       - name: Frontend typecheck + build
         run: npm run build
 
-      # 编译证明放到契约链之前：npm test 是 191 个门禁的早停链，任何一个是红的
-      # （当前基线红项 test:fluent-icons）都会挡住后面的 cargo check，而「这个平台
-      # 能不能编过」正是 Linux 行存在的唯一理由。只换顺序，不削弱任何断言。
+      # 编译证明放到契约链之前：npm test 会对全部 test:* 门禁做并发执行并汇总报告，但仍会
+      # 跑完 cargo 门禁；先单独 cargo check 能让「这个平台能不能编过」的诊断更早、更清晰。
+      # 只换顺序，不削弱任何断言。
       - name: Adapter compiles for ${{ matrix.rust_target }}
         run: cargo check --manifest-path src-tauri/Cargo.toml --target ${{ matrix.rust_target }}
 
