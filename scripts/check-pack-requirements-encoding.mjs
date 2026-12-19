@@ -54,7 +54,7 @@ for (const file of files) {
     continue;
   }
   const hasBom = BOMS.some(([bom]) => raw.subarray(0, bom.length).equals(bom));
-  const firstTwoLines = raw.toString("latin1").split("\n").slice(0, 2);
+  const firstTwoLines = raw.toString("latin1").split(/\r?\n/).slice(0, 2);
   const hasCodingCookie = firstTwoLines.some(
     (line) => line.startsWith("#") && /coding[:=]\s*[-\w.]+/.test(line),
   );

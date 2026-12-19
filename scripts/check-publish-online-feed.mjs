@@ -180,7 +180,7 @@ assert.ok(planAt >= 0 && putAt > planAt, "上传循环须消费 buildFeedUploadP
 // 禁止硬编码线上地址：目标必须从 ONLINE_FEED 单源推导（注释里的说明不算）。
 const codeOnly = script
   .replace(/\/\*[\s\S]*?\*\//g, "")
-  .split("\n")
+  .split(/\r?\n/)
   .filter((line) => !line.trim().startsWith("//"))
   .join("\n");
 assert.ok(!codeOnly.includes("api.awam.wang"), "不得硬编码线上地址（从 ONLINE_FEED 推导）");

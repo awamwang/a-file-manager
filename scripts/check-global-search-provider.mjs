@@ -11,7 +11,7 @@ const read = (p) => readFileSync(join(root, p), "utf8");
 /** Ignore doc/line comments so prose cannot satisfy or trip a code assertion. */
 const codeOnly = (src) =>
   src
-    .split("\n")
+    .split(/\r?\n/)
     .filter((line) => !line.trimStart().startsWith("//"))
     .join("\n");
 

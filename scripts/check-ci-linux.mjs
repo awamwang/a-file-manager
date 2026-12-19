@@ -133,7 +133,7 @@ assert.throws(() => linuxAssetName("0.5.0", "ai", "rpm"), /未知 Linux 包格�
 // 7) ci.yml 的 Linux 行：PR 阶段编译回归的第一道防线
 //    只钉「结构」：真能不能编过仍由真跑决定（ADR 0025 不许 e2e）。
 const aptPackages = (text, label) => {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   const head = lines.findIndex((l) => l.includes("apt-get install -y --no-install-recommends"));
   assert.ok(head >= 0, `${label} 需要 apt-get install 系统依赖块`);
   const names = [];

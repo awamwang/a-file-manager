@@ -19,7 +19,14 @@
  * or checked out, so every check script that reads files and uses a multi-line
  * needle MUST fold CRLF away first: `.replace(/\r\n/g, "\n")`.
  *
- * This gate fails `npm test` if any scripts/check-*.mjs reintroduces that
+ * Second pattern class (bit check-hidden-explanations on 2026-12-19): a gate
+ * that reasons *line by line* over disk content must tolerate CRLF too.
+ * `.split("\n")` leaves a trailing CR on every line; a comment strip anchored
+ * on `$` (dot never matches CR) then silently does nothing, and anything
+ * quoted inside a comment leaks into the extraction. Splitting on /\r?\n/ or
+ * folding CRLF in read() both count as normalizing.
+ *
+ * This gate fails `npm test` if any scripts/check-*.mjs reintroduces either
  * pattern without normalizing, so the CI red-on-Windows class cannot return.
  */
 import assert from "node:assert/strict";
@@ -52,6 +59,12 @@ const MULTILINE_NEEDLE = [
 // Folds CRLF away so multi-line needles are EOL-agnostic.
 const NORMALIZES = /replace\(\s*\/\\r\\n\s*\/[gimsuvy]*\s*,\s*(["'`])\\n\1/;
 
+// Splits on both CRLF and LF — an equally valid way to be EOL-agnostic.
+const CRLF_SPLIT = /\.split\(\s*\/\\r\?\\n\/\s*\)/;
+
+// Line-oriented reasoning over LF-only split: every line keeps a trailing \r.
+const LF_ONLY_SPLIT = /\.split\(\s*"\\n"\s*\)/;
+
 // Whole-file equality against generated text (`assert.equal(read(file), buildX())`)
 // is EOL-sensitive too: on a CRLF checkout the disk read carries CRLF while the
 // generator emits LF, giving a false "stale" failure on Windows only.
@@ -63,8 +76,13 @@ for (const name of files) {
   const readsDisk = READS_DISK.test(src);
   const hasMultiLineNeedle = MULTILINE_NEEDLE.some((re) => re.test(src));
   const hasWholeFileEqual = WHOLE_FILE_EQUAL.test(src);
-  const normalizes = NORMALIZES.test(src);
-  if (readsDisk && (hasMultiLineNeedle || hasWholeFileEqual) && !normalizes) {
+  const hasLfOnlySplit = LF_ONLY_SPLIT.test(src);
+  const normalizes = NORMALIZES.test(src) || CRLF_SPLIT.test(src);
+  if (
+    readsDisk &&
+    (hasMultiLineNeedle || hasWholeFileEqual || hasLfOnlySplit) &&
+    !normalizes
+  ) {
     offenders.push(name);
   }
 }
@@ -73,9 +91,10 @@ assert.equal(
   offenders.length,
   0,
   "Gate scripts must be EOL-agnostic. These read source files and assert a " +
-    "multi-line needle or whole-file equality without normalizing CRLF, so they " +
-    "give false negatives on a Windows (CRLF) checkout. Fold CRLF in the read(), e.g. " +
-    '`.replace(/\\r\\n/g, "\\n")`:\n  ' +
+    "multi-line needle / whole-file equality / LF-only line split without " +
+    "normalizing CRLF, so they give false negatives on a Windows (CRLF) " +
+    "checkout. Fold CRLF in the read() (`.replace(/\\r\\n/g, \"\\n\")`) or " +
+    "split on `/\\r?\\n/`:\n  " +
     offenders.join("\n  "),
 );
 
