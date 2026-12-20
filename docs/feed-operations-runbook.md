@@ -105,8 +105,10 @@ python scripts/build_pack_feed.py publish-feed \
   --base-feed-url "https://api.awam.wang/updates/a-file-manager/url?key=releases/a-file-manager/feed" \
   --url-layout subdir --with-deps
 #   与 local-feed 的差别：缺 ui/ 或 upstream 源码直接失败（线上发个不完整的包比打包失败糟）；
-#   knowledge 没有 requirements.txt → 纯 stdlib，自动跳过 pip。
-#   --with-deps 会 pip install --target 把依赖装进 packs/<id>/deps（随 zip 走，装完不联网）。
+#   knowledge 没有 requirements.txt → 纯 stdlib，自动跳过安装。
+#   --with-deps 用 uv pip install --target 把依赖装进 packs/<id>/deps（随 zip 走，装完不联网）。
+#   解释器默认 uv 管理的 Python 3.12（AFM 共享运行时 ABI）；构建机是 3.14 时必须显式传
+#   --deps-python <python3.12 路径>，否则 pydantic_core 的 cp314 .pyd 会让 sidecar 启动即崩。
 ```
 
 要点：

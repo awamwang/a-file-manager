@@ -58,6 +58,7 @@ import hashlib
 import json
 import os
 import platform as host_platform
+import re
 import shutil
 import subprocess
 import sys
@@ -421,44 +422,104 @@ def find_requirements(pack: Path) -> Path | None:
     return None
 
 
+#: AFM 共享运行时的 Python 版本。`runtime.shared.python` 的 pack 全部由这个
+#: 解释器执行，随包 `.pyd` 必须是对应 ABI；用 sys.executable（构建机常是 3.14）
+#: 装依赖会让工具运行时启动即崩（pydantic_core 导入失败，状态永远 starting）。
+AFM_DEPS_PYTHON = "3.12"
+
+#: pip 的 --platform tag → uv 的 --python-platform target triple。
+UV_PLATFORM_FOR_PIP_TAG = {
+    "win_amd64": "x86_64-pc-windows-msvc",
+    "win32": "i686-pc-windows-msvc",
+    "win_arm64": "aarch64-pc-windows-msvc",
+    "manylinux2014_x86_64": "x86_64-manylinux2014",
+    "linux_x86_64": "x86_64-unknown-linux-gnu",
+    "macosx_11_0_arm64": "aarch64-apple-darwin",
+    "macosx_10_9_x86_64": "x86_64-apple-darwin",
+}
+
+
+def resolve_deps_python(explicit: str) -> str:
+    """解析随包依赖的解释器：优先显式参数，再 uv 管理的 3.12，最后 PATH/当前解释器。"""
+    if explicit:
+        return explicit
+    try:
+        proc = subprocess.run(
+            ["uv", "python", "find", AFM_DEPS_PYTHON],
+            text=True, capture_output=True,
+        )
+        found = proc.stdout.strip() if proc.returncode == 0 else ""
+        if found and Path(found).is_file():
+            return found
+    except OSError:
+        pass
+    for candidate in ("python3.12", "python3"):
+        found = shutil.which(candidate)
+        if not found:
+            continue
+        ver = subprocess.run(
+            [found, "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+            text=True, capture_output=True,
+        )
+        if ver.returncode == 0 and ver.stdout.strip() == AFM_DEPS_PYTHON:
+            return found
+    if f"{sys.version_info.major}.{sys.version_info.minor}" == AFM_DEPS_PYTHON:
+        return sys.executable
+    raise SystemExit(
+        f"随包依赖必须用 Python {AFM_DEPS_PYTHON} 构建（AFM 共享运行时 ABI），"
+        "找不到对应解释器：请安装 uv 或显式传 --deps-python <python3.12 路径>"
+    )
+
+
+def verify_deps_abi(deps: Path, python_version: str) -> None:
+    """装完后校验带版本标记的扩展模块，拒绝把别的 ABI 混进 zip。"""
+    expected = "cp" + python_version.replace(".", "")
+    for suffix in ("*.pyd", "*.so"):
+        for module in deps.rglob(suffix):
+            match = re.search(r"cp(\d+)", module.name)
+            if match and match.group(1) != expected.lstrip("cp"):
+                raise SystemExit(
+                    f"deps ABI mismatch: {module.name} 不是 {expected}；"
+                    "用 --deps-python 指定 AFM 共享 Python 后重建"
+                )
+
+
 def install_deps_into(pack: Path, requirements: Path, python: str,
                       platform: str = "", python_version: str = "",
                       implementation: str = "cp", index_url: str = "") -> Path:
     """把依赖装进 pack 内的 ``deps/`` 目录（可重定位，随 zip 分发）。
 
     为什么不是 venv：venv 的 ``pyvenv.cfg`` 与 ``Scripts/*.exe`` 写死构建机的绝对
-    路径，挪到目标机器/目录就失效。``pip install --target`` 产出的是纯 site-packages
-    目录，运行时只需把 ``deps`` 追加进 ``PYTHONPATH``，因此可以完整随包分发、
-    安装后不再联网。
+    路径，挪到目标机器/目录就失效。``uv pip install --target`` 产出的是纯
+    site-packages 目录，运行时只需把 ``deps`` 追加进 ``PYTHONPATH``，装完不联网。
 
-    ``index_url`` 为空时用 pip 自己的配置（环境变量 / pip.conf）；国内默认 PyPI
-    单包能慢到 20 分钟（pywin32 实测 14 KB/s），显式传镜像可把这段压到分钟级。
+    ``python`` 必须是 AFM 共享运行时同版本（默认 3.12）：本机 pip 联网会
+    0xC0000005，且它的 wheel 选择会跟随构建机版本，产出 cp314 的 `.pyd` 让
+    sidecar 启动即崩。``index_url`` 为空时用 uv 配置里的镜像（国内已配清华源）。
     """
-    import shutil as _shutil
-    import subprocess
-
     deps = pack / "deps"
     _rmtree_build_dir(deps)
     deps.mkdir(parents=True)
+    target_python = resolve_deps_python(python)
+    target_version = python_version or AFM_DEPS_PYTHON
     cmd = [
-        python, "-m", "pip", "install", "--disable-pip-version-check",
-        "--no-input", "--target", str(deps), "-r", str(requirements),
+        "uv", "pip", "install", "--python", target_python,
+        "--target", str(deps), "-r", str(requirements),
     ]
     if index_url:
         cmd += ["--index-url", index_url]
     if platform:
-        # 交叉装：只认 wheel，避免把 sdist 当源码装进目标平台的包里。
+        # 交叉装：uv 只认 wheel，避免把 sdist 当源码装进目标平台。
         cmd += [
-            "--only-binary=:all:",
-            "--platform", platform,
-            "--implementation", implementation,
-            "--python-version", python_version or "3.12",
+            "--python-platform", UV_PLATFORM_FOR_PIP_TAG.get(platform, platform),
+            "--python-version", target_version,
         ]
     proc = subprocess.run(cmd, text=True, capture_output=True)
     if proc.returncode != 0:
         raise SystemExit(
-            f"pip install --target failed:\n{proc.stdout}\n{proc.stderr}"
+            f"uv pip install --target failed:\n{proc.stdout}\n{proc.stderr}"
         )
+    verify_deps_abi(deps, target_version)
     # --target 会生成 bin/ 或 Scripts/ 启动脚本，shebang 写死构建机解释器；
     # AFM 一律用 `python <entry>` 启动，不使用这些脚本，删掉免得被误用。
     for scripts in ("bin", "Scripts"):
@@ -466,7 +527,7 @@ def install_deps_into(pack: Path, requirements: Path, python: str,
     for cache in list(deps.rglob("__pycache__")):
         _rmtree_build_dir(cache)
     total = sum(p.stat().st_size for p in deps.rglob("*") if p.is_file())
-    print(f"[deps] {deps}  ({total} bytes)")
+    print(f"[deps] {deps}  ({total} bytes, python {target_version})")
     return deps
 
 
@@ -536,7 +597,7 @@ def pack_src(args: argparse.Namespace) -> int:
         if req is None:
             raise SystemExit(f"--with-deps: no requirements.txt / .lock in {pack}")
         install_deps_into(
-            pack, req, getattr(args, "deps_python", "") or sys.executable,
+            pack, req, getattr(args, "deps_python", ""),
             getattr(args, "deps_platform", ""),
             getattr(args, "deps_python_version", ""),
             index_url=getattr(args, "deps_index_url", ""),
@@ -998,8 +1059,8 @@ def main() -> int:
     pz.add_argument("--pack-dir", required=True, help="pack dir containing pack.json")
     pz.add_argument("--requirements", default="",
                     help="defaults to requirements.txt|requirements.lock in --pack-dir")
-    pz.add_argument("--python", default=sys.executable,
-                    help="interpreter used to run pip (its wheels decide the ABI)")
+    pz.add_argument("--python", default="",
+                    help="interpreter whose wheels decide the ABI (default: uv Python 3.12)")
     pz.add_argument("--platform", default="",
                     help="target platform tag for cross-install (e.g. win_amd64)")
     pz.add_argument("--python-version", default="",
@@ -1027,7 +1088,7 @@ def main() -> int:
     ps.add_argument("--with-deps", action="store_true",
                     help="also install requirements into <pack>/deps (offline install)")
     ps.add_argument("--deps-python", default="",
-                    help="interpreter for --with-deps pip run (default: current python)")
+                    help="interpreter for --with-deps (default: uv Python 3.12, AFM shared runtime ABI)")
     ps.add_argument("--deps-platform", default="",
                     help="target platform tag for --with-deps cross-install")
     ps.add_argument("--deps-python-version", default="",
@@ -1053,7 +1114,7 @@ def main() -> int:
     pf.add_argument("--with-deps", action="store_true",
                     help="install requirements into <pack>/deps so installs need no network")
     pf.add_argument("--deps-python", default="",
-                    help="interpreter for the pip run (default: current python)")
+                    help="interpreter for --with-deps (default: uv Python 3.12, AFM shared runtime ABI)")
     pf.add_argument("--deps-platform", default="",
                     help="target platform tag for cross-install (e.g. win_amd64)")
     pf.add_argument("--deps-python-version", default="", help="target python version")

@@ -92,6 +92,12 @@ struct ProbeCache {
 static PROBE_CACHE: Mutex<Option<ProbeCache>> = Mutex::new(None);
 /// 来自设置的网关地址（已规范化）；`None` 表示使用默认。
 static CONFIGURED_URL: Mutex<Option<String>> = Mutex::new(None);
+/// 托管模式实际生效地址：`record.base_url`（含端口顺延）是唯一权威。
+///
+/// 静态配置文件/环境变量只是「手动配置模式」的入口；pack 进入 managed 后
+/// 必须不能反向覆盖这里，否则会出现「扩展页显示已连接、Providers 列表为空」
+/// （记录 18788、settings.json 还是 18787 的实测故障）。
+static MANAGED_URL: Mutex<Option<String>> = Mutex::new(None);
 
 /// 规范化网关 base URL：去空白、去尾部 `/`；空串视为未配置。
 pub fn normalize_gateway_url(raw: &str) -> Option<String> {
@@ -112,8 +118,25 @@ pub fn set_configured_gateway_url(raw: Option<&str>) {
     invalidate_probe_cache();
 }
 
-/// 解析顺序：环境变量 → 设置 → 默认 `http://127.0.0.1:18787`。
+/// 托管模式生效地址（managed record 的 `base_url`，含顺延后的实际端口）。
+/// `None` 表示退出托管权威，恢复「环境变量 → 设置 → 默认」的手动配置解析。
+pub fn set_managed_gateway_url(raw: Option<&str>) {
+    let normalized = raw.and_then(normalize_gateway_url);
+    if let Ok(mut guard) = MANAGED_URL.lock() {
+        *guard = normalized;
+    }
+    invalidate_probe_cache();
+}
+
+/// 解析顺序：托管记录（若 managed）→ 环境变量 → 设置 → 默认 `http://127.0.0.1:18787`。
+/// 托管记录优先是硬约束：顺延后的实际端口必须被所有客户端使用，静态配置只能
+/// 在手动配置模式下生效（见 ADR 0022 / 0013）。
 pub fn gateway_base_url() -> String {
+    if let Ok(guard) = MANAGED_URL.lock() {
+        if let Some(url) = guard.as_ref() {
+            return url.clone();
+        }
+    }
     if let Ok(env) =
         std::env::var("AWAM_GATEWAY_URL").or_else(|_| std::env::var("VITE_AWAM_GATEWAY_URL"))
     {
@@ -477,8 +500,13 @@ mod tests {
         assert_eq!(normalize_gateway_url(""), None);
     }
 
+    /// 串行化会改全局（`CONFIGURED_URL` / `MANAGED_URL` / env）的测试。
+    static GLOBALS_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn configured_url_overrides_default_when_no_env() {
+        let _lock = GLOBALS_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        set_managed_gateway_url(None);
         // 不依赖环境变量；测设置缓存路径。
         let prev = std::env::var_os("AWAM_GATEWAY_URL");
         let prev_vite = std::env::var_os("VITE_AWAM_GATEWAY_URL");
@@ -498,6 +526,28 @@ mod tests {
             Some(v) => std::env::set_var("VITE_AWAM_GATEWAY_URL", v),
             None => std::env::remove_var("VITE_AWAM_GATEWAY_URL"),
         }
+    }
+
+    #[test]
+    fn managed_url_wins_over_env_and_settings() {
+        let _lock = GLOBALS_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+        let prev = std::env::var_os("AWAM_GATEWAY_URL");
+        std::env::set_var("AWAM_GATEWAY_URL", "http://127.0.0.1:18787");
+        set_configured_gateway_url(Some("http://127.0.0.1:18787"));
+
+        // 托管记录顺延后的实际端口必须压过静态配置/环境变量。
+        set_managed_gateway_url(Some("http://127.0.0.1:18788/"));
+        assert_eq!(gateway_base_url(), "http://127.0.0.1:18788");
+
+        // 退出托管后恢复手动配置解析。
+        set_managed_gateway_url(None);
+        assert_eq!(gateway_base_url(), "http://127.0.0.1:18787");
+
+        match prev {
+            Some(v) => std::env::set_var("AWAM_GATEWAY_URL", v),
+            None => std::env::remove_var("AWAM_GATEWAY_URL"),
+        }
+        set_configured_gateway_url(None);
     }
 
     #[test]

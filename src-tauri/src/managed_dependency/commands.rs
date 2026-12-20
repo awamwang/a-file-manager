@@ -348,18 +348,24 @@ pub(crate) fn apply_managed_port(
     }
 }
 
-/// managed 权威同步：把生效 URL 推入对应后端的客户端解析全局，使换端口后 AFM 客户端连到实际端口。
-/// file→`providers::gateway`、knowledge→`knowledge_service`；tool-runtime 客户端本就读 record 无需推。
-/// config-mode 不推（由设置/默认主导）。仅 `Managed` 且 `base_url` 非空时动作。
+/// managed 权威同步：把实际生效 URL（含端口顺延）推入对应后端的客户端解析全局。
+///
+/// 这是一条**独立权威**，不是「写回设置」：静态配置/环境变量在托管模式下不得反向
+/// 覆盖顺延后的端口，否则就会出现「扩展页显示已连接、Providers 列表为空」。
+/// config-mode 传 `None` 清除托管权威，恢复设置/默认解析；tool-runtime 客户端本就
+/// 读 record，无需推。
 pub(crate) fn sync_managed_client_url(record: &ManagedDependencyRecord) {
-    if record.mode != DependencyMode::Managed || record.base_url.trim().is_empty() {
-        return;
-    }
+    let managed_url = if record.mode == DependencyMode::Managed && !record.base_url.trim().is_empty()
+    {
+        Some(record.base_url.trim())
+    } else {
+        None
+    };
     match record.pack_id.as_str() {
         FILE_GATEWAY_PACK_ID => {
-            crate::providers::gateway::set_configured_gateway_url(Some(&record.base_url))
+            crate::providers::gateway::set_managed_gateway_url(managed_url)
         }
-        KNOWLEDGE_PACK_ID => crate::knowledge_service::set_effective_base_url(&record.base_url),
+        KNOWLEDGE_PACK_ID => crate::knowledge_service::set_managed_base_url(managed_url),
         _ => {}
     }
 }
@@ -772,6 +778,9 @@ pub fn reconcile_managed_on_startup(app_data: &Path, app: &AppHandle) {
         }
     };
     for mut record in records {
+        // 启动先把托管权威灌进客户端解析（config-mode 则清除），确保随后加载的
+        // 静态配置不能覆盖顺延后的实际端口。
+        sync_managed_client_url(&record);
         if record.mode != DependencyMode::Managed {
             if let Some(pack) = find_pack_by_id(&record.pack_id) {
                 record = promote_source_pack_if_needed(record, &pack);

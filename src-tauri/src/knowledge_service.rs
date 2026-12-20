@@ -24,6 +24,8 @@ const MAX_TOPK: u32 = 50;
 
 static CONFIGURED_URL: Mutex<Option<String>> = Mutex::new(None);
 static CONFIGURED_TOKEN: Mutex<Option<String>> = Mutex::new(None);
+/// 托管记录的实际地址（含端口顺延），优先于设置/环境变量。
+static MANAGED_URL: Mutex<Option<String>> = Mutex::new(None);
 
 /// 规范化服务 base URL：去空白、去尾部 `/`；空串视为未配置。
 pub fn normalize_service_url(raw: &str) -> Option<String> {
@@ -54,16 +56,22 @@ pub fn set_configured(url: Option<&str>, token: Option<&str>) {
     }
 }
 
-/// 仅更新生效服务地址（managed 端口回退后由命令层推送实际绑定端口），**不触碰 token**。
-/// 与 `set_configured` 分开，避免传 `url=Some、token=None` 误清已配置的鉴权 token。
-pub fn set_effective_base_url(url: &str) {
-    if let Ok(mut guard) = CONFIGURED_URL.lock() {
-        *guard = normalize_service_url(url);
+/// 托管模式生效地址（managed record 的 `base_url`，含顺延后的实际端口）。
+/// `None` 表示退出托管权威，恢复「环境变量 → 设置 → 默认」的手动配置解析。
+/// 与 `set_configured` 分开：静态配置的 patch 不能反向覆盖托管端口，也不能误清 token。
+pub fn set_managed_base_url(url: Option<&str>) {
+    if let Ok(mut guard) = MANAGED_URL.lock() {
+        *guard = url.and_then(normalize_service_url);
     }
 }
 
-/// 解析顺序：环境变量 → 设置 → 默认 `http://127.0.0.1:18790`。
+/// 解析顺序：托管记录（若 managed）→ 环境变量 → 设置 → 默认 `http://127.0.0.1:18790`。
 fn base_url() -> String {
+    if let Ok(guard) = MANAGED_URL.lock() {
+        if let Some(url) = guard.as_ref() {
+            return url.clone();
+        }
+    }
     if let Ok(env) = std::env::var("AFM_KNOWLEDGE_SERVICE_URL") {
         if let Some(url) = normalize_service_url(&env) {
             return url;
@@ -707,6 +715,7 @@ mod tests {
     #[test]
     fn base_url_env_overrides_configured() {
         let _g = GLOBALS_LOCK.lock().unwrap();
+        set_managed_base_url(None);
         let prev = std::env::var_os("AFM_KNOWLEDGE_SERVICE_URL");
         std::env::set_var("AFM_KNOWLEDGE_SERVICE_URL", "http://10.0.0.9:19999/");
         assert_eq!(base_url(), "http://10.0.0.9:19999");
@@ -721,6 +730,27 @@ mod tests {
             Some(v) => std::env::set_var("AFM_KNOWLEDGE_SERVICE_URL", v),
             None => std::env::remove_var("AFM_KNOWLEDGE_SERVICE_URL"),
         }
+    }
+
+    #[test]
+    fn managed_base_url_wins_over_env_and_settings() {
+        let _g = GLOBALS_LOCK.lock().unwrap();
+        let prev = std::env::var_os("AFM_KNOWLEDGE_SERVICE_URL");
+        std::env::set_var("AFM_KNOWLEDGE_SERVICE_URL", "http://127.0.0.1:18790");
+        set_configured(Some("http://127.0.0.1:18790"), Some("tok"));
+
+        set_managed_base_url(Some("http://127.0.0.1:18791/"));
+        assert_eq!(base_url(), "http://127.0.0.1:18791");
+        assert_eq!(token().as_deref(), Some("tok"), "managed URL 不得清掉 token");
+
+        set_managed_base_url(None);
+        assert_eq!(base_url(), "http://127.0.0.1:18790");
+
+        match prev {
+            Some(v) => std::env::set_var("AFM_KNOWLEDGE_SERVICE_URL", v),
+            None => std::env::remove_var("AFM_KNOWLEDGE_SERVICE_URL"),
+        }
+        set_configured(None, None);
     }
 
     /// 回归（ADR 0017 解锁链路）：非 2xx 响应体里的 {code} 必须透传到 KnowledgeError——
