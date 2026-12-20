@@ -381,11 +381,20 @@
   },
   "ai": {
     "title": "AI",
-    "shellStatus": "AI Add-on 壳 v{version} · 层 {layer}",
+    "shellStatus": "AI 扩展 v{version} · {layer}",
+    "editor": {
+      "filter": "按名称或 ID 筛选…",
+      "unsaved": "有未保存的修改",
+      "discardMessage": "继续操作会丢失当前修改。要放弃修改吗？",
+      "discard": "放弃修改",
+      "keepEditing": "继续编辑",
+      "duplicateId": "ID「{id}」已被使用，请换一个 ID，或选择已有条目进行编辑。",
+      "agentHelp": "安装状态、全局启用和项目默认有什么区别？"
+    },
     "sections": {
       "providers": {
-        "title": "AI Providers",
-        "body": "主流完整预设 + Compatible（Base URL / API Key）。存于应用设置，与文件系统 Providers 分开。无计费面板。"
+        "title": "模型服务",
+        "body": "选择预设服务或添加自定义服务。启用开关立即生效，修改连接信息后需保存。"
       },
       "mcp": {
         "title": "公共 MCP",
@@ -397,11 +406,11 @@
       },
       "agents": {
         "title": "Agent Target",
-        "body": "发现 / 启用 / 自定义统一 Agent Target（全局与项目相对的 Skills 目录、MCP 路径）。"
+        "body": "选择 Agent，设置全局和项目路径。启用和项目默认开关立即生效。"
       },
       "harness": {
         "title": "Harness / Superpower",
-        "body": "显式、按 Project 作用域初始化：写入 AGENTS.md（可选 SDD）到 Workspace。不属于 Core 创建流程。"
+        "body": "选择项目，在工作区写入 AGENTS.md，可同时生成 SDD 文件。新建项目时不会自动执行。"
       }
     },
     "agents": {
@@ -627,36 +636,36 @@
       "errorWorkspace": "Workspace 路径须为含 project.json 的已有 Project 目录"
     },
     "providers": {
-      "hint": "为 AI 扩展配置模型服务。密钥仅保存在本机；此处不计费。",
-      "summary": "{total} 个 Provider · {enabled} 已启用 · {compatible} 个 Compatible",
+      "hint": "密钥仅保存在本机。此处不计费。",
+      "summary": "共 {total} 个服务 · 已启用 {enabled} 个 · 自定义 {compatible} 个",
       "refresh": "刷新",
       "addCompatible": "添加自定义服务",
       "enable": "启用",
       "disable": "禁用",
-      "editTitle": "编辑 Provider",
-      "compatibleTitle": "新建 Compatible Provider",
+      "editTitle": "编辑模型服务",
+      "compatibleTitle": "添加自定义服务",
       "fieldName": "显示名称",
       "fieldId": "Id（可选）",
-      "fieldBaseUrl": "Base URL",
-      "fieldApiKey": "API Key",
+      "fieldBaseUrl": "服务地址（Base URL）",
+      "fieldApiKey": "密钥（API Key）",
       "fieldModel": "默认模型",
       "save": "保存",
-      "saveCompatible": "保存 Compatible",
+      "saveCompatible": "创建服务",
       "remove": "删除",
-      "noticeEnabled": "已启用 Provider",
-      "noticeDisabled": "已禁用 Provider",
-      "noticeSaved": "Provider 已保存",
-      "noticeCompatibleAdded": "已添加 Compatible Provider",
-      "noticeRemoved": "已删除 Compatible Provider",
-      "errorIdEmpty": "Provider id 不能为空",
-      "errorIdInvalid": "Provider id 须为小写 ASCII",
+      "noticeEnabled": "已启用模型服务",
+      "noticeDisabled": "已禁用模型服务",
+      "noticeSaved": "模型服务已保存",
+      "noticeCompatibleAdded": "已添加自定义服务",
+      "noticeRemoved": "已删除自定义服务",
+      "errorIdEmpty": "服务 ID 不能为空",
+      "errorIdInvalid": "服务 ID 只能使用小写英文字母、数字和连字符",
       "errorNameEmpty": "显示名称不能为空",
-      "errorUnknown": "未知 Provider",
-      "errorBuiltinRemove": "不能删除预设 Provider",
-      "errorIdConflict": "该 id 与预设 Provider 冲突",
-      "removeConfirmTitle": "移除提供程序",
-      "removeConfirmMessage": "确定移除提供程序“{name}”？其配置将被删除。",
-      "emptyHint": "尚未配置任何提供程序。添加一个 Compatible 提供程序即可接入自定义服务。"
+      "errorUnknown": "找不到该模型服务",
+      "errorBuiltinRemove": "不能删除预设服务",
+      "errorIdConflict": "该 ID 与预设服务冲突",
+      "removeConfirmTitle": "删除模型服务",
+      "removeConfirmMessage": "确定删除模型服务“{name}”及其配置吗？",
+      "emptyHint": "尚未配置模型服务。请添加自定义服务。"
     }
   },
   "taskCenter": {

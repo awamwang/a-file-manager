@@ -28,6 +28,7 @@ import {
   type HarvestSkillCandidateView,
 } from "./harvestDedupe";
 import { listProjectOptions, type ProjectOption } from "./projectOptions";
+import { useAiEditor } from "./aiEditor";
 import type {
   AgentTarget,
   HarvestSkillScanReport,
@@ -50,7 +51,8 @@ const loading = ref(false);
 const selectedName = ref<string | null>(null);
 const sourcePath = ref("");
 const importName = ref("");
-const rootDraft = ref("");
+const { draft, dirty, busy, load, reset, canLeave } = useAiEditor({ root: "" });
+defineExpose({ canLeave });
 const filterText = ref("");
 const skillDeployMode = ref("junction");
 const agents = ref<AgentTarget[]>([]);
@@ -129,7 +131,7 @@ async function refresh() {
       listProjectOptions(),
     ]);
     status.value = next;
-    rootDraft.value = next.root;
+    if (!dirty.value) load({ root: next.root });
     skillDeployMode.value = agentDoc.skillDeployMode || "junction";
     agents.value = agentDoc.agentTargets;
     projects.value = projectList.options;
@@ -160,26 +162,20 @@ function selectSkill(skill: LibrarySkill) {
   selectedName.value = skill.name;
 }
 
-async function saveRoot() {
+async function saveRoot(restoreDefault = false) {
+  if (busy.value) return;
+  busy.value = true;
   error.value = null;
   try {
-    const trimmed = rootDraft.value.trim();
+    const trimmed = restoreDefault ? "" : draft.value.root.trim();
     status.value = await aiSkillsLibrarySetRoot(trimmed || null);
-    rootDraft.value = status.value.root;
-    toastSuccess(t("ai.skills.noticeRootSaved"));
+    load({ root: status.value.root });
+    selectedName.value = filteredSkills.value[0]?.name ?? null;
+    toastSuccess(restoreDefault ? t("ai.skills.noticeRootReset") : t("ai.skills.noticeRootSaved"));
   } catch (err) {
     error.value = mapError(err);
-  }
-}
-
-async function resetRoot() {
-  error.value = null;
-  try {
-    status.value = await aiSkillsLibrarySetRoot(null);
-    rootDraft.value = status.value.root;
-    toastSuccess(t("ai.skills.noticeRootReset"));
-  } catch (err) {
-    error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -354,7 +350,10 @@ onMounted(() => {
 <template>
   <div class="skills-panel" data-ai-skills-panel>
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
-    <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+    <p v-else-if="error" role="alert" class="fluent-banner fluent-banner--error">
+      {{ error }}
+      <button v-if="!status" type="button" class="fluent-control" @click="refresh">{{ t("common.retry") }}</button>
+    </p>
 
     <div class="fluent-surface skills-reco">
       <p class="skills-reco-text">{{ t("ai.skills.skillsManagerReco") }}</p>
@@ -372,14 +371,17 @@ onMounted(() => {
         v-model="filterText"
         class="fluent-control skills-filter"
         type="search"
+        :aria-label="t('ai.skills.filterPlaceholder')"
         :placeholder="t('ai.skills.filterPlaceholder')"
+        @keydown.enter.prevent="filteredSkills.length === 1 && selectSkill(filteredSkills[0]!)"
       />
       <p class="skills-summary">
         {{ t("ai.skills.summary", { count: status?.skills.length ?? 0 }) }}
       </p>
-      <button type="button" class="fluent-control" @click="showTools = !showTools">
+      <button type="button" class="fluent-control" :aria-expanded="showTools" :disabled="!status" @click="showTools = !showTools">
         {{ showTools ? t("ai.skills.hideTools") : t("ai.skills.showTools") }}
       </button>
+      <span v-if="dirty" class="ai-dirty" role="status">{{ t("ai.editor.unsaved") }}</span>
     </div>
 
     <div v-if="showTools" class="fluent-surface skills-tools">
@@ -528,14 +530,17 @@ onMounted(() => {
       <div v-else class="skills-settings">
         <label class="skills-field">
           <span>{{ t("ai.skills.libraryRoot") }}</span>
-          <input v-model="rootDraft" class="fluent-control" type="text" />
+          <input v-model="draft.root" class="fluent-control" type="text" :disabled="busy" />
         </label>
         <p class="skills-hint">{{ t("ai.skills.libraryRootHint") }}</p>
         <div class="skills-row">
-          <button type="button" class="fluent-control" @click="saveRoot">
+          <button type="button" class="fluent-control" :disabled="!dirty || busy" @click="saveRoot()">
             {{ t("ai.skills.saveRoot") }}
           </button>
-          <button type="button" class="fluent-control" @click="resetRoot">
+          <button v-if="dirty" type="button" class="fluent-control" :disabled="busy" @click="reset">
+            {{ t("common.cancel") }}
+          </button>
+          <button type="button" class="fluent-control" :disabled="busy" @click="saveRoot(true)">
             {{ t("ai.skills.resetRoot") }}
           </button>
         </div>
@@ -550,27 +555,27 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="skills-split">
+    <div v-if="status" class="skills-split">
       <aside class="fluent-surface skills-list-pane">
         <ul
           v-if="filteredSkills.length"
           class="skills-list"
-          role="listbox"
           :aria-label="t('ai.sections.skills.title')"
         >
-          <li
-            v-for="skill in filteredSkills"
-            :key="skill.name"
-            class="skills-list-item"
-            :class="{ 'skills-list-item--active': skill.name === selectedName }"
-            role="option"
-            :aria-selected="skill.name === selectedName"
-            @click="selectSkill(skill)"
-          >
-            <strong>{{ skill.name }}</strong>
+          <li v-for="skill in filteredSkills" :key="skill.name">
+            <button
+              type="button"
+              class="skills-list-item"
+              :class="{ 'skills-list-item--active': skill.name === selectedName }"
+              :aria-current="skill.name === selectedName ? 'true' : undefined"
+              :title="skill.name"
+              @click="selectSkill(skill)"
+            >
+              <strong>{{ skill.name }}</strong>
+            </button>
           </li>
         </ul>
-        <p v-else class="skills-empty">{{ t("ai.skills.empty") }}</p>
+        <p v-else class="skills-empty">{{ filterText.trim() ? t("searchPalette.empty") : t("ai.skills.empty") }}</p>
       </aside>
 
       <article v-if="selected" class="fluent-surface skills-detail">
@@ -579,7 +584,7 @@ onMounted(() => {
             <h3 class="skills-subhead">{{ selected.name }}</h3>
             <p class="skills-hint">{{ selected.path }}</p>
           </div>
-          <button type="button" class="fluent-control" @click="removeSkill(selected.name)">
+          <button type="button" class="fluent-control ai-remove" @click="removeSkill(selected.name)">
             {{ t("common.remove") }}
           </button>
         </header>
@@ -766,16 +771,17 @@ onMounted(() => {
 
 .skills-split {
   display: grid;
-  grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
+  grid-template-columns: minmax(13rem, 32%) minmax(0, 1fr);
   gap: var(--fluent-space-md);
   min-height: 22rem;
   align-items: stretch;
 }
 
-@media (max-width: 720px) {
+@container ai-panel (max-width: 36rem) {
   .skills-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .skills-split .skills-list-pane { max-height: 12rem; }
 }
 
 .skills-list-pane {
@@ -795,6 +801,12 @@ onMounted(() => {
 }
 
 .skills-list-item {
+  width: 100%;
+  text-align: start;
+  border: 0;
+  font: inherit;
+  background: transparent;
+  color: inherit;
   padding: var(--fluent-space-sm) var(--fluent-space-md);
   border-radius: var(--fluent-radius-md);
   cursor: pointer;
@@ -828,6 +840,8 @@ onMounted(() => {
 
 .skills-detail-head {
   display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   justify-content: space-between;
   gap: var(--fluent-space-md);
   align-items: flex-start;
@@ -841,7 +855,7 @@ onMounted(() => {
 }
 
 .skills-project-pick {
-  min-width: 14rem;
+  min-width: min(100%, 14rem);
   flex: 1;
 }
 

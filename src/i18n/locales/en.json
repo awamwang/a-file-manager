@@ -381,11 +381,20 @@
   },
   "ai": {
     "title": "AI",
-    "shellStatus": "AI Add-on shell v{version} · layer {layer}",
+    "shellStatus": "AI Add-on v{version} · {layer}",
+    "editor": {
+      "filter": "Filter by name or ID…",
+      "unsaved": "Unsaved changes",
+      "discardMessage": "If you continue, your changes will be lost. Discard them?",
+      "discard": "Discard changes",
+      "keepEditing": "Keep editing",
+      "duplicateId": "ID “{id}” is already in use. Choose another ID or edit the existing entry.",
+      "agentHelp": "How do installation, global enablement and project defaults differ?"
+    },
     "sections": {
       "providers": {
         "title": "AI Providers",
-        "body": "Mainstream presets plus a compatible option (Base URL / API Key). Stored in the app's settings — separate from file-system Providers. No billing panel."
+        "body": "Choose a preset or add a custom service. Switches take effect immediately. Save changes to connection details."
       },
       "mcp": {
         "title": "Public MCP",
@@ -627,27 +636,27 @@
       "errorWorkspace": "Workspace path must be an existing Project directory with project.json"
     },
     "providers": {
-      "hint": "Configure model Providers for the AI Add-on. Keys are stored locally; nothing is billed here.",
-      "summary": "{total} providers · {enabled} enabled · {compatible} Compatible",
+      "hint": "Keys are stored locally. No billing takes place here.",
+      "summary": "{total} providers · {enabled} enabled · {compatible} custom",
       "refresh": "Refresh",
       "addCompatible": "Add custom service",
       "enable": "Enable",
       "disable": "Disable",
       "editTitle": "Edit provider",
-      "compatibleTitle": "New Compatible provider",
+      "compatibleTitle": "Add custom service",
       "fieldName": "Display name",
       "fieldId": "Id (optional)",
       "fieldBaseUrl": "Base URL",
       "fieldApiKey": "API Key",
       "fieldModel": "Default model",
       "save": "Save",
-      "saveCompatible": "Save Compatible",
+      "saveCompatible": "Create service",
       "remove": "Remove",
       "noticeEnabled": "Provider enabled",
       "noticeDisabled": "Provider disabled",
       "noticeSaved": "Provider saved",
-      "noticeCompatibleAdded": "Compatible provider added",
-      "noticeRemoved": "Compatible provider removed",
+      "noticeCompatibleAdded": "Custom service added",
+      "noticeRemoved": "Custom service removed",
       "errorIdEmpty": "Provider id cannot be empty",
       "errorIdInvalid": "Provider id must be lowercase ASCII",
       "errorNameEmpty": "Display name cannot be empty",

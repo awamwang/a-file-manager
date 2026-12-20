@@ -244,6 +244,29 @@ assert.ok(
   "Core projects must not host AI Add-on IPC",
 );
 
+assert.ok(view.includes("onBeforeRouteLeave(canLeave)") && view.includes("await canLeave()"));
+assert.ok(view.includes("@container ai-page") && view.includes("position: sticky"));
+for (const source of [providersPanel, panel, mcpPanel, skillsPanel]) {
+  assert.ok(source.includes("defineExpose({ canLeave })"), "分区切换必须保护草稿");
+  assert.ok(source.includes("ai.editor.unsaved") && source.includes("common.cancel"));
+  assert.ok(source.includes("@keydown.enter.prevent") && source.includes('type="search"'));
+  assert.ok(source.includes(":aria-current") && !source.includes('role="option"'));
+  assert.ok(source.includes("@container ai-panel"), "布局按面板可用宽度折叠");
+}
+for (const source of [providersPanel, panel, mcpPanel]) {
+  assert.ok(source.includes("ai.editor.duplicateId") && source.includes("aiEntryId("));
+  assert.ok(!source.includes("watch(selected,"), "开关或导入返回新对象时不得覆盖编辑内容");
+}
+assert.ok(providersPanel.includes('role="switch"') && providersPanel.includes(':aria-checked="row.enabled"'));
+assert.ok(providersPanel.includes('type="password"') && providersPanel.includes('autocomplete="off"'));
+assert.ok(mcpPanel.includes(':disabled="busy || dirty || !targetProjectPath"'));
+const editorChecks = spawnSync(
+  process.execPath,
+  ["--experimental-strip-types", join(root, "scripts/ai-editor-checks.ts")],
+  { cwd: root, stdio: "inherit" },
+);
+assert.equal(editorChecks.status, 0, "AI 设置编辑行为检查失败");
+
 const cargo = spawnSync(
   "cargo",
   ["test", "--manifest-path", "src-tauri/Cargo.toml", "ai::", "--", "--nocapture"],

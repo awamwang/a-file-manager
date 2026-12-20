@@ -28,6 +28,7 @@ import {
   normalizeDisplayName,
 } from "../state/displayName";
 import { listProjectOptions, type ProjectOption } from "./projectOptions";
+import { aiEntryId, useAiEditor } from "./aiEditor";
 import type {
   AgentTarget,
   AiConfigDocument,
@@ -43,9 +44,13 @@ const loading = ref(false);
 const selectedId = ref<string | null>(null);
 const filterText = ref("");
 const importPath = ref("");
-const draftName = ref("");
-const draftId = ref("");
-const draftJson = ref('{\n  "command": "npx",\n  "args": ["-y", "example"]\n}');
+const exampleJson = '{\n  "command": "npx",\n  "args": ["-y", "example"]\n}';
+const nameInput = ref<HTMLInputElement | null>(null);
+const previousId = ref<string | null>(null);
+const { draft, dirty, busy, load, reset, canLeave } = useAiEditor({
+  id: "", displayName: "", serverJson: exampleJson,
+});
+defineExpose({ canLeave });
 const agents = ref<AgentTarget[]>([]);
 const harvestAgentIds = ref<string[]>([]);
 const harvestCandidates = ref<HarvestMcpCandidateView[]>([]);
@@ -115,16 +120,17 @@ function duplicateLabel(reason: DuplicateReason): string {
   return "";
 }
 
-watch(selected, (entry) => {
-  if (!entry) return;
-  draftId.value = entry.id;
-  draftName.value = entry.displayName;
+function loadEntry(entry?: McpCatalogEntry) {
+  selectedId.value = entry?.id ?? null;
+  error.value = null;
+  let serverJson = entry?.serverJson ?? exampleJson;
   try {
-    draftJson.value = JSON.stringify(JSON.parse(entry.serverJson), null, 2);
+    if (entry) serverJson = JSON.stringify(JSON.parse(entry.serverJson), null, 2);
   } catch {
-    draftJson.value = entry.serverJson;
+    serverJson = entry?.serverJson ?? exampleJson;
   }
-});
+  load({ id: entry?.id ?? "", displayName: entry?.displayName ?? "", serverJson });
+}
 
 function deriveSlugFromJson(json: string): { command: string; id: string } | null {
   try {
@@ -148,13 +154,12 @@ function deriveSlugFromJson(json: string): { command: string; id: string } | nul
 
 // Auto-derive id/displayName from the pasted server JSON for new entries, so the
 // free-text id field is usually left untouched (AIA — MCP first-time-user lens).
-watch(draftJson, (json) => {
-  if (selectedId.value) return;
-  if (draftId.value) return;
+watch(() => draft.value.serverJson, (json) => {
+  if (selectedId.value || json === exampleJson || draft.value.id) return;
   const d = deriveSlugFromJson(json);
   if (d?.id) {
-    draftId.value = d.id;
-    if (!draftName.value) draftName.value = d.command;
+    draft.value.id = d.id;
+    if (!draft.value.displayName) draft.value.displayName = d.command;
   }
 });
 
@@ -177,9 +182,7 @@ async function refresh() {
     const validIds = enabledAgents.value.map((a) => a.id);
     const stillValid = harvestAgentIds.value.filter((id) => validIds.includes(id));
     harvestAgentIds.value = stillValid.length ? stillValid : validIds;
-    if (!selectedId.value && document.value.mcpCatalog?.length) {
-      selectedId.value = document.value.mcpCatalog[0]?.id ?? null;
-    }
+    loadEntry(document.value.mcpCatalog?.[0]);
   } catch (err) {
     error.value = mapError(err);
   } finally {
@@ -188,27 +191,38 @@ async function refresh() {
 }
 
 async function saveEntry() {
-  const message = invalidNameMessage(draftName.value, DISPLAY_NAME_LIMITS.mcpCatalog);
+  if (busy.value || !dirty.value) return;
+  const fields = draft.value;
+  const message = invalidNameMessage(fields.displayName, DISPLAY_NAME_LIMITS.mcpCatalog);
   if (message) {
     toastError(t(message.key, message.values ?? {}));
     return;
   }
+  const id = aiEntryId(fields.id.trim() || selectedId.value || "", fields.displayName);
+  if (id !== selectedId.value && document.value?.mcpCatalog?.some((e) => e.id === id)) {
+    error.value = t("ai.editor.duplicateId", { id });
+    return;
+  }
+  busy.value = true;
   error.value = null;
   try {
     document.value = await aiMcpCatalogUpsert({
-      id: draftId.value.trim() || selected.value?.id || null,
-      displayName: draftName.value,
-      serverJson: draftJson.value,
+      id: fields.id.trim() || selected.value?.id || null,
+      displayName: fields.displayName,
+      serverJson: fields.serverJson,
     });
     // 优先按 id 定位（displayName 可能重复或为空）；找不到再按名称兜底。
     const catalog = document.value.mcpCatalog ?? [];
     const matched =
-      catalog.find((e) => e.id === draftId.value.trim()) ??
-      catalog.find((e) => e.displayName === draftName.value.trim());
-    selectedId.value = matched?.id ?? selectedId.value;
+      catalog.find((e) => e.id === id) ??
+      catalog.find((e) => e.displayName === fields.displayName.trim());
+    if (!selected.value) filterText.value = "";
+    loadEntry(matched);
     toastSuccess(t("ai.mcp.noticeSaved"));
   } catch (err) {
     error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -221,14 +235,17 @@ async function removeSelected() {
     cancelLabel: t("common.cancel"),
     danger: true,
   });
-  if (!result.confirmed) return;
+  if (!result.confirmed || busy.value) return;
+  busy.value = true;
   error.value = null;
   try {
     document.value = await aiMcpCatalogRemove(selected.value.id);
-    selectedId.value = document.value.mcpCatalog?.[0]?.id ?? null;
+    loadEntry(filteredEntries.value[0] ?? document.value.mcpCatalog?.[0]);
     toastSuccess(t("ai.mcp.noticeRemoved"));
   } catch (err) {
     error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -298,8 +315,8 @@ async function importMcpJson() {
   try {
     const [next, report] = await aiMcpCatalogImport(path);
     document.value = next;
-    if (!selectedId.value && next.mcpCatalog?.length) {
-      selectedId.value = next.mcpCatalog[0]?.id ?? null;
+    if (!selectedId.value && !dirty.value && next.mcpCatalog?.length) {
+      loadEntry(next.mcpCatalog[0]);
     }
     toastSuccess(
       t("ai.mcp.noticeImported", {
@@ -312,8 +329,9 @@ async function importMcpJson() {
   }
 }
 
-function selectEntry(entry: McpCatalogEntry) {
-  selectedId.value = entry.id;
+async function selectEntry(entry: McpCatalogEntry) {
+  if (selectedId.value === entry.id || !(await canLeave())) return;
+  loadEntry(entry);
 }
 
 function setMcpRenameInputEl(el: unknown) {
@@ -321,10 +339,8 @@ function setMcpRenameInputEl(el: unknown) {
 }
 
 function startMcpRename(entry: McpCatalogEntry, event?: Event) {
+  if (busy.value || dirty.value || selectedId.value !== entry.id) return;
   event?.stopPropagation();
-  selectedId.value = entry.id;
-  draftId.value = entry.id;
-  draftName.value = entry.displayName;
   renamingMcpId.value = entry.id;
   mcpRenameDraft.value = entry.displayName;
   void nextTick(() => {
@@ -366,7 +382,8 @@ async function commitMcpRename(entry: McpCatalogEntry) {
     toastError(t(message.key, message.values ?? {}));
     return;
   }
-  if (!next || next === entry.displayName) return;
+  if (!next || next === entry.displayName || busy.value) return;
+  busy.value = true;
   error.value = null;
   try {
     document.value = await aiMcpCatalogUpsert({
@@ -374,18 +391,29 @@ async function commitMcpRename(entry: McpCatalogEntry) {
       displayName: next,
       serverJson: entry.serverJson,
     });
-    draftName.value = next;
+    loadEntry(selected.value ?? undefined);
     toastSuccess(t("ai.mcp.noticeSaved"));
   } catch (err) {
     error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
-function startNew() {
-  selectedId.value = null;
-  draftId.value = "";
-  draftName.value = "";
-  draftJson.value = '{\n  "command": "npx",\n  "args": ["-y", "example"]\n}';
+async function startNew() {
+  if (selected.value) {
+    if (!(await canLeave())) return;
+    previousId.value = selectedId.value;
+    loadEntry();
+    await nextTick();
+  }
+  nameInput.value?.focus();
+}
+
+function cancelEdit() {
+  if (selected.value) reset();
+  else loadEntry(document.value?.mcpCatalog?.find((e) => e.id === previousId.value) ?? filteredEntries.value[0]);
+  error.value = null;
 }
 
 function toggleHarvestAgent(id: string) {
@@ -453,19 +481,24 @@ onMounted(() => {
 <template>
   <div class="mcp-panel" data-ai-mcp-panel @pointerdown="onMcpListPointerDown">
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
-    <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
+    <p v-else-if="error" role="alert" class="fluent-banner fluent-banner--error">
+      {{ error }}
+      <button v-if="!document" type="button" class="fluent-control" @click="refresh">{{ t("common.retry") }}</button>
+    </p>
 
     <div class="mcp-toolbar">
       <input
         v-model="filterText"
         class="fluent-control mcp-filter"
         type="search"
+        :aria-label="t('ai.mcp.filterPlaceholder')"
         :placeholder="t('ai.mcp.filterPlaceholder')"
+        @keydown.enter.prevent="filteredEntries.length === 1 && selectEntry(filteredEntries[0]!)"
       />
-      <button type="button" class="fluent-control" @click="startNew">
+      <button type="button" class="fluent-control" :disabled="busy || !document" @click="startNew">
         {{ t("ai.mcp.add") }}
       </button>
-      <button type="button" class="fluent-control" @click="showTools = !showTools">
+      <button type="button" class="fluent-control" :aria-expanded="showTools" :disabled="!document" @click="showTools = !showTools">
         {{ showTools ? t("ai.mcp.hideTools") : t("ai.mcp.showTools") }}
       </button>
     </div>
@@ -582,12 +615,11 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="mcp-split">
+    <div v-if="document" class="mcp-split">
       <aside class="fluent-surface mcp-list-pane">
         <ul
           v-if="filteredEntries.length"
           class="mcp-list"
-          role="listbox"
           :aria-label="t('ai.sections.mcp.title')"
         >
           <li
@@ -595,8 +627,6 @@ onMounted(() => {
             :key="entry.id"
             class="mcp-list-item"
             :class="{ 'mcp-list-item--active': entry.id === selectedId }"
-            role="option"
-            :aria-selected="entry.id === selectedId"
             @click="selectEntry(entry)"
           >
             <input
@@ -611,20 +641,33 @@ onMounted(() => {
               @keydown.escape.prevent="cancelMcpRename"
               @blur="onMcpRenameBlur"
             />
-            <strong v-else :title="t('common.renameHint')" @dblclick.stop="startMcpRename(entry)">{{
+            <button
+              v-else
+              type="button"
+              class="mcp-name"
+              :title="t('common.renameHint')"
+              :aria-current="entry.id === selectedId ? 'true' : undefined"
+              :disabled="busy"
+              @click.stop="selectEntry(entry)"
+              @keydown.f2.prevent="startMcpRename(entry)"
+              @dblclick.stop="startMcpRename(entry)"
+            >{{
               entry.displayName
-            }}</strong>
+            }}</button>
             <span class="mcp-meta">{{ entry.id }}</span>
           </li>
         </ul>
-        <p v-else class="mcp-meta">{{ t("ai.mcp.empty") }}</p>
+        <p v-else class="mcp-meta">{{ filterText.trim() ? t("searchPalette.empty") : t("ai.mcp.empty") }}</p>
       </aside>
 
       <article class="fluent-surface mcp-detail">
+        <h3 class="mcp-subhead">{{ selected?.displayName ?? t("ai.mcp.add") }}</h3>
         <label class="mcp-field">
           <span>{{ t("ai.mcp.fieldName") }}</span>
           <input
-            v-model="draftName"
+            ref="nameInput"
+            v-model="draft.displayName"
+            :disabled="busy"
             class="fluent-control"
             type="text"
             :maxlength="DISPLAY_NAME_LIMITS.mcpCatalog"
@@ -632,17 +675,26 @@ onMounted(() => {
         </label>
         <label class="mcp-field">
           <span>{{ t("ai.mcp.fieldId") }}</span>
-          <input v-model="draftId" class="fluent-control" type="text" />
+          <input v-model="draft.id" class="fluent-control" type="text" :disabled="busy" />
         </label>
         <label class="mcp-field mcp-field--grow">
           <span>{{ t("ai.mcp.fieldJson") }}</span>
-          <textarea v-model="draftJson" class="fluent-control mcp-json" rows="10" />
+          <textarea v-model="draft.serverJson" class="fluent-control mcp-json" rows="10" :disabled="busy" spellcheck="false" />
         </label>
-        <div class="mcp-actions">
-          <button type="button" class="fluent-control fluent-control--accent" @click="saveEntry">
+        <div class="ai-editor-actions">
+          <button type="button" class="fluent-control fluent-control--accent" :disabled="busy || !dirty || !draft.displayName.trim()" @click="saveEntry">
             {{ t("ai.mcp.save") }}
           </button>
-          <button type="button" class="fluent-control" :disabled="!selected" @click="deployGlobal">
+          <button v-if="dirty || (!selected && previousId)" type="button" class="fluent-control" :disabled="busy" @click="cancelEdit">
+            {{ t("common.cancel") }}
+          </button>
+          <span v-if="dirty" role="status" class="ai-dirty">{{ t("ai.editor.unsaved") }}</span>
+          <button v-if="selected" type="button" class="fluent-control ai-remove" :disabled="busy" @click="removeSelected">
+            {{ t("common.remove") }}
+          </button>
+        </div>
+        <div v-if="selected" class="mcp-actions">
+          <button type="button" class="fluent-control" :disabled="busy || dirty" @click="deployGlobal">
             {{ t("ai.mcp.deployGlobal") }}
           </button>
           <label class="mcp-field mcp-project-pick">
@@ -657,7 +709,7 @@ onMounted(() => {
           <button
             type="button"
             class="fluent-control"
-            :disabled="!selected || !targetProjectPath"
+            :disabled="busy || dirty || !targetProjectPath"
             @click="deployToSelectedProject"
           >
             {{ t("ai.mcp.addToProject") }}
@@ -665,16 +717,13 @@ onMounted(() => {
           <button
             type="button"
             class="fluent-control"
-            :disabled="!selected || !targetProjectPath"
+            :disabled="busy || dirty || !targetProjectPath"
             @click="undeployFromSelectedProject"
           >
             {{ t("ai.mcp.removeFromProject") }}
           </button>
-          <button type="button" class="fluent-control" :disabled="!selected" @click="removeSelected">
-            {{ t("common.remove") }}
-          </button>
         </div>
-        <p class="mcp-hint">{{ t("ai.mcp.projectDefaultHint") }}</p>
+        <p v-if="selected" class="mcp-hint">{{ t("ai.mcp.projectDefaultHint") }}</p>
       </article>
     </div>
   </div>
@@ -804,14 +853,15 @@ onMounted(() => {
 }
 .mcp-split {
   display: grid;
-  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  grid-template-columns: minmax(13rem, 32%) minmax(0, 1fr);
   gap: var(--fluent-space-md);
   min-height: 22rem;
 }
-@media (max-width: 720px) {
+@container ai-panel (max-width: 36rem) {
   .mcp-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+  .mcp-split .mcp-list-pane { max-height: 12rem; }
 }
 .mcp-list-pane {
   padding: var(--fluent-space-sm);
@@ -827,12 +877,24 @@ onMounted(() => {
   gap: 2px;
 }
 .mcp-list-item {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: var(--fluent-space-sm) var(--fluent-space-md);
   border-radius: var(--fluent-radius-md);
   cursor: pointer;
+}
+.mcp-name {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  font-weight: var(--fluent-font-weight-semibold);
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }
 .mcp-list-item:hover {
   background: var(--fluent-color-fill-control-hover);
@@ -875,7 +937,7 @@ onMounted(() => {
   align-items: flex-end;
 }
 .mcp-project-pick {
-  min-width: 14rem;
+  min-width: min(100%, 14rem);
   flex: 1;
 }
 .mcp-hint,
@@ -891,6 +953,7 @@ onMounted(() => {
   user-select: text;
 }
 .mcp-subhead {
+  overflow-wrap: anywhere;
   font-size: var(--fluent-font-size-body);
 }
 </style>

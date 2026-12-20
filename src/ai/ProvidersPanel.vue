@@ -18,6 +18,7 @@ import {
   aiProvidersUpsertCompatible,
 } from "./client";
 import type { AiConfigDocument, AiProvider } from "./types";
+import { aiEntryId, matchAiEntry, useAiEditor } from "./aiEditor";
 
 const { t } = useI18n();
 
@@ -26,11 +27,13 @@ const error = ref<string | null>(null);
 const loading = ref(false);
 const selectedId = ref<string | null>(null);
 
-const draftName = ref("");
-const draftId = ref("");
-const draftBaseUrl = ref("");
-const draftApiKey = ref("");
-const draftModel = ref("");
+const filterText = ref("");
+const previousId = ref<string | null>(null);
+const nameInput = ref<HTMLInputElement | null>(null);
+const { draft, dirty, busy, load, reset, canLeave } = useAiEditor({
+  displayName: "", id: "", baseUrl: "", apiKey: "", defaultModel: "",
+});
+defineExpose({ canLeave });
 
 const renamingProviderId = ref<string | null>(null);
 const providerRenameDraft = ref("");
@@ -54,6 +57,7 @@ function mapError(err: unknown): string {
 }
 
 const providers = computed(() => document.value?.aiProviders ?? []);
+const filtered = computed(() => providers.value.filter((row) => matchAiEntry(filterText.value, row)));
 const selected = computed(
   () => providers.value.find((p) => p.id === selectedId.value) ?? null,
 );
@@ -67,13 +71,12 @@ const summary = computed(() => {
 });
 
 async function refresh() {
+  if (loading.value || !(await canLeave())) return;
   loading.value = true;
   error.value = null;
   try {
     document.value = await aiProvidersList();
-    if (selectedId.value && !providers.value.some((p) => p.id === selectedId.value)) {
-      selectedId.value = null;
-    }
+    loadProvider(selected.value ?? providers.value.find((p) => p.enabled) ?? providers.value[0]);
   } catch (err) {
     error.value = mapError(err);
   } finally {
@@ -81,15 +84,32 @@ async function refresh() {
   }
 }
 
-function select(row: AiProvider) {
-  selectedId.value = row.id;
-  draftName.value = row.displayName;
-  draftBaseUrl.value = row.baseUrl;
-  draftApiKey.value = row.apiKey;
-  draftModel.value = row.defaultModel;
+function loadProvider(row?: AiProvider) {
+  selectedId.value = row?.id ?? null;
+  load({
+    displayName: row?.displayName ?? "",
+    id: row?.id ?? "",
+    baseUrl: row?.baseUrl ?? "",
+    apiKey: row?.apiKey ?? "",
+    defaultModel: row?.defaultModel ?? "",
+  });
+  error.value = null;
+}
+
+async function select(row: AiProvider) {
+  if (row.id === selectedId.value || !(await canLeave())) return;
+  loadProvider(row);
+}
+
+function cancelEdit() {
+  if (selected.value) reset();
+  else loadProvider(providers.value.find((p) => p.id === previousId.value) ?? providers.value[0]);
+  error.value = null;
 }
 
 async function toggleEnabled(row: AiProvider) {
+  if (busy.value) return;
+  busy.value = true;
   error.value = null;
   try {
     document.value = await aiProvidersSetEnabled(row.id, !row.enabled);
@@ -98,6 +118,8 @@ async function toggleEnabled(row: AiProvider) {
     );
   } catch (err) {
     error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -107,13 +129,8 @@ function setProviderRenameInputEl(el: unknown) {
 
 /** Preset providers keep their built-in name; only Compatible rows are editable. */
 function startProviderRename(row: AiProvider, event?: Event) {
-  if (row.kind !== "compatible") return;
+  if (row.kind !== "compatible" || busy.value || dirty.value || row.id !== selectedId.value) return;
   event?.stopPropagation();
-  selectedId.value = row.id;
-  draftName.value = row.displayName;
-  draftBaseUrl.value = row.baseUrl;
-  draftApiKey.value = row.apiKey;
-  draftModel.value = row.defaultModel;
   renamingProviderId.value = row.id;
   providerRenameDraft.value = row.displayName;
   void nextTick(() => {
@@ -155,58 +172,52 @@ async function commitProviderRename(row: AiProvider) {
     toastError(t(message.key, message.values ?? {}));
     return;
   }
-  if (!next || next === row.displayName) return;
+  if (!next || next === row.displayName || busy.value) return;
+  busy.value = true;
   error.value = null;
   try {
     document.value = await aiProvidersUpdate(row.id, { displayName: next });
-    draftName.value = next;
+    loadProvider(selected.value ?? undefined);
     toastSuccess(t("ai.providers.noticeSaved"));
   } catch (err) {
     error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
 async function saveSelected() {
-  if (!selected.value) return;
-  const message = invalidNameMessage(draftName.value, DISPLAY_NAME_LIMITS.provider);
+  if (busy.value || !dirty.value) return;
+  const fields = draft.value;
+  const message = invalidNameMessage(fields.displayName, DISPLAY_NAME_LIMITS.provider);
   if (message) {
     toastError(t(message.key, message.values ?? {}));
     return;
   }
-  error.value = null;
-  try {
-    document.value = await aiProvidersUpdate(selected.value.id, {
-      displayName: selected.value.kind === "compatible" ? draftName.value : null,
-      baseUrl: draftBaseUrl.value,
-      apiKey: draftApiKey.value,
-      defaultModel: draftModel.value,
-    });
-    toastSuccess(t("ai.providers.noticeSaved"));
-  } catch (err) {
-    error.value = mapError(err);
-  }
-}
-
-async function addCompatible() {
-  const message = invalidNameMessage(draftName.value, DISPLAY_NAME_LIMITS.provider);
-  if (message) {
-    toastError(t(message.key, message.values ?? {}));
+  const row = selected.value;
+  const id = row?.id ?? aiEntryId(fields.id, fields.displayName);
+  if (!row && providers.value.some((p) => p.id === id)) {
+    error.value = t("ai.editor.duplicateId", { id });
     return;
   }
+  busy.value = true;
   error.value = null;
   try {
-    document.value = await aiProvidersUpsertCompatible({
-      id: draftId.value.trim() || null,
-      displayName: draftName.value,
-      baseUrl: draftBaseUrl.value,
-      apiKey: draftApiKey.value,
-      defaultModel: draftModel.value,
-    });
-    toastSuccess(t("ai.providers.noticeCompatibleAdded"));
-    const added = providers.value.find((p) => p.displayName === draftName.value.trim());
-    if (added) select(added);
+    document.value = row
+      ? await aiProvidersUpdate(id, {
+          displayName: row.kind === "compatible" ? fields.displayName : null,
+          baseUrl: fields.baseUrl,
+          apiKey: fields.apiKey,
+          defaultModel: fields.defaultModel,
+        })
+      : await aiProvidersUpsertCompatible({ ...fields, id: fields.id.trim() || null });
+    if (!row) filterText.value = "";
+    loadProvider(providers.value.find((p) => p.id === id));
+    toastSuccess(row ? t("ai.providers.noticeSaved") : t("ai.providers.noticeCompatibleAdded"));
   } catch (err) {
     error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
@@ -219,24 +230,28 @@ async function removeSelected() {
     cancelLabel: t("common.cancel"),
     danger: true,
   });
-  if (!result.confirmed) return;
+  if (!result.confirmed || busy.value) return;
+  busy.value = true;
   error.value = null;
   try {
     document.value = await aiProvidersRemove(selected.value.id);
-    selectedId.value = null;
+    loadProvider(filtered.value[0] ?? providers.value[0]);
     toastSuccess(t("ai.providers.noticeRemoved"));
   } catch (err) {
     error.value = mapError(err);
+  } finally {
+    busy.value = false;
   }
 }
 
-function startCompatibleDraft() {
-  selectedId.value = null;
-  draftName.value = "";
-  draftId.value = "";
-  draftBaseUrl.value = "https://";
-  draftApiKey.value = "";
-  draftModel.value = "";
+async function startCompatibleDraft() {
+  if (selected.value) {
+    if (!(await canLeave())) return;
+    previousId.value = selectedId.value;
+    loadProvider();
+    await nextTick();
+  }
+  nameInput.value?.focus();
 }
 
 onMounted(() => {
@@ -246,31 +261,44 @@ onMounted(() => {
 
 <template>
   <div class="providers-panel" data-ai-panel="providers" @pointerdown="onProviderPanelPointerDown">
-    <p class="hint">{{ t("ai.providers.hint") }}</p>
-    <p class="summary">{{ summary }}</p>
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
-    <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
-    <p v-else-if="!providers.length" class="fluent-hint">
-      {{ t("ai.providers.emptyHint") }}
+    <p v-else-if="error" class="fluent-banner fluent-banner--error" role="alert">
+      {{ error }}
+      <button v-if="!document" type="button" class="fluent-control" @click="refresh">
+        {{ t("common.retry") }}
+      </button>
     </p>
 
+    <template v-if="document && !loading">
     <div class="toolbar">
-      <button type="button" class="fluent-control" @click="startCompatibleDraft">
+      <input
+        v-model="filterText"
+        type="search"
+        class="fluent-control filter"
+        :placeholder="t('ai.editor.filter')"
+        :aria-label="t('ai.editor.filter')"
+        @keydown.enter.prevent="filtered.length === 1 && select(filtered[0]!)"
+      />
+      <button type="button" class="fluent-control" :disabled="busy" @click="startCompatibleDraft">
         {{ t("ai.providers.addCompatible") }}
       </button>
-      <button type="button" class="fluent-control" :disabled="loading" @click="refresh">
+      <button type="button" class="fluent-control" :disabled="busy" @click="refresh">
         {{ t("ai.providers.refresh") }}
       </button>
     </div>
-
+    <p class="summary">{{ summary }}</p>
+    <div class="provider-split">
+    <aside class="fluent-surface provider-list">
+    <p v-if="!filtered.length" class="fluent-hint">
+      {{ providers.length ? t("searchPalette.empty") : t("ai.providers.emptyHint") }}
+    </p>
     <ul class="list" role="list" :aria-label="t('ai.sections.providers.title')">
       <li
-        v-for="row in providers"
+        v-for="row in filtered"
         :key="row.id"
         class="row"
         :class="{ 'row--active': selectedId === row.id }"
         role="listitem"
-        :aria-current="selectedId === row.id ? 'true' : undefined"
         @click="select(row)"
       >
         <div class="row-main">
@@ -286,105 +314,129 @@ onMounted(() => {
             @keydown.escape.prevent="cancelProviderRename"
             @blur="onProviderRenameBlur"
           />
-          <strong
+          <button
             v-else
+            type="button"
             class="provider-name"
-            role="button"
-            tabindex="0"
+            :aria-current="selectedId === row.id ? 'true' : undefined"
+            :disabled="busy"
             :title="row.kind === 'compatible' ? t('common.renameHint') : undefined"
             @click.stop="select(row)"
             @dblclick.stop="startProviderRename(row)"
-            @keydown.enter.prevent="select(row)"
-            @keydown.space.prevent="select(row)"
-          >{{ row.displayName }}</strong>
-          <span class="meta">{{ row.id }} · {{ row.kind }}</span>
+            @keydown.f2.prevent="startProviderRename(row)"
+          >{{ row.displayName }}</button>
+          <span class="meta">{{ row.id }} · {{ row.kind === "preset" ? t("ai.agents.kindBuiltin") : t("ai.agents.kindCustom") }}</span>
         </div>
-        <button type="button" class="fluent-control" @click.stop="toggleEnabled(row)">
-          {{ row.enabled ? t("ai.providers.disable") : t("ai.providers.enable") }}
+        <button
+          type="button"
+          class="fluent-switch"
+          :class="{ 'fluent-switch--on': row.enabled }"
+          role="switch"
+          :aria-checked="row.enabled"
+          :aria-label="`${t('ai.providers.enable')} ${row.displayName}`"
+          :title="row.enabled ? t('ai.providers.disable') : t('ai.providers.enable')"
+          :disabled="busy"
+          @click.stop="toggleEnabled(row)"
+        >
+          <span class="fluent-switch-thumb" aria-hidden="true"></span>
         </button>
       </li>
     </ul>
 
-    <div class="editor">
-      <h3>{{ selected ? t("ai.providers.editTitle") : t("ai.providers.compatibleTitle") }}</h3>
+    </aside>
+    <form class="fluent-surface editor" @submit.prevent="saveSelected">
+      <h3>{{ selected ? selected.displayName : t("ai.providers.compatibleTitle") }}</h3>
       <label class="field">
         <span>{{ t("ai.providers.fieldName") }}</span>
         <input
-          v-model="draftName"
+          ref="nameInput"
+          v-model="draft.displayName"
           class="fluent-control"
           type="text"
           :maxlength="DISPLAY_NAME_LIMITS.provider"
-          :disabled="!!selected && selected.kind === 'preset'"
+          :disabled="busy || selected?.kind === 'preset'"
         />
       </label>
       <label v-if="!selected" class="field">
         <span>{{ t("ai.providers.fieldId") }}</span>
-        <input v-model="draftId" class="fluent-control" type="text" />
+        <input v-model="draft.id" class="fluent-control" type="text" :disabled="busy" :placeholder="t('ai.agents.fieldIdHint')" />
       </label>
       <label class="field">
         <span>{{ t("ai.providers.fieldBaseUrl") }}</span>
-        <input v-model="draftBaseUrl" class="fluent-control" type="text" />
+        <input v-model="draft.baseUrl" class="fluent-control" type="text" :disabled="busy" placeholder="https://" spellcheck="false" />
       </label>
       <label class="field">
         <span>{{ t("ai.providers.fieldApiKey") }}</span>
-        <input v-model="draftApiKey" class="fluent-control" type="password" autocomplete="off" />
+        <input v-model="draft.apiKey" class="fluent-control" type="password" autocomplete="off" :disabled="busy" />
+        <span class="meta">{{ t("ai.providers.hint") }}</span>
       </label>
       <label class="field">
         <span>{{ t("ai.providers.fieldModel") }}</span>
-        <input v-model="draftModel" class="fluent-control" type="text" />
+        <input v-model="draft.defaultModel" class="fluent-control" type="text" :disabled="busy" spellcheck="false" />
       </label>
-      <div class="actions">
+      <div class="ai-editor-actions">
         <button
-          v-if="selected"
-          type="button"
+          type="submit"
           class="fluent-control fluent-control--accent"
-          @click="saveSelected"
+          :disabled="busy || !dirty || !draft.displayName.trim()"
         >
-          {{ t("ai.providers.save") }}
+          {{ selected ? t("ai.providers.save") : t("ai.providers.saveCompatible") }}
         </button>
-        <button
-          v-else
-          type="button"
-          class="fluent-control fluent-control--accent"
-          :disabled="!draftName.trim()"
-          @click="addCompatible"
-        >
-          {{ t("ai.providers.saveCompatible") }}
+        <button v-if="dirty || !selected" type="button" class="fluent-control" :disabled="busy" @click="cancelEdit">
+          {{ t("common.cancel") }}
         </button>
+        <span v-if="dirty" role="status" class="ai-dirty">{{ t("ai.editor.unsaved") }}</span>
         <button
           v-if="selected?.kind === 'compatible'"
           type="button"
-          class="fluent-control"
+          class="fluent-control ai-remove"
+          :disabled="busy"
           @click="removeSelected"
         >
           {{ t("ai.providers.remove") }}
         </button>
       </div>
+    </form>
     </div>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.hint,
 .summary {
   margin: 0 0 var(--fluent-space-sm);
-  opacity: 0.85;
-  font-size: 0.9rem;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
 }
-.toolbar,
-.actions {
+.toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--fluent-space-xs);
+  gap: var(--fluent-space-sm);
   margin-bottom: var(--fluent-space-sm);
+}
+.filter { flex: 1 1 12rem; }
+.provider-split {
+  display: grid;
+  grid-template-columns: minmax(13rem, 32%) minmax(0, 1fr);
+  gap: var(--fluent-space-md);
+  align-items: start;
+}
+.provider-list {
+  max-height: 32rem;
+  overflow: auto;
+  padding: var(--fluent-space-sm);
+}
+@container ai-panel (max-width: 36rem) {
+  .provider-split { grid-template-columns: minmax(0, 1fr); }
+  .provider-list { max-height: 12rem; }
 }
 .list {
   list-style: none;
-  margin: 0 0 var(--fluent-space-md);
+  margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 2px;
 }
 .row {
   display: flex;
@@ -393,7 +445,6 @@ onMounted(() => {
   gap: var(--fluent-space-sm);
   padding: var(--fluent-space-sm) var(--fluent-space-md);
   border-radius: var(--fluent-radius-md);
-  background: var(--fluent-color-fill-subtle);
   color: var(--fluent-color-text-primary);
   cursor: pointer;
 }
@@ -408,9 +459,19 @@ onMounted(() => {
 .row-main {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  flex: 1;
   gap: 0.1rem;
 }
 .provider-name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--fluent-font-weight-semibold);
+  cursor: pointer;
   overflow-wrap: anywhere;
 }
 
@@ -419,17 +480,26 @@ onMounted(() => {
 }
 
 .meta {
-  opacity: 0.7;
-  font-size: 0.8rem;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+.editor {
+  padding: var(--fluent-space-md) var(--fluent-space-lg);
+  min-width: 0;
 }
 .editor h3 {
-  margin: 0 0 var(--fluent-space-sm);
-  font-size: 1rem;
+  margin: 0 0 var(--fluent-space-md);
+  overflow-wrap: anywhere;
+  font-size: var(--fluent-font-size-body);
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: var(--fluent-space-sm);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+  gap: var(--fluent-space-xs);
+  margin-bottom: var(--fluent-space-md);
 }
 </style>

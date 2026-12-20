@@ -381,11 +381,20 @@
   },
   "ai": {
     "title": "AI",
-    "shellStatus": "AI Add-on 殼 v{version} · 層 {layer}",
+    "shellStatus": "AI 擴充功能 v{version} · {layer}",
+    "editor": {
+      "filter": "依名稱或 ID 篩選…",
+      "unsaved": "有尚未儲存的變更",
+      "discardMessage": "繼續操作會遺失目前的變更。要放棄變更嗎？",
+      "discard": "放棄變更",
+      "keepEditing": "繼續編輯",
+      "duplicateId": "ID「{id}」已被使用，請更換 ID 或選擇已有的項目進行編輯。",
+      "agentHelp": "安裝狀態、全域啟用和專案預設有何不同？"
+    },
     "sections": {
       "providers": {
-        "title": "AI Providers",
-        "body": "主流完整預設 + Compatible（Base URL / API Key）。存於 APPDATA AI 配置，與檔案系統 Providers 分開。無計費面板。"
+        "title": "模型服務",
+        "body": "選擇預設服務或新增自訂服務。啟用開關立即生效，修改連線資訊後需儲存。"
       },
       "mcp": {
         "title": "公共 MCP",
@@ -627,27 +636,27 @@
       "errorWorkspace": "Workspace 路徑須為含 project.json 的已有 Project 目錄"
     },
     "providers": {
-      "hint": "為 AI Add-on 配置模型 Providers。金鑰僅存 APPDATA；此處不計費。",
-      "summary": "{total} 個 Provider · {enabled} 已啟用 · {compatible} 個 Compatible",
+      "hint": "金鑰僅儲存在本機。此處不計費。",
+      "summary": "共 {total} 個服務 · 已啟用 {enabled} 個 · 自訂 {compatible} 個",
       "refresh": "重新整理",
-      "addCompatible": "新增 Compatible",
+      "addCompatible": "新增自訂服務",
       "enable": "啟用",
       "disable": "停用",
       "editTitle": "編輯 Provider",
-      "compatibleTitle": "新增 Compatible Provider",
+      "compatibleTitle": "新增自訂服務",
       "fieldName": "顯示名稱",
       "fieldId": "Id（可選）",
       "fieldBaseUrl": "Base URL",
       "fieldApiKey": "API Key",
       "fieldModel": "預設模型",
       "save": "儲存",
-      "saveCompatible": "儲存 Compatible",
+      "saveCompatible": "建立服務",
       "remove": "刪除",
       "noticeEnabled": "已啟用 Provider",
       "noticeDisabled": "已停用 Provider",
       "noticeSaved": "Provider 已儲存",
-      "noticeCompatibleAdded": "已新增 Compatible Provider",
-      "noticeRemoved": "已刪除 Compatible Provider",
+      "noticeCompatibleAdded": "已新增自訂服務",
+      "noticeRemoved": "已刪除自訂服務",
       "errorIdEmpty": "Provider id 不能為空",
       "errorIdInvalid": "Provider id 須為小寫 ASCII",
       "errorNameEmpty": "顯示名稱不能為空",

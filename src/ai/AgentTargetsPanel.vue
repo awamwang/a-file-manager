@@ -4,7 +4,7 @@
  * AIA-215 / A2 — Agent Target registry UI.
  * Discover / enable / customize; MCP usage prompt is stored only (not injected).
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { toastSuccess } from "../state/toast";
 import { openConfirmDialog } from "../state/confirmDialog";
@@ -19,6 +19,7 @@ import {
   aiAgentTargetsUpsertCustom,
 } from "./client";
 import type { AgentGlobalPathSlot, AgentTarget, AiConfigDocument } from "./types";
+import { aiEntryId, matchAiEntry, useAiEditor } from "./aiEditor";
 
 const { t } = useI18n();
 
@@ -28,26 +29,14 @@ const loading = ref(false);
 const selectedId = ref<string | null>(null);
 const showAdd = ref(false);
 
-const draftName = ref("");
-const draftGlobalSkills = ref("");
-const draftProjectSkills = ref("");
-const draftGlobalMcp = ref("");
-const draftProjectMcp = ref("");
-const draftGlobalSessions = ref("");
-const draftGlobalRules = ref("");
-const draftProjectRules = ref("");
-const draftPrompt = ref("");
-
-const customName = ref("");
-const customId = ref("");
-const customGlobalSkills = ref("");
-const customProjectSkills = ref("");
-const customGlobalMcp = ref("");
-const customProjectMcp = ref("");
-const customGlobalSessions = ref("");
-const customGlobalRules = ref("");
-const customProjectRules = ref("");
-const customPrompt = ref("");
+const filterText = ref("");
+const nameInput = ref<HTMLInputElement | null>(null);
+const { draft, dirty, busy, load, reset, canLeave } = useAiEditor({
+  displayName: "", id: "", globalSkillsDir: "", projectSkillsDir: "",
+  globalMcpPath: "", projectMcpPath: "", globalSessionsDir: "",
+  globalRulesPath: "", projectRulesDir: "", mcpUsagePrompt: "",
+});
+defineExpose({ canLeave });
 
 const AGENT_ERROR_KEYS: Record<string, string> = {
   AI_AGENT_ID_EMPTY: "ai.agents.errorIdEmpty",
@@ -85,62 +74,72 @@ const enabledCount = computed(
 // 其余内置预设折叠在「显示全部」之后，点击再加载。
 const expandedAll = ref(false);
 
-const visibleAgents = computed(() => {
+const commonAgents = computed(() => {
   const all = document.value?.agentTargets ?? [];
-  if (expandedAll.value) return all;
   return all.filter((a) => a.discovered || a.enabled || a.kind === "custom");
 });
 
-const hiddenAgentCount = computed(
-  () => (document.value?.agentTargets.length ?? 0) - visibleAgents.value.length,
-);
-
-watch(visibleAgents, (list) => {
-  if (list.length && !list.some((a) => a.id === selectedId.value)) {
-    selectedId.value = list[0]?.id ?? null;
-  }
+const visibleAgents = computed(() => {
+  const all = document.value?.agentTargets ?? [];
+  if (filterText.value.trim()) return all.filter((a) => matchAiEntry(filterText.value, a));
+  return expandedAll.value ? all : commonAgents.value;
 });
 
-function syncDraft(target: AgentTarget | null) {
-  if (!target) {
-    draftName.value = "";
-    draftGlobalSkills.value = "";
-    draftProjectSkills.value = "";
-    draftGlobalMcp.value = "";
-    draftProjectMcp.value = "";
-    draftGlobalSessions.value = "";
-    draftGlobalRules.value = "";
-    draftProjectRules.value = "";
-    draftPrompt.value = "";
-    return;
-  }
-  draftName.value = target.displayName;
-  draftGlobalSkills.value = target.globalSkillsDir;
-  draftProjectSkills.value = target.projectSkillsDir;
-  draftGlobalMcp.value = target.globalMcpPath;
-  draftProjectMcp.value = target.projectMcpPath;
-  draftGlobalSessions.value = target.globalSessionsDir;
-  draftGlobalRules.value = target.globalRulesPath;
-  draftProjectRules.value = target.projectRulesDir;
-  draftPrompt.value = target.mcpUsagePrompt;
+const hiddenAgentCount = computed(
+  () => (document.value?.agentTargets.length ?? 0) - commonAgents.value.length,
+);
+
+function loadAgent(target?: AgentTarget) {
+  selectedId.value = target?.id ?? null;
+  showAdd.value = false;
+  error.value = null;
+  load({
+    displayName: target?.displayName ?? "",
+    id: target?.id ?? "",
+    globalSkillsDir: target?.globalSkillsDir ?? "",
+    projectSkillsDir: target?.projectSkillsDir ?? "",
+    globalMcpPath: target?.globalMcpPath ?? "",
+    projectMcpPath: target?.projectMcpPath ?? "",
+    globalSessionsDir: target?.globalSessionsDir ?? "",
+    globalRulesPath: target?.globalRulesPath ?? "",
+    projectRulesDir: target?.projectRulesDir ?? "",
+    mcpUsagePrompt: target?.mcpUsagePrompt ?? "",
+  });
 }
 
-watch(selected, (value) => syncDraft(value));
+async function selectAgent(agent: AgentTarget) {
+  if (showAdd.value || selectedId.value !== agent.id) {
+    if (!(await canLeave())) return;
+    loadAgent(agent);
+    await nextTick();
+  }
+  nameInput.value?.scrollIntoView({ block: "nearest" });
+}
+
+async function startCustom() {
+  if (!showAdd.value) {
+    if (!(await canLeave())) return;
+    const previous = selectedId.value;
+    loadAgent();
+    selectedId.value = previous;
+    showAdd.value = true;
+    await nextTick();
+  }
+  nameInput.value?.focus();
+}
+
+function cancelEdit() {
+  if (showAdd.value) loadAgent(selected.value ?? visibleAgents.value[0]);
+  else reset();
+  error.value = null;
+}
 
 async function refresh() {
   loading.value = true;
   error.value = null;
   try {
     document.value = await aiAgentTargetsList();
-    if (
-      selectedId.value &&
-      !document.value.agentTargets.some((a) => a.id === selectedId.value)
-    ) {
-      selectedId.value = null;
-    }
-    if (!selectedId.value && document.value.agentTargets.length) {
-      selectedId.value = document.value.agentTargets[0]?.id ?? null;
-    }
+    loadAgent(visibleAgents.value[0]);
   } catch (err) {
     error.value = mapError(err);
   } finally {
@@ -148,55 +147,54 @@ async function refresh() {
   }
 }
 
+async function updateAgents(action: () => Promise<AiConfigDocument>) {
+  if (busy.value) return false;
+  busy.value = true;
+  error.value = null;
+  try {
+    document.value = await action();
+    return true;
+  } catch (err) {
+    error.value = mapError(err);
+    return false;
+  } finally {
+    busy.value = false;
+  }
+}
+
 async function discover() {
-  error.value = null;
-  try {
-    document.value = await aiAgentTargetsDiscover();
+  if (await updateAgents(aiAgentTargetsDiscover)) {
+    if (!showAdd.value && !dirty.value) loadAgent(selected.value ?? visibleAgents.value[0]);
     toastSuccess(t("ai.agents.noticeDiscovered"));
-  } catch (err) {
-    error.value = mapError(err);
   }
 }
 
-async function toggleEnabled(target: AgentTarget) {
-  error.value = null;
-  try {
-    document.value = await aiAgentTargetsSetEnabled(target.id, !target.enabled);
-  } catch (err) {
-    error.value = mapError(err);
-  }
+function toggleEnabled(target: AgentTarget) {
+  return updateAgents(() => aiAgentTargetsSetEnabled(target.id, !target.enabled));
 }
 
-async function toggleDefaultInProjects(target: AgentTarget) {
-  error.value = null;
-  try {
-    document.value = await aiAgentTargetsSetDefaultInProjects(
-      target.id,
-      !target.defaultInProjects,
-    );
-  } catch (err) {
-    error.value = mapError(err);
-  }
+function toggleDefaultInProjects(target: AgentTarget) {
+  return updateAgents(() =>
+    aiAgentTargetsSetDefaultInProjects(target.id, !target.defaultInProjects),
+  );
 }
 
 async function saveSelected() {
-  if (!selected.value) return;
-  error.value = null;
-  try {
-    document.value = await aiAgentTargetsUpdate(selected.value.id, {
-      displayName: draftName.value,
-      globalSkillsDir: draftGlobalSkills.value,
-      projectSkillsDir: draftProjectSkills.value,
-      globalMcpPath: draftGlobalMcp.value,
-      projectMcpPath: draftProjectMcp.value,
-      globalSessionsDir: draftGlobalSessions.value,
-      globalRulesPath: draftGlobalRules.value,
-      projectRulesDir: draftProjectRules.value,
-      mcpUsagePrompt: draftPrompt.value,
-    });
-    toastSuccess(t("ai.agents.noticeSaved"));
-  } catch (err) {
-    error.value = mapError(err);
+  if (busy.value || !dirty.value || !draft.value.displayName.trim()) return;
+  const { id, ...fields } = draft.value;
+  const creating = showAdd.value;
+  const targetId = creating ? aiEntryId(id, fields.displayName, true) : id;
+  if (creating && document.value?.agentTargets.some((a) => a.id === targetId)) {
+    error.value = t("ai.editor.duplicateId", { id: targetId });
+    return;
+  }
+  const saved = await updateAgents(() => creating
+    ? aiAgentTargetsUpsertCustom({ ...fields, id: id.trim() || null })
+    : aiAgentTargetsUpdate(targetId, fields));
+  if (saved) {
+    if (creating) filterText.value = "";
+    loadAgent(document.value?.agentTargets.find((a) => a.id === targetId));
+    toastSuccess(creating ? t("ai.agents.noticeCustomAdded") : t("ai.agents.noticeSaved"));
   }
 }
 
@@ -216,45 +214,9 @@ async function openSlot(slot: AgentGlobalPathSlot) {
   }
 }
 
-async function addCustom() {
-  error.value = null;
-  try {
-    document.value = await aiAgentTargetsUpsertCustom({
-      id: customId.value.trim() || null,
-      displayName: customName.value,
-      globalSkillsDir: customGlobalSkills.value,
-      projectSkillsDir: customProjectSkills.value,
-      globalMcpPath: customGlobalMcp.value,
-      projectMcpPath: customProjectMcp.value,
-      globalSessionsDir: customGlobalSessions.value,
-      globalRulesPath: customGlobalRules.value,
-      projectRulesDir: customProjectRules.value,
-      mcpUsagePrompt: customPrompt.value,
-    });
-    const created =
-      document.value.agentTargets.find(
-        (a) => a.displayName === customName.value.trim() && a.kind === "custom",
-      ) ?? document.value.agentTargets.find((a) => a.kind === "custom");
-    selectedId.value = created?.id ?? selectedId.value;
-    showAdd.value = false;
-    customName.value = "";
-    customId.value = "";
-    customGlobalSkills.value = "";
-    customProjectSkills.value = "";
-    customGlobalMcp.value = "";
-    customProjectMcp.value = "";
-    customGlobalSessions.value = "";
-    customGlobalRules.value = "";
-    customProjectRules.value = "";
-    customPrompt.value = "";
-    toastSuccess(t("ai.agents.noticeCustomAdded"));
-  } catch (err) {
-    error.value = mapError(err);
-  }
-}
-
 async function removeSelected() {
   if (!selected.value || selected.value.kind !== "custom") return;
+  const id = selected.value.id;
   const result = await openConfirmDialog({
     title: t("ai.agents.removeConfirmTitle"),
     message: t("ai.agents.removeConfirmMessage", { name: selected.value.displayName }),
@@ -263,14 +225,9 @@ async function removeSelected() {
     danger: true,
   });
   if (!result.confirmed) return;
-  error.value = null;
-  try {
-    const id = selected.value.id;
-    document.value = await aiAgentTargetsRemove(id);
-    selectedId.value = document.value.agentTargets[0]?.id ?? null;
+  if (await updateAgents(() => aiAgentTargetsRemove(id))) {
+    loadAgent(visibleAgents.value[0]);
     toastSuccess(t("ai.agents.noticeRemoved"));
-  } catch (err) {
-    error.value = mapError(err);
   }
 }
 
@@ -282,7 +239,22 @@ onMounted(() => {
 <template>
   <div class="agents-panel" data-ai-agents-panel>
     <div class="agents-toolbar">
-      <p class="agents-summary">
+      <input
+        v-model="filterText"
+        type="search"
+        class="fluent-control agents-filter"
+        :placeholder="t('ai.editor.filter')"
+        :aria-label="t('ai.editor.filter')"
+        @keydown.enter.prevent="visibleAgents.length === 1 && selectAgent(visibleAgents[0]!)"
+      />
+      <button type="button" class="fluent-control" :disabled="busy || !document" @click="startCustom">
+        {{ t("ai.agents.addCustom") }}
+      </button>
+      <button type="button" class="fluent-control" :disabled="busy || loading" @click="discover">
+        {{ t("ai.agents.discover") }}
+      </button>
+    </div>
+      <p v-if="document" class="agents-summary">
         {{
           t("ai.agents.summary", {
             total: document?.agentTargets.length ?? 0,
@@ -291,94 +263,27 @@ onMounted(() => {
           })
         }}
       </p>
-      <div class="agents-toolbar-actions">
-        <button type="button" class="fluent-control" :disabled="loading" @click="discover">
-          {{ t("ai.agents.discover") }}
-        </button>
-        <button type="button" class="fluent-control" @click="showAdd = !showAdd">
-          {{ t("ai.agents.addCustom") }}
-        </button>
-      </div>
-    </div>
 
     <p v-if="loading" class="fluent-hint">{{ t("common.loading") }}</p>
-    <p v-else-if="error" class="fluent-banner fluent-banner--error">{{ error }}</p>
-
-    <div v-if="showAdd" class="fluent-surface agents-add">
-      <h3 class="agents-subhead">{{ t("ai.agents.addCustom") }}</h3>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldName") }}</span>
-        <input v-model="customName" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldId") }}</span>
-        <input
-          v-model="customId"
-          class="fluent-control"
-          type="text"
-          :placeholder="t('ai.agents.fieldIdHint')"
-        />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldGlobalSkills") }}</span>
-        <input v-model="customGlobalSkills" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldProjectSkills") }}</span>
-        <input v-model="customProjectSkills" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldGlobalMcp") }}</span>
-        <input v-model="customGlobalMcp" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldProjectMcp") }}</span>
-        <input v-model="customProjectMcp" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldGlobalSessions") }}</span>
-        <input v-model="customGlobalSessions" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldGlobalRules") }}</span>
-        <input v-model="customGlobalRules" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldProjectRules") }}</span>
-        <input v-model="customProjectRules" class="fluent-control" type="text" />
-      </label>
-      <label class="agents-field">
-        <span>{{ t("ai.agents.fieldMcpPrompt") }}</span>
-        <textarea
-          v-model="customPrompt"
-          class="fluent-control agents-textarea"
-          rows="2"
-          :placeholder="t('ai.agents.fieldMcpPromptHint')"
-        />
-      </label>
-      <div class="agents-row-actions">
-        <button type="button" class="fluent-control fluent-control--accent" @click="addCustom">
-          {{ t("common.create") }}
-        </button>
-        <button type="button" class="fluent-control" @click="showAdd = false">
-          {{ t("common.cancel") }}
-        </button>
-      </div>
-    </div>
+    <p v-else-if="error" role="alert" class="fluent-banner fluent-banner--error">{{ error }}</p>
 
     <div v-if="document" class="agents-layout">
       <div class="agents-list-col">
-        <ul class="agents-grid" role="listbox" :aria-label="t('ai.sections.agents.title')">
+        <ul class="agents-grid" :aria-label="t('ai.sections.agents.title')">
           <li
             v-for="agent in visibleAgents"
             :key="agent.id"
             class="agents-list-item"
-            :class="{ 'agents-list-item--active': agent.id === selectedId }"
-            role="option"
-            :aria-selected="agent.id === selectedId"
-            @click="selectedId = agent.id"
+            :class="{ 'agents-list-item--active': !showAdd && agent.id === selectedId }"
+            @click="selectAgent(agent)"
           >
-            <div class="agents-item-top">
+            <button
+              type="button"
+              class="agents-item-top"
+              :aria-current="!showAdd && agent.id === selectedId ? 'true' : undefined"
+              :disabled="busy"
+              @click.stop="selectAgent(agent)"
+            >
               <strong class="agents-item-name">{{ agent.displayName }}</strong>
               <span
                 class="fluent-chip fluent-chip--status agents-install-chip"
@@ -386,7 +291,7 @@ onMounted(() => {
               >
                 {{ agent.discovered ? t("ai.agents.installed") : t("ai.agents.notInstalled") }}
               </span>
-            </div>
+            </button>
             <span class="agents-list-meta">
               {{ agent.id }}
               ·
@@ -404,7 +309,8 @@ onMounted(() => {
                   :class="{ 'fluent-switch--on': agent.enabled }"
                   role="switch"
                   :aria-checked="agent.enabled"
-                  :aria-label="t('ai.agents.enable')"
+                  :aria-label="`${t('ai.agents.enable')} ${agent.displayName}`"
+                  :disabled="busy"
                   @click.stop="toggleEnabled(agent)"
                 >
                   <span class="fluent-switch-thumb" aria-hidden="true"></span>
@@ -414,6 +320,8 @@ onMounted(() => {
               <button
                 type="button"
                 class="fluent-control agents-default-btn"
+                :aria-pressed="agent.defaultInProjects"
+                :disabled="busy"
                 :class="{ 'agents-default-btn--on': agent.defaultInProjects }"
                 @click.stop="toggleDefaultInProjects(agent)"
               >
@@ -427,10 +335,11 @@ onMounted(() => {
           </li>
         </ul>
         <p v-if="!visibleAgents.length" class="fluent-hint">
-          {{ t("ai.agents.noInstalledHint") }}
+          {{ filterText.trim() ? t("searchPalette.empty") : t("ai.agents.noInstalledHint") }}
         </p>
         <button
-          v-if="hiddenAgentCount > 0 || expandedAll"
+          v-if="!filterText.trim() && (hiddenAgentCount > 0 || expandedAll)"
+          :aria-expanded="expandedAll"
           type="button"
           class="fluent-control agents-show-all"
           @click="expandedAll = !expandedAll"
@@ -443,61 +352,72 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-if="selected" class="fluent-surface agents-detail">
+      <fieldset v-if="selected || showAdd" class="fluent-surface agents-detail" :disabled="busy">
         <div class="agents-detail-head">
-          <h3 class="agents-subhead">{{ selected.displayName }}</h3>
+          <h3 class="agents-subhead">{{ showAdd ? t("ai.agents.addCustom") : selected?.displayName }}</h3>
           <span
+            v-if="selected && !showAdd"
             class="fluent-chip fluent-chip--status"
             :class="selected.discovered ? 'fluent-chip--ok' : 'fluent-chip--stub'"
           >
             {{ selected.discovered ? t("ai.agents.installed") : t("ai.agents.notInstalled") }}
           </span>
         </div>
-        <p class="agents-hint">{{ t("ai.agents.installHint") }}</p>
-        <p class="agents-hint">{{ t("ai.agents.defaultInProjectsHint") }}</p>
+        <details v-if="!showAdd">
+          <summary>{{ t("ai.editor.agentHelp") }}</summary>
+          <p class="agents-hint">{{ t("ai.agents.installHint") }}</p>
+          <p class="agents-hint">{{ t("ai.agents.defaultInProjectsHint") }}</p>
+        </details>
+        <div class="agents-fields">
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldName") }}</span>
-          <input v-model="draftName" class="fluent-control" type="text" />
+          <input ref="nameInput" v-model="draft.displayName" class="fluent-control" type="text" />
+        </label>
+        <label class="agents-field">
+          <span>{{ showAdd ? t("ai.agents.fieldId") : "ID" }}</span>
+          <input v-model="draft.id" class="fluent-control" type="text" :readonly="!showAdd" :placeholder="t('ai.agents.fieldIdHint')" />
         </label>
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldGlobalSkills") }}</span>
-          <input v-model="draftGlobalSkills" class="fluent-control" type="text" />
+          <input v-model="draft.globalSkillsDir" class="fluent-control" type="text" />
         </label>
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldProjectSkills") }}</span>
-          <input v-model="draftProjectSkills" class="fluent-control" type="text" />
+          <input v-model="draft.projectSkillsDir" class="fluent-control" type="text" />
         </label>
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldGlobalMcp") }}</span>
-          <input v-model="draftGlobalMcp" class="fluent-control" type="text" />
+          <input v-model="draft.globalMcpPath" class="fluent-control" type="text" />
         </label>
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldProjectMcp") }}</span>
-          <input v-model="draftProjectMcp" class="fluent-control" type="text" />
-        </label>
-        <label class="agents-field">
-          <span>{{ t("ai.agents.fieldGlobalSessions") }}</span>
-          <input v-model="draftGlobalSessions" class="fluent-control" type="text" />
+          <input v-model="draft.projectMcpPath" class="fluent-control" type="text" />
         </label>
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldGlobalRules") }}</span>
-          <input v-model="draftGlobalRules" class="fluent-control" type="text" />
+          <input v-model="draft.globalRulesPath" class="fluent-control" type="text" />
         </label>
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldProjectRules") }}</span>
-          <input v-model="draftProjectRules" class="fluent-control" type="text" />
+          <input v-model="draft.projectRulesDir" class="fluent-control" type="text" />
         </label>
+        <label class="agents-field">
+          <span>{{ t("ai.agents.fieldGlobalSessions") }}</span>
+          <input v-model="draft.globalSessionsDir" class="fluent-control" type="text" />
+        </label>
+        </div>
         <div
           v-if="
-            selected.globalSkillsDir ||
+            selected && !showAdd && (selected.globalSkillsDir ||
             selected.globalSessionsDir ||
             selected.globalRulesPath ||
-            selected.globalMcpPath
+            selected.globalMcpPath)
           "
           class="agents-open-row"
         >
           <button
             v-if="selected.globalSkillsDir"
+            :disabled="draft.globalSkillsDir !== selected.globalSkillsDir"
             type="button"
             class="fluent-control agents-open-btn"
             @click="openSlot('globalSkillsDir')"
@@ -506,6 +426,7 @@ onMounted(() => {
           </button>
           <button
             v-if="selected.globalSessionsDir"
+            :disabled="draft.globalSessionsDir !== selected.globalSessionsDir"
             type="button"
             class="fluent-control agents-open-btn"
             @click="openSlot('globalSessionsDir')"
@@ -514,6 +435,7 @@ onMounted(() => {
           </button>
           <button
             v-if="selected.globalRulesPath"
+            :disabled="draft.globalRulesPath !== selected.globalRulesPath"
             type="button"
             class="fluent-control agents-open-btn"
             @click="openSlot('globalRulesPath')"
@@ -522,6 +444,7 @@ onMounted(() => {
           </button>
           <button
             v-if="selected.globalMcpPath"
+            :disabled="draft.globalMcpPath !== selected.globalMcpPath"
             type="button"
             class="fluent-control agents-open-btn"
             @click="openSlot('globalMcpPath')"
@@ -532,31 +455,36 @@ onMounted(() => {
         <label class="agents-field">
           <span>{{ t("ai.agents.fieldMcpPrompt") }}</span>
           <textarea
-            v-model="draftPrompt"
+            v-model="draft.mcpUsagePrompt"
             class="fluent-control agents-textarea"
             rows="3"
             :placeholder="t('ai.agents.fieldMcpPromptHint')"
           />
           <span class="agents-hint">{{ t("ai.agents.mcpPromptNote") }}</span>
         </label>
-        <div class="agents-row-actions">
+        <div class="ai-editor-actions">
           <button
             type="button"
             class="fluent-control fluent-control--accent"
+            :disabled="!dirty || !draft.displayName.trim()"
             @click="saveSelected"
           >
-            {{ t("ai.agents.save") }}
+            {{ showAdd ? t("common.create") : t("ai.agents.save") }}
           </button>
+          <button v-if="dirty || showAdd" type="button" class="fluent-control" @click="cancelEdit">
+            {{ t("common.cancel") }}
+          </button>
+          <span v-if="dirty" role="status" class="ai-dirty">{{ t("ai.editor.unsaved") }}</span>
           <button
-            v-if="selected.kind === 'custom'"
+            v-if="!showAdd && selected?.kind === 'custom'"
             type="button"
-            class="fluent-control"
+            class="fluent-control ai-remove"
             @click="removeSelected"
           >
             {{ t("common.delete") }}
           </button>
         </div>
-      </div>
+      </fieldset>
     </div>
   </div>
 </template>
@@ -583,9 +511,8 @@ onMounted(() => {
   font-size: var(--fluent-font-size-caption);
 }
 
-.agents-toolbar-actions {
-  display: flex;
-  gap: var(--fluent-space-sm);
+.agents-filter {
+  flex: 1 1 12rem;
 }
 
 .agents-layout {
@@ -607,7 +534,7 @@ onMounted(() => {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: var(--fluent-space-sm);
 }
 
@@ -640,6 +567,12 @@ onMounted(() => {
 }
 
 .agents-item-top {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -666,6 +599,7 @@ onMounted(() => {
 
 .agents-card-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--fluent-space-xs);
@@ -700,11 +634,8 @@ onMounted(() => {
 }
 
 .agents-detail {
-  max-width: 48rem;
-}
-
-.agents-detail,
-.agents-add {
+  margin: 0;
+  min-width: 0;
   padding: var(--fluent-space-md) var(--fluent-space-lg);
   display: flex;
   flex-direction: column;
@@ -750,10 +681,18 @@ onMounted(() => {
   user-select: text;
 }
 
-.agents-row-actions {
-  display: flex;
-  gap: var(--fluent-space-sm);
-  margin-top: var(--fluent-space-xs);
+.agents-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--fluent-space-sm) var(--fluent-space-md);
+}
+@container ai-panel (min-width: 37rem) {
+  .agents-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.agents-detail summary {
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  cursor: pointer;
 }
 
 /* ADR 0028：全局路径「打开」按钮行。 */

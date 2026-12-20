@@ -320,11 +320,20 @@
   },
   "ai": {
     "title": "AI",
-    "shellStatus": "AI Add-on シェル v{version} · レイヤー {layer}",
+    "shellStatus": "AI アドオン v{version} · {layer}",
+    "editor": {
+      "filter": "名前または ID で絞り込む…",
+      "unsaved": "未保存の変更があります",
+      "discardMessage": "続行すると現在の変更は失われます。変更を破棄しますか？",
+      "discard": "変更を破棄",
+      "keepEditing": "編集を続ける",
+      "duplicateId": "ID「{id}」は使用中です。別の ID を指定するか、既存の項目を編集してください。",
+      "agentHelp": "インストール状態、全体での有効化、プロジェクトの既定値の違いは？"
+    },
     "sections": {
       "providers": {
         "title": "AI Providers",
-        "body": "Mainstream presets plus Compatible (Base URL / API Key). Stored in APPDATA AI config — separate from file-system Providers. No billing panel."
+        "body": "プリセットを選ぶか、カスタムサービスを追加します。スイッチは即時反映されます。接続情報の変更は保存してください。"
       },
       "mcp": {
         "title": "共有 MCP",
@@ -518,26 +527,26 @@
     },
     "providers": {
       "hint": "AI アドオンのモデルプロバイダーを設定します。キーはローカルに保存され、ここでは課金されません。",
-      "summary": "{total} 件のプロバイダー · {enabled} 有効 · {compatible} 件の Compatible",
+      "summary": "全 {total} 件 · 有効 {enabled} 件 · カスタム {compatible} 件",
       "refresh": "更新",
       "addCompatible": "カスタムサービスを追加",
       "enable": "有効化",
       "disable": "無効化",
       "editTitle": "プロバイダーを編集",
-      "compatibleTitle": "新しい Compatible プロバイダー",
+      "compatibleTitle": "カスタムサービスを追加",
       "fieldName": "表示名",
       "fieldId": "ID（任意）",
       "fieldBaseUrl": "ベース URL",
       "fieldApiKey": "API キー",
       "fieldModel": "既定のモデル",
       "save": "保存",
-      "saveCompatible": "Compatible を保存",
+      "saveCompatible": "サービスを作成",
       "remove": "削除",
       "noticeEnabled": "プロバイダーを有効化しました",
       "noticeDisabled": "プロバイダーを無効化しました",
       "noticeSaved": "プロバイダーを保存しました",
-      "noticeCompatibleAdded": "Compatible プロバイダーを追加しました",
-      "noticeRemoved": "Compatible プロバイダーを削除しました",
+      "noticeCompatibleAdded": "カスタムサービスを追加しました",
+      "noticeRemoved": "カスタムサービスを削除しました",
       "errorIdEmpty": "プロバイダー ID を入力してください",
       "errorIdInvalid": "プロバイダー ID は小文字の ASCII にしてください",
       "errorNameEmpty": "表示名を入力してください",

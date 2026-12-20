@@ -320,11 +320,20 @@
   },
   "ai": {
     "title": "IA",
-    "shellStatus": "Coque module IA v{version} · couche {layer}",
+    "shellStatus": "Module IA v{version} · {layer}",
+    "editor": {
+      "filter": "Filtrer par nom ou identifiant…",
+      "unsaved": "Modifications non enregistrées",
+      "discardMessage": "Si vous continuez, vos modifications seront perdues. Voulez-vous les abandonner ?",
+      "discard": "Abandonner les modifications",
+      "keepEditing": "Continuer la modification",
+      "duplicateId": "L’identifiant « {id} » est déjà utilisé. Choisissez-en un autre ou modifiez l’entrée existante.",
+      "agentHelp": "Quelle différence entre installation, activation globale et valeurs par défaut des projets ?"
+    },
     "sections": {
       "providers": {
         "title": "Fournisseurs IA",
-        "body": "Mainstream presets plus Compatible (Base URL / API Key). Stored in APPDATA AI config — separate from file-system Providers. No billing panel."
+        "body": "Choisissez un service prédéfini ou ajoutez le vôtre. Les interrupteurs agissent immédiatement. Enregistrez les modifications de connexion."
       },
       "mcp": {
         "title": "MCP public",
@@ -518,26 +527,26 @@
     },
     "providers": {
       "hint": "Configurez les fournisseurs de modèles pour l'extension AI. Les clés sont stockées localement ; aucun frais n'est facturé ici.",
-      "summary": "{total} fournisseurs · {enabled} activés · {compatible} Compatible",
+      "summary": "{total} fournisseurs · {enabled} activés · {compatible} personnalisés",
       "refresh": "Actualiser",
       "addCompatible": "Ajouter un service personnalisé",
       "enable": "Activer",
       "disable": "Désactiver",
       "editTitle": "Modifier le fournisseur",
-      "compatibleTitle": "Nouveau fournisseur Compatible",
+      "compatibleTitle": "Ajouter un service personnalisé",
       "fieldName": "Nom affiché",
       "fieldId": "Identifiant (facultatif)",
       "fieldBaseUrl": "URL de base",
       "fieldApiKey": "Clé API",
       "fieldModel": "Modèle par défaut",
       "save": "Enregistrer",
-      "saveCompatible": "Enregistrer Compatible",
+      "saveCompatible": "Créer le service",
       "remove": "Supprimer",
       "noticeEnabled": "Fournisseur activé",
       "noticeDisabled": "Fournisseur désactivé",
       "noticeSaved": "Fournisseur enregistré",
-      "noticeCompatibleAdded": "Fournisseur Compatible ajouté",
-      "noticeRemoved": "Fournisseur Compatible supprimé",
+      "noticeCompatibleAdded": "Service personnalisé ajouté",
+      "noticeRemoved": "Service personnalisé supprimé",
       "errorIdEmpty": "L'identifiant du fournisseur ne peut pas être vide",
       "errorIdInvalid": "L'identifiant du fournisseur doit être en ASCII minuscule",
       "errorNameEmpty": "Le nom affiché ne peut pas être vide",

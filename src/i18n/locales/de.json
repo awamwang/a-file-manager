@@ -320,11 +320,20 @@
   },
   "ai": {
     "title": "AI",
-    "shellStatus": "AI-Add-on-Shell v{version} · Schicht {layer}",
+    "shellStatus": "KI-Erweiterung v{version} · {layer}",
+    "editor": {
+      "filter": "Nach Name oder ID filtern…",
+      "unsaved": "Ungespeicherte Änderungen",
+      "discardMessage": "Wenn Sie fortfahren, gehen Ihre Änderungen verloren. Änderungen verwerfen?",
+      "discard": "Änderungen verwerfen",
+      "keepEditing": "Weiter bearbeiten",
+      "duplicateId": "Die ID „{id}“ ist belegt. Wählen Sie eine andere ID oder bearbeiten Sie den vorhandenen Eintrag.",
+      "agentHelp": "Was bedeuten Installation, globale Aktivierung und Projektvorgaben?"
+    },
     "sections": {
       "providers": {
         "title": "AI-Provider",
-        "body": "Mainstream presets plus Compatible (Base URL / API Key). Stored in APPDATA AI config — separate from file-system Providers. No billing panel."
+        "body": "Voreinstellung wählen oder eigenen Dienst hinzufügen. Schalter wirken sofort. Änderungen der Verbindungsdaten müssen gespeichert werden."
       },
       "mcp": {
         "title": "Öffentliches MCP",
@@ -518,26 +527,26 @@
     },
     "providers": {
       "hint": "Modell-Anbieter für das AI Add-on konfigurieren. Schlüssel werden lokal gespeichert; hier wird nichts berechnet.",
-      "summary": "{total} Anbieter · {enabled} aktiviert · {compatible} Compatible",
+      "summary": "{total} Anbieter · {enabled} aktiviert · {compatible} eigene",
       "refresh": "Aktualisieren",
       "addCompatible": "Eigenen Dienst hinzufügen",
       "enable": "Aktivieren",
       "disable": "Deaktivieren",
       "editTitle": "Anbieter bearbeiten",
-      "compatibleTitle": "Neuer Compatible-Anbieter",
+      "compatibleTitle": "Eigenen Dienst hinzufügen",
       "fieldName": "Anzeigename",
       "fieldId": "ID (optional)",
       "fieldBaseUrl": "Basis-URL",
       "fieldApiKey": "API-Schlüssel",
       "fieldModel": "Standardmodell",
       "save": "Speichern",
-      "saveCompatible": "Compatible speichern",
+      "saveCompatible": "Dienst erstellen",
       "remove": "Entfernen",
       "noticeEnabled": "Anbieter aktiviert",
       "noticeDisabled": "Anbieter deaktiviert",
       "noticeSaved": "Anbieter gespeichert",
-      "noticeCompatibleAdded": "Compatible-Anbieter hinzugefügt",
-      "noticeRemoved": "Compatible-Anbieter entfernt",
+      "noticeCompatibleAdded": "Eigener Dienst hinzugefügt",
+      "noticeRemoved": "Eigener Dienst entfernt",
       "errorIdEmpty": "Die Anbieter-ID darf nicht leer sein",
       "errorIdInvalid": "Die Anbieter-ID muss aus Kleinbuchstaben (ASCII) bestehen",
       "errorNameEmpty": "Der Anzeigename darf nicht leer sein",
