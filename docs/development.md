@@ -22,6 +22,15 @@ npm install
 npm run tauri:dev      # 以开发模式运行桌面应用
 ```
 
+本地要一份可安装的包、又不想等正式发版那套 fat LTO 时：
+
+```bash
+npm run tauri:build -- --fast     # 或 npm run tauri:build:fast
+npm run build:ai -- --bundle --fast
+```
+
+`--fast` 仍是 release 构建（无调试控制台），只在本次命令里关掉 LTO、提高并行代码生成。正式发版继续走不加 `--fast` 的 `tauri:build` / `build-flavor --bundle`。Windows 产物在 `src-tauri/target/release/bundle/nsis/`。
+
 纯 Web 校验（不启动 Tauri 外壳）：
 
 ```bash

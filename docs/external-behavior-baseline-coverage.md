@@ -162,6 +162,7 @@ FE↔BE command-name parity is mandatory; an `#[ignore]`d or chain-absent gate p
 ## Download / install chain
 | Behavior | Layers | Gate / test | Notes |
 | --- | --- | --- | --- |
+| 本地快速安装包（`--fast`）与正式 fat-LTO 发版分流 | STATIC · FE | `check-local-fast-pack.mjs`（`--print-plan` 真执行：默认计划不改 Cargo 环境；`--fast` 覆盖 LTO/codegen-units/incremental 且不带 `--debug`；`--fast --debug` 拒绝；CI `release.yml` 不得出现 `--fast`；`Cargo.toml` 仍钉 `lto=true` / `codegen-units=1`） | 2026-12-20：正式包继续用 Tauri 推荐的 size profile；本机要可用安装包时用 `npm run tauri:build -- --fast`。不用 `tauri build --debug`，因为 debug 会开控制台并打开 `debug_assertions` |
 | managed provision allow-list / SHA / atomic write | CARGO | `managed_dependency/provision.rs` offline `#[test]` (injected `fetch`) | `force_provision_rejects_disallowed_host_before_fetch` etc.; existence pinned by command-surface gate |
 | real-HTTP feed download roundtrip (loopback 127.0.0.1 feed) | CARGO | `provision.rs` `ensure_artifact_real_http_feed_download_roundtrip` | runs in default `cargo test` since 2026-12-18 (no longer `#[ignore]`): binds an ephemeral 127.0.0.1 listener only, never live network; command-surface gate now asserts it is NOT ignored |
 | provider download/extract, ext_host install_from_feed (network) | STATIC | `check-provider-download.mjs`, `check-feature-pack-shell.mjs` | real network intentionally not made mandatory |

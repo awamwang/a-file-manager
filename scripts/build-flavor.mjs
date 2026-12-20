@@ -4,7 +4,7 @@
  *
  * Usage:
  *   node scripts/build-flavor.mjs ai|core [--dev]
- *   node scripts/build-flavor.mjs ai|core --bundle [--target <rust-triple>]
+ *   node scripts/build-flavor.mjs ai|core --bundle [--fast] [--target <rust-triple>]
  *
  * - ai:   VITE_AFM_AI_ADDON=1 + Cargo default features (ai-addon)
  * - core: VITE_AFM_AI_ADDON=0 + Cargo --no-default-features
@@ -14,21 +14,32 @@
  *   Bundle targets follow the host: nsis on Windows, app+dmg on macOS
  *   (7.25 GitHub CI packaging). `--target` is forwarded to cargo/tauri, and
  *   artifacts then live under `target/<triple>/release/bundle/`.
+ * With --bundle --fast: same installer, but local Cargo overrides skip fat LTO.
  * Otherwise: `vue-tsc` + `vite build` then prints matching `tauri build` cargo args.
  */
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { applyFastPackEnv } from "./fast-pack-profile.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const flavor = (process.argv[2] || "").toLowerCase();
 const isDev = process.argv.includes("--dev");
 const doBundle = process.argv.includes("--bundle");
+const isFast = process.argv.includes("--fast");
 const targetIndex = process.argv.indexOf("--target");
 const target = targetIndex >= 0 ? process.argv[targetIndex + 1] : "";
 
 if (flavor !== "ai" && flavor !== "core") {
-  console.error("Usage: node scripts/build-flavor.mjs ai|core [--dev|--bundle] [--target <triple>]");
+  console.error("Usage: node scripts/build-flavor.mjs ai|core [--dev|--bundle] [--fast] [--target <triple>]");
+  process.exit(1);
+}
+if (isFast && !doBundle) {
+  console.error("--fast requires --bundle (local installer path)");
+  process.exit(1);
+}
+if (isFast && isDev) {
+  console.error("--fast cannot be combined with --dev");
   process.exit(1);
 }
 if (targetIndex >= 0 && (!target || target.startsWith("--"))) {
@@ -38,7 +49,7 @@ if (targetIndex >= 0 && (!target || target.startsWith("--"))) {
 
 const aiOn = flavor === "ai";
 const env = {
-  ...process.env,
+  ...(isFast ? applyFastPackEnv(process.env) : process.env),
   VITE_AFM_AI_ADDON: aiOn ? "1" : "0",
 };
 
@@ -70,7 +81,7 @@ if (doBundle) {
   if (!aiOn) args.push("--", "--no-default-features");
   run("npm", args);
   console.log(
-    `\n${bundles} bundle flavor=${flavor} target=${target || "host"} (VITE_AFM_AI_ADDON=${env.VITE_AFM_AI_ADDON}) done.`,
+    `\n${bundles} bundle flavor=${flavor} target=${target || "host"} fast=${isFast} (VITE_AFM_AI_ADDON=${env.VITE_AFM_AI_ADDON}) done.`,
   );
   process.exit(0);
 }

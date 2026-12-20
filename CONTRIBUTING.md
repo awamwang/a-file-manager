@@ -34,6 +34,14 @@ npm run build            # vue-tsc type-check + vite build
 npm run test:rust        # cargo test for the Rust backend
 ```
 
+Local installer without the official fat-LTO release profile:
+
+```bash
+npm run tauri:build -- --fast
+```
+
+Ship / CI builds stay on `npm run tauri:build` (or `build-flavor --bundle`) with `lto = true` and `codegen-units = 1`.
+
 ### Build cache maintenance
 
 Cargo does not garbage-collect `src-tauri/target/`. Every feature/profile/toolchain
