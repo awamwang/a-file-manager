@@ -20,8 +20,9 @@ assert.match(
 );
 // Shift+click extends from the anchor to the target across that ordered view list.
 assert.ok(
-  view.includes("selectRange(orderedPaths.value, selectionAnchor.value, entry.path)"),
+  view.includes("selectRange(activeOrderedPaths.value, selectionAnchor.value, entry.path)"),
 );
+assert.match(view, /const activeOrderedPaths = computed\(\(\) =>\s*activePane\.value === "secondary" && dualPaneEnabled\.value\s*\? secondaryEntries\.value\.map\(\(e\) => e\.path\)\s*: orderedPaths\.value,/);
 // selectRange slices the ordered array between anchor and target indices.
 assert.match(
   selection,

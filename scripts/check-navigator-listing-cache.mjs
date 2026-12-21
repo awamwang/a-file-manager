@@ -16,6 +16,34 @@ assert.ok(cache.includes("LISTING_CACHE_MAX_ENTRIES"));
 assert.ok(cache.includes("LISTING_CACHE_FRESH_MS"));
 assert.ok(cache.includes("putCachedListing"));
 assert.ok(cache.includes("isListingCacheFresh"));
+const backend = readFileSync(join(root, "src-tauri/src/navigator/mod.rs"), "utf8");
+assert.ok(view.includes('invoke("navigator_watch_listings"'));
+assert.match(backend, /#\[tauri::command\]\s*pub fn navigator_watch_listings\(/);
+assert.ok(readFileSync(join(root, "src-tauri/src/lib.rs"), "utf8").includes("navigator::navigator_watch_listings,"));
+const nativeWatch = readFileSync(join(root, "src-tauri/src/navigator/watch.rs"), "utf8");
+assert.ok(nativeWatch.includes("FindFirstChangeNotificationW("));
+assert.ok(nativeWatch.includes("FindCloseChangeNotification("));
+assert.ok(nativeWatch.includes("WaitForMultipleObjects("));
+assert.ok(nativeWatch.includes("FindNextChangeNotification("));
+assert.match(
+  nativeWatch,
+  /FindFirstChangeNotificationW\([\s\S]*?true,/,
+  "visible directory watch must include the subtree used by drill-through",
+);
+const flush = view.split("async function flushListingChanges")[1].split("\n}")[0];
+assert.ok(flush.includes('refreshDrill("primary")'));
+assert.ok(flush.includes('refreshDrill("secondary")'));
+assert.ok(flush.includes("primaryDrill.enabled.value"));
+assert.ok(view.includes("function keepVisibleSelection"));
+assert.ok(view.includes("selectionInPane(activeOrderedPaths.value, selectedPaths.value)"));
+assert.ok(view.includes("markListingDirty(path)"));
+assert.ok(view.includes("new Channel<string>"));
+assert.ok(view.includes("watchVisibleListings([])"));
+assert.ok(view.includes("renamingPath.value || marquee.value"));
+const background = browse.split("export async function refreshChangedListing")[1].split("\n}")[0];
+assert.ok(background.includes('invoke<NavigatorListingWire>("navigator_list"'));
+assert.ok(background.includes("sameLocalListing("));
+assert.doesNotMatch(background, /navigateTo\(|navigateSecondary\(|clearSelection\(|applyFolderViewOnOpen\(/);
 
 assert.ok(browse.includes("navigatorListingCache"));
 assert.ok(browse.includes("bypassListingCache"));
@@ -62,15 +90,17 @@ assert.ok(
 
 const dnd = readFileSync(join(root, "src/state/dnd/surface.ts"), "utf8");
 assert.ok(
-  dnd.includes("afterFileMutation"),
+  dnd.includes("await afterTransfer(result, destPath, dualPaneEnabled.value)") &&
+    /function afterTransfer\([\s\S]*?await afterFileMutation\(/.test(mutation),
   "drop must refresh via afterFileMutation",
 );
 assert.ok(
-  /invalidateDirs:\s*\[destPath\]/.test(dnd),
+  /invalidateDirs:\s*\[destDir\]/.test(mutation),
   "drop must invalidate destination listing cache",
 );
 assert.ok(
-  /invalidateEntryPaths:\s*mode === "move" \? paths/.test(dnd),
+  mutation.includes('if (kind === "moved" || kind === "movedReplace") affected.add(from)') &&
+    mutation.includes("invalidateEntryPaths: [...affected]"),
   "move-drop must invalidate source parent listings",
 );
 

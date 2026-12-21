@@ -4,6 +4,22 @@
 /** UN-008 change-detection token (`file_ops_fingerprints`, serde camelCase). */
 export type Fingerprint = { size: number; modifiedMs: number };
 
+export type TransferChange = {
+  from: string;
+  to: string;
+  kind: "created" | "moved" | "replaced" | "movedReplace";
+};
+
+/** 选中路径不代表新建。重复写入同一目标时，不能用早先的创建记录删除覆盖后的文件。 */
+export function createdPaths(changes: readonly TransferChange[]): string[] {
+  const created = new Set<string>();
+  for (const { from, to, kind } of changes) {
+    if (kind === "created" && from !== to) created.add(to);
+    else created.delete(to);
+  }
+  return [...created];
+}
+
 export type UndoRecord =
   | {
       kind: "rename";
@@ -12,7 +28,7 @@ export type UndoRecord =
     }
   | {
       kind: "move";
-      items: Array<{ currentPath: string; originalDir: string }>;
+      items: TransferChange[];
     }
   | {
       kind: "copy";
@@ -55,9 +71,11 @@ export function isContaminated(
 }
 
 export function parentDir(path: string): string {
-  const norm = path.replace(/\//g, "\\").replace(/\\+$/, "");
-  const idx = norm.lastIndexOf("\\");
-  return idx > 0 ? norm.slice(0, idx) : norm;
+  const norm = path.replace(/[\\/]+$/, "");
+  const idx = Math.max(norm.lastIndexOf("\\"), norm.lastIndexOf("/"));
+  if (idx < 0) return path;
+  const root = idx === 0 || (idx === 2 && /^[a-z]:/i.test(norm));
+  return norm.slice(0, idx + Number(root));
 }
 
 export function baseName(path: string): string {
@@ -89,17 +107,30 @@ export function renameUndoRecord(fromPath: string, toPath: string): UndoRecord {
   };
 }
 
-export function moveUndoRecord(
-  sources: string[],
-  destinations: string[],
-): UndoRecord {
+export function moveUndoRecord(changes: readonly TransferChange[]): Extract<UndoRecord, { kind: "move" }> {
   return {
     kind: "move",
-    items: destinations.map((currentPath, index) => ({
-      currentPath,
-      originalDir: parentDir(sources[index] ?? currentPath),
-    })),
+    items: changes.filter(({ kind, from, to }) =>
+      (kind === "moved" || kind === "movedReplace") && from !== to,
+    ),
   };
+}
+
+type RestoreResult = { ok: boolean; paths: string[]; error: string | null };
+
+export async function restoreMovedItems(
+  pending: TransferChange[],
+  restore: (from: string, to: string) => Promise<RestoreResult>,
+): Promise<RestoreResult> {
+  const paths: string[] = [];
+  while (pending.length) {
+    const item = pending[pending.length - 1]!;
+    const result = await restore(item.to, item.from);
+    if (!result.ok) return { ...result, paths };
+    paths.push(...result.paths);
+    pending.pop();
+  }
+  return { ok: true, paths, error: null };
 }
 
 /** 撤销成功后需作废的目录 listing（源/目标父目录等）。 */
@@ -116,8 +147,8 @@ export function dirsAffectedByUndo(record: UndoRecord): string[] {
       break;
     case "move":
       for (const item of record.items) {
-        push(parentDir(item.currentPath));
-        push(item.originalDir);
+        push(parentDir(item.to));
+        push(parentDir(item.from));
       }
       break;
     case "copy":

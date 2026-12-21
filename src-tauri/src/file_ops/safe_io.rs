@@ -12,10 +12,16 @@ use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use walkdir::WalkDir;
 
 /// 每块回调一次的已复制字节数（长任务进度上报）。
-pub type BytesCallback<'a> = Option<&'a (dyn Fn(u64) + Send + Sync)>;
+pub type BytesCallback<'a> = Option<&'a (dyn Fn(u64) -> Result<(), String> + Send + Sync)>;
+
+fn checkpoint(on_bytes: BytesCallback) -> Result<(), String> {
+    if let Some(report) = on_bytes {
+        report(0)?;
+    }
+    Ok(())
+}
 
 /// 分块复制的缓冲区大小（1 MiB，兼顾进度粒度与吞吐）。
 const COPY_CHUNK_BYTES: usize = 1024 * 1024;
@@ -141,20 +147,63 @@ pub fn copy_entry_with_progress(
     dest: &Path,
     on_bytes: BytesCallback,
 ) -> Result<(), String> {
-    if src.is_dir() {
-        copy_dir_recursive_with_progress(src, dest, on_bytes)
-    } else {
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|err| format!("Failed to create parent directory: {err}"))?;
+    let mut ancestors = Vec::new();
+    copy_followed(src, dest, on_bytes, &mut ancestors)
+}
+
+fn is_directory_link(path: &Path, meta: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 && fs::read_link(path).is_ok() {
+            return true;
         }
-        copy_file_with_progress(src, dest, on_bytes)?;
-        // 与 fs::copy 对齐：尽力保留只读等属性位。
-        if let Ok(meta) = fs::metadata(src) {
-            let _ = fs::set_permissions(dest, meta.permissions());
-        }
-        Ok(())
     }
+    meta.file_type().is_symlink()
+}
+
+/// TR-203 跟随目录链接复制实际内容；同一真实目录再次进入则按 TR-204 停止，避免环。
+fn copy_followed(
+    src: &Path,
+    dest: &Path,
+    on_bytes: BytesCallback,
+    ancestors: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    checkpoint(on_bytes)?;
+    let meta = fs::symlink_metadata(src).map_err(|err| format!("Failed to stat entry: {err}"))?;
+    let link = is_directory_link(src, &meta);
+    let followed = if link {
+        fs::metadata(src).map_err(|err| {
+            format!("Cannot follow link {}: {err}", display_path(src))
+        })?
+    } else {
+        meta
+    };
+    if followed.is_dir() {
+        let real = fs::canonicalize(src)
+            .map_err(|err| format!("Failed to resolve directory: {err}"))?;
+        if ancestors.iter().any(|seen| seen == &real) {
+            return Err(format!(
+                "Directory link cycle: {}",
+                display_path(src)
+            ));
+        }
+        ancestors.push(real);
+        let result = copy_dir_followed(src, dest, on_bytes, ancestors);
+        ancestors.pop();
+        return result;
+    }
+    if !followed.is_file() {
+        return Err(format!("Not a file or directory: {}", display_path(src)));
+    }
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("Failed to create parent directory: {err}"))?;
+    }
+    copy_file_with_progress(src, dest, on_bytes)?;
+    // 与 fs::copy 对齐：尽力保留只读等属性位。
+    let _ = fs::set_permissions(dest, followed.permissions());
+    Ok(())
 }
 
 fn copy_file_with_progress(src: &Path, dest: &Path, on_bytes: BytesCallback) -> Result<(), String> {
@@ -178,7 +227,7 @@ fn copy_file_with_progress(src: &Path, dest: &Path, on_bytes: BytesCallback) -> 
             .write_all(&buffer[..read])
             .map_err(|err| format!("Failed to write destination file: {err}"))?;
         if let Some(report) = on_bytes {
-            report(read as u64);
+            report(read as u64)?;
         }
     }
     writer
@@ -186,17 +235,24 @@ fn copy_file_with_progress(src: &Path, dest: &Path, on_bytes: BytesCallback) -> 
         .map_err(|err| format!("Failed to flush destination file: {err}"))
 }
 
-fn copy_dir_recursive_with_progress(
+fn copy_dir_followed(
     src: &Path,
     dest: &Path,
     on_bytes: BytesCallback,
+    ancestors: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
-    fs::create_dir_all(dest).map_err(|err| format!("Failed to create directory: {err}"))?;
+    fs::create_dir(dest).or_else(|err| {
+        if dest.is_dir() {
+            Ok(())
+        } else {
+            Err(err)
+        }
+    }).map_err(|err| format!("Failed to create directory: {err}"))?;
     for item in fs::read_dir(src).map_err(|err| format!("Failed to read directory: {err}"))? {
         let entry = item.map_err(|err| format!("Failed to read entry: {err}"))?;
         let from = entry.path();
         let to = dest.join(entry.file_name());
-        copy_entry_with_progress(&from, &to, on_bytes)?;
+        copy_followed(&from, &to, on_bytes, ancestors)?;
     }
     Ok(())
 }
@@ -208,59 +264,95 @@ struct TreeFingerprint {
     bytes: u64,
 }
 
-fn fingerprint(path: &Path) -> Result<TreeFingerprint, String> {
-    if path.is_file() {
-        let meta = fs::metadata(path).map_err(|err| format!("Failed to stat file: {err}"))?;
-        return Ok(TreeFingerprint {
-            files: 1,
-            dirs: 0,
-            bytes: meta.len(),
-        });
-    }
-    if !path.is_dir() {
-        return Err(format!("Not a file or directory: {}", display_path(path)));
-    }
-    let mut files = 0u64;
-    let mut dirs = 0u64;
-    let mut bytes = 0u64;
-    for entry in WalkDir::new(path)
-        .follow_links(false)
-        .into_iter()
-        .filter_map(|e| e.ok())
-    {
-        let p = entry.path();
-        if p == path {
-            dirs += 1;
-            continue;
+fn fingerprint(path: &Path, on_bytes: BytesCallback) -> Result<TreeFingerprint, String> {
+    let mut print = TreeFingerprint {
+        files: 0,
+        dirs: 0,
+        bytes: 0,
+    };
+    let mut ancestors = Vec::new();
+    fingerprint_followed(path, on_bytes, &mut ancestors, &mut print)?;
+    Ok(print)
+}
+
+fn fingerprint_followed(
+    path: &Path,
+    on_bytes: BytesCallback,
+    ancestors: &mut Vec<PathBuf>,
+    print: &mut TreeFingerprint,
+) -> Result<(), String> {
+    checkpoint(on_bytes)?;
+    let meta = fs::symlink_metadata(path).map_err(|err| format!("Failed to stat entry: {err}"))?;
+    let link = is_directory_link(path, &meta);
+    let followed = if link {
+        fs::metadata(path).map_err(|err| {
+            format!("Cannot follow link {}: {err}", display_path(path))
+        })?
+    } else {
+        meta
+    };
+    if followed.is_dir() {
+        let real = fs::canonicalize(path)
+            .map_err(|err| format!("Failed to resolve directory: {err}"))?;
+        if ancestors.iter().any(|seen| seen == &real) {
+            return Err(format!("Directory link cycle: {}", display_path(path)));
         }
-        let ft = entry.file_type();
-        if ft.is_dir() {
-            dirs += 1;
-        } else if ft.is_file() {
-            files += 1;
-            bytes += entry.metadata().map(|m| m.len()).unwrap_or(0);
-        }
+        ancestors.push(real);
+        print.dirs += 1;
+        let result = (|| {
+            for item in fs::read_dir(path).map_err(|err| format!("Failed to verify directory: {err}"))? {
+                let entry = item.map_err(|err| format!("Failed to verify entry: {err}"))?;
+                fingerprint_followed(&entry.path(), on_bytes, ancestors, print)?;
+            }
+            Ok(())
+        })();
+        ancestors.pop();
+        return result;
     }
-    Ok(TreeFingerprint { files, dirs, bytes })
+    if !followed.is_file() {
+        return Err(format!("Cannot verify entry: {}", display_path(path)));
+    }
+    print.files += 1;
+    print.bytes += followed.len();
+    Ok(())
+}
+
+/// 进度预扫描与复制使用同一套跟随/防环规则；失败按 0 计，前端显示不确定进度。
+pub(super) fn followed_file_bytes(
+    path: &Path,
+    cancelled: &(dyn Fn() -> bool + Send + Sync),
+) -> u64 {
+    let cancel = |_: u64| {
+        if cancelled() {
+            Err("Cancelled".to_string())
+        } else {
+            Ok(())
+        }
+    };
+    fingerprint(path, Some(&cancel)).map(|print| print.bytes).unwrap_or(0)
 }
 
 /// Byte-count / entry-count mirror check (durable enough before deleting source).
 pub fn verify_mirror(src: &Path, dest: &Path) -> Result<(), String> {
+    verify_with_progress(src, dest, None)
+}
+
+fn verify_with_progress(src: &Path, dest: &Path, on_bytes: BytesCallback) -> Result<(), String> {
     if !dest.exists() {
         return Err(format!(
             "Verification failed: destination missing: {}",
             display_path(dest)
         ));
     }
-    let left = fingerprint(src)?;
-    let right = fingerprint(dest)?;
+    let left = fingerprint(src, on_bytes)?;
+    let right = fingerprint(dest, on_bytes)?;
     if left != right {
         return Err(format!(
             "Verification failed: source {:?}, dest {:?}",
             left, right
         ));
     }
-    Ok(())
+    checkpoint(on_bytes)
 }
 
 /// Commit staging into `dest`. If `replace`, swap out the existing dest only after staging is verified.
@@ -378,7 +470,7 @@ pub fn cross_volume_move_with_progress(
         let _ = remove_path(&staging);
         return Err(err);
     }
-    if let Err(err) = verify_mirror(src, &staging) {
+    if let Err(err) = verify_with_progress(src, &staging, on_bytes) {
         let _ = remove_path(&staging);
         return Err(err);
     }
@@ -413,6 +505,10 @@ pub fn safe_move_entry_with_progress(
     }
     refuse_volume_root(src)?;
     refuse_volume_root(dest)?;
+    checkpoint(on_bytes)?;
+    if !replace && fs::symlink_metadata(dest).is_ok() {
+        return Err(format!("Destination already exists: {}", display_path(dest)));
+    }
 
     if same_volume(src, dest) {
         // 同卷 rename 瞬时完成，无进度可报；失败回退走 staging 复制时仍上报。
@@ -477,7 +573,7 @@ pub fn safe_copy_entry_with_progress(
         let _ = remove_path(&staging);
         return Err(err);
     }
-    if let Err(err) = verify_mirror(src, &staging) {
+    if let Err(err) = verify_with_progress(src, &staging, on_bytes) {
         let _ = remove_path(&staging);
         return Err(err);
     }
@@ -498,6 +594,37 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn chunk_cancel_preserves_source_and_old_destination() {
+        let dir = temp_workspace("chunk-cancel");
+        let src = dir.join("src");
+        let dest = dir.join("dest");
+        let content = vec![7; COPY_CHUNK_BYTES * 2];
+        fs::write(&src, &content).unwrap();
+        fs::write(&dest, b"previous").unwrap();
+        for moving in [false, true] {
+            let bytes = AtomicU64::new(0);
+            let cancel = |n: u64| {
+                if n == 0 {
+                    return Ok(());
+                }
+                bytes.fetch_add(n, Ordering::Relaxed);
+                Err("Cancelled".to_string())
+            };
+            let result = if moving {
+                cross_volume_move_with_progress(&src, &dest, true, CrossVolumeStop::None, Some(&cancel))
+            } else {
+                safe_copy_entry_with_progress(&src, &dest, true, Some(&cancel))
+            };
+            assert_eq!(result.unwrap_err(), "Cancelled");
+            assert_eq!(bytes.load(Ordering::Relaxed), COPY_CHUNK_BYTES as u64);
+            assert_eq!(fs::read(&src).unwrap(), content);
+            assert_eq!(fs::read(&dest).unwrap(), b"previous");
+            assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -636,6 +763,62 @@ mod tests {
         safe_copy_entry(&src, &dest, true).unwrap();
         assert_eq!(fs::read(&dest).unwrap(), b"fresh");
         assert!(src.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn copy_follows_junction_and_stops_on_cycle() {
+        let dir = temp_workspace("junction-cycle");
+        let target = dir.join("target");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("data.txt"), b"junction-content").unwrap();
+        let junction = dir.join("the-link");
+        let linked = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&target)
+            .output()
+            .expect("mklink");
+        assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));
+        let copied = dir.join("copied");
+        safe_copy_entry(&junction, &copied, false).unwrap();
+        assert_eq!(fs::read(copied.join("data.txt")).unwrap(), b"junction-content");
+        verify_mirror(&junction, &copied).unwrap();
+
+        let cycle_root = dir.join("cycle");
+        fs::create_dir_all(&cycle_root).unwrap();
+        let loop_link = cycle_root.join("loop");
+        let looped = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&loop_link)
+            .arg(&cycle_root)
+            .output()
+            .expect("mklink cycle");
+        assert!(looped.status.success(), "{}", String::from_utf8_lossy(&looped.stderr));
+        let err = safe_copy_entry(&cycle_root, &dir.join("cycle-copy"), false).unwrap_err();
+        assert!(err.contains("Directory link cycle"), "{err}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn copy_broken_junction_fails_without_destination() {
+        let dir = temp_workspace("junction-broken-copy");
+        let target = dir.join("target");
+        fs::create_dir_all(&target).unwrap();
+        let junction = dir.join("the-link");
+        let linked = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&target)
+            .output()
+            .expect("mklink");
+        assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));
+        fs::remove_dir_all(&target).unwrap();
+        let copied = dir.join("copied");
+        let err = safe_copy_entry(&junction, &copied, false).unwrap_err();
+        assert!(!copied.exists(), "{err}");
         let _ = fs::remove_dir_all(&dir);
     }
 }

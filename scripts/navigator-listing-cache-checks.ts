@@ -8,6 +8,9 @@ import {
   LISTING_CACHE_MAX_ENTRIES,
   listingCacheKey,
   listingCacheSize,
+  markListingDirty,
+  sameLocalListing,
+  visibleWatchPaths,
   putCachedListing,
 } from "../src/state/navigatorListingCache.ts";
 
@@ -52,6 +55,30 @@ const staleKey = listingCacheKey("G:\\stale", true);
 putCachedListing(staleKey, sample("G:\\stale", 3), Date.now() - 120_000);
 assert.ok(getCachedListing(staleKey));
 assert.equal(isListingCacheFresh(staleKey), false);
+
+const large = sample("D:\\left", 100);
+const shown = listingCacheKey(large.path, true);
+const hidden = listingCacheKey(large.path, false);
+const other = listingCacheKey("D:\\leftover", false);
+for (const key of [shown, hidden, other]) putCachedListing(key, large);
+markListingDirty("d:/left/");
+assert.equal(getCachedListing(shown), large);
+assert.equal(isListingCacheFresh(shown), false);
+assert.equal(isListingCacheFresh(hidden), false);
+assert.equal(isListingCacheFresh(other), true);
+putCachedListing(shown, large);
+assert.ok(isListingCacheFresh(shown));
+assert.deepEqual(visibleWatchPaths("D:\\left", "d:/left/"), ["D:\\left"]);
+assert.deepEqual(visibleWatchPaths("D:\\left", "C:\\right"), ["D:\\left", "C:\\right"]);
+assert.deepEqual(visibleWatchPaths("awam://remote", "\\\\server\\share"), []);
+assert.deepEqual(visibleWatchPaths("afm://guide", "D:relative"), []);
+assert.deepEqual(visibleWatchPaths("", "C:\\"), ["C:\\"]);
+assert.ok(sameLocalListing(large, sample(large.path, 100)));
+assert.ok(!sameLocalListing(large, sample(large.path, 99)));
+const updated = sample(large.path, 100);
+updated.entries[99]!.size++;
+assert.ok(!sameLocalListing(large, updated));
+assert.ok(!sameLocalListing(null, updated));
 
 clearListingCache();
 console.log("navigator-listing-cache-checks OK");

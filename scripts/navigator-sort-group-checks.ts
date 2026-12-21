@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /** v17（ADR 0030）排序/分组纯逻辑回归：分桶、折叠、方向、水合。 */
 import assert from "node:assert/strict";
+import type { NavigatorEntry } from "../src/state/navigatorBrowse.ts";
+import { entryTypeKey } from "../src/state/entryType.ts";
 import {
   groupEntriesBy,
   nameBucketKey,
@@ -66,7 +68,7 @@ const dir = (name: string, modifiedMs?: number): Entry => ({
   kind: "dir",
   modifiedMs,
 });
-const file = (name: string, size: number, modifiedMs: number): Entry => ({
+const file = (name: string, size: number, modifiedMs: number): Entry & { size: number } => ({
   name,
   path: `C:\\t\\${name}`,
   kind: "file",
@@ -298,5 +300,68 @@ const sorted = sortedEntries([
 assert.equal(sorted[0]?.name, "aDir");
 assert.equal(sorted[1]?.name, "z.txt", "size asc: 5 < 9");
 assert.equal(sorted[2]?.name, "a.txt");
+
+// 按本机默认区域的旧比较规则核对实际排序，不能假定汉字与拉丁字母的先后。
+const rows: NavigatorEntry[] = [
+  ...["Éclair.txt", "eclair.TXT", "ECLAIR.txt", "文档.txt", "かな.rs", "Я.txt",
+    "file2.txt", "file10.txt", "a.lnk", "Z.é", "A.e"].map((name) => file(name, 4, NOW)),
+  { ...dir("zDir"), size: 0 },
+  { ...dir("aDir"), size: 0 },
+  { ...file("a.txt", 4, NOW), relativePath: "z\\a.txt" },
+  { ...file("z.txt", 4, NOW), relativePath: "a\\z.txt" },
+  { ...file("empty", 0, NOW), modifiedMs: null, relativePath: "" },
+];
+const before = [...rows];
+const compare = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" });
+for (const column of NAVIGATOR_SORT_COLUMNS) {
+  for (const direction of ["asc", "desc"] as const) {
+    sortColumn.value = column;
+    sortDirection.value = direction;
+    const expected = [...before].sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === "dir" ? -1 : 1;
+      let primary = 0;
+      if (column === "type") {
+        primary = compare(entryTypeKey(a.kind, a.name), entryTypeKey(b.kind, b.name));
+      } else if (column === "size") {
+        primary = a.size - b.size;
+      } else if (column === "modified") {
+        primary = (a.modifiedMs ?? 0) - (b.modifiedMs ?? 0);
+      }
+      const order = primary || compare(a.relativePath || a.name, b.relativePath || b.name);
+      return direction === "asc" ? order : -order;
+    });
+    const actual = sortedEntries(rows);
+    assert.deepEqual(actual, expected, `${column} ${direction} 必须保持原有顺序与同值稳定性`);
+    assert.deepEqual(rows, before, "不修改原列表");
+    assert.equal(sortedEntries(rows), actual, "相同列表、字段和方向复用排序结果");
+  }
+}
+
+// 可选微基准：只计实际排序，排除列表生成、IPC 和缓存命中；不以机器耗时决定门禁。
+if (process.argv.includes("--benchmark")) {
+  sortColumn.value = "name";
+  sortDirection.value = "asc";
+  for (const count of [5_000, 20_000, 50_000]) {
+    for (const ordered of [true, false]) {
+      const input = Array.from({ length: count }, (_, i) => {
+        const index = ordered ? i : (i * 7919) % count;
+        return file(`file${String(index).padStart(5, "0")}.txt`, 1, NOW);
+      });
+      const timings = Array.from({ length: 11 }, () => {
+        clearSortedEntriesCache();
+        const start = performance.now();
+        const result = sortedEntries(input);
+        const elapsed = performance.now() - start;
+        assert.equal(result[0]?.name, "file00000.txt");
+        return elapsed;
+      });
+      const warm = timings.slice(1).sort((a, b) => a - b);
+      console.log(
+        `name ${ordered ? "ordered" : "shuffled"} n=${count} first=${timings[0].toFixed(2)}ms` +
+        ` warm p50=${warm[4].toFixed(2)}ms p95=${warm[9].toFixed(2)}ms`,
+      );
+    }
+  }
+}
 
 console.log("navigator-sort-group checks OK (v17 / ADR 0030)");

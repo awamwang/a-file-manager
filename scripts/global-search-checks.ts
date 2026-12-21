@@ -7,6 +7,12 @@ import {
   globalSearchFocusToken,
 } from "../src/state/globalSearch.ts";
 import { isToggleCommandPanelShortcut } from "../src/state/commandPanel.ts";
+import { isIndexedEngine } from "../src/search/discovery.ts";
+
+assert.equal(isIndexedEngine("fallback"), false);
+assert.equal(isIndexedEngine("unavailable"), false);
+assert.equal(isIndexedEngine("everything"), true);
+assert.equal(isIndexedEngine("spotlight"), true);
 
 function keyEvent(partial: Partial<KeyboardEvent>): KeyboardEvent {
   return {

@@ -3,8 +3,8 @@
 //! symbolic link so the context entry is not a guaranteed failure on macOS.
 
 use super::{
-    display_path, ensure_dir, ensure_existing, err_msg, ok_paths, parse_name_conflict,
-    unique_dest_path, FileOpsResult, NameConflict,
+    ensure_dir, ensure_existing, err_msg, ok_paths, parse_name_conflict,
+    safe_io, unique_dest_path, FileOpsResult, NameConflict, TransferChange,
 };
 use std::path::Path;
 
@@ -133,6 +133,15 @@ pub fn create_shortcuts(
     dest_dir: &str,
     conflict: NameConflict,
 ) -> Result<Vec<String>, String> {
+    create_shortcut_changes(sources, dest_dir, conflict)
+        .map(|changes| changes.into_iter().map(|change| change.to).collect())
+}
+
+fn create_shortcut_changes(
+    sources: &[String],
+    dest_dir: &str,
+    conflict: NameConflict,
+) -> Result<Vec<TransferChange>, String> {
     let dest = ensure_dir(dest_dir)?;
     let mut created = Vec::new();
     for source in sources {
@@ -143,19 +152,30 @@ pub fn create_shortcuts(
             .ok_or_else(|| format!("Invalid source name: {source}"))?;
         let link_name = shortcut_file_name(base);
         let mut dest_path = dest.join(&link_name);
-        if dest_path.exists() {
+        let mut replace = false;
+        if std::fs::symlink_metadata(&dest_path).is_ok() {
             match conflict {
-                NameConflict::Replace => {
-                    let _ = std::fs::remove_file(&dest_path);
-                }
+                NameConflict::Replace => replace = true,
                 NameConflict::Skip => continue,
                 NameConflict::KeepBoth => {
                     dest_path = unique_dest_path(&dest, &link_name);
                 }
             }
         }
-        create_one_shortcut(&src, &dest_path)?;
-        created.push(display_path(&dest_path));
+        if replace {
+            let staging = safe_io::staging_path(&dest, &link_name);
+            let result = create_one_shortcut(&src, &staging).and_then(|()| {
+                std::fs::rename(&staging, &dest_path)
+                    .map_err(|err| format!("Failed to replace shortcut: {err}"))
+            });
+            if let Err(error) = result {
+                let _ = std::fs::remove_file(staging);
+                return Err(error);
+            }
+        } else {
+            create_one_shortcut(&src, &dest_path)?;
+        }
+        created.push(TransferChange::new(&src, &dest_path, false, replace));
     }
     Ok(created)
 }
@@ -166,12 +186,16 @@ pub fn file_ops_create_shortcuts(
     dest_dir: String,
     conflict: Option<String>,
 ) -> FileOpsResult {
-    match create_shortcuts(
+    match create_shortcut_changes(
         &sources,
         &dest_dir,
         parse_name_conflict(conflict.as_deref()),
     ) {
-        Ok(paths) => ok_paths(paths),
+        Ok(changes) => {
+            let mut result = ok_paths(changes.iter().map(|change| change.to.clone()).collect());
+            result.changes = changes;
+            result
+        }
         Err(error) => err_msg(error),
     }
 }

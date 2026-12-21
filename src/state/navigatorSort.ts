@@ -110,6 +110,8 @@ export function toggleSort(column: SortColumn): void {
   });
 }
 
+const compareText = new Intl.Collator(undefined, { sensitivity: "base" }).compare;
+
 function compareEntries(
   a: NavigatorEntry,
   b: NavigatorEntry,
@@ -132,12 +134,10 @@ function compareEntries(
   if (col === "type") {
     const at = entryTypeKey(a.kind, a.name);
     const bt = entryTypeKey(b.kind, b.name);
-    const typeCmp = at.localeCompare(bt, undefined, { sensitivity: "base" });
+    const typeCmp = compareText(at, bt);
     if (typeCmp !== 0) return typeCmp * dir;
   }
-  const nameCmp = sortNameKey(a).localeCompare(sortNameKey(b), undefined, {
-    sensitivity: "base",
-  });
+  const nameCmp = compareText(sortNameKey(a), sortNameKey(b));
   return nameCmp * dir;
 }
 

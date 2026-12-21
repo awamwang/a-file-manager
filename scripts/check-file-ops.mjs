@@ -29,14 +29,14 @@ assert.ok(lib.includes("file_ops::file_ops_create_file"));
 assert.ok(rust.includes("create_empty_file"));
 // TR-013 / CF-006: type-conflict command registered + FE↔BE name parity.
 assert.ok(lib.includes("file_ops::file_ops_name_conflict_info"));
-assert.ok(rust.includes("pub fn file_ops_name_conflict_info"));
+assert.ok(rust.includes("pub async fn file_ops_name_conflict_info"));
 assert.ok(clip.includes("\"file_ops_name_conflict_info\""));
 assert.ok(rust.includes("pub struct NameConflictInfo"));
 // LC-005 cancel + UN-008 fingerprint commands registered (parity checked where FE calls them).
 assert.ok(lib.includes("file_ops::file_ops_cancel"));
 assert.ok(rust.includes("pub fn file_ops_cancel"));
 assert.ok(lib.includes("file_ops::file_ops_fingerprints"));
-assert.ok(rust.includes("pub fn file_ops_fingerprints"));
+assert.ok(rust.includes("pub async fn file_ops_fingerprints"));
 assert.ok(rust.includes("pub struct EntryFingerprint"));
 assert.ok(rust.includes("delete_to_recycle"));
 assert.ok(rust.includes("path_can_use_recycle_bin"));
@@ -58,6 +58,11 @@ assert.ok(
 );
 // 大目录删除/复制/移动不得同步阻塞 UI 线程。
 for (const name of [
+  "file_ops_name_conflict_info",
+  "file_ops_name_exists",
+  "file_ops_fingerprints",
+  "file_ops_undo_move",
+  "file_ops_rename",
   "file_ops_delete",
   "file_ops_delete_permanent",
   "file_ops_copy",
@@ -65,7 +70,7 @@ for (const name of [
   "file_ops_restore",
 ]) {
   const re = new RegExp(
-    String.raw`#\[tauri::command\][\s\S]*?pub async fn ${name}[\s\S]*?spawn_blocking`,
+    String.raw`#\[tauri::command\]\s*pub async fn ${name}\((?:(?!#\[tauri::command\])[\s\S])*?spawn_blocking`,
   );
   assert.ok(re.test(rust), `${name} must be async and use spawn_blocking`);
 }

@@ -19,15 +19,13 @@ import {
   restoreWorkGroupOpenState,
   snapshotLeavingOpenState,
 } from "../../state/navigatorBrowse";
-import { afterFileMutation } from "../../state/fileMutation";
+import { afterFileMutation, afterTransfer } from "../../state/fileMutation";
 import { dualPaneEnabled, openInSecondPane } from "../../state/dualPane";
 import { workGroupDisplayName } from "../../state/workGroup";
 import type { WorkGroupOpenState } from "../../state/openState";
 import type { OpenToolInfo } from "../../state/openTools";
 import {
   clearClipboard,
-  clipboardMode,
-  clipboardPaths,
   createFile,
   createFolder,
   deleteEntries,
@@ -41,10 +39,8 @@ import { beginLongTask, finishLongTask } from "../../state/taskCenter";
 import { localizeFileOpError } from "../../state/fileOpsError";
 import { clearSelection, selectOnly } from "../../state/navigatorSelection";
 import {
-  recordCopyUndo,
   recordCreateUndo,
   recordDeleteUndo,
-  recordMoveUndo,
 } from "../../state/fileUndo";
 import { isRecyclePath } from "../../state/recycle";
 import { restoreRecyclePaths } from "../../state/recycle";
@@ -364,23 +360,13 @@ async function runPaste() {
     return;
   }
   try {
-    await refreshClipboardFromSystem();
-    const sources = [...clipboardPaths.value];
-    const wasCut = clipboardMode.value === "cut";
     const result = await pasteClipboard(dest);
+    await afterTransfer(result, dest, dualPaneEnabled.value);
     if (!result.ok) {
       emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
       return;
     }
-    if (wasCut) {
-      recordMoveUndo(sources, result.paths);
-      emit("notice", t("contextMenu.pasted", { count: result.paths.length }));
-      await refreshListing({ invalidateEntryPaths: sources });
-    } else {
-      recordCopyUndo(result.paths);
-      emit("notice", t("contextMenu.pasted", { count: result.paths.length }));
-      await refreshListing();
-    }
+    emit("notice", t("contextMenu.pasted", { count: result.paths.length }));
     // LC-001 / LC-002 / CLIP-003 / CLIP-004: select the freshly written items.
     await revealItemsInNavigator(result.paths);
   } catch (err) {
@@ -598,19 +584,20 @@ async function runDelete(entry: NavigatorEntry) {
       const done: string[] = [];
       if (recyclable.length) {
         const recycled = await deleteEntries(recyclable, false);
+        recordDeleteUndo(recycled.paths);
         if (!recycled.ok) {
           emit("notice", localizeFileOpError(recycled, t, "contextMenu.opFailed"));
-          await refreshListing();
+          await refreshListing({ invalidateEntryPaths: recycled.paths });
           return;
         }
-        recordDeleteUndo(recyclable);
-        done.push(...recyclable);
+        done.push(...recycled.paths);
       }
       const removed = await deleteEntries(blocked, true);
       if (!removed.ok) {
+        done.push(...removed.paths);
         if (done.length) removePathsFromListings(done);
         emit("notice", localizeFileOpError(removed, t, "contextMenu.opFailed"));
-        await refreshListing();
+        await refreshListing({ invalidateEntryPaths: done });
         return;
       }
       done.push(...blocked);
@@ -625,11 +612,12 @@ async function runDelete(entry: NavigatorEntry) {
     });
     if (!ok) return;
     const result = await deleteEntries(paths);
+    recordDeleteUndo(result.paths);
     if (!result.ok) {
       emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+      await refreshListing({ invalidateEntryPaths: result.paths });
       return;
     }
-    recordDeleteUndo(paths);
     await afterDeleteSuccess(paths, t("contextMenu.deleted"), orderedSnapshot);
   } catch (err) {
     emit("notice", err instanceof Error ? err.message : String(err));

@@ -7,21 +7,25 @@ pub(crate) mod cancel;
 pub(crate) mod clipboard;
 pub(crate) mod new_templates;
 pub(crate) mod progress;
+mod receipt;
 pub(crate) mod recycle;
 pub(crate) mod safe_io;
 pub(crate) mod shortcut;
 
 use crate::navigator::path_guard::assert_os_path;
+pub use receipt::TransferChange;
+#[allow(unused_imports)]
+pub use receipt::TransferKind;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct FileOpsResult {
     pub ok: bool,
     pub paths: Vec<String>,
+    #[serde(default)]
+    pub changes: Vec<TransferChange>,
     pub error: Option<String>,
     /// Localized-error contract: a machine-readable code (e.g. `name_exists`,
     /// `path_missing`) the frontend maps to a locale key `fileOps.error.<code>`.
@@ -128,6 +132,7 @@ fn ok_paths(paths: Vec<String>) -> FileOpsResult {
     FileOpsResult {
         ok: true,
         paths,
+        changes: Vec::new(),
         error: None,
         error_code: None,
         error_params: None,
@@ -142,6 +147,7 @@ fn err_msg(message: impl Into<String>) -> FileOpsResult {
     FileOpsResult {
         ok: false,
         paths: Vec::new(),
+        changes: Vec::new(),
         error: Some(message),
         error_code: None,
         error_params: None,
@@ -168,6 +174,7 @@ fn err_code(
     FileOpsResult {
         ok: false,
         paths: Vec::new(),
+        changes: Vec::new(),
         error: Some(message),
         error_code: Some(code.to_string()),
         error_params: if map.is_empty() {
@@ -258,6 +265,7 @@ fn cancelled_result() -> FileOpsResult {
     FileOpsResult {
         ok: false,
         paths: Vec::new(),
+        changes: Vec::new(),
         error: Some("Cancelled".to_string()),
         error_code: None,
         error_params: None,
@@ -417,7 +425,7 @@ fn validate_file_name(name: &str) -> Result<String, String> {
 /// Prefer a free destination name: `name`, then `name - Copy`, `name - Copy (2)`, …
 pub fn unique_dest_path(parent: &Path, file_name: &str) -> PathBuf {
     let candidate = parent.join(file_name);
-    if !candidate.exists() {
+    if !entry_exists(&candidate) {
         return candidate;
     }
     let path = Path::new(file_name);
@@ -431,17 +439,21 @@ pub fn unique_dest_path(parent: &Path, file_name: &str) -> PathBuf {
         .unwrap_or_default();
 
     let first = parent.join(format!("{stem} - Copy{ext}"));
-    if !first.exists() {
+    if !entry_exists(&first) {
         return first;
     }
     let mut n = 2u32;
     loop {
         let next = parent.join(format!("{stem} - Copy ({n}){ext}"));
-        if !next.exists() {
+        if !entry_exists(&next) {
             return next;
         }
         n += 1;
     }
+}
+
+fn entry_exists(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
 }
 
 fn is_descendant_or_same(ancestor: &Path, maybe_child: &Path) -> bool {
@@ -502,7 +514,7 @@ fn place_dest(
     conflict: NameConflict,
 ) -> Result<Option<DestPlan>, String> {
     let exact = parent.join(file_name);
-    if exact == source {
+    if exact == source || (entry_exists(&exact) && is_same_entry(&exact, source)) {
         // 同目录粘贴自身（剪贴板复制 / Ctrl 拖放）：keep 生成「name - Copy」副本；
         // replace 对自身是无操作（TR-004：不物理自拷贝，路径仍回报供选中）；
         // skip 跳过。剪切移动不会走到这里（同父目录已提前跳过）。
@@ -514,13 +526,13 @@ fn place_dest(
             })),
             NameConflict::Skip => Ok(None),
             NameConflict::Replace => Ok(Some(DestPlan {
-                path: exact,
+                path: source.to_owned(),
                 replace: false,
                 merge: false,
             })),
         };
     }
-    if !exact.exists() {
+    if !entry_exists(&exact) {
         return Ok(Some(DestPlan {
             path: exact,
             replace: false,
@@ -555,9 +567,58 @@ fn place_dest(
 /// interrupted by a cancel. A cancelled merge is a **safe stop** — the caller
 /// keeps the already-committed atomic entries and does not attempt to un-merge
 /// (LC-005 scoped-rollback decision 2026-11-22).
+#[derive(Default)]
 struct MergeRun {
     created: Vec<String>,
-    cancelled: bool,
+    changes: Vec<TransferChange>,
+    rollback: Vec<(usize, RollbackOp)>,
+}
+
+struct TransferContext<'a> {
+    conflict: NameConflict,
+    is_move: bool,
+    emitter: Option<&'a progress::ProgressEmitter>,
+    cancel: Option<&'a cancel::CancelToken>,
+}
+
+impl TransferContext<'_> {
+    fn cancelled(&self) -> bool {
+        self.cancel.is_some_and(cancel::CancelToken::cancelled)
+    }
+
+    fn commit(&self, src: &Path, plan: DestPlan, plain: bool, run: &mut MergeRun) -> Result<(), String> {
+        let on_bytes = |count: u64| {
+            if self.cancelled() {
+                return Err("Cancelled".to_string());
+            }
+            if let Some(emitter) = self.emitter {
+                emitter.on_bytes(count);
+            }
+            Ok(())
+        };
+        let callback: safe_io::BytesCallback = if self.emitter.is_some() || self.cancel.is_some() {
+            Some(&on_bytes)
+        } else {
+            None
+        };
+        if self.cancelled() {
+            return Ok(());
+        }
+        let result = if self.is_move {
+            safe_io::safe_move_entry_with_progress(src, &plan.path, plan.replace, callback)
+        } else {
+            safe_io::safe_copy_entry_with_progress(src, &plan.path, plan.replace, callback)
+        };
+        match &result {
+            Ok(()) => run.record(src, &plan, self.is_move, plain),
+            // 跨卷移动在提交后清理源失败时，目标已持久化，不能按普通副本删除。
+            Err(error) if error.starts_with("Moved copy ok but failed to remove source") => {
+                run.record(src, &plan, true, false);
+            }
+            Err(_) => {}
+        }
+        result
+    }
 }
 
 /// Merge the contents of `src` (a directory) into an **existing** `dest_dir`
@@ -574,16 +635,13 @@ struct MergeRun {
 fn merge_directory_into(
     src: &Path,
     dest_dir: &Path,
-    conflict: NameConflict,
-    is_move: bool,
-    emitter: Option<&progress::ProgressEmitter>,
-    cancel: Option<&cancel::CancelToken>,
-) -> Result<MergeRun, String> {
-    let mut created = Vec::new();
+    context: &TransferContext<'_>,
+    run: &mut MergeRun,
+) -> Result<(), String> {
     let read = fs::read_dir(src).map_err(|err| format!("Failed to read folder for merge: {err}"))?;
     for entry in read {
-        if matches!(cancel, Some(token) if token.cancelled()) {
-            return Ok(MergeRun { created, cancelled: true });
+        if context.cancelled() {
+            return Ok(());
         }
         let child = entry.map_err(|err| format!("Failed to read folder entry: {err}"))?.path();
         let name = child
@@ -591,45 +649,26 @@ fn merge_directory_into(
             .ok_or_else(|| "Invalid entry name during merge".to_string())?
             .to_string_lossy()
             .into_owned();
-        let child_dest = dest_dir.join(&name);
-        if child.is_dir() && child_dest.is_dir() {
-            let sub = merge_directory_into(&child, &child_dest, conflict, is_move, emitter, cancel)?;
-            created.extend(sub.created);
-            if sub.cancelled {
-                return Ok(MergeRun { created, cancelled: true });
+        let Some(plan) = place_dest(dest_dir, &name, &child, context.conflict)? else {
+            continue; // inner item skipped
+        };
+        if plan.merge {
+            merge_directory_into(&child, &plan.path, context, run)?;
+            if context.cancelled() {
+                return Ok(());
             }
             // After merging a subtree on a move, drop the (now empty) source subdir.
             // Non-empty (some inner items skipped) → leave it.
-            if is_move && fs::read_dir(&child).map(|mut r| r.next().is_none()).unwrap_or(false) {
+            if context.is_move {
                 let _ = fs::remove_dir(&child);
             }
             continue;
         }
-        let Some(plan) = place_dest(dest_dir, &name, &child, conflict)? else {
-            continue; // inner item skipped
-        };
-        let on_bytes = |count: u64| {
-            if let Some(emitter) = emitter {
-                emitter.on_bytes(count);
-            }
-        };
-        if is_move {
-            if emitter.is_some() {
-                safe_io::safe_move_entry_with_progress(&child, &plan.path, plan.replace, Some(&on_bytes))?;
-            } else {
-                safe_io::safe_move_entry(&child, &plan.path, plan.replace)?;
-            }
-        } else if emitter.is_some() {
-            safe_io::safe_copy_entry_with_progress(&child, &plan.path, plan.replace, Some(&on_bytes))?;
-        } else {
-            safe_io::safe_copy_entry(&child, &plan.path, plan.replace)?;
+        if plan.path != child {
+            context.commit(&child, plan, false, run)?;
         }
-        created.push(display_path(&plan.path));
     }
-    Ok(MergeRun {
-        created,
-        cancelled: false,
-    })
+    Ok(())
 }
 
 /// Rollback action for a cancelled **non-merge** transfer (LC-005 scoped
@@ -644,29 +683,22 @@ enum RollbackOp {
     },
 }
 
-fn run_rollback(ops: &[RollbackOp]) {
-    for op in ops.iter().rev() {
-        match op {
-            RollbackOp::DeleteCreated(path) => {
-                // Best-effort: the item was created by this very operation.
-                let _ = delete_permanent_one(path);
-            }
-            RollbackOp::MoveBack {
-                created_dest,
-                original_src,
-            } => {
-                // Move back where it came from. If this fails the item still exists
-                // at created_dest — safe_io never deletes a source before the copy
-                // is verified, so no data is lost either way.
-                let _ = safe_io::safe_move_entry(created_dest, original_src, false);
-            }
+fn run_rollback(op: &RollbackOp) -> Result<(), String> {
+    match op {
+        RollbackOp::DeleteCreated(path) => {
+            // Best-effort: the item was created by this very operation.
+            delete_permanent_one(path)
+        }
+        RollbackOp::MoveBack {
+            created_dest,
+            original_src,
+        } => {
+            // Move back where it came from. If this fails the item still exists
+            // at created_dest — safe_io never deletes a source before the copy
+            // is verified, so no data is lost either way.
+            move_to_vacant_path(created_dest, original_src)
         }
     }
-}
-
-struct TransferRun {
-    created: Vec<String>,
-    cancelled: bool,
 }
 
 pub fn copy_paths(
@@ -674,43 +706,51 @@ pub fn copy_paths(
     dest_dir: &str,
     conflict: NameConflict,
 ) -> Result<Vec<String>, String> {
-    copy_paths_inner(sources, dest_dir, conflict, None, None).map(|run| run.created)
+    transfer_paths_inner(sources, dest_dir, conflict, false, None, None).into_paths()
 }
 
 /// 可取消复制（LC-005）：传入已注册的 cancel token，条目边界检查取消并回滚已复制项。
 /// 同时按进度发射器上报字节进度（右下角任务列表条）。
-fn copy_paths_cancellable(
+/// 可取消移动（LC-005）：已移动的项在取消时移回原位；合并子树安全停止不回滚。
+/// 同时按进度发射器上报字节进度。
+fn transfer_paths_inner(
     sources: &[String],
     dest_dir: &str,
     conflict: NameConflict,
-    emitter: &progress::ProgressEmitter,
-    cancel: &cancel::CancelToken,
-) -> Result<TransferRun, String> {
-    copy_paths_inner(sources, dest_dir, conflict, Some(emitter), Some(cancel))
-}
-
-fn copy_paths_inner(
-    sources: &[String],
-    dest_dir: &str,
-    conflict: NameConflict,
+    is_move: bool,
     emitter: Option<&progress::ProgressEmitter>,
     cancel: Option<&cancel::CancelToken>,
-) -> Result<TransferRun, String> {
+) -> FileOpsResult {
+    let context = TransferContext { conflict, is_move, emitter, cancel };
+    let mut run = MergeRun::default();
+    let status = transfer_entries(sources, dest_dir, &context, &mut run);
+    // Safe stop for the merge; roll back this call's non-merge items only.
+    // Safe stop for the merge subtree; roll back this call's plain moves.
+    run.finish(status, context.cancelled())
+}
+
+fn transfer_entries(
+    sources: &[String],
+    dest_dir: &str,
+    context: &TransferContext<'_>,
+    run: &mut MergeRun,
+) -> Result<(), String> {
+    if context.cancelled() {
+        return Ok(());
+    }
     let dest = ensure_dir(dest_dir)?;
-    let mut created = Vec::new();
-    let mut rollback: Vec<RollbackOp> = Vec::new();
     for source in sources {
-        if matches!(cancel, Some(token) if token.cancelled()) {
-            run_rollback(&rollback);
-            return Ok(TransferRun {
-                created: Vec::new(),
-                cancelled: true,
-            });
+        if context.cancelled() {
+            break;
         }
         let src = ensure_existing(source)?;
+        if context.is_move {
+            safe_io::refuse_volume_root(&src)?;
+        }
         if src.is_dir() && is_descendant_or_same(&src, &dest) {
+            let action = if context.is_move { "move" } else { "copy" };
             return Err(format!(
-                "Cannot copy a folder into itself: {}",
+                "Cannot {action} a folder into itself: {}",
                 display_path(&src)
             ));
         }
@@ -719,72 +759,67 @@ fn copy_paths_inner(
             .ok_or_else(|| format!("Invalid source path: {source}"))?
             .to_string_lossy()
             .into_owned();
-        let Some(plan) = place_dest(&dest, &name, &src, conflict)? else {
+        // Same-directory cut is a no-op rename target; skip.
+        if context.is_move && src.parent().is_some_and(|parent| is_same_entry(parent, &dest)) {
+            run.created.push(display_path(&src));
+            continue;
+        }
+        let Some(plan) = place_dest(&dest, &name, &src, context.conflict)? else {
             continue;
         };
         // TR-004: replace-self is by definition a no-op — report the path for
         // the post-op selection (same contract as TR-008's same-parent move)
         // but never physically copy an entry onto itself.
         if plan.path == src {
-            created.push(display_path(&plan.path));
+            run.created.push(display_path(&plan.path));
             continue;
         }
         // CF-007 / CF-008: pasting a folder onto an existing same-name folder merges.
+        // CF-007 / CF-008: moving a folder onto an existing same-name folder merges
+        // its contents; the source folder is removed once it is fully emptied.
         if plan.merge {
-            let merged = merge_directory_into(&src, &plan.path, conflict, false, emitter, cancel)?;
-            if merged.cancelled {
-                // Safe stop for the merge; roll back this call's non-merge items only.
-                run_rollback(&rollback);
-                return Ok(TransferRun {
-                    created: Vec::new(),
-                    cancelled: true,
-                });
+            merge_directory_into(&src, &plan.path, context, run)?;
+            if context.is_move && !context.cancelled() {
+                let _ = fs::remove_dir(&src);
             }
-            created.extend(merged.created);
             continue;
         }
-        match emitter {
-            Some(emitter) => safe_io::safe_copy_entry_with_progress(
-                &src,
-                &plan.path,
-                plan.replace,
-                Some(&|count| emitter.on_bytes(count)),
-            )?,
-            None => safe_io::safe_copy_entry(&src, &plan.path, plan.replace)?,
-        }
-        created.push(display_path(&plan.path));
-        rollback.push(RollbackOp::DeleteCreated(plan.path.clone()));
+        context.commit(&src, plan, true, run)?;
     }
-    Ok(TransferRun {
-        created,
-        cancelled: false,
-    })
+    Ok(())
 }
 
 /// 待复制/移动的总字节数（目录递归求和；失败按 0 计，前端显示为不确定进度）。
 pub fn total_transfer_bytes(sources: &[String]) -> u64 {
+    transfer_bytes(sources, None, None)
+}
+
+fn transfer_bytes(
+    sources: &[String],
+    move_dest: Option<&Path>,
+    cancel: Option<&cancel::CancelToken>,
+) -> u64 {
     let mut total = 0u64;
     for source in sources {
+        if cancel.is_some_and(cancel::CancelToken::cancelled) {
+            return 0;
+        }
         let trimmed = source.trim();
         if trimmed.is_empty() {
             continue;
         }
         let path = PathBuf::from(trimmed);
+        if move_dest.is_some_and(|dest| safe_io::same_volume(&path, dest)) {
+            continue;
+        }
         if !path.exists() {
             continue;
         }
-        if path.is_file() {
-            total += fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            continue;
-        }
-        for entry in WalkDir::new(&path)
-            .follow_links(false)
-            .into_iter()
-            .filter_map(|e| e.ok())
-        {
-            if entry.file_type().is_file() {
-                total += entry.metadata().map(|m| m.len()).unwrap_or(0);
-            }
+        total += safe_io::followed_file_bytes(&path, &|| {
+            cancel.is_some_and(cancel::CancelToken::cancelled)
+        });
+        if cancel.is_some_and(cancel::CancelToken::cancelled) {
+            return 0;
         }
     }
     total
@@ -795,112 +830,34 @@ pub fn move_paths(
     dest_dir: &str,
     conflict: NameConflict,
 ) -> Result<Vec<String>, String> {
-    move_paths_inner(sources, dest_dir, conflict, None, None).map(|run| run.created)
-}
-
-/// 可取消移动（LC-005）：已移动的项在取消时移回原位；合并子树安全停止不回滚。
-/// 同时按进度发射器上报字节进度。
-fn move_paths_cancellable(
-    sources: &[String],
-    dest_dir: &str,
-    conflict: NameConflict,
-    emitter: &progress::ProgressEmitter,
-    cancel: &cancel::CancelToken,
-) -> Result<TransferRun, String> {
-    move_paths_inner(sources, dest_dir, conflict, Some(emitter), Some(cancel))
-}
-
-fn move_paths_inner(
-    sources: &[String],
-    dest_dir: &str,
-    conflict: NameConflict,
-    emitter: Option<&progress::ProgressEmitter>,
-    cancel: Option<&cancel::CancelToken>,
-) -> Result<TransferRun, String> {
-    let dest = ensure_dir(dest_dir)?;
-    let mut created = Vec::new();
-    let mut rollback: Vec<RollbackOp> = Vec::new();
-    for source in sources {
-        if matches!(cancel, Some(token) if token.cancelled()) {
-            run_rollback(&rollback);
-            return Ok(TransferRun {
-                created: Vec::new(),
-                cancelled: true,
-            });
-        }
-        let src = ensure_existing(source)?;
-        safe_io::refuse_volume_root(&src)?;
-        if src.is_dir() && is_descendant_or_same(&src, &dest) {
-            return Err(format!(
-                "Cannot move a folder into itself: {}",
-                display_path(&src)
-            ));
-        }
-        let name = src
-            .file_name()
-            .ok_or_else(|| format!("Invalid source path: {source}"))?
-            .to_string_lossy()
-            .into_owned();
-        // Same-directory cut is a no-op rename target; skip.
-        if src.parent().map(Path::as_os_str) == Some(dest.as_os_str()) {
-            created.push(display_path(&src));
-            continue;
-        }
-        let Some(plan) = place_dest(&dest, &name, &src, conflict)? else {
-            continue;
-        };
-        // CF-007 / CF-008: moving a folder onto an existing same-name folder merges
-        // its contents; the source folder is removed once it is fully emptied.
-        if plan.merge {
-            let merged = merge_directory_into(&src, &plan.path, conflict, true, emitter, cancel)?;
-            if merged.cancelled {
-                // Safe stop for the merge subtree; roll back this call's plain moves.
-                run_rollback(&rollback);
-                return Ok(TransferRun {
-                    created: Vec::new(),
-                    cancelled: true,
-                });
-            }
-            created.extend(merged.created);
-            if fs::read_dir(&src).map(|mut r| r.next().is_none()).unwrap_or(false) {
-                let _ = fs::remove_dir(&src);
-            }
-            continue;
-        }
-        match emitter {
-            Some(emitter) => safe_io::safe_move_entry_with_progress(
-                &src,
-                &plan.path,
-                plan.replace,
-                Some(&|count| emitter.on_bytes(count)),
-            )?,
-            None => safe_io::safe_move_entry(&src, &plan.path, plan.replace)?,
-        }
-        created.push(display_path(&plan.path));
-        rollback.push(RollbackOp::MoveBack {
-            created_dest: plan.path.clone(),
-            original_src: src.clone(),
-        });
-    }
-    Ok(TransferRun {
-        created,
-        cancelled: false,
-    })
+    transfer_paths_inner(sources, dest_dir, conflict, true, None, None).into_paths()
 }
 
 pub fn rename_path(path: &str, new_name: &str, replace: bool) -> Result<String, String> {
+    rename_with_receipt(path, new_name, replace).map(|result| result.0)
+}
+
+fn rename_with_receipt(
+    path: &str,
+    new_name: &str,
+    replace: bool,
+) -> Result<(String, Option<TransferChange>), String> {
     let src = ensure_existing(path)?;
     let name = validate_file_name(new_name)?;
     let parent = src
         .parent()
         .ok_or_else(|| "Cannot rename a root path".to_string())?;
     let dest = parent.join(&name);
+    if src == dest {
+        return Ok((display_path(&dest), None));
+    }
     // NM-004: on a case-insensitive FS, `a.txt → A.txt` (or any case-only change)
     // points at the *same* entry — that is a legal case rename, not a collision.
     // Only a genuinely different existing entry is rejected. Byte equality alone is
     // not enough because `dest != src` is true for a case-only change; compare the
     // resolved path case-insensitively on Windows / case-sensitively elsewhere.
-    if dest.exists() && !is_same_entry(&dest, &src) {
+    let replacing = entry_exists(&dest) && !is_same_entry(&dest, &src);
+    if replacing {
         // NM-002: Explorer lets the user Resolve a rename collision with
         // Replace / Skip; the caller re-invokes with `replace = true` after the
         // user picks Replace. Only an existing *file* can be replaced by a
@@ -912,10 +869,32 @@ pub fn rename_path(path: &str, new_name: &str, replace: bool) -> Result<String, 
         if dest.is_dir() {
             return Err(format!("A folder named '{name}' already exists"));
         }
-        fs::remove_file(&dest).map_err(|err| format!("Failed to replace: {err}"))?;
+        if src.is_dir() {
+            return Err(format!("A file named '{name}' already exists"));
+        }
+        // 先把目标挪到同目录备份，再改名；任一步失败都把目标放回，避免先删后改丢数据。
+        let backup = parent.join(format!(
+            ".afm-rename-backup-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        if entry_exists(&backup) {
+            return Err("Failed to park existing destination: backup name is busy".to_string());
+        }
+        fs::rename(&dest, &backup).map_err(|err| format!("Failed to park existing destination: {err}"))?;
+        if let Err(err) = fs::rename(&src, &dest) {
+            let _ = fs::rename(&backup, &dest);
+            return Err(format!("Failed to rename: {err}"));
+        }
+        let _ = delete_permanent_one(&backup);
+    } else {
+        fs::rename(&src, &dest).map_err(|err| format!("Failed to rename: {err}"))?;
     }
-    fs::rename(&src, &dest).map_err(|err| format!("Failed to rename: {err}"))?;
-    Ok(display_path(&dest))
+    let change = TransferChange::new(&src, &dest, true, replacing);
+    Ok((change.to.clone(), Some(change)))
 }
 
 /// True when `a` and `b` refer to the same directory entry. On Windows
@@ -934,7 +913,7 @@ fn is_same_entry(a: &Path, b: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        match (fs::metadata(a), fs::metadata(b)) {
+        match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
             (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
             // Callers only invoke this when `dest.exists()`, so a metadata
             // failure is exceptional; fall back to a byte comparison.
@@ -944,6 +923,90 @@ fn is_same_entry(a: &Path, b: &Path) -> bool {
     #[cfg(not(any(windows, unix)))]
     {
         a == b
+    }
+}
+
+fn move_to_vacant_path(src: &Path, dest: &Path) -> Result<(), String> {
+    safe_io::refuse_volume_root(src)?;
+    safe_io::refuse_volume_root(dest)?;
+    let parent = dest.parent().ok_or_else(|| "Destination has no parent".to_string())?;
+    if dest.components().any(|c| c == std::path::Component::ParentDir)
+        || is_descendant_or_same(src, dest)
+    {
+        return Err("Invalid move destination".to_string());
+    }
+    if src.is_dir() {
+        let real_src = fs::canonicalize(src).map_err(|e| format!("Failed to resolve source: {e}"))?;
+        let ancestor = parent.ancestors().find(|p| entry_exists(p))
+            .ok_or_else(|| "Destination has no existing ancestor".to_string())?;
+        let real_parent = fs::canonicalize(ancestor)
+            .map_err(|e| format!("Failed to resolve destination: {e}"))?;
+        if real_parent.starts_with(real_src) {
+            return Err("Cannot move a folder into itself".to_string());
+        }
+    }
+    if fs::symlink_metadata(dest).is_ok() {
+        return Err(format!("Destination already exists: {}", display_path(dest)));
+    }
+    // 只补齐本次新建的父目录；移动失败时按创建顺序倒序删掉这些空目录。
+    let mut created_parents = Vec::new();
+    let mut cursor = parent;
+    while !entry_exists(cursor) {
+        created_parents.push(cursor.to_path_buf());
+        cursor = match cursor.parent() {
+            Some(next) if next != cursor => next,
+            _ => break,
+        };
+    }
+    fs::create_dir_all(parent).map_err(|e| format!("Failed to create parent directory: {e}"))?;
+    match fs::symlink_metadata(dest) {
+        Ok(_) => {
+            for dir in created_parents.iter().rev() {
+                let _ = fs::remove_dir(dir);
+            }
+            Err(format!("Destination already exists: {}", display_path(dest)))
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            match safe_io::safe_move_entry(src, dest, false) {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    for dir in created_parents.iter().rev() {
+                        let _ = fs::remove_dir(dir);
+                    }
+                    Err(error)
+                }
+            }
+        }
+        Err(err) => {
+            for dir in created_parents.iter().rev() {
+                let _ = fs::remove_dir(dir);
+            }
+            Err(format!("Failed to check destination: {err}"))
+        }
+    }
+}
+
+fn undo_move(from: &str, to: &str) -> Result<TransferChange, String> {
+    let src = ensure_existing(from)?;
+    assert_os_path(to)?;
+    let dest = Path::new(to.trim());
+    if !src.is_absolute() || !dest.is_absolute() || dest.file_name().is_none() {
+        return Err("Expected absolute move paths".to_string());
+    }
+    move_to_vacant_path(&src, dest)?;
+    Ok(TransferChange::new(&src, dest, true, false))
+}
+
+#[tauri::command]
+pub async fn file_ops_undo_move(from: String, to: String) -> FileOpsResult {
+    match tauri::async_runtime::spawn_blocking(move || undo_move(&from, &to)).await {
+        Ok(Ok(change)) => {
+            let mut result = ok_paths(vec![change.to.clone()]);
+            result.changes.push(change);
+            result
+        }
+        Ok(Err(error)) => err_msg_or_classified(error),
+        Err(error) => err_msg(format!("file_ops_undo_move worker failed: {error}")),
     }
 }
 
@@ -970,15 +1033,39 @@ pub fn create_empty_file(parent: &str, name: &str) -> Result<String, String> {
 }
 
 pub fn delete_paths(paths: &[String]) -> Result<Vec<String>, String> {
-    let mut deleted = Vec::new();
+    delete_batch(paths, false).into_paths()
+}
+
+pub fn delete_permanent_paths(paths: &[String]) -> Result<Vec<String>, String> {
+    delete_batch(paths, true).into_paths()
+}
+
+fn delete_batch(paths: &[String], permanent: bool) -> FileOpsResult {
+    let mut deleted = Vec::with_capacity(paths.len());
     for path in paths {
-        let pb = ensure_deletable(path)?;
-        safe_io::refuse_volume_root(&pb).map_err(|err| {
-            err.replace(
-                "destructive op on a volume root",
-                "move to Recycle Bin for a volume root",
-            )
-        })?;
+        match delete_one(path, permanent) {
+            Ok(path) => deleted.push(path),
+            Err(error) => {
+                let mut result = err_msg_or_classified(error);
+                result.paths = deleted;
+                return result;
+            }
+        }
+    }
+    ok_paths(deleted)
+}
+
+fn delete_one(path: &str, permanent: bool) -> Result<String, String> {
+    let pb = ensure_deletable(path)?;
+    safe_io::refuse_volume_root(&pb).map_err(|err| {
+        err.replace(
+            "destructive op on a volume root",
+            if permanent { "permanently delete a volume root" } else { "move to Recycle Bin for a volume root" },
+        )
+    })?;
+    if permanent {
+        delete_permanent_one(&pb)?;
+    } else {
         // 回收站路径必须是链接项本身；若 Shell 对损坏重解析点失败则直接卸链接。
         // 7.24: go through the registered trash provider instead of the OS
         // backend directly; `delete_to_recycle` remains the provider body.
@@ -991,32 +1078,19 @@ pub fn delete_paths(paths: &[String]) -> Result<Vec<String>, String> {
             }
             Err(err) => return Err(err),
         }
-        deleted.push(display_path(&pb));
     }
-    Ok(deleted)
-}
-
-pub fn delete_permanent_paths(paths: &[String]) -> Result<Vec<String>, String> {
-    let mut deleted = Vec::new();
-    for path in paths {
-        let pb = ensure_deletable(path)?;
-        safe_io::refuse_volume_root(&pb).map_err(|err| {
-            err.replace(
-                "destructive op on a volume root",
-                "permanently delete a volume root",
-            )
-        })?;
-        delete_permanent_one(&pb)?;
-        deleted.push(display_path(&pb));
-    }
-    Ok(deleted)
+    Ok(display_path(&pb))
 }
 
 #[tauri::command]
-pub fn file_ops_name_exists(dest_dir: String, name: String) -> Result<bool, String> {
-    let dest = ensure_dir(&dest_dir)?;
-    let file_name = validate_file_name(&name)?;
-    Ok(dest.join(&file_name).exists())
+pub async fn file_ops_name_exists(dest_dir: String, name: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dest = ensure_dir(&dest_dir)?;
+        let file_name = validate_file_name(&name)?;
+        Ok(entry_exists(&dest.join(&file_name)))
+    })
+    .await
+    .map_err(|error| format!("file_ops_name_exists worker failed: {error}"))?
 }
 
 /// TR-013 / CF-006: does the paste target already hold `name`, and is its type
@@ -1050,12 +1124,14 @@ fn name_conflict_info(dest_dir: &str, name: &str, source: &str) -> Result<NameCo
 }
 
 #[tauri::command]
-pub fn file_ops_name_conflict_info(
+pub async fn file_ops_name_conflict_info(
     dest_dir: String,
     name: String,
     source: String,
 ) -> Result<NameConflictInfo, String> {
-    name_conflict_info(&dest_dir, &name, &source)
+    tauri::async_runtime::spawn_blocking(move || name_conflict_info(&dest_dir, &name, &source))
+        .await
+        .map_err(|error| format!("file_ops_name_conflict_info worker failed: {error}"))?
 }
 
 /// UN-008: a cheap change-detection fingerprint for undo contamination checks.
@@ -1086,8 +1162,35 @@ fn fingerprint_one(path: &str) -> Option<EntryFingerprint> {
 /// Returns one fingerprint per input path; `None` where the path is gone or
 /// unreadable (treated as "contaminated" by the caller — never blindly delete).
 #[tauri::command]
-pub fn file_ops_fingerprints(paths: Vec<String>) -> Vec<Option<EntryFingerprint>> {
-    paths.iter().map(|p| fingerprint_one(p)).collect()
+pub async fn file_ops_fingerprints(paths: Vec<String>) -> Vec<Option<EntryFingerprint>> {
+    let count = paths.len();
+    tauri::async_runtime::spawn_blocking(move || paths.iter().map(|p| fingerprint_one(p)).collect())
+        .await
+        .unwrap_or_else(|_| vec![None; count])
+}
+
+fn transfer_blocking(
+    app: tauri::AppHandle,
+    sources: Vec<String>,
+    dest_dir: String,
+    mode: NameConflict,
+    is_move: bool,
+    task: Option<(String, cancel::CancelToken)>,
+) -> FileOpsResult {
+    let Some((task_id, cancel)) = task else {
+        return transfer_paths_inner(&sources, &dest_dir, mode, is_move, None, None);
+    };
+    let total = transfer_bytes(&sources, is_move.then(|| Path::new(dest_dir.trim())), Some(&cancel));
+    let emitter = progress::ProgressEmitter::new(app, task_id, total);
+    emitter.emit_start();
+    let result = transfer_paths_inner(&sources, &dest_dir, mode, is_move, Some(&emitter), Some(&cancel));
+    emitter.emit_done(result.ok || result.cancelled, result.error.clone());
+    result
+}
+
+fn register_transfer(task_id: Option<String>) -> Option<(String, cancel::CancelToken)> {
+    let id = task_id.as_deref()?.trim();
+    (!id.is_empty()).then(|| (id.to_string(), cancel::register(id)))
 }
 
 /// 大目录复制不得占用 Tauri 同步命令线程。
@@ -1102,31 +1205,13 @@ pub async fn file_ops_copy(
     task_id: Option<String>,
 ) -> FileOpsResult {
     let mode = parse_name_conflict(conflict.as_deref());
-    let tracked_task_id = task_id
-        .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty());
-    match tauri::async_runtime::spawn_blocking(move || match tracked_task_id {
-        Some(task_id) => {
-            let total = total_transfer_bytes(&sources);
-            let cancel = cancel::register(&task_id);
-            let emitter = progress::ProgressEmitter::new(app, task_id, total);
-            emitter.emit_start();
-            let outcome = copy_paths_cancellable(&sources, &dest_dir, mode, &emitter, &cancel);
-            match &outcome {
-                Ok(run) if run.cancelled => emitter.emit_done(true, Some("Cancelled".into())),
-                Ok(_) => emitter.emit_done(true, None),
-                Err(error) => emitter.emit_done(false, Some(error.clone())),
-            }
-            outcome
-        }
-        None => copy_paths(&sources, &dest_dir, mode)
-            .map(|created| TransferRun { created, cancelled: false }),
+    let task = register_transfer(task_id);
+    match tauri::async_runtime::spawn_blocking(move || {
+        transfer_blocking(app, sources, dest_dir, mode, false, task)
     })
     .await
     {
-        Ok(Ok(run)) if run.cancelled => cancelled_result(),
-        Ok(Ok(run)) => ok_paths(run.created),
-        Ok(Err(error)) => err_msg_or_classified(error),
+        Ok(result) => result,
         Err(error) => err_msg(format!("file_ops_copy worker failed: {error}")),
     }
 }
@@ -1143,31 +1228,13 @@ pub async fn file_ops_move(
     task_id: Option<String>,
 ) -> FileOpsResult {
     let mode = parse_name_conflict(conflict.as_deref());
-    let tracked_task_id = task_id
-        .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty());
-    match tauri::async_runtime::spawn_blocking(move || match tracked_task_id {
-        Some(task_id) => {
-            let total = total_transfer_bytes(&sources);
-            let cancel = cancel::register(&task_id);
-            let emitter = progress::ProgressEmitter::new(app, task_id, total);
-            emitter.emit_start();
-            let outcome = move_paths_cancellable(&sources, &dest_dir, mode, &emitter, &cancel);
-            match &outcome {
-                Ok(run) if run.cancelled => emitter.emit_done(true, Some("Cancelled".into())),
-                Ok(_) => emitter.emit_done(true, None),
-                Err(error) => emitter.emit_done(false, Some(error.clone())),
-            }
-            outcome
-        }
-        None => move_paths(&sources, &dest_dir, mode)
-            .map(|created| TransferRun { created, cancelled: false }),
+    let task = register_transfer(task_id);
+    match tauri::async_runtime::spawn_blocking(move || {
+        transfer_blocking(app, sources, dest_dir, mode, true, task)
     })
     .await
     {
-        Ok(Ok(run)) if run.cancelled => cancelled_result(),
-        Ok(Ok(run)) => ok_paths(run.created),
-        Ok(Err(error)) => err_msg_or_classified(error),
+        Ok(result) => result,
         Err(error) => err_msg(format!("file_ops_move worker failed: {error}")),
     }
 }
@@ -1180,10 +1247,17 @@ pub fn file_ops_cancel(task_id: String) -> bool {
 }
 
 #[tauri::command]
-pub fn file_ops_rename(path: String, new_name: String, replace: Option<bool>) -> FileOpsResult {
-    match rename_path(&path, &new_name, replace.unwrap_or(false)) {
-        Ok(p) => ok_paths(vec![p]),
-        Err(error) => err_msg_or_classified(error),
+pub async fn file_ops_rename(path: String, new_name: String, replace: Option<bool>) -> FileOpsResult {
+    match tauri::async_runtime::spawn_blocking(move || {
+        rename_with_receipt(&path, &new_name, replace.unwrap_or(false))
+    }).await {
+        Ok(Ok((path, change))) => {
+            let mut result = ok_paths(vec![path]);
+            result.changes.extend(change);
+            result
+        }
+        Ok(Err(error)) => err_msg_or_classified(error),
+        Err(error) => err_msg(format!("file_ops_rename worker failed: {error}")),
     }
 }
 
@@ -1379,27 +1453,28 @@ mod rename_batch_tests {
 }
 
 #[tauri::command]
-pub fn file_ops_create_dir(parent: String, name: String) -> FileOpsResult {
-    match create_directory(&parent, &name) {
-        Ok(p) => ok_paths(vec![p]),
-        Err(error) => err_msg_or_classified(error),
+pub async fn file_ops_create_dir(parent: String, name: String) -> FileOpsResult {
+    match tauri::async_runtime::spawn_blocking(move || create_directory(&parent, &name)).await {
+        Ok(Ok(p)) => ok_paths(vec![p]),
+        Ok(Err(error)) => err_msg_or_classified(error),
+        Err(error) => err_msg(format!("file_ops_create_dir worker failed: {error}")),
     }
 }
 
 #[tauri::command]
-pub fn file_ops_create_file(parent: String, name: String) -> FileOpsResult {
-    match create_empty_file(&parent, &name) {
-        Ok(p) => ok_paths(vec![p]),
-        Err(error) => err_msg_or_classified(error),
+pub async fn file_ops_create_file(parent: String, name: String) -> FileOpsResult {
+    match tauri::async_runtime::spawn_blocking(move || create_empty_file(&parent, &name)).await {
+        Ok(Ok(p)) => ok_paths(vec![p]),
+        Ok(Err(error)) => err_msg_or_classified(error),
+        Err(error) => err_msg(format!("file_ops_create_file worker failed: {error}")),
     }
 }
 
 /// 多子文件目录移入回收站不得占用 Tauri 同步命令线程。
 #[tauri::command]
 pub async fn file_ops_delete(paths: Vec<String>) -> FileOpsResult {
-    match tauri::async_runtime::spawn_blocking(move || delete_paths(&paths)).await {
-        Ok(Ok(paths)) => ok_paths(paths),
-        Ok(Err(error)) => err_msg_or_classified(error),
+    match tauri::async_runtime::spawn_blocking(move || delete_batch(&paths, false)).await {
+        Ok(result) => result,
         Err(error) => err_msg(format!("file_ops_delete worker failed: {error}")),
     }
 }
@@ -1407,24 +1482,26 @@ pub async fn file_ops_delete(paths: Vec<String>) -> FileOpsResult {
 /// 永久删除大目录不得占用 Tauri 同步命令线程。
 #[tauri::command]
 pub async fn file_ops_delete_permanent(paths: Vec<String>) -> FileOpsResult {
-    match tauri::async_runtime::spawn_blocking(move || delete_permanent_paths(&paths)).await {
-        Ok(Ok(paths)) => ok_paths(paths),
-        Ok(Err(error)) => err_msg_or_classified(error),
+    match tauri::async_runtime::spawn_blocking(move || delete_batch(&paths, true)).await {
+        Ok(result) => result,
         Err(error) => err_msg(format!("file_ops_delete_permanent worker failed: {error}")),
     }
 }
 
 #[tauri::command]
-pub fn file_ops_can_recycle(paths: Vec<String>) -> Vec<String> {
-    paths
-        .into_iter()
-        .filter(|p| !path_can_use_recycle_bin(p))
-        .collect()
+pub async fn file_ops_can_recycle(paths: Vec<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        paths.into_iter().filter(|p| !path_can_use_recycle_bin(p)).collect()
+    })
+    .await
+    .map_err(|error| format!("file_ops_can_recycle worker failed: {error}"))
 }
 
 #[tauri::command]
-pub fn file_ops_recycle_list() -> Result<Vec<crate::platform::RecycleBinItem>, String> {
-    crate::platform::trash_list()
+pub async fn file_ops_recycle_list() -> Result<Vec<crate::platform::RecycleBinItem>, String> {
+    tauri::async_runtime::spawn_blocking(|| crate::platform::trash_list())
+        .await
+        .map_err(|error| format!("file_ops_recycle_list worker failed: {error}"))?
 }
 
 /// 批量从回收站还原不得占用 Tauri 同步命令线程（多文件撤销删除会扫回收站）。
@@ -1439,14 +1516,20 @@ pub async fn file_ops_restore(paths: Vec<String>) -> FileOpsResult {
 }
 
 #[tauri::command]
-pub fn file_ops_new_templates() -> Result<Vec<new_templates::NewFileTemplate>, String> {
-    new_templates::list_new_file_templates()
+pub async fn file_ops_new_templates() -> Result<Vec<new_templates::NewFileTemplate>, String> {
+    tauri::async_runtime::spawn_blocking(new_templates::list_new_file_templates)
+        .await
+        .map_err(|error| format!("file_ops_new_templates worker failed: {error}"))?
 }
+
+#[cfg(test)]
+mod receipt_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+    use tauri::async_runtime::block_on;
 
     fn temp_workspace(label: &str) -> PathBuf {
         let dir =
@@ -2664,16 +2747,16 @@ mod tests {
 
         let token = cancel::register("cancel-copy-token");
         assert!(cancel::request_cancel("cancel-copy-token"));
-        let run = copy_paths_inner(
+        let run = transfer_paths_inner(
             &[display_path(&src.join("a.txt"))],
             &display_path(&dst),
             NameConflict::KeepBoth,
+            false,
             None,
             Some(&token),
-        )
-        .unwrap();
+        );
         assert!(run.cancelled, "pre-cancelled token → cancelled");
-        assert!(run.created.is_empty());
+        assert!(run.paths.is_empty() && run.changes.is_empty());
         assert!(!dst.join("a.txt").exists(), "nothing should have been copied");
         assert!(src.join("a.txt").is_file(), "source untouched");
         let _ = fs::remove_dir_all(&dir);
@@ -2689,7 +2772,7 @@ mod tests {
         let created = dst.join("a.txt");
         fs::write(&created, b"x").unwrap();
 
-        run_rollback(&[RollbackOp::DeleteCreated(created.clone())]);
+        run_rollback(&RollbackOp::DeleteCreated(created.clone())).unwrap();
         assert!(!created.exists(), "created copy removed on rollback");
         let _ = fs::remove_dir_all(&dir);
     }
@@ -2708,10 +2791,10 @@ mod tests {
         let orig_file = src_root.join("doc.txt");
         fs::write(&dest_file, b"payload").unwrap();
 
-        run_rollback(&[RollbackOp::MoveBack {
+        run_rollback(&RollbackOp::MoveBack {
             created_dest: dest_file.clone(),
             original_src: orig_file.clone(),
-        }]);
+        }).unwrap();
         assert!(!dest_file.exists(), "rolled-back file leaves the destination");
         assert!(orig_file.is_file(), "file restored to its original path");
         assert_eq!(fs::read(&orig_file).unwrap(), b"payload");
@@ -2726,9 +2809,9 @@ mod tests {
     fn file_ops_create_dir_collision_returns_error_code_and_no_side_effect() {
         let dir = temp_workspace("cmd-createdir");
         let parent = display_path(&dir);
-        let first = file_ops_create_dir(parent.clone(), "dup".into());
+        let first = block_on(file_ops_create_dir(parent.clone(), "dup".into()));
         assert!(first.ok, "first create should succeed");
-        let second = file_ops_create_dir(parent.clone(), "dup".into());
+        let second = block_on(file_ops_create_dir(parent.clone(), "dup".into()));
         assert!(!second.ok, "collision must not report success");
         assert_eq!(second.error_code.as_deref(), Some("name_exists"));
         assert_eq!(
@@ -2746,18 +2829,18 @@ mod tests {
     fn file_ops_create_file_rejects_bad_names_with_code() {
         let dir = temp_workspace("cmd-createfile");
         let parent = display_path(&dir);
-        let empty = file_ops_create_file(parent.clone(), "".into());
+        let empty = block_on(file_ops_create_file(parent.clone(), "".into()));
         assert!(!empty.ok);
         assert_eq!(empty.error_code.as_deref(), Some("name_empty"));
         #[cfg(windows)]
         {
-            let invalid = file_ops_create_file(parent.clone(), "bad|name.txt".into());
+            let invalid = block_on(file_ops_create_file(parent.clone(), "bad|name.txt".into()));
             assert!(!invalid.ok);
             assert_eq!(invalid.error_code.as_deref(), Some("name_invalid"));
             // A device-reserved name must be refused AND tagged, so the frontend
             // can localize the real reason ("reserved by Windows") rather than a
             // generic refusal (invariant ①).
-            let reserved = file_ops_create_file(parent.clone(), "CON".into());
+            let reserved = block_on(file_ops_create_file(parent.clone(), "CON".into()));
             assert!(!reserved.ok);
             assert_eq!(reserved.error_code.as_deref(), Some("name_reserved"));
         }
@@ -2775,7 +2858,7 @@ mod tests {
         let b = dir.join("b.txt");
         fs::write(&a, b"aaa").unwrap();
         fs::write(&b, b"bbb").unwrap();
-        let res = file_ops_rename(display_path(&a), "b.txt".into(), Some(false));
+        let res = block_on(file_ops_rename(display_path(&a), "b.txt".into(), Some(false)));
         assert!(!res.ok, "collision rename must not report success");
         assert_eq!(res.error_code.as_deref(), Some("name_exists"));
         assert_eq!(
@@ -2901,7 +2984,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(150));
             cancel::request_cancel(&cancel_task);
         });
-        let run = move_paths_inner(
+        let run = transfer_paths_inner(
             &[
                 display_path(&big),
                 display_path(&s1),
@@ -2909,13 +2992,13 @@ mod tests {
             ],
             &display_path(&dest_dir),
             NameConflict::KeepBoth,
+            true,
             None,
             Some(&token),
-        )
-        .expect("cancelled move returns Ok(run)");
+        );
         handle.join().unwrap();
 
-        assert!(run.cancelled, "TR-011: must report cancelled=true, got created={:?}", run.created);
+        assert!(run.cancelled, "TR-011: must report cancelled=true, got created={:?}", run.paths);
         assert!(big.is_file(), "TR-011: 512 MB source must NOT be lost");
         assert!(s1.is_file(), "TR-011: small source a must NOT be lost");
         assert!(s2.is_file(), "TR-011: small source b must NOT be lost");

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Navigator toolbar search: recursive name match in the open folder and its children.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,6 +26,9 @@ assert.ok(!shell.includes("navigator-filter-toggle"), "icon-only search toggle m
 assert.ok(view.includes("scheduleFolderSearch"));
 assert.ok(view.includes("navigatorFilterQuery"));
 assert.ok(view.includes("navigator.filterEmpty"));
+assert.ok(view.includes("primarySearchState.status === 'failed'"));
+assert.ok(view.includes("primarySearchState.status === 'unsupported'"));
+assert.ok(view.includes("primarySearchState.status === 'ready' && !visibleEntries.length"));
 assert.ok(view.includes("row-location"));
 assert.equal(en.navigator.filterToggle, "Search folder");
 assert.ok(
@@ -35,6 +39,16 @@ assert.ok(
 );
 
 const searchRs = readFileSync(join(root, "src-tauri/src/navigator/search.rs"), "utf8");
+const navigatorRs = readFileSync(join(root, "src-tauri/src/navigator/mod.rs"), "utf8");
+assert.match(navigatorRs, /#\[tauri::command\]\s+pub async fn navigator_search\(/);
+assert.match(state, /invoke<FolderSearchResult>\("navigator_search"/);
+assert.ok(state.includes("createFolderSearch("));
+assert.ok(!state.includes("entries: [], truncated: false"), "搜索失败不能伪装成空结果");
+for (const key of ["filterFailed", "filterUnsupported", "filterTruncated"]) {
+  assert.ok(en.navigator[key] && shell.includes(`navigator.${key}`), `缺少搜索反馈：${key}`);
+}
+assert.ok(shell.includes("secondarySearchState") && shell.includes("primarySearchState"));
+assert.ok(!shell.includes("primarySearch.value?.entries.length ?? 0"));
 assert.ok(searchRs.includes("parse_search_query"), "AIA-234: query parser");
 assert.ok(searchRs.includes("size_bounds") || searchRs.includes("SizeBound"), "AIA-234: size filter");
 assert.ok(searchRs.includes("date_bounds") || searchRs.includes("DateBound"), "AIA-234: date filter");
@@ -64,5 +78,12 @@ const pathMarker = Math.max(
 );
 const searchMarker = chromeBlock.indexOf("navigator-folder-filter");
 assert.ok(pathMarker >= 0 && searchMarker > pathMarker, "search input must follow path bar");
+
+const unit = spawnSync(
+  process.execPath,
+  ["--experimental-strip-types", join(root, "scripts/navigator-filter-checks.ts")],
+  { cwd: root, stdio: "inherit" },
+);
+assert.equal(unit.status, 0, "文件夹搜索状态回归");
 
 console.log("navigator-filter checks OK (recursive folder search).");

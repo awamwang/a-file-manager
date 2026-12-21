@@ -6,17 +6,18 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   deleteEntries,
   renameEntry,
-  transferEntries,
   type FileOpsResult,
 } from "../fileClipboard.ts";
 import { restoreRecyclePaths } from "../recycle/bin.ts";
 import {
+  createdPaths,
   dirsAffectedByUndo,
   isContaminated,
   moveUndoRecord,
   popRecord,
   pushRecord,
   renameUndoRecord,
+  restoreMovedItems,
   type Fingerprint,
   type UndoRecord,
 } from "./stack.ts";
@@ -75,11 +76,27 @@ function contaminatedRefusal(): FileOpsResult & { undone: UndoRecord | null } {
   return { ok: false, paths: [], error: null, undone: null };
 }
 
+let undoInFlight = false;
 export async function undoLast(): Promise<FileOpsResult & { undone: UndoRecord | null }> {
+  if (undoInFlight) return { ok: false, paths: [], error: null, undone: null };
+  undoInFlight = true;
+  try {
+    return await undoTop();
+  } finally {
+    undoInFlight = false;
+  }
+}
+
+async function undoTop(): Promise<FileOpsResult & { undone: UndoRecord | null }> {
   const record = stack.value[stack.value.length - 1];
   if (!record) {
     return { ok: false, paths: [], error: "Nothing to undo", undone: null };
   }
+  const discard = () => {
+    stack.value = stack.value[stack.value.length - 1] === record
+      ? popRecord(stack.value).stack
+      : stack.value.filter((entry) => entry !== record);
+  };
 
   let result: FileOpsResult;
   switch (record.kind) {
@@ -87,36 +104,36 @@ export async function undoLast(): Promise<FileOpsResult & { undone: UndoRecord |
       result = await renameEntry(record.currentPath, record.previousName);
       break;
     case "move": {
-      const moved: string[] = [];
-      for (const item of record.items) {
-        // 撤销是一次性内部动作，不进台账（ADR 0036 D4）。
-        const one = await transferEntries(
-          [item.currentPath],
-          item.originalDir,
-          "move",
-          { ledger: false },
-        );
-        if (!one.ok) {
-          return { ...one, undone: null };
-        }
-        moved.push(...one.paths);
-      }
-      result = { ok: true, paths: moved, error: null };
-      break;
+      const before = [...record.items];
+      // 撤销是一次性内部动作，不进台账（ADR 0036 D4）。
+      result = await restoreMovedItems(record.items, (from, to) =>
+        invoke<FileOpsResult>("file_ops_undo_move", { from, to }).catch((err) => ({
+          ok: false, paths: [], error: String(err),
+        })),
+      );
+      const restored = before.slice(record.items.length);
+      if (result.ok) discard();
+      return { ...result, undone: restored.length ? moveUndoRecord(restored) : null };
     }
     case "copy":
       // UN-008: refuse when a foreign program modified the created items since
       // the copy — deleting them would clobber those edits.
       if (await contaminationCheck(record, record.createdPaths)) {
-        stack.value = popRecord(stack.value).stack;
+        discard();
         return contaminatedRefusal();
       }
       result = await deleteEntries(record.createdPaths, false, { ledger: false });
+      if (!result.ok && result.paths.length) {
+        const count = result.paths.length;
+        record.createdPaths.splice(0, count);
+        record.fingerprints?.splice(0, count);
+        return { ...result, undone: { kind: "copy", createdPaths: result.paths } };
+      }
       break;
     case "create":
       // UN-008: same guard for created files/folders.
       if (await contaminationCheck(record, [record.path])) {
-        stack.value = popRecord(stack.value).stack;
+        discard();
         return contaminatedRefusal();
       }
       result = await deleteEntries([record.path], true, { ledger: false });
@@ -128,14 +145,14 @@ export async function undoLast(): Promise<FileOpsResult & { undone: UndoRecord |
       // 回收站里已无对应条目（已被还原/清空）：该记录失效，
       // 静默弹出并按“无可撤销”处理，避免报错且不阻塞更早的撤销。
       if (result.ok && !result.paths.length) {
-        stack.value = popRecord(stack.value).stack;
+        discard();
         return { ok: false, paths: [], error: "Nothing to undo", undone: null };
       }
       break;
   }
 
   if (result.ok) {
-    stack.value = popRecord(stack.value).stack;
+    discard();
     return { ...result, undone: record };
   }
   return { ...result, undone: null };
@@ -145,8 +162,11 @@ export function recordRenameUndo(fromPath: string, toPath: string): void {
   pushUndo(renameUndoRecord(fromPath, toPath));
 }
 
-export function recordMoveUndo(sources: string[], destinations: string[]): void {
-  pushUndo(moveUndoRecord(sources, destinations));
+export function recordTransferUndo(result: FileOpsResult): void {
+  if (!result.ok || !result.changes?.length) return;
+  const move = moveUndoRecord(result.changes);
+  if (move.items.length) pushUndo(move);
+  else recordCopyUndo(createdPaths(result.changes));
 }
 
 export function recordCopyUndo(createdPaths: string[]): void {

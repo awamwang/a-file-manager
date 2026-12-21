@@ -403,25 +403,56 @@ export function handle(cmd: string, a: any = {}): any {
 
     case "file_ops_create_dir": { commit(); const pn = findNode(norm(a.parent)); if (!pn || pn.kind === "file") return { ok: false, paths: [], error: "父目录不存在" }; let name = a.name, k = 1; while (pn.children[name]) name = `${a.name} ${++k}`; pn.children[name] = dir(name); return ok([join(a.parent, name)]); }
     case "file_ops_create_file": { commit(); const pn = findNode(norm(a.parent)); if (!pn || pn.kind === "file") return { ok: false, paths: [], error: "父目录不存在" }; let name = a.name, k = 1; while (pn.children[name]) { const d = name.lastIndexOf("."); name = d > 0 ? `${a.name.slice(0, d)} ${++k}${a.name.slice(d)}` : `${a.name} (${++k})`; } pn.children[name] = file(name, 0); return ok([join(a.parent, name)]); }
-    case "file_ops_rename": { commit(); const pp = parentPath(a.path); const pn = findNode(pp || ""); if (!pn) return { ok: false, paths: [], error: "父目录不存在" }; const node = pn.children[baseName(a.path)]; if (!node) return { ok: false, paths: [], error: "项不存在" }; if (pn.children[a.newName] && !a.replace) return { ok: false, paths: [], error: "重名" }; delete pn.children[baseName(a.path)]; node.name = a.newName; node.modifiedMs = Date.now(); pn.children[a.newName] = node; return ok([join(pp, a.newName)]); }
+    case "file_ops_rename": { commit(); const pp = parentPath(a.path); const pn = findNode(pp || ""); if (!pn) return { ok: false, paths: [], error: "父目录不存在" }; const node = pn.children[baseName(a.path)]; if (!node) return { ok: false, paths: [], error: "项不存在" }; if (pn.children[a.newName] && !a.replace) return { ok: false, paths: [], error: "重名" }; const replace = !!pn.children[a.newName] && baseName(a.path) !== a.newName; delete pn.children[baseName(a.path)]; node.name = a.newName; node.modifiedMs = Date.now(); pn.children[a.newName] = node; const to = join(pp, a.newName); return { ...ok([to]), changes: [{ from: a.path, to, kind: replace ? "movedReplace" : "moved" }] }; }
 
+    case "file_ops_undo_move": {
+      const source = findNode(parentPath(a.from) || "");
+      const target = findNode(parentPath(a.to) || "");
+      const node = source?.children?.[baseName(a.from)];
+      const name = baseName(a.to);
+      if (!node || !source || !target || target.kind === "file" || target.children[name]) {
+        return { ok: false, paths: [], error: "原路径不可用" };
+      }
+      commit();
+      delete source.children[baseName(a.from)];
+      node.name = name;
+      target.children[name] = node;
+      return ok([a.to]);
+    }
     case "file_ops_copy": case "file_ops_move": case "file_ops_create_shortcuts": {
       const isMove = cmd === "file_ops_move";
       const isLink = cmd === "file_ops_create_shortcuts";
       commit();
       const dest = findNode(norm(a.destDir)); if (!dest || dest.kind === "file") return { ok: false, paths: [], error: "目标不存在" };
       const made: string[] = [];
+      const changes: Array<{ from: string; to: string; kind: string }> = [];
       (a.sources || []).forEach((src: string) => {
         const sp = norm(src); const sn = findNode(sp); if (!sn) return;
         let name = isLink ? baseName(sp) + " - Shortcut.lnk" : baseName(sp);
+        if (dest.children[name] === sn && (isMove || a.conflict === "replace")) {
+          made.push(sp);
+          return;
+        }
         if (dest.children[name] && a.conflict === "skip") return;
-        if (dest.children[name] && a.conflict !== "replace") { const d = name.lastIndexOf("."); name = d > 0 ? `${name.slice(0, d)} - 副本${name.slice(d)}` : name + " - 副本"; }
+        if (dest.children[name] && a.conflict !== "replace") {
+          const d = name.lastIndexOf(".");
+          const stem = d > 0 ? name.slice(0, d) : name;
+          const ext = d > 0 ? name.slice(d) : "";
+          let n = 1;
+          do {
+            name = `${stem} - 副本${n === 1 ? "" : ` (${n})`}${ext}`;
+            n++;
+          } while (dest.children[name]);
+        }
+        const replace = !!dest.children[name];
         if (a.conflict === "replace") delete dest.children[name];
         const clone = isLink ? file(name, 1024) : JSON.parse(JSON.stringify(sn)); clone.name = name; clone.modifiedMs = Date.now();
         dest.children[name] = clone; made.push(join(a.destDir, name));
+        changes.push({ from: sp, to: join(a.destDir, name), kind: isMove
+          ? (replace ? "movedReplace" : "moved") : (replace ? "replaced" : "created") });
         if (isMove) { const pn = findNode(parentPath(sp) || ""); if (pn) delete pn.children[baseName(sp)]; }
       });
-      return ok(made);
+      return { ...ok(made), changes };
     }
     case "file_ops_delete": case "file_ops_delete_permanent": {
       const perm = cmd === "file_ops_delete_permanent"; commit();

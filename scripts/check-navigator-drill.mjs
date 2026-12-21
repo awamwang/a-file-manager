@@ -177,8 +177,12 @@ assert.ok(
 );
 
 // ---- 写入落点=穿透根；双击=树内定位 ----
-assert.ok(view.includes("drillTargetPath(\"primary\", currentPath.value)"), "新建落点=穿透根");
-assert.ok(view.includes("drillTargetPath(\"primary\", currentPath.value)"), "粘贴落点=穿透根");
+for (const action of ["shortcutNewFolder", "shortcutNewFile", "shortcutPaste"]) {
+  const body = view.split(`async function ${action}()`)[1].split("\n}")[0];
+  assert.ok(body.includes("const pane = activePane.value;"));
+  assert.ok(body.includes("const dir = activePath.value;"));
+  assert.ok(body.includes("drillTargetPath(pane, dir)"), `${action} 落点=活动窗格穿透根`);
+}
 assert.ok(view.includes("navigator.drillWriteTarget"), "确认框写明落点");
 assert.ok(view.includes("primaryDrill.enabled.value"), "树内定位条件");
 

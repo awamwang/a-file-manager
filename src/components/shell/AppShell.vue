@@ -206,10 +206,11 @@ import {
   clearNavigatorFilter,
   focusNavigatorFilter,
   navigatorFilterQuery,
-  primarySearch,
-  primarySearchLoading,
+  primarySearchState,
+  secondarySearchState,
   scheduleFolderSearch,
 } from "../../state/navigatorFilter";
+import type { FolderSearchState } from "../../search/folderSearch";
 import { loadShowHidden, setShowHidden, showHiddenItems } from "../../state/showHidden";
 import {
   MAX_DRILL_DEPTH,
@@ -1655,15 +1656,43 @@ watch(
   { immediate: true },
 );
 
+function folderSearchText(state: FolderSearchState): string {
+  switch (state.status) {
+    case "idle": return "";
+    case "loading": return t("navigator.filterSearching");
+    case "failed": return t("navigator.filterFailed", { reason: state.reason });
+    case "unsupported": return t("navigator.filterUnsupported");
+    case "ready": {
+      const count = state.result.entries.length;
+      if (state.result.truncated) return t("navigator.filterTruncated", { count });
+      return count ? t("navigator.filterStatus", { count }) : t("navigator.filterEmpty");
+    }
+  }
+}
+
+const folderSearchNotices = computed(() => {
+  if (!navigatorFilterQuery.value.trim()) return [];
+  const panes = [
+    { label: "navigator.filterPrimary", state: primarySearchState.value },
+    { label: "navigator.filterSecondary", state: secondarySearchState.value },
+  ];
+  return panes.filter(({ state }, index) => {
+    if (index === 1 && !dualPaneEnabled.value) return false;
+    if (state.status === "failed" || state.status === "unsupported") return true;
+    // 主栏的空结果和截断提示由列表显示。
+    return index === 1 && state.status === "ready" &&
+      (state.result.truncated || !state.result.entries.length);
+  });
+});
+
 /** Files-like primary status (item counts) — left side of the shell status bar. */
 const browseStatusText = computed(() => {
   void locale.value;
   if (route.path !== "/navigator") return "";
   if (navigatorFilterQuery.value.trim()) {
-    if (primarySearchLoading.value) return t("navigator.filterSearching");
-    return t("navigator.filterStatus", {
-      count: primarySearch.value?.entries.length ?? 0,
-    });
+    return folderSearchText(dualPaneEnabled.value && activePane.value === "secondary"
+      ? secondarySearchState.value
+      : primarySearchState.value);
   }
   if (showingGuide.value) return t("guide.status");
   if (listLoading.value) return t("chrome.navigatorLoading");
@@ -3881,6 +3910,17 @@ onUnmounted(() => {
           </div>
         </form>
 
+        <p
+          v-for="notice in folderSearchNotices"
+          :key="notice.label"
+          class="fluent-banner folder-search-notice"
+          :class="notice.state.status === 'failed' ? 'fluent-banner--error' : 'fluent-banner--info'"
+          role="status"
+        >
+          <strong v-if="dualPaneEnabled">{{ t(notice.label) }} · </strong>
+          {{ folderSearchText(notice.state) }}
+        </p>
+
         <DropHintOverlay />
         <Teleport to="body">
           <div
@@ -5619,6 +5659,10 @@ onUnmounted(() => {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--fluent-space-sm);
+}
+
+.folder-search-notice {
+  overflow-wrap: anywhere;
 }
 
 .navigator-filter-inline {

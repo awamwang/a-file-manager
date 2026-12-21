@@ -11,6 +11,7 @@ import {
   watch,
 } from "vue";
 import { useI18n } from "vue-i18n";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   bootstrapNavigatorOpenState,
@@ -24,12 +25,14 @@ import {
   navigateTo,
   openEntry,
   refreshActiveListing,
+  refreshChangedListing,
   removePathsFromListings,
   switchNavigatorTab,
   type NavigatorEntry,
 } from "../state/navigatorBrowse";
 import {
   afterFileMutation,
+  afterTransfer,
   afterUndoMutation,
 } from "../state/fileMutation";
 import { revealItemsInNavigator, scrollSelectionIntoView } from "../state/revealInNavigator";
@@ -72,12 +75,9 @@ import { scheduleAfterPaint, scheduleIdle } from "../state/scheduleIdle";
 import { startupMark } from "../state/startupTiming";
 import {
   clearClipboard,
-  clipboardMode,
-  clipboardPaths,
   createFile,
   createFolder,
   deleteEntries,
-  hasClipboard,
   isClipboardCutPath,
   pasteClipboard,
   pathsWithoutRecycle,
@@ -90,10 +90,8 @@ import {
 import { localizeFileOpError } from "../state/fileOpsError";
 import { resetNameConflictBatch, resolveNameConflictChoice } from "../state/nameConflict";
 import {
-  recordCopyUndo,
   recordCreateUndo,
   recordDeleteUndo,
-  recordMoveUndo,
   recordRenameUndo,
   undoLast,
 } from "../state/fileUndo";
@@ -216,8 +214,10 @@ import {
   type DetailsColumnWidths,
 } from "../state/navigatorColumns";
 import { isEditableTarget } from "../shortcuts/chord.ts";
+import { selectionInPane } from "../state/dualPane/session";
 import {
   activePane,
+  activePath,
   dualPaneEnabled,
   navigateSecondary,
   secondaryError,
@@ -225,11 +225,13 @@ import {
   secondaryLoading,
   secondaryPath,
   setActivePane,
+  type PaneId,
 } from "../state/dualPane";
 import {
   navigatorFilterQuery,
   primarySearch,
   primarySearchLoading,
+  primarySearchState,
   scheduleFolderSearch,
   secondarySearch,
   clearNavigatorFilter,
@@ -255,7 +257,11 @@ import {
   planTabScroll,
   saveTabScroll,
 } from "../state/navigatorTabScroll";
-import { pathsEqual } from "../state/pathKey";
+import { normalizePathKey, pathsEqual } from "../state/pathKey";
+import {
+  markListingDirty,
+  visibleWatchPaths,
+} from "../state/navigatorListingCache";
 import {
   acceptFolderDragOver,
   armOutboundPathsForPress,
@@ -377,8 +383,8 @@ function endPreviewSession(): void {
 }
 
 async function shortcutPreviewBridge() {
-  if (isGuidePath(currentPath.value)) return;
-  const paths = selectedPaths.value;
+  if (isGuidePath(activePath.value)) return;
+  const paths = selectionPaths();
   if (!paths.length) return;
   // SFTP / rclone remotes and other virtual items have no local file for
   // QuickLook / Peek. Toggle the built-in pane so its info card is shown
@@ -405,7 +411,7 @@ async function shortcutPreviewBridge() {
     }
     // Bound the follow session to the directory that opened it. A second
     // Space (toggle-close) leaves previewBridgeSessionActive false → clear.
-    previewSessionDir = previewBridgeSessionActive.value ? currentPath.value : null;
+    previewSessionDir = previewBridgeSessionActive.value ? activePath.value : null;
   } catch (err) {
     previewSessionDir = null;
     toastError(err instanceof Error ? err.message : String(err));
@@ -418,11 +424,11 @@ watch(
     if (!previewBridgeSessionActive.value) return;
     // Tab switched or navigated away: the old session is stale — end it
     // instead of pushing the new context's selection into the old preview.
-    if (previewSessionDir !== null && previewSessionDir !== currentPath.value) {
+    if (previewSessionDir !== null && previewSessionDir !== activePath.value) {
       endPreviewSession();
       return;
     }
-    if (isGuidePath(currentPath.value)) return;
+    if (isGuidePath(activePath.value)) return;
     if (!paths.length) {
       // Nothing selected: end the session so the next click cannot resurrect
       // a preview the user closed outside the file manager.
@@ -456,7 +462,7 @@ watch(
 // Leaving the directory that opened the preview ends the session (tab switch /
 // navigation), even when the new tab's selection happens to be identical and
 // would not otherwise fire the watcher above.
-watch(currentPath, (dir) => {
+watch(activePath, (dir) => {
   if (!previewBridgeSessionActive.value) return;
   if (previewSessionDir !== null && previewSessionDir !== dir) {
     endPreviewSession();
@@ -464,9 +470,8 @@ watch(currentPath, (dir) => {
 });
 
 function shortcutProperties() {
-  if (isGuidePath(currentPath.value) && !selectedPaths.value.length) return;
-  const selected = selectedPaths.value.find((path) => path && !isGuidePath(path));
-  const path = selected || (isGuidePath(currentPath.value) ? "" : currentPath.value);
+  const selected = selectionPaths().find((path) => path && !isGuidePath(path));
+  const path = selected || (isGuidePath(activePath.value) ? "" : activePath.value);
   if (!path) return;
   openProperties(path);
 }
@@ -576,6 +581,7 @@ const dragOverPath = ref<string | null>(null);
 
 /** Windows Explorer–style inline rename (no modal). */
 const renamingPath = ref<string | null>(null);
+const renamingPane = ref<PaneId>("primary");
 const renameDraft = ref("");
 const renameInputEl = ref<HTMLTextAreaElement | null>(null);
 /** Delay before name-click rename so double-click can still open. */
@@ -697,7 +703,8 @@ function onRenameDraftInput() {
 
 function startInlineRename(entry: NavigatorEntry) {
   clearPendingNameRename();
-  selectOnly(entry.path);
+  if (!isSelected(entry.path)) selectOnly(entry.path);
+  renamingPane.value = activePane.value;
   renamingPath.value = entry.path;
   renameDraft.value = entry.name;
   armRenameOutsideListener();
@@ -733,14 +740,18 @@ async function commitInlineRename() {
   const path = renamingPath.value;
   if (!path) return;
   disarmRenameOutsideListener();
-  const entry = visibleEntries.value.find((e) => e.path === path) ?? null;
+  const pane = renamingPane.value;
+  const dir = activePath.value;
+  const stillHere = () => activePane.value === pane && activePath.value === dir;
+  const entry = stillHere() ? findVisibleEntry(path) : null;
   const next = renameDraft.value.trim();
   renamingPath.value = null;
   renameDraft.value = "";
   if (!entry || !next) return;
   try {
-    const selected = selectedPaths.value.includes(entry.path)
-      ? orderedPaths.value.filter((path) => selectedPaths.value.includes(path))
+    const selection = new Set(selectedPaths.value);
+    const selected = selection.has(entry.path)
+      ? activeOrderedPaths.value.filter((path) => selection.has(path))
       : [entry.path];
     if (selected.length > 1) {
       // 批量重命名走单次后端调用（任务中心 + 逐条进度 + 可取消，ADR 0036 D6），
@@ -771,7 +782,7 @@ async function commitInlineRename() {
         onNotice(t("contextMenu.renamedMulti", { count: renamedPaths.length || plan.length }));
       }
       await refreshListing();
-      if (renamedPaths.length) setSelection(renamedPaths);
+      if (stillHere() && renamedPaths.length) setSelection(renamedPaths);
       return;
     }
     if (next === entry.name) return;
@@ -797,10 +808,12 @@ async function commitInlineRename() {
         return;
       }
       const replacedPath = replaced.paths[0];
-      if (replacedPath) recordRenameUndo(entry.path, replacedPath);
+      if (replacedPath && !replaced.changes?.some((item) => item.kind === "movedReplace")) {
+        recordRenameUndo(entry.path, replacedPath);
+      }
       onNotice(t("contextMenu.renamed"));
       await refreshListing();
-      if (replacedPath) selectOnly(replacedPath);
+      if (stillHere() && replacedPath) selectOnly(replacedPath);
       return;
     }
     const result = await renameEntry(entry.path, next);
@@ -812,7 +825,7 @@ async function commitInlineRename() {
     if (renamed) recordRenameUndo(entry.path, renamed);
     onNotice(t("contextMenu.renamed"));
     await refreshListing();
-    if (renamed) selectOnly(renamed);
+    if (stillHere() && renamed) selectOnly(renamed);
   } catch (err) {
     onNotice(err instanceof Error ? err.message : String(err), "error");
   }
@@ -851,7 +864,7 @@ function onNameClick(event: MouseEvent, entry: NavigatorEntry) {
 }
 
 function onRequestRename(path: string) {
-  const entry = visibleEntries.value.find((e) => e.path === path);
+  const entry = findVisibleEntry(path);
   if (entry) startInlineRename(entry);
 }
 
@@ -944,7 +957,7 @@ const visibleEntries = computed(() => {
 /** Listing rows backing the preview/properties panels (virtual-entry info source). */
 function findVisibleEntry(path: string | null): NavigatorEntry | null {
   if (!path) return null;
-  return visibleEntries.value.find((entry) => entry.path === path) ?? null;
+  return activeEntries.value.find((e) => e.path === path) ?? null;
 }
 
 const previewEntry = computed(() => findVisibleEntry(previewPath.value));
@@ -971,6 +984,10 @@ const secondaryEntries = computed(() => {
   );
 });
 
+const inSecondary = computed(() => dualPaneEnabled.value && activePane.value === "secondary");
+const activeEntries = computed(() => inSecondary.value ? secondaryEntries.value : visibleEntries.value);
+const activeDrill = computed(() => inSecondary.value ? secondaryDrill : primaryDrill);
+
 watch(
   primaryRowSource,
   (entries) => {
@@ -994,7 +1011,10 @@ watch([sortColumn, sortDirection], () => {
 // 主栏失去焦点（切到副栏/其它区域）时重置缓冲，避免跨区域累积前缀。
 watch(activePane, () => {
   typeAheadState = resetTypeAhead();
-});
+  clearPendingNameRename();
+  if (renamingPath.value) cancelInlineRename();
+  clearSelection();
+}, { flush: "sync" });
 
 watch([navigatorFilterQuery, secondaryPath, dualPaneEnabled], () => {
   if (!dualPaneEnabled.value) return;
@@ -1738,22 +1758,108 @@ function onWindowFocus() {
   if (now - lastFocusRefreshAt < FOCUS_REFRESH_DEBOUNCE_MS) return;
   lastFocusRefreshAt = now;
   void refreshClipboardFromSystem();
-  refreshActiveListing();
-  if (dualPaneEnabled.value && secondaryPath.value.trim()) {
+  if (!listLoading.value) refreshActiveListing();
+  if (dualPaneEnabled.value && !secondaryLoading.value && secondaryPath.value.trim()) {
     void navigateSecondary(secondaryPath.value);
   }
 }
 
+const LISTING_CHANGE_RETRY_MS = 400;
+let listingWatchChannel: Channel<string> | null = null;
+let listingWatchTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingListingChanges = new Set<string>();
+
+function listingRefreshBlocked(): boolean {
+  return Boolean(
+    renamingPath.value || marquee.value || listLoading.value || secondaryLoading.value,
+  );
+}
+
+function queueListingChange(path: string): void {
+  markListingDirty(path);
+  pendingListingChanges.add(normalizePathKey(path));
+  scheduleListingFlush(listingRefreshBlocked() ? LISTING_CHANGE_RETRY_MS : 0);
+}
+
+function scheduleListingFlush(delay: number): void {
+  if (listingWatchTimer != null) return;
+  listingWatchTimer = setTimeout(() => {
+    listingWatchTimer = null;
+    void flushListingChanges();
+  }, delay);
+}
+
+async function flushListingChanges(): Promise<void> {
+  if (!pendingListingChanges.size) return;
+  if (listingRefreshBlocked()) {
+    scheduleListingFlush(LISTING_CHANGE_RETRY_MS);
+    return;
+  }
+  const pending = new Set(pendingListingChanges);
+  pendingListingChanges.clear();
+  const primary = currentPath.value;
+  const secondary = secondaryPath.value;
+  if (pending.has(normalizePathKey(primary))) {
+    const changed = await refreshChangedListing("primary");
+    // 子树变化不一定改当前目录 listing；穿透行和搜索结果仍要重取。
+    if (changed || primaryDrill.enabled.value) void refreshDrill("primary");
+    if (navigatorFilterQuery.value.trim()) scheduleFolderSearch("primary", primary);
+    if (changed && !inSecondary.value) keepVisibleSelection();
+  }
+  if (dualPaneEnabled.value && pending.has(normalizePathKey(secondary))) {
+    const changed = await refreshChangedListing("secondary");
+    if (changed || secondaryDrill.enabled.value) void refreshDrill("secondary");
+    if (navigatorFilterQuery.value.trim()) scheduleFolderSearch("secondary", secondary);
+    if (changed && inSecondary.value) keepVisibleSelection();
+  }
+}
+
+/** 外部刷新后只去掉已消失的选中项，仍在列表中的选择和滚动保持不动。 */
+function keepVisibleSelection(): void {
+  const kept = selectionInPane(activeOrderedPaths.value, selectedPaths.value);
+  if (kept.length === selectedPaths.value.length) return;
+  if (kept.length) setSelection(kept);
+  else clearSelection();
+}
+
+async function watchVisibleListings(paths: string[]): Promise<void> {
+  try {
+    const channel = new Channel<string>();
+    channel.onmessage = (path) => {
+      if (listingWatchChannel !== channel) return;
+      queueListingChange(path);
+    };
+    listingWatchChannel = channel;
+    await invoke("navigator_watch_listings", { paths, onChange: channel });
+  } catch {
+    /* 命令未注册或非 Windows：继续用焦点刷新和 F5 */
+  }
+}
+
+function syncListingWatch(): void {
+  void watchVisibleListings(
+    visibleWatchPaths(
+      currentPath.value,
+      dualPaneEnabled.value ? secondaryPath.value : "",
+    ),
+  );
+}
+
+watch([currentPath, secondaryPath, dualPaneEnabled], () => {
+  syncListingWatch();
+});
+
 /** KeepAlive 保活时 onUnmounted 不跑；进出页面时挂/卸文件快捷键，避免抢走其它页的 Ctrl+C。 */
 onActivated(() => {
   registerNavFileShortcuts();
+  syncListingWatch();
   // Returning to the navigator (KeepAlive): if the preview session's directory
   // no longer matches the active tab, it is stale — end it before any selection
   // watcher fires, so a different tab's selection cannot resurrect the preview.
   if (
     previewBridgeSessionActive.value &&
     previewSessionDir !== null &&
-    previewSessionDir !== currentPath.value
+    previewSessionDir !== activePath.value
   ) {
     endPreviewSession();
   }
@@ -1761,12 +1867,14 @@ onActivated(() => {
 
 onDeactivated(() => {
   unregisterNavFileShortcuts();
+  void watchVisibleListings([]);
 });
 
 onMounted(() => {
   window.addEventListener("mousemove", onMarqueeMove);
   window.addEventListener("mouseup", onMarqueeEnd);
   window.addEventListener("focus", onWindowFocus);
+  syncListingWatch();
   // Tauri: returning from Explorer often skips DOM focus; listen to OS focus.
   void getCurrentWindow()
     .onFocusChanged(({ payload: focused }) => {
@@ -1830,6 +1938,13 @@ onUnmounted(() => {
   window.removeEventListener("mousemove", onMarqueeMove);
   window.removeEventListener("mouseup", onMarqueeEnd);
   window.removeEventListener("focus", onWindowFocus);
+  if (listingWatchTimer != null) {
+    clearTimeout(listingWatchTimer);
+    listingWatchTimer = null;
+  }
+  pendingListingChanges.clear();
+  void watchVisibleListings([]);
+  listingWatchChannel = null;
   if (unlistenWindowFocus) {
     unlistenWindowFocus();
     unlistenWindowFocus = null;
@@ -1840,11 +1955,13 @@ watch(currentPath, () => {
   // AIA-278: abandon prior-folder thumb IPC before the new listing paints.
   resetContentThumbScrollGate();
   clearShellIconQueue();
-  if (renamingPath.value) cancelInlineRename();
+  if (renamingPane.value === "primary" && renamingPath.value) cancelInlineRename();
 });
 
 watch(secondaryPath, (next, prev) => {
   if (next === prev) return;
+  if (renamingPane.value === "secondary" && renamingPath.value) cancelInlineRename();
+  if (inSecondary.value) typeAheadState = resetTypeAhead();
   resetContentThumbScrollGate();
   clearShellIconQueue();
 });
@@ -2185,6 +2302,8 @@ function onActivate(entry: NavigatorEntry) {
 
 function onActivateSecondary(entry: NavigatorEntry) {
   setActivePane("secondary");
+  clearPendingNameRename();
+  if (renamingPath.value) cancelInlineRename();
   // Links navigate into their target directory in both panes.
   const target = linkTargetForEntry(entry);
   if (target) {
@@ -2209,7 +2328,7 @@ function onActivateSecondary(entry: NavigatorEntry) {
 }
 
 function focusEntryRow(path: string) {
-  const root = listRoot.value;
+  const root = inSecondary.value ? secondaryListRoot.value : listRoot.value;
   if (!root) return;
   const row = root.querySelector<HTMLElement>(`[data-entry-path="${CSS.escape(path)}"]`);
   row?.focus({ preventScroll: true });
@@ -2219,7 +2338,7 @@ function focusEntryRow(path: string) {
 /** AIA-232: Ctrl+wheel zooms icon size (Explorer-like). */
 function onListWheel(event: WheelEvent) {
   if (!event.ctrlKey && !event.metaKey) return;
-  if (isGuidePath(currentPath.value)) return;
+  if (isGuidePath(activePath.value)) return;
   event.preventDefault();
   if (event.deltaY === 0) return;
   const direction: 1 | -1 = event.deltaY < 0 ? 1 : -1;
@@ -2247,16 +2366,19 @@ function groupedGridRowTop(itemIndex: number): number {
  * 触发 primaryVirtual 重算，再用有界 rAF 重试聚焦（参考 scrollSelectionIntoView）。
  */
 function revealTypeAheadRow(index: number, path: string): void {
-  const root = listRoot.value;
+  const pane = activePane.value;
+  const root = inSecondary.value ? secondaryListRoot.value : listRoot.value;
   if (!root) return;
+  const geometry = inSecondary.value ? secondaryGridGeometry.value : primaryGridGeometry.value;
+  const viewport = inSecondary.value ? secondaryViewport.value : listViewport.value;
   const mode = navigatorViewMode.value;
   const columnCount = isIconView.value
-    ? paneColumns(listViewport.value.w, primaryGridGeometry.value)
+    ? paneColumns(viewport.w, geometry)
     : 1;
-  const rowHeight = paneRowHeight(primaryGridGeometry.value);
+  const rowHeight = paneRowHeight(geometry);
 
   let targetTop: number;
-  if (isGrouped.value) {
+  if (!inSecondary.value && isGrouped.value) {
     // 分组视图 virt item 含组头：先按 path 找到展平后的真实索引。
     const virtIndex = primaryVirtItems.value.findIndex(
       (item) => item.kind === "entry" && item.entry.path === path,
@@ -2292,6 +2414,7 @@ function revealTypeAheadRow(index: number, path: string): void {
   root.scrollTop = Math.max(0, targetTop);
   let attempts = 10;
   const tryFocus = () => {
+    if (activePane.value !== pane || !isSelected(path)) return;
     const row = root.querySelector<HTMLElement>(
       `[data-entry-path="${CSS.escape(path)}"]`,
     );
@@ -2329,7 +2452,7 @@ function onTypeAheadKey(event: KeyboardEvent): boolean {
   if (points.length !== 1 || !/[\p{L}\p{N}]/u.test(key)) return false;
   if (key === " " || key === "`") return false;
 
-  const entries = visibleEntries.value;
+  const entries = activeEntries.value;
   if (!entries.length) return false;
 
   const now =
@@ -2339,7 +2462,7 @@ function onTypeAheadKey(event: KeyboardEvent): boolean {
   typeAheadState = feedChar(typeAheadState, key, now);
   const names = entries.map((entry) => entry.name);
   const primaryIndex = primarySelectionIndex(
-    orderedPaths.value,
+    activeOrderedPaths.value,
     selectedPaths.value,
     selectionAnchor.value,
   );
@@ -2354,7 +2477,8 @@ function onTypeAheadKey(event: KeyboardEvent): boolean {
   });
   if (matched < 0) return false;
 
-  const path = orderedPaths.value[matched]!;
+  const path = activeOrderedPaths.value[matched];
+  if (!path) return false;
   selectOnly(path);
   typeAheadState = { ...typeAheadState, lastMatchedIndex: matched };
   event.preventDefault();
@@ -2367,7 +2491,7 @@ function onListKeyDown(event: KeyboardEvent) {
   if (event.altKey || event.metaKey || event.ctrlKey) return;
   if (isEditableTarget(event.target)) return;
   if (event.key === "Enter") {
-    activateSelectionFromContainer(event, "primary");
+    activateSelectionFromContainer(event, activePane.value);
     return;
   }
   // SEL-010: Esc 三层 — rename inline（重命名输入框自行拦截，优先级最高）
@@ -2387,13 +2511,15 @@ function onListKeyDown(event: KeyboardEvent) {
     return;
   }
   typeAheadState = resetTypeAhead();
-  const moved = groupedGridView.value
+  const moved = !inSecondary.value && groupedGridView.value
     ? moveSelectionInGroupedGrid(direction, event.shiftKey)
     : moveSelectionByArrow(
-        orderedPaths.value,
+        activeOrderedPaths.value,
         direction,
         isIconView.value
-          ? paneColumns(listViewport.value.w, primaryGridGeometry.value)
+          ? inSecondary.value
+            ? paneColumns(secondaryViewport.value.w, secondaryGridGeometry.value)
+            : paneColumns(listViewport.value.w, primaryGridGeometry.value)
           : 1,
         event.shiftKey,
         {
@@ -2429,15 +2555,12 @@ function activateSelectionFromContainer(
     return;
   }
   const path = enterActivatePath(
-    orderedPaths.value,
+    activeOrderedPaths.value,
     selectedPaths.value,
     selectionAnchor.value,
   );
   if (!path) return;
-  const entry =
-    pane === "secondary"
-      ? (secondaryEntries.value.find((e) => e.path === path) ?? null)
-      : findVisibleEntry(path);
+  const entry = findVisibleEntry(path);
   if (!entry) return;
   event.preventDefault();
   event.stopPropagation();
@@ -2450,11 +2573,7 @@ function activateSelectionFromContainer(
 
 /** 副栏容器级 Enter：与主栏同语义，激活副栏内的主选中项。 */
 function onSecondaryListKeyDown(event: KeyboardEvent) {
-  if (event.altKey || event.metaKey || event.ctrlKey) return;
-  if (isEditableTarget(event.target)) return;
-  if (event.key === "Enter") {
-    activateSelectionFromContainer(event, "secondary");
-  }
+  onListKeyDown(event);
 }
 
 /**
@@ -2518,7 +2637,7 @@ function onRowClick(event: MouseEvent, entry: NavigatorEntry) {
   // Mouse-up without a completed drag — finalize selection (click path).
   if (event.shiftKey) {
     clearPendingNameRename();
-    selectRange(orderedPaths.value, selectionAnchor.value, entry.path);
+    selectRange(activeOrderedPaths.value, selectionAnchor.value, entry.path);
     focusEntryRow(entry.path);
     return;
   }
@@ -2614,17 +2733,11 @@ async function refreshListing(options?: {
 }
 
 function primaryEntry(): NavigatorEntry | null {
-  const path = selectedPaths.value[0];
-  if (!path) return null;
-  return visibleEntries.value.find((e) => e.path === path) ?? null;
+  return findVisibleEntry(selectionPaths()[0] ?? null);
 }
 
 function selectionPaths(): string[] {
-  return selectedPaths.value.length
-    ? [...selectedPaths.value]
-    : primaryEntry()
-      ? [primaryEntry()!.path]
-      : [];
+  return selectionInPane(activeOrderedPaths.value, selectedPaths.value);
 }
 
 async function shortcutCopy() {
@@ -2642,40 +2755,44 @@ async function shortcutCut() {
 }
 
 async function shortcutPaste() {
-  if (!currentPath.value) return;
+  const pane = activePane.value;
+  const dir = activePath.value;
+  if (!dir || isGuidePath(dir)) return;
   try {
-    await refreshClipboardFromSystem();
-    if (!hasClipboard.value) return;
-    const sources = [...clipboardPaths.value];
-    const wasCut = clipboardMode.value === "cut";
     // CLIP-101/102/104: a single selected folder → paste into it; a single selected file →
     // its parent; mixed / no single container → the current dir.
     // ADR 0031: in drill-through mode every paste lands in the drill root — a
     // selected row in a flattened list is not a write target.
-    const pasteTarget = primaryDrill.enabled.value
-      ? drillTargetPath("primary", currentPath.value)
+    const pasteTarget = activeDrill.value.enabled.value
+      ? drillTargetPath(pane, dir)
       : resolvePasteTarget(
-          selectedEntries(visibleEntries.value).map((entry) => ({
+          selectedEntries(activeEntries.value).map((entry) => ({
             path: entry.path,
             isDirectory: entry.kind === "dir",
           })),
-          currentPath.value,
+          dir,
         );
     const result = await pasteClipboard(pasteTarget);
+    await afterTransfer(result, pasteTarget, dualPaneEnabled.value);
     if (!result.ok) {
+      if (result.error === "Clipboard is empty") return;
       onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"));
       return;
     }
-    if (wasCut) {
-      recordMoveUndo(sources, result.paths);
-      await refreshListing({ invalidateEntryPaths: sources });
-    } else {
-      recordCopyUndo(result.paths);
-      await refreshListing();
-    }
     onNotice(t("contextMenu.pasted", { count: result.paths.length }));
     // Explorer 式反馈：粘贴完成后选中新粘贴的条目并滚动到可见。
-    await revealItemsInNavigator(result.paths);
+    if (pane !== activePane.value || dir !== activePath.value) return;
+    if (pane === "secondary") {
+      if (!pathsEqual(dir, pasteTarget)) await navigateSecondary(pasteTarget);
+      if (!inSecondary.value || !pathsEqual(secondaryPath.value, pasteTarget)) return;
+      const paths = selectionInPane(activeOrderedPaths.value, result.paths);
+      if (paths.length) {
+        setSelection(paths);
+        void nextTick(() => focusEntryRow(paths[0]!));
+      }
+    } else {
+      await revealItemsInNavigator(result.paths);
+    }
   } catch (err) {
     onNotice(err instanceof Error ? err.message : String(err));
   }
@@ -2685,6 +2802,9 @@ async function shortcutUndo() {
   try {
     const result = await undoLast();
     if (!result.ok) {
+      if (result.undone) {
+        await afterUndoMutation(result.undone, { includeSecondary: dualPaneEnabled.value });
+      }
       if (result.error && result.error !== "Nothing to undo") {
         onNotice(result.error, "error");
       }
@@ -2721,14 +2841,17 @@ function shortcutRename() {
 }
 
 async function shortcutNewFolder() {
-  if (!currentPath.value) return;
+  const pane = activePane.value;
+  const dir = activePath.value;
+  if (!dir || isGuidePath(dir)) return;
   // ADR 0031: in drill-through mode writes land in the drill root, and the
   // prompt states the target.
-  const target = drillTargetPath("primary", currentPath.value);
+  const target = drillTargetPath(pane, dir);
+  const drilled = activeDrill.value.enabled.value;
   const suggested = await resolveNewFolderDefaultName(t("contextMenu.newFolderDefault"));
   const prompted = await openPromptDialog({
     title: t("contextMenu.newFolder"),
-    message: primaryDrill.enabled.value
+    message: drilled
       ? t("navigator.drillWriteTarget", { path: target })
       : undefined,
     label: t("contextMenu.newFolderPrompt"),
@@ -2749,9 +2872,11 @@ async function shortcutNewFolder() {
     onNotice(t("contextMenu.folderCreated"));
     await refreshListing();
     // Explorer 式反馈：选中新建项并滚动到可见。
+    if (pane !== activePane.value || dir !== activePath.value) return;
     if (createdPath) {
       selectOnly(createdPath);
-      scrollSelectionIntoView(createdPath);
+      if (pane === "secondary") void nextTick(() => focusEntryRow(createdPath));
+      else scrollSelectionIntoView(createdPath);
     }
   } catch (err) {
     onNotice(err instanceof Error ? err.message : String(err));
@@ -2759,14 +2884,17 @@ async function shortcutNewFolder() {
 }
 
 async function shortcutNewFile() {
-  if (!currentPath.value) return;
+  const pane = activePane.value;
+  const dir = activePath.value;
+  if (!dir || isGuidePath(dir)) return;
   // ADR 0031: in drill-through mode writes land in the drill root, and the
   // prompt states the target.
-  const target = drillTargetPath("primary", currentPath.value);
+  const target = drillTargetPath(pane, dir);
+  const drilled = activeDrill.value.enabled.value;
   const suggested = await resolveNewFileDefaultName(t("contextMenu.newFileDefault"));
   const prompted = await openPromptDialog({
     title: t("contextMenu.newFile"),
-    message: primaryDrill.enabled.value
+    message: drilled
       ? t("navigator.drillWriteTarget", { path: target })
       : undefined,
     label: t("contextMenu.newFilePrompt"),
@@ -2787,9 +2915,11 @@ async function shortcutNewFile() {
     onNotice(t("contextMenu.fileCreated"));
     await refreshListing();
     // Explorer 式反馈：选中新建项并滚动到可见。
+    if (pane !== activePane.value || dir !== activePath.value) return;
     if (createdPath) {
       selectOnly(createdPath);
-      scrollSelectionIntoView(createdPath);
+      if (pane === "secondary") void nextTick(() => focusEntryRow(createdPath));
+      else scrollSelectionIntoView(createdPath);
     }
   } catch (err) {
     onNotice(err instanceof Error ? err.message : String(err));
@@ -2818,7 +2948,7 @@ async function shortcutDelete(permanent = false) {
     const blocked = permanent ? paths : await pathsWithoutRecycle(paths);
     const label =
       paths.length === 1
-        ? visibleEntries.value.find((e) => e.path === paths[0])?.name ?? paths[0]
+        ? findVisibleEntry(paths[0] ?? null)?.name ?? paths[0]
         : t("navigator.nItems", { count: paths.length });
     if (permanent || blocked.length) {
       const ok = await confirmPermanentDelete({
@@ -2833,19 +2963,20 @@ async function shortcutDelete(permanent = false) {
       const done: string[] = [];
       if (recyclable.length) {
         const recycled = await deleteEntries(recyclable, false);
+        recordDeleteUndo(recycled.paths);
         if (!recycled.ok) {
           onNotice(localizeFileOpError(recycled, t, "contextMenu.opFailed"), "error");
-          await refreshListing();
+          await refreshListing({ invalidateEntryPaths: recycled.paths });
           return;
         }
-        recordDeleteUndo(recyclable);
-        done.push(...recyclable);
+        done.push(...recycled.paths);
       }
       const result = await deleteEntries(doomed, true);
       if (!result.ok) {
+        done.push(...result.paths);
         if (done.length) removePathsFromListings(done);
         onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"), "error");
-        await refreshListing();
+        await refreshListing({ invalidateEntryPaths: done });
         return;
       }
       done.push(...doomed);
@@ -2860,11 +2991,12 @@ async function shortcutDelete(permanent = false) {
     });
     if (!ok) return;
     const result = await deleteEntries(paths);
+    recordDeleteUndo(result.paths);
     if (!result.ok) {
       onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"), "error");
+      await refreshListing({ invalidateEntryPaths: result.paths });
       return;
     }
-    recordDeleteUndo(paths);
     await afterShortcutDelete(paths, t("contextMenu.deleted"));
   } catch (err) {
     onNotice(err instanceof Error ? err.message : String(err), "error");
@@ -2896,9 +3028,10 @@ function registerNavFileShortcuts() {
   });
   registerShortcutHandler("navigator.refresh", () => {
     // AIA-238: F5 must not await list IPC (same non-blocking pattern as AIA-225).
-    refreshActiveListing();
-    if (dualPaneEnabled.value && secondaryPath.value.trim()) {
+    if (!inSecondary.value) refreshActiveListing();
+    else if (!secondaryLoading.value && secondaryPath.value.trim()) {
       void navigateSecondary(secondaryPath.value);
+      void refreshDrill("secondary");
     }
   });
   registerShortcutHandler("navigator.delete", () => {
@@ -2911,7 +3044,7 @@ function registerNavFileShortcuts() {
     void shortcutDelete(true);
   });
   registerShortcutHandler("navigator.selectAll", () => {
-    setSelection(orderedPaths.value);
+    setSelection(activeOrderedPaths.value);
   });
   registerShortcutHandler("navigator.undo", () => {
     void shortcutUndo();
@@ -3202,7 +3335,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
     <div
       class="pane"
       :class="{ 'pane--active': activePane === 'primary' || !dualPaneEnabled }"
-      @mousedown="setActivePane('primary')"
+      @mousedown.capture="setActivePane('primary')"
+      @focusin="setActivePane('primary')"
     >
     <NavigatorGuide
       v-if="guideSurfaceMounted"
@@ -3225,6 +3359,20 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
     <p v-else-if="folderSearchActive && primarySearchLoading" class="fluent-banner">
       {{ t("navigator.filterSearching") }}
     </p>
+    <p
+      v-else-if="folderSearchActive && primarySearchState.status === 'failed'"
+      class="fluent-banner fluent-banner--error"
+      role="alert"
+    >
+      {{ t("navigator.filterFailed", { reason: primarySearchState.reason }) }}
+    </p>
+    <p
+      v-else-if="folderSearchActive && primarySearchState.status === 'unsupported'"
+      class="fluent-banner fluent-banner--info"
+      role="status"
+    >
+      {{ t("navigator.filterUnsupported") }}
+    </p>
     <p v-else-if="drillLoading" class="fluent-banner">
       {{ t("navigator.drillLoading") }}
     </p>
@@ -3242,7 +3390,7 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
       </button>
     </p>
     <div
-      v-else-if="folderSearchActive && !primarySearchLoading && !visibleEntries.length"
+      v-else-if="folderSearchActive && primarySearchState.status === 'ready' && !visibleEntries.length"
       class="fluent-banner fluent-banner--info banner-actionable"
     >
       <span>{{ t("navigator.filterEmpty") }}</span>
@@ -3519,7 +3667,7 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             />
           </span>
           <textarea
-            v-if="renamingPath === item.entry.path"
+            v-if="renamingPane === 'primary' && renamingPath === item.entry.path"
             :ref="setRenameInputEl"
             v-model="renameDraft"
             class="fluent-control inline-rename"
@@ -3578,7 +3726,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
       v-if="dualPaneEnabled"
       class="pane pane--secondary"
       :class="{ 'pane--active': activePane === 'secondary' }"
-      @mousedown="setActivePane('secondary')"
+      @mousedown.capture="setActivePane('secondary')"
+      @focusin="setActivePane('secondary')"
     >
       <p class="pane-path" :title="secondaryPath">
         {{ secondaryPath || t("navigator.noPath") }}
@@ -3653,6 +3802,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
         :aria-multiselectable="true"
         :aria-busy="secondaryLoading ? 'true' : undefined"
         :aria-label="secondaryPath || t('navigator.loading')"
+        tabindex="-1"
+        @click.self="onListEmptyClick"
         @keydown="onSecondaryListKeyDown"
         @wheel="onListWheel"
         @scroll="onSecondaryListScroll"
@@ -3662,7 +3813,7 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
         @drop="onListDrop($event, secondaryPath)"
       >
         <!-- FIL-71: 同主栏，窗口化偏移挂在内层 canvas。 -->
-        <div class="list__canvas" :style="secondaryCanvasStyle">
+        <div class="list__canvas" :style="secondaryCanvasStyle" @click.self="onListEmptyClick">
         <template v-if="showSecondaryPlaceholders">
           <div
             v-for="index in secondaryPlaceholderIndices"
@@ -3738,8 +3889,26 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
               :is-link="isLinkEntry(entry)"
             />
           </span>
-          <span class="name-block" :role="isDetailsView ? 'gridcell' : undefined" :aria-selected="isDetailsView ? isSelected(entry.path) : undefined">
-            <span class="name">{{ entry.name }}</span>
+          <textarea
+            v-if="renamingPane === 'secondary' && renamingPath === entry.path"
+            :ref="setRenameInputEl"
+            v-model="renameDraft"
+            class="fluent-control inline-rename"
+            rows="1"
+            wrap="soft"
+            spellcheck="false"
+            :aria-label="t('contextMenu.rename')"
+            @mousedown.stop
+            @click.stop
+            @dblclick.stop
+            @dragstart.prevent.stop
+            @input="onRenameDraftInput"
+            @keydown.enter.prevent.stop="commitInlineRename"
+            @keydown.escape.prevent.stop="cancelInlineRename"
+            @blur="onRenameBlur"
+          />
+          <span v-else class="name-block" :role="isDetailsView ? 'gridcell' : undefined" :aria-selected="isDetailsView ? isSelected(entry.path) : undefined">
+            <span class="name" @click="onNameClick($event, entry)">{{ entry.name }}</span>
             <span v-if="secondaryDrillRowsActive" class="row-location">{{ entryRelativePath(entry) }}</span>
             <span v-else-if="folderSearchActive" class="row-location">{{ entryLocation(entry.path) }}</span>
             <span v-if="isTilesView || isContentView" class="row-meta">
@@ -3771,7 +3940,7 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
     <DetailsPane
       :enabled="detailsPaneOpen"
       :paths="selectedPaths"
-      :entries="visibleEntries"
+      :entries="activeEntries"
       @close="closeDetailsPane"
     />
     </div>

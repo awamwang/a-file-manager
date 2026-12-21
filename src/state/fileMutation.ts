@@ -10,6 +10,8 @@ import {
 } from "./navigatorBrowse.ts";
 import { invalidateListingCache } from "./navigatorListingCache.ts";
 import { dirsAffectedByUndo, type UndoRecord } from "./fileUndo/stack.ts";
+import { recordTransferUndo } from "./fileUndo/index.ts";
+import type { FileOpsResult } from "./fileClipboard.ts";
 
 export type FileMutationRefreshOptions = {
   /** 条目路径：作废其父目录缓存（剪切源等）。 */
@@ -35,6 +37,26 @@ export async function afterFileMutation(
   if (options.reloadCurrent === false) return;
   await reloadListingAfterMutation({
     includeSecondary: options.includeSecondary,
+  });
+}
+
+/** 键盘、菜单与拖放共用同一提交清单，部分失败只刷新，不入撤销栈。 */
+export async function afterTransfer(
+  result: FileOpsResult,
+  destDir: string,
+  includeSecondary: boolean,
+): Promise<void> {
+  if (result.ok) recordTransferUndo(result);
+  if (!result.ok && !result.changes?.length) return;
+  const affected = new Set<string>();
+  for (const { from, to, kind } of result.changes ?? []) {
+    if (kind === "moved" || kind === "movedReplace") affected.add(from);
+    affected.add(to);
+  }
+  await afterFileMutation({
+    invalidateEntryPaths: [...affected],
+    invalidateDirs: [destDir],
+    includeSecondary,
   });
 }
 

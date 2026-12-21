@@ -1,25 +1,5 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { useI18n } from "vue-i18n";
-import { invoke } from "@tauri-apps/api/core";
-import FluentIcon from "../icons/FluentIcon.vue";
-import CopyableFieldValue from "../common/CopyableFieldValue.vue";
-import {
-  SIDE_PANE_MIN_WIDTH,
-  applyPreviewPaneWidth,
-  loadPreviewPaneWidth,
-  previewPaneMaxWidth,
-  previewPaneWidth,
-  setPreviewPaneWidth,
-} from "../../state/sidePaneWidth";
-import { newNavigatorTab, type NavigatorEntry } from "../../state/navigatorBrowse.ts";
-import {
-  isVirtualEntryPath,
-  virtualEntryInfo,
-  type VirtualEntryInfo,
-} from "../../state/virtualEntryInfo.ts";
-
+<script lang="ts">
 export type PreviewLinkInfo = {
   /** "shortcut" (.lnk) or "symlink" (reparse point). */
   kind: "shortcut" | "symlink" | string;
@@ -57,6 +37,71 @@ export type PreviewPayload = {
   dir: PreviewDirInfo | null;
 };
 
+// 慢盘读取无法中断；留出第二个槽位供新选择使用，满载时只保留最新路径。
+export function createPreviewQueue(
+  read: (path: string) => Promise<PreviewPayload>,
+  publish: (payload: PreviewPayload) => void,
+) {
+  let seq = 0;
+  let active = 0;
+  let pending: string | null = null;
+
+  async function pump() {
+    if (active >= 2 || pending === null) return;
+    const path = pending;
+    const my = seq;
+    pending = null;
+    active++;
+    let next: PreviewPayload;
+    try {
+      next = await read(path);
+    } catch (err) {
+      next = {
+        kind: "unsupported",
+        path,
+        text: null,
+        dataUrl: null,
+        truncated: false,
+        error: err instanceof Error ? err.message : String(err),
+        link: null,
+        dir: null,
+      };
+    } finally {
+      active--;
+      if (pending !== null) void pump();
+    }
+    if (my === seq) publish(next);
+  }
+
+  return (path: string | null) => {
+    seq++;
+    pending = path;
+    void pump();
+  };
+}
+</script>
+
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
+import { invoke } from "@tauri-apps/api/core";
+import FluentIcon from "../icons/FluentIcon.vue";
+import CopyableFieldValue from "../common/CopyableFieldValue.vue";
+import {
+  SIDE_PANE_MIN_WIDTH,
+  applyPreviewPaneWidth,
+  loadPreviewPaneWidth,
+  previewPaneMaxWidth,
+  previewPaneWidth,
+  setPreviewPaneWidth,
+} from "../../state/sidePaneWidth";
+import { newNavigatorTab, type NavigatorEntry } from "../../state/navigatorBrowse.ts";
+import {
+  isVirtualEntryPath,
+  virtualEntryInfo,
+  type VirtualEntryInfo,
+} from "../../state/virtualEntryInfo.ts";
+
 const props = defineProps<{
   path: string | null;
   enabled: boolean;
@@ -71,7 +116,6 @@ const loading = ref(false);
 const payload = ref<PreviewPayload | null>(null);
 const virtualInfo = ref<VirtualEntryInfo | null>(null);
 const copiedTarget = ref(false);
-let seq = 0;
 let copyResetTimer: number | null = null;
 
 const resizing = ref(false);
@@ -143,16 +187,16 @@ function onSplitterKey(event: KeyboardEvent) {
   }
 }
 
-async function load(path: string | null) {
-  const my = ++seq;
+function load(path: string | null) {
   copiedTarget.value = false;
   if (copyResetTimer !== null) {
     window.clearTimeout(copyResetTimer);
     copyResetTimer = null;
   }
   virtualInfo.value = null;
+  payload.value = null;
   if (!props.enabled || !path) {
-    payload.value = null;
+    queuePreview(null);
     loading.value = false;
     return;
   }
@@ -161,7 +205,7 @@ async function load(path: string | null) {
   // already have instead of feeding them to `preview_load` and surfacing a raw
   // "Not a file" / "Path does not exist" error.
   if (isVirtualEntryPath(path)) {
-    payload.value = null;
+    queuePreview(null);
     virtualInfo.value = virtualEntryInfo(path, props.entry, {
       t,
       formatTime: formatDirTime,
@@ -170,26 +214,16 @@ async function load(path: string | null) {
     return;
   }
   loading.value = true;
-  try {
-    const next = await invoke<PreviewPayload>("preview_load", { path });
-    if (my !== seq) return;
-    payload.value = next;
-  } catch (err) {
-    if (my !== seq) return;
-    payload.value = {
-      kind: "unsupported",
-      path,
-      text: null,
-      dataUrl: null,
-      truncated: false,
-      error: err instanceof Error ? err.message : String(err),
-      link: null,
-      dir: null,
-    };
-  } finally {
-    if (my === seq) loading.value = false;
-  }
+  queuePreview(path);
 }
+
+const queuePreview = createPreviewQueue(
+  (path) => invoke<PreviewPayload>("preview_load", { path }),
+  (next) => {
+    payload.value = next;
+    loading.value = false;
+  },
+);
 
 const linkKindLabel = computed(() => {
   const link = payload.value?.link;
@@ -264,16 +298,10 @@ async function openTargetDirInNewTab() {
 
 watch(
   () => [props.enabled, props.path, props.entry] as const,
-  ([enabled, path]) => {
-    if (!enabled) {
-      payload.value = null;
-      virtualInfo.value = null;
-      return;
-    }
-    void load(path);
-  },
+  ([, path]) => load(path),
   { immediate: true },
 );
+onBeforeUnmount(() => load(null));
 
 // The pane mounts hidden (v-if root); re-clamp the persisted width against the
 // real browse area once the root element exists and can be measured.

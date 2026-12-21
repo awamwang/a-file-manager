@@ -47,6 +47,73 @@ export function putCachedListing(key: string, listing: unknown, now = Date.now()
   }
 }
 
+/** 外部变更只把缓存标脏，条目仍可先画，避免切回目录时闪空。 */
+export function markListingDirty(path: string): void {
+  const needle = `${normalizePathKey(path)}|h=`;
+  if (needle === "|h=") return;
+  for (const [key, entry] of cache) {
+    if (key.startsWith(needle)) entry.cachedAt = 0;
+  }
+}
+
+/** 当前可见窗格里、后端愿意监听的本地盘路径。 */
+export function visibleWatchPaths(...paths: Array<string | null | undefined>): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of paths) {
+    const path = raw?.trim() ?? "";
+    if (!/^[a-zA-Z]:[\\/]/.test(path)) continue;
+    const key = normalizePathKey(path);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(path);
+    if (out.length === 2) break;
+  }
+  return out;
+}
+
+type ListingSnapshot = {
+  path: string;
+  dirCount: number;
+  fileCount: number;
+  error?: string | null;
+  entries: Array<{
+    path: string;
+    name: string;
+    kind: string;
+    size: number;
+    modifiedMs?: number | null;
+  }>;
+};
+
+/** 重列结果与当前画面一致时不替换 listing，避免滚动和选择被重排。 */
+export function sameLocalListing(
+  left: ListingSnapshot | null | undefined,
+  right: ListingSnapshot | null | undefined,
+): boolean {
+  if (!left || !right) return false;
+  if (
+    normalizePathKey(left.path) !== normalizePathKey(right.path) ||
+    left.dirCount !== right.dirCount ||
+    left.fileCount !== right.fileCount ||
+    (left.error ?? "") !== (right.error ?? "") ||
+    left.entries.length !== right.entries.length
+  ) {
+    return false;
+  }
+  return left.entries.every((entry, index) => {
+    const other = right.entries[index];
+    return (
+      !!other &&
+      entry.path === other.path &&
+      entry.name === other.name &&
+      entry.kind === other.kind &&
+      entry.size === other.size &&
+      (entry.modifiedMs ?? null) === (other.modifiedMs ?? null)
+    );
+  });
+}
+
 /** 删改/刷新后作废；不传 path 则清空。 */
 export function invalidateListingCache(path?: string): void {
   if (path == null || !path.trim()) {

@@ -3,6 +3,7 @@
 
 import { computed, ref } from "vue";
 import {
+  cancelSecondaryNavigation,
   currentPath,
   navigateSecondary,
   navigateTo,
@@ -33,15 +34,16 @@ export const dualPaneEnabled = ref(false);
 export const activePane = ref<PaneId>("primary");
 
 export const activePath = computed(() =>
-  activePane.value === "secondary" ? secondaryPath.value : currentPath.value,
+  dualPaneEnabled.value && activePane.value === "secondary" ? secondaryPath.value : currentPath.value,
 );
 
 export function toggleDualPane(): void {
   dualPaneEnabled.value = !dualPaneEnabled.value;
-  if (dualPaneEnabled.value && !secondaryPath.value && currentPath.value) {
-    void navigateSecondary(currentPath.value);
-  }
-  if (!dualPaneEnabled.value) {
+  if (dualPaneEnabled.value) {
+    const target = secondaryPath.value || currentPath.value;
+    if (target) void navigateSecondary(target);
+  } else {
+    cancelSecondaryNavigation();
     activePane.value = "primary";
   }
 }

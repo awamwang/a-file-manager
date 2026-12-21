@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const state = readFileSync(join(root, "src/state/dualPane/index.ts"), "utf8");
+const browse = readFileSync(join(root, "src/state/navigatorBrowse.ts"), "utf8");
 const layout = readFileSync(join(root, "src/state/dualPane/layout.ts"), "utf8");
 const view = readFileSync(join(root, "src/views/NavigatorView.vue"), "utf8");
 const shell = readFileSync(join(root, "src/components/shell/AppShell.vue"), "utf8");
@@ -34,6 +35,26 @@ assert.ok(view.includes("min-width: 15rem"), "hard dual-pane pane floor");
 assert.ok(view.includes("flex: 1 1 15rem"), "dual-pane flex basis matches floor");
 assert.ok(!view.includes("min(12rem, 40%)"), "old self-defeating % clamp removed");
 assert.ok(view.includes("overflow-x: auto"), "narrow host scrolls instead of crushing");
+assert.match(view, /"navigator\.selectAll", \(\) => \{\s*setSelection\(activeOrderedPaths\.value\)/);
+assert.match(view, /enterActivatePath\(\s*activeOrderedPaths\.value,/);
+assert.ok(view.includes("selectionInPane(activeOrderedPaths.value, selectedPaths.value)"));
+assert.ok(view.includes("activeEntries.value.find((e) => e.path === path)"));
+for (const pane of ["primary", "secondary"]) {
+  assert.ok(view.includes(`@focusin="setActivePane('${pane}')"`));
+  assert.ok(view.includes(`renamingPane === '${pane}' && renamingPath ===`));
+}
+assert.equal(view.match(/@keydown\.enter\.prevent\.stop="commitInlineRename"/g)?.length, 2);
+for (const kind of ["Folder", "File"]) {
+  const body = view.split(`async function shortcutNew${kind}()`)[1].split("\n}")[0];
+  assert.ok(body.includes("drillTargetPath(pane, dir)"));
+  assert.ok(body.includes(`await create${kind}(target, trimmed)`));
+  assert.ok(!body.includes("currentPath.value"));
+}
+const secondary = browse.split("export async function navigateSecondary")[1].split("\n}")[0];
+assert.match(secondary, /const isCurrent = beginSecondaryNavigation\(\);[\s\S]+isBlockedSearchProvider/);
+assert.match(secondary, /if \(!isCurrent\(\)\) return;\s*secondaryListing\.value = result;/);
+assert.match(secondary, /catch \(err\) \{\s*if \(!isCurrent\(\)\) return;\s*secondaryListing\.value = null;/);
+assert.match(secondary, /finally \{\s*if \(isCurrent\(\)\) secondaryLoading\.value = false;/);
 
 assert.ok(shell.includes("toggleDualPane"));
 assert.ok(shell.includes("chrome.dualPane") || shell.includes('t("chrome.dualPane")'));

@@ -18,9 +18,9 @@ import {
 } from "./session.ts";
 import { nextTick } from "vue";
 import { transferEntries } from "../fileClipboard.ts";
-import { recordCopyUndo, recordMoveUndo } from "../fileUndo/index.ts";
+import { dualPaneEnabled } from "../dualPane/index.ts";
 import { clearSelection, selectedPaths } from "../navigatorSelection.ts";
-import { afterFileMutation } from "../fileMutation.ts";
+import { afterTransfer } from "../fileMutation.ts";
 
 export type FolderDropCommit = {
   ok: boolean;
@@ -156,19 +156,12 @@ export async function commitFolderDrop(
   try {
     const mode = resolution.mode;
     const result = await transferEntries(paths, destPath, mode);
+    if (result.ok) clearSelection();
+    // 目标可能不是当前路径；移动时还需作废源父目录。
+    await afterTransfer(result, destPath, dualPaneEnabled.value);
     if (!result.ok) {
       return { ok: false, mode, error: result.error ?? "failed" };
     }
-    if (mode === "copy") recordCopyUndo(result.paths);
-    else if (mode === "move") {
-      recordMoveUndo(paths, result.paths);
-    }
-    clearSelection();
-    // 目标可能不是当前路径；移动时还需作废源父目录。
-    await afterFileMutation({
-      invalidateEntryPaths: mode === "move" ? paths : undefined,
-      invalidateDirs: [destPath],
-    });
     return { ok: true, mode, count: result.paths.length };
   } catch (err) {
     return {

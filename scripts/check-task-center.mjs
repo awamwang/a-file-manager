@@ -79,7 +79,10 @@ assert.ok(
 );
 assert.ok(menu.includes('beginLongTask("compress"') && menu.includes('beginLongTask("extract"'), "archive enters the task center");
 assert.ok(/archive_compress_zip[\s\S]*?taskId/.test(menu) && /archive_extract_zip[\s\S]*?taskId/.test(menu), "archive invokes pass a taskId");
-assert.ok(/transferEntries\([\s\S]*?\{ ledger: false \}/.test(undo) && /restoreRecyclePaths\([^)]*\{ ledger: false \}/.test(undo), "undo paths opt out of the ledger");
+assert.ok(undo.includes('"file_ops_undo_move"') && !/beginLongTask\(|transferEntries\(/.test(undo) &&
+  /restoreRecyclePaths\([^)]*\{ ledger: false \}/.test(undo), "undo paths opt out of the ledger");
+assert.match(clip, /finishLongTask\(taskId, result\.ok, result\.error, committed\.length, committed, result\.cancelled\)/);
+assert.match(clip, /finishLongTask\(taskId, false, error, paths\.length, paths\)/);
 
 // --- backend ----------------------------------------------------------------
 assert.ok(progress.includes("items_done") && progress.includes("with_totals") && progress.includes("fn on_item"), "ProgressEmitter reports item counts");

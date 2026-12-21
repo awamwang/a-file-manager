@@ -265,7 +265,14 @@ fn broken_reparse_link_info(path: &Path) -> Option<PreviewLinkInfo> {
 }
 
 #[tauri::command]
-pub fn preview_load(path: String) -> PreviewPayload {
+pub async fn preview_load(path: String) -> PreviewPayload {
+    let worker_path = path.clone();
+    tauri::async_runtime::spawn_blocking(move || preview_load_blocking(&worker_path))
+        .await
+        .unwrap_or_else(|err| unsupported(&path, false, Some(err.to_string())))
+}
+
+fn preview_load_blocking(path: &str) -> PreviewPayload {
     let trimmed = path.trim();
     if trimmed.is_empty() {
         return unsupported("", false, Some("Path is empty".into()));
@@ -381,7 +388,7 @@ mod tests {
 
     #[test]
     fn empty_path_unsupported() {
-        let p = preview_load(String::new());
+        let p = tauri::async_runtime::block_on(preview_load(String::new()));
         assert_eq!(p.kind, "unsupported");
     }
 
@@ -395,7 +402,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("sub")).unwrap();
         fs::write(dir.join("a.txt"), "a").unwrap();
-        let p = preview_load(dir.to_string_lossy().into_owned());
+        let p = tauri::async_runtime::block_on(preview_load(dir.to_string_lossy().into_owned()));
         assert_eq!(p.kind, "dir");
         assert!(p.error.is_none());
         let info = p.dir.expect("dir payload carries dir info");
@@ -414,7 +421,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("afm-preview-{stamp}.txt"));
         let mut f = fs::File::create(&path).unwrap();
         writeln!(f, "hello preview").unwrap();
-        let p = preview_load(path.to_string_lossy().into_owned());
+        let p = tauri::async_runtime::block_on(preview_load(path.to_string_lossy().into_owned()));
         assert_eq!(p.kind, "text");
         assert!(p.text.unwrap().contains("hello preview"));
         let _ = fs::remove_file(path);
@@ -440,7 +447,7 @@ mod tests {
         .unwrap();
         assert_eq!(created.len(), 1);
 
-        let p = preview_load(created[0].clone());
+        let p = tauri::async_runtime::block_on(preview_load(created[0].clone()));
         assert_eq!(p.kind, "link");
         let link = p.link.expect("link payload carries link info");
         assert_eq!(link.kind, "shortcut");
@@ -492,7 +499,7 @@ mod tests {
         assert!(status.success());
         fs::remove_dir_all(&real).unwrap();
 
-        let p = preview_load(link.to_string_lossy().into_owned());
+        let p = tauri::async_runtime::block_on(preview_load(link.to_string_lossy().into_owned()));
         assert_eq!(p.kind, "link");
         assert!(p.error.is_none());
         let info = p.link.expect("broken junction carries link info");

@@ -64,6 +64,9 @@ assert.ok(sort.includes("export function toggleSort"));
 assert.ok(sort.includes("applyNavigatorSortFromValues"));
 assert.ok(sort.includes('"core.navigatorSortColumn"'));
 assert.ok(sort.includes('"core.navigatorSortDirection"'));
+assert.match(sort, /^const \w+ = new Intl\.Collator\(undefined, \{ sensitivity: "base" \}\)/m,
+  "名称与类型排序复用模块级默认区域比较器");
+assert.doesNotMatch(sort, /\.localeCompare\(/, "逐项比较不得反复解析区域选项");
 
 // ---- 分组状态：字段/方向/折叠 + 切换重置 ----
 assert.ok(mode.includes("export const navigatorGroupBy = ref"));

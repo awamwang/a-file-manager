@@ -95,18 +95,23 @@ for (const text of [fileUndo, stackMod]) {
 // points record undo only after the `!result.ok` early return, never on a failed
 // /cancelled result. Pin that ordering in the drag path and the paste path.
 const dropSurface = readFileSync(join(root, "src/state/dnd/surface.ts"), "utf8");
-assert.ok(
-  /if \(!result\.ok\)\s*\{[\s\S]{0,160}?return[\s\S]{0,200}?recordCopyUndo/.test(dropSurface),
-  "drop path must return on failure before recordCopyUndo (cancel not recorded) — UN-009",
-);
-const pasteBlock =
-  /const result = await pasteClipboard[\s\S]*?if \(!result\.ok\)\s*\{[\s\S]*?return[\s\S]*?recordMoveUndo\(sources, result\.paths\)[\s\S]*?recordCopyUndo\(result\.paths\)/.test(
-    view,
-  );
-assert.ok(
-  pasteBlock,
-  "paste path must early-return on failure before recordMoveUndo/recordCopyUndo — UN-009",
-);
+const menu = readFileSync(join(root, "src/components/navigator/NavigatorContextMenu.vue"), "utf8");
+for (const entry of [view, menu, dropSurface]) {
+  assert.match(entry, /const result = await (?:pasteClipboard|transferEntries)\([^;]+;[^{}]{0,90}await afterTransfer\(result,/);
+  assert.doesNotMatch(entry, /record(?:Copy|Move|Transfer)Undo\(/);
+}
+assert.match(mutation, /if \(result\.ok\) recordTransferUndo\(result\);/);
+assert.match(fileUndo, /if \(!result\.ok \|\| !result\.changes\?\.length\) return;/);
+assert.ok(fileUndo.includes("moveUndoRecord(result.changes)"));
+assert.ok(fileUndo.includes("recordCopyUndo(createdPaths(result.changes))"));
+assert.doesNotMatch(stackMod, /sources\[index\]/);
+assert.match(fileUndo, /invoke<FileOpsResult>\("file_ops_undo_move", \{ from, to \}\)/);
+assert.match(ops, /#\[tauri::command\]\s*pub async fn file_ops_undo_move\(/);
+assert.ok(readFileSync(join(root, "src-tauri/src/lib.rs"), "utf8").includes("file_ops::file_ops_undo_move,"));
+for (const entry of [view, menu]) {
+  assert.match(entry, /recordDeleteUndo\(recycled\.paths\);\s*if \(!recycled\.ok\)/);
+  assert.match(entry, /recordDeleteUndo\(result\.paths\);\s*if \(!result\.ok\)/);
+}
 
 // UN-008 (已拍板 2026-11-22): an undo whose copy/create target was modified by a
 // foreign program between the operation and Ctrl+Z must be REFUSED with a

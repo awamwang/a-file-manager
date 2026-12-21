@@ -9,6 +9,8 @@ mod list;
 mod places;
 mod search;
 mod stat;
+#[cfg(windows)]
+mod watch;
 pub(crate) mod path_guard;
 
 /// FIL-54: FS / COM / `net use` 不得占用 Tauri 同步命令线程；慢路径（UNC / 映射盘 / OneDrive）走 blocking 池。
@@ -91,6 +93,24 @@ pub async fn navigator_drill_list(
     })
     .await
     .map_err(|err| format!("navigator_drill_list worker failed: {err}"))?
+}
+
+/// 可见窗格目录变更通知。空 `paths` 停止监听；前端合并后自行重列。
+/// 命令需由主代理在 `lib.rs` 注册后才会被前端调用。
+#[tauri::command]
+pub fn navigator_watch_listings(
+    paths: Vec<String>,
+    on_change: tauri::ipc::Channel<String>,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        watch::replace(paths, on_change)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (paths, on_change);
+        Ok(())
+    }
 }
 
 #[tauri::command]

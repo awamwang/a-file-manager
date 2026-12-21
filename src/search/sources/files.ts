@@ -18,6 +18,7 @@ import {
   type NavigatorEntry,
 } from "../../state/navigatorBrowse.ts";
 import { requestShellIcons } from "../../state/shellIcons.ts";
+import { isIndexedEngine, type DiscoveryHit, type DiscoverySearchResult } from "../discovery.ts";
 import { matchByName } from "../match.ts";
 import type {
   SearchActivateOutcome,
@@ -27,20 +28,6 @@ import type {
   SearchSource,
   SearchSourceResult,
 } from "../types.ts";
-
-type DiscoveryHit = {
-  name: string;
-  path: string;
-  isDir: boolean;
-};
-
-type DiscoverySearchResult = {
-  query: string;
-  engine: "everything" | "fallback" | "unavailable";
-  totalCount: number;
-  offset: number;
-  hits: DiscoveryHit[];
-};
 
 /** 输入防抖：面板每键触发，避免每个字符打一次 Everything IPC。 */
 const DEBOUNCE_MS = 180;
@@ -139,6 +126,7 @@ export function createFilesSource(router: Router): SearchSource {
         query: q,
         options: { offset, limit },
       });
+      if (!isIndexedEngine(result.engine)) throw new Error("searchPalette.status.filesUnavailable");
       const hits = result.hits ?? [];
       requestShellIcons(hits.map((hit) => normalizeHitPath(hit.path)));
       const items = hits.map(fileItem);
@@ -176,6 +164,7 @@ export function createFilesSource(router: Router): SearchSource {
         return { status: "unavailable", items: [] };
       }
       if (seq !== epoch) return { status: "ready", items: [] };
+      if (!isIndexedEngine(result.engine)) return { status: "unavailable", items: [] };
       const hits = fuzzy
         ? matchByName(result.hits, (hit) => hit.name, q)
             .slice(0, FILE_LIMIT)

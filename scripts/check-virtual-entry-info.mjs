@@ -141,7 +141,8 @@ assert.ok(nav.includes("previewBridgeForcePane.value = !previewBridgeForcePane.v
 assert.ok(nav.includes("function findVisibleEntry"));
 assert.ok(nav.includes(':entry="previewEntry"'));
 assert.ok(nav.includes(':entry="propertiesEntry"'));
-assert.ok(nav.includes(':entries="visibleEntries"'));
+assert.ok(nav.includes(':entries="activeEntries"'));
+assert.ok(nav.includes("inSecondary.value ? secondaryEntries.value : visibleEntries.value"));
 
 // i18n: every locale carries the virtual-info strings.
 const locales = ["en", "zh-CN", "ja", "de", "fr"];

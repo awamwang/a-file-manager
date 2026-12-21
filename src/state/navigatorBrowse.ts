@@ -4,6 +4,7 @@ import { ref, shallowRef } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { linkTargetForEntry } from "./linkTarget.ts";
+import { createNavigationSequence } from "./dualPane/session.ts";
 import {
   activeStripTab,
   activeWorkGroupId,
@@ -77,6 +78,7 @@ import {
   isListingCacheFresh,
   listingCacheKey,
   putCachedListing,
+  sameLocalListing,
 } from "./navigatorListingCache.ts";
 
 export {
@@ -183,6 +185,12 @@ let bootstrapPromise: Promise<void> | null = null;
  * `navigator_list` results instead of painting the wrong folder.
  */
 let browseEpoch = 0;
+const beginSecondaryNavigation = createNavigationSequence();
+
+export function cancelSecondaryNavigation(): void {
+  beginSecondaryNavigation();
+  secondaryLoading.value = false;
+}
 
 /**
  * Restore tab strip immediately; directory listing fills asynchronously
@@ -332,12 +340,59 @@ export async function reloadListingAfterMutation(options?: {
   });
   // ADR 0031: mutations inside the tree change the flattened rows too.
   await refreshDrill("primary");
-  if (!options?.includeSecondary) return;
+  if (!options?.includeSecondary || secondaryLoading.value) return;
   const secondary = secondaryPath.value.trim();
   if (!secondary) return;
   invalidateListingCache(secondary);
   await navigateSecondary(secondary);
   await refreshDrill("secondary");
+}
+
+/**
+ * 外部变更后的后台重列：不走导航、不清选择、不改滚动。
+ * 画面没变则保留原 listing 引用，避免虚拟列表重排。
+ */
+export async function refreshChangedListing(
+  pane: "primary" | "secondary",
+): Promise<boolean> {
+  const path = (pane === "secondary" ? secondaryPath.value : currentPath.value).trim();
+  if (!path || isGuidePath(path) || isProviderPath(path) || isRecyclePath(path)) {
+    return false;
+  }
+  if (pane === "secondary" ? secondaryLoading.value : listLoading.value) return false;
+  const showHidden = showHiddenItems.value;
+  try {
+    const listingResult = await invoke<NavigatorListingWire>("navigator_list", {
+      path,
+      showHidden,
+    });
+    const hydrated = hydrateNavigatorListing(listingResult);
+    if (pane === "secondary") {
+      if (secondaryLoading.value) return false;
+      if (normalizeBrowseKey(secondaryPath.value) !== normalizeBrowseKey(path)) return false;
+      if (sameLocalListing(secondaryListing.value, hydrated)) {
+        putCachedListing(listingCacheKey(hydrated.path, showHidden), hydrated);
+        return false;
+      }
+      secondaryListing.value = hydrated;
+      secondaryError.value = hydrated.error?.trim() ? hydrated.error : null;
+    } else {
+      if (listLoading.value) return false;
+      if (normalizeBrowseKey(currentPath.value) !== normalizeBrowseKey(path)) return false;
+      if (sameLocalListing(listing.value, hydrated)) {
+        putCachedListing(listingCacheKey(hydrated.path, showHidden), hydrated);
+        return false;
+      }
+      listing.value = hydrated;
+      listError.value = hydrated.error?.trim() ? hydrated.error : null;
+    }
+    if (!isProviderPath(hydrated.path)) {
+      putCachedListing(listingCacheKey(hydrated.path, showHidden), hydrated);
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** 剪切/移动后作废源目录 listing 缓存，避免回访仍显示已移走项。 */
@@ -398,6 +453,7 @@ export function bumpFolderTreeRevision(): void {
 
 /** 副窗格 listing 导航（不写主 Open State / 历史栈）。 */
 export async function navigateSecondary(path: string): Promise<void> {
+  const isCurrent = beginSecondaryNavigation();
   const trimmed = path.trim();
   if (isProviderPath(trimmed) && isBlockedSearchProvider(trimmed)) {
     secondaryLoading.value = false;
@@ -405,6 +461,7 @@ export async function navigateSecondary(path: string): Promise<void> {
     return;
   }
   const previous = secondaryPath.value;
+  const showHidden = showHiddenItems.value;
   secondaryLoading.value = true;
   secondaryError.value = null;
   try {
@@ -419,7 +476,7 @@ export async function navigateSecondary(path: string): Promise<void> {
         }
         const listingResult = await invoke<NavigatorListingWire>("navigator_list", {
           path: trimmed,
-          showHidden: showHiddenItems.value,
+          showHidden,
         });
         const hydrated = hydrateNavigatorListing(listingResult);
         entryCount = hydrated.entries.length;
@@ -427,9 +484,10 @@ export async function navigateSecondary(path: string): Promise<void> {
       },
       () => ({ path: trimmed, n: entryCount, pane: "secondary" }),
     );
+    if (!isCurrent()) return;
     secondaryListing.value = result;
     if (!isProviderPath(result.path)) {
-      putCachedListing(listingCacheKey(result.path, showHiddenItems.value), result);
+      putCachedListing(listingCacheKey(result.path, showHidden), result);
     }
     secondaryPath.value = result.path;
     secondaryError.value = result.error?.trim() ? result.error : null;
@@ -438,11 +496,12 @@ export async function navigateSecondary(path: string): Promise<void> {
     }
     syncDrillAfterNavigation("secondary", result.path);
   } catch (err) {
+    if (!isCurrent()) return;
     secondaryListing.value = null;
     secondaryError.value = err instanceof Error ? err.message : String(err);
     secondaryPath.value = trimmed;
   } finally {
-    secondaryLoading.value = false;
+    if (isCurrent()) secondaryLoading.value = false;
   }
 }
 

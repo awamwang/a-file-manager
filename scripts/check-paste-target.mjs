@@ -23,13 +23,16 @@ assert.match(
 // in the drill root instead — a selected flattened row is not a write target.
 assert.ok(view.includes('from "../state/pasteTarget"'));
 assert.ok(
-  /const pasteTarget = primaryDrill\.enabled\.value\s*\?\s*drillTargetPath\([\s\S]*?: resolvePasteTarget\(/.test(
+  /const pasteTarget = activeDrill\.value\.enabled\.value\s*\?\s*drillTargetPath\(pane, dir\)\s*: resolvePasteTarget\(/.test(
     view,
   ),
   "keyboard paste must resolve via drillTargetPath (drill) or resolvePasteTarget (selection)",
 );
 assert.ok(view.includes("await pasteClipboard(pasteTarget)"));
-assert.ok(view.includes("selectedEntries(visibleEntries.value)"));
+assert.ok(view.includes("selectedEntries(activeEntries.value)"));
+assert.ok(view.includes("inSecondary.value ? secondaryEntries.value : visibleEntries.value"));
+assert.ok(view.includes("inSecondary.value ? secondaryDrill : primaryDrill"));
+assert.ok(view.includes("if (!pathsEqual(dir, pasteTarget)) await navigateSecondary(pasteTarget)"));
 
 assert.ok(pkg.includes('"test:paste-target"'));
 

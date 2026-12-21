@@ -21,8 +21,13 @@ import {
   platformAriaKeys,
 } from "../config/platform.ts";
 import { toNativeFsPath } from "../state/fsPath.ts";
+import {
+  isIndexedEngine,
+  type DiscoveryEngine,
+  type DiscoveryHit,
+  type DiscoverySearchResult,
+} from "../search/discovery.ts";
 
-type DiscoveryEngine = "everything" | "spotlight" | "fallback" | "unavailable";
 type DiscoveryIndexState = "ready" | "degraded" | "unavailable";
 type EngineCardId = "everything" | "fallback";
 
@@ -35,20 +40,6 @@ type DiscoveryStatus = {
   indexState: DiscoveryIndexState;
   estimatedItemCount: number | null;
   blacklist: string[];
-};
-
-type DiscoveryHit = {
-  name: string;
-  path: string;
-  isDir: boolean;
-};
-
-type DiscoverySearchResult = {
-  query: string;
-  engine: DiscoveryEngine;
-  totalCount: number;
-  offset: number;
-  hits: DiscoveryHit[];
 };
 
 const props = withDefaults(
@@ -72,6 +63,8 @@ const status = ref<DiscoveryStatus | null>(null);
 const selectedCard = ref<EngineCardId>("everything");
 const query = ref("");
 const result = ref<DiscoverySearchResult | null>(null);
+const indexUnavailable = ref(false);
+let searchSeq = 0;
 const loading = ref(false);
 const error = ref<string | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
@@ -100,7 +93,7 @@ const everythingStatusText = computed(() => {
 const spotlightActive = computed(
   () =>
     status.value?.activeEngine === "spotlight" ||
-    (!status.value &&
+    ((!status.value || !isIndexedEngine(status.value.activeEngine)) &&
       getCachedPlatformCapabilities().globalSearchEngine === "spotlight"),
 );
 const primaryEngineLabel = computed(() =>
@@ -227,25 +220,49 @@ async function saveBlacklist() {
   }
 }
 
-async function runSearch() {
-  loading.value = true;
+function resetSearch() {
+  searchSeq += 1;
+  loading.value = false;
   error.value = null;
+  indexUnavailable.value = false;
   result.value = null;
+  selectedPath.value = null;
+}
+
+watch(query, resetSearch, { flush: "sync" });
+
+async function runSearch() {
+  resetSearch();
+  const seq = searchSeq;
+  loading.value = true;
   try {
     // Light status only — do not await estimate on the search critical path.
-    status.value = await invoke<DiscoveryStatus>("discovery_status");
+    const live = await invoke<DiscoveryStatus>("discovery_status");
+    if (seq !== searchSeq) return;
+    status.value = live;
+    if (!isIndexedEngine(live.activeEngine)) {
+      indexUnavailable.value = true;
+      return;
+    }
     void refreshEstimate();
-    result.value = await invoke<DiscoverySearchResult>("discovery_search", {
+    const response = await invoke<DiscoverySearchResult>("discovery_search", {
       query: query.value,
       options: { offset: 0, limit: 50 },
     });
-    requestShellIcons((result.value?.hits ?? []).map((h) => normalizeHitPath(h.path)));
+    if (seq !== searchSeq) return;
+    if (!isIndexedEngine(response.engine)) {
+      indexUnavailable.value = true;
+      return;
+    }
+    result.value = response;
+    requestShellIcons(response.hits.map((h) => normalizeHitPath(h.path)));
   } catch (err) {
+    if (seq !== searchSeq) return;
     const msg = err instanceof Error ? err.message : String(err);
     error.value = msg;
     toastError(msg);
   } finally {
-    loading.value = false;
+    if (seq === searchSeq) loading.value = false;
   }
 }
 
@@ -284,7 +301,7 @@ async function consumeRouteQuery(): Promise<void> {
   query.value = text;
   await runSearch();
   // 清除 q：避免 F5/分享残留旧查询；后续页内搜索不回写地址栏。
-  if (routeQueryText()) {
+  if (routeQueryText().trim() === text) {
     void router.replace({ query: {} });
   }
 }
@@ -414,7 +431,13 @@ onMounted(() => {
       </button>
     </form>
 
-    <p v-if="result && result.hits.length === 0" class="fluent-banner fluent-banner--info">
+    <p v-if="indexUnavailable" class="fluent-banner fluent-banner--warning" role="status">
+      {{ t("searchPalette.status.filesUnavailable") }}
+    </p>
+    <p v-else-if="error" class="fluent-banner fluent-banner--error" role="alert">
+      {{ error }}
+    </p>
+    <p v-else-if="result && result.hits.length === 0" class="fluent-banner fluent-banner--info">
       {{ t("discovery.noHits", { engine: resultEngineLabel, total: result.totalCount }) }}
     </p>
     <p v-if="result && result.hits.length === 0" class="fluent-page-meta discovery-syntax-hint">

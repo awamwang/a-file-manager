@@ -11,6 +11,7 @@ import {
 } from "./transferError.ts";
 import { normalizePathKey } from "./pathKey.ts";
 import { dedupeDescendantSources } from "./transferDedup.ts";
+import { createdPaths, type TransferChange } from "./fileUndo/stack.ts";
 import {
   beginLongTask,
   finishLongTask,
@@ -31,6 +32,7 @@ export type ClipboardMode = "copy" | "cut" | "link";
 export type FileOpsResult = {
   ok: boolean;
   paths: string[];
+  changes?: TransferChange[];
   error: string | null;
   /** Localized-error contract (`file_ops/mod.rs::classify_error` / `err_code`):
    *  a machine-readable code the frontend maps to `fileOps.error.<code>`.
@@ -163,14 +165,30 @@ export async function transferEntries(
   const trackedKind: LongTaskKind | null = mode === "copy" || mode === "move" ? mode : null;
   const taskId =
     trackedKind && sources.length ? beginLongTask(trackedKind, sources, destDir, options) : null;
-  const finish = (
-    ok: boolean,
-    error: string | null,
-    count: number,
-    cancelled = false,
-  ): void => {
-    if (taskId) finishLongTask(taskId, ok, error, count, transferred, cancelled);
-  };
+  const changes: TransferChange[] = [];
+  try {
+    const result = await runTransferBatch(sources, destDir, mode, command, taskId, changes);
+    const committed = changes.map((change) => change.to);
+    if (taskId) {
+      finishLongTask(taskId, result.ok, result.error, committed.length, committed, result.cancelled);
+    }
+    return { ...result, changes, paths: result.ok ? result.paths : committed };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    const paths = changes.map((change) => change.to);
+    if (taskId) finishLongTask(taskId, false, error, paths.length, paths);
+    return { ok: false, paths, changes, error };
+  }
+}
+
+async function runTransferBatch(
+  sources: string[],
+  destDir: string,
+  mode: "copy" | "move" | "link",
+  command: string,
+  taskId: string | null,
+  changes: TransferChange[],
+): Promise<FileOpsResult> {
   const transferred: string[] = [];
   // CLIP-008 (已拍板 2026-11-22): cut/move sources removed externally while on the
   // clipboard are skipped silently — no dialog, batch continues, one toast at end.
@@ -196,7 +214,6 @@ export async function transferEntries(
         // the dialog; folder-into-folder merge is not a mismatch.
         const choice = await resolveNameConflictChoice(name, !selfPaste && info.typeMismatch);
         if (choice === "cancel") {
-          finish(true, null, transferred.length, true);
           return { ok: false, paths: transferred, error: "Cancelled", cancelled: true };
         }
         conflict = choice;
@@ -211,7 +228,7 @@ export async function transferEntries(
     // CLIP-008: a move source that no longer exists (deleted/moved/renamed after
     // Ctrl+X) is skipped without a dialog; the backend tags it `path_missing`
     // (`file_ops/mod.rs::classify_error`). Copy keeps the raw error path.
-    if (!result.ok && mode === "move" && result.errorCode === "path_missing") {
+    if (!result.ok && !result.changes?.length && mode === "move" && result.errorCode === "path_missing") {
       skippedMissing.push(source);
       continue;
     }
@@ -221,6 +238,8 @@ export async function transferEntries(
     // validation) keeps the existing whole-batch abort.
     let outcome = result;
     while (!outcome.ok && isRetryableTransferErrorClass(outcome.errorClass)) {
+      // 已部分提交的合并不能从头重试或按整项跳过。
+      if (outcome.changes?.length) break;
       const errorClass = outcome.errorClass as TransferErrorClass;
       const choice = await resolveTransferErrorChoice(errorClass, name);
       if (choice === "retry") {
@@ -245,17 +264,26 @@ export async function transferEntries(
       // successful return, which this path does not produce.
       if (mode === "copy" && transferred.length) {
         // 复制中止回滚是传输自身的收尾，属系统内部动作，不进台账（ADR 0036 D4）。
-        await deleteEntries(transferred, true, { ledger: false });
+        const rollback = createdPaths(changes);
+        if (rollback.length) {
+          const removed = await deleteEntries(rollback, true, { ledger: false });
+          const deleted = new Set(removed.paths);
+          let kept = 0;
+          for (const change of changes) {
+            if (!deleted.has(change.to)) changes[kept++] = change;
+          }
+          changes.length = kept;
+          if (!removed.ok) return removed;
+        }
       }
-      finish(false, outcome.error, transferred.length);
       return { ok: false, paths: [], error: outcome.error ?? "Aborted" };
     }
+    for (const change of outcome.changes ?? []) changes.push(change);
     if (!outcome.ok) {
       // Backend cancel (LC-005): distinct from a failure — record as interrupted.
-      finish(true, null, transferred.length, outcome.cancelled === true);
       return outcome;
     }
-    transferred.push(...outcome.paths);
+    for (const path of outcome.paths) transferred.push(path);
   }
   if (skippedMissing.length) {
     showToast(
@@ -263,7 +291,6 @@ export async function transferEntries(
       "info",
     );
   }
-  finish(true, null, transferred.length);
   return { ok: true, paths: transferred, error: null };
 }
 

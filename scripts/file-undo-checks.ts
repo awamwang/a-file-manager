@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {
   baseName,
+  createdPaths,
   dirsAffectedByUndo,
   isContaminated,
   moveUndoRecord,
@@ -9,6 +10,7 @@ import {
   popRecord,
   pushRecord,
   renameUndoRecord,
+  restoreMovedItems,
   type Fingerprint,
   type UndoRecord,
 } from "../src/state/fileUndo/stack.ts";
@@ -16,6 +18,9 @@ import { BUILTIN_SHORTCUTS, resolveDispatchMap } from "../src/shortcuts/registry
 import { chordKey } from "../src/shortcuts/chord.ts";
 
 assert.equal(parentDir("C:\\Temp\\afm-fixture\\a\\b.txt"), "C:\\Temp\\afm-fixture\\a");
+assert.equal(parentDir("D:\\one.txt"), "D:\\");
+assert.equal(parentDir("/one.txt"), "/");
+assert.equal(parentDir("/Users/a/one.txt"), "/Users/a");
 assert.equal(baseName("C:\\Temp\\afm-fixture\\a\\b.txt"), "b.txt");
 
 const rename = renameUndoRecord("C:\\Temp\\afm-fixture\\a\\old.txt", "C:\\Temp\\afm-fixture\\a\\new.txt");
@@ -25,15 +30,48 @@ if (rename.kind === "rename") {
   assert.equal(rename.currentPath, "C:\\Temp\\afm-fixture\\a\\new.txt");
 }
 
-const move = moveUndoRecord(
-  ["C:\\Temp\\afm-fixture\\src\\a.txt", "C:\\Temp\\afm-fixture\\src\\b.txt"],
-  ["D:\\Temp\\afm-fixture\\dst\\a.txt", "D:\\Temp\\afm-fixture\\dst\\b.txt"],
-);
+const move = moveUndoRecord([
+  { kind: "moved", from: "C:\\Temp\\afm-fixture\\src\\a.txt", to: "D:\\Temp\\afm-fixture\\dst\\a.txt" },
+  { kind: "moved", from: "C:\\Temp\\afm-fixture\\src\\b.txt", to: "D:\\Temp\\afm-fixture\\dst\\b.txt" },
+]);
 assert.equal(move.kind, "move");
 if (move.kind === "move") {
-  assert.equal(move.items[0]?.originalDir, "C:\\Temp\\afm-fixture\\src");
-  assert.equal(move.items[1]?.currentPath, "D:\\Temp\\afm-fixture\\dst\\b.txt");
+  assert.equal(parentDir(move.items[0]!.from), "C:\\Temp\\afm-fixture\\src");
+  assert.equal(move.items[1]?.to, "D:\\Temp\\afm-fixture\\dst\\b.txt");
 }
+
+assert.deepEqual(createdPaths([]), []);
+assert.deepEqual(createdPaths([
+  { kind: "created", from: "A", to: "A" },
+  { kind: "replaced", from: "B", to: "C" },
+  { kind: "created", from: "D", to: "E" },
+  { kind: "moved", from: "F", to: "G" },
+]), ["E"]);
+assert.deepEqual(createdPaths([
+  { kind: "created", from: "A", to: "B" },
+  { kind: "replaced", from: "C", to: "B" },
+]), []);
+const committed = [
+  { kind: "moved", from: "D:/B/two.txt", to: "E:/out/two - Copy.txt" },
+  { kind: "moved", from: "D:/work/photos/one.jpg", to: "E:/photos/one.jpg" },
+  { kind: "moved", from: "D:/work/photos/sub/two.jpg", to: "E:/photos/sub/two.jpg" },
+] as const;
+const pending = moveUndoRecord(committed);
+assert.deepEqual(pending.items, committed);
+const restored: string[] = [];
+const failed = await restoreMovedItems(pending.items, async (from, to) => {
+  restored.push(`${from} => ${to}`);
+  return { ok: restored.length === 1, paths: [to], error: null };
+});
+assert.equal(failed.ok, false);
+assert.deepEqual(restored, [
+  "E:/photos/sub/two.jpg => D:/work/photos/sub/two.jpg",
+  "E:/photos/one.jpg => D:/work/photos/one.jpg",
+]);
+assert.deepEqual(pending.items, committed.slice(0, 2));
+const retried = await restoreMovedItems(pending.items, async (_, to) => ({ ok: true, paths: [to], error: null }));
+assert.deepEqual(retried.paths, ["D:/work/photos/one.jpg", "D:/B/two.txt"]);
+assert.equal(pending.items.length, 0);
 
 assert.deepEqual(dirsAffectedByUndo(rename), ["C:\\Temp\\afm-fixture\\a"]);
 assert.deepEqual(dirsAffectedByUndo(move), [
@@ -81,7 +119,7 @@ seq = pushRecord(
 );
 seq = pushRecord(
   seq,
-  moveUndoRecord(["C:\\Temp\\afm-fixture\\src\\x.bin"], ["D:\\Temp\\afm-fixture\\dst\\x.bin"]),
+  moveUndoRecord([{kind: "moved", from: "C:\\Temp\\afm-fixture\\src\\x.bin", to: "D:\\Temp\\afm-fixture\\dst\\x.bin"}]),
 );
 seq = pushRecord(seq, { kind: "delete", originalPaths: ["C:\\Temp\\afm-fixture\\a\\gone.txt"] });
 
