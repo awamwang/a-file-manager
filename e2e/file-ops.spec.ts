@@ -114,7 +114,7 @@ test("per-item failure · Abort rolls back completed copies and stays out of und
   await expect(pathRow(page, `${DEST_2025}\\说明.md`)).toHaveCount(0);
   await expect(pathRow(page, `${DEST_2025}\\发票.pdf`)).toHaveCount(0);
 
-  // UN-009: the aborted batch is not on the undo stack — Ctrl+Z changes nothing.
+  // UN-009: abort rollback removed the copies, so Ctrl+Z has nothing left from this batch.
   await page.keyboard.press("Control+z");
   await page.keyboard.press("F5");
   await expect(pathRow(page, `${DEST_2025}\\复盘.md`)).toBeVisible();

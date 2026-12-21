@@ -259,9 +259,7 @@ async function runTransferBatch(
       // Abort the whole batch. LC-005 rollback semantics: the failed item's
       // partial destination was already scrubbed by safe_io staging, and for a
       // copy we drop the copies completed in this batch (source stays intact).
-      // An aborted/rolled-back transfer is the transfer's own teardown and is
-      // never pushed onto the undo stack (UN-009) — callers only record undo on a
-      // successful return, which this path does not produce.
+      // 回滚删掉的副本会从 changes 去掉，因此不会进入撤销。移动中止留下的已完成项仍可撤销。
       if (mode === "copy" && transferred.length) {
         // 复制中止回滚是传输自身的收尾，属系统内部动作，不进台账（ADR 0036 D4）。
         const rollback = createdPaths(changes);

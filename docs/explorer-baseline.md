@@ -162,7 +162,7 @@
 | Cut 路径外部消失 (CLIP-008) | 跳过该项继续其他，最后 toast「N 项已跳过」；不弹三选 |
 | 还原原父目录不存在 (DEL-007) | **自动重建父目录链**（对齐 Explorer） |
 | Undo 被外部污染 (UN-008) | 检测后拒绝 undo，toast「项目已被外部修改，无法撤销」 |
-| Undo cancel 的回滚 (UN-009) | cancel + rollback 是传输本身的收尾，**不入 undo 栈** |
+| Undo cancel 的回滚 (UN-009) | 回滚删掉的副本不入撤销栈；失败或取消后仍留在磁盘上的已提交项可以撤销（2026-12-21） |
 | 长路径 >260 (LC-009) | 启用 `\\?\` 路径处理（Tauri manifest `longPathAware=true` + 代码层前缀拼接） |
 | Esc 行为边界 (SEL-010) | 三层：rename inline → 取消 rename；有选中 → 清空选中；无选中 → 不消费 |
 

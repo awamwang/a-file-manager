@@ -10,9 +10,9 @@ import {
 } from "../fileClipboard.ts";
 import { restoreRecyclePaths } from "../recycle/bin.ts";
 import {
-  createdPaths,
   dirsAffectedByUndo,
   isContaminated,
+  committedUndoPlan,
   moveUndoRecord,
   popRecord,
   pushRecord,
@@ -163,10 +163,9 @@ export function recordRenameUndo(fromPath: string, toPath: string): void {
 }
 
 export function recordTransferUndo(result: FileOpsResult): void {
-  if (!result.ok || !result.changes?.length) return;
-  const move = moveUndoRecord(result.changes);
-  if (move.items.length) pushUndo(move);
-  else recordCopyUndo(createdPaths(result.changes));
+  const plan = committedUndoPlan(result.changes);
+  if (plan.moves.length) pushUndo({ kind: "move", items: plan.moves });
+  else recordCopyUndo(plan.created);
 }
 
 export function recordCopyUndo(createdPaths: string[]): void {

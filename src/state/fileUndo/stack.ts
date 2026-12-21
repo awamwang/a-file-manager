@@ -116,6 +116,18 @@ export function moveUndoRecord(changes: readonly TransferChange[]): Extract<Undo
   };
 }
 
+/** 批次失败或取消后，只撤销仍留在磁盘上的已提交项。回滚已删掉的副本不会出现在清单里。 */
+export function committedUndoPlan(changes: readonly TransferChange[] | undefined): {
+  moves: TransferChange[];
+  created: string[];
+} {
+  const list = changes ?? [];
+  return {
+    moves: moveUndoRecord(list).items,
+    created: createdPaths(list),
+  };
+}
+
 type RestoreResult = { ok: boolean; paths: string[]; error: string | null };
 
 export async function restoreMovedItems(

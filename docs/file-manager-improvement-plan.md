@@ -25,9 +25,9 @@ throughput, then consolidate the actions that expose those guarantees.
 - [x] **S4** Report partial deletions and interrupted merges. Reconcile undo,
   task history and listings against committed changes, not requested counts.
     Landed: delete returns the successful prefix; transfer failures refresh from
-    committed changes; task history stores committed destinations. Undo is still
-    recorded only for a fully successful batch (UN-009). Partial-batch undo is
-    an open decision.
+    committed changes; task history stores committed destinations. A failed or
+    cancelled batch records the items still on disk. Copies removed by abort
+    rollback stay out of undo (UN-009). Rename replace stays non-undoable.
 - [x] **S5** Define one directory-link policy for planning, copying and verification.
   Exercise junctions, cycles, broken links and cross-volume source cleanup.
     Landed: copy, fingerprint and progress follow directory links (TR-203) and

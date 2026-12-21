@@ -89,21 +89,21 @@ for (const text of [fileUndo, stackMod]) {
   assert.ok(!text.includes("sessionStorage"), "undo stack must not use sessionStorage");
 }
 
-// UN-009 (已拍板 2026-11-22): a cancel/rollback triggered by a transfer is the
-// transfer's own teardown and must NOT enter the undo stack — Ctrl+Z after an
-// aborted batch undoes the *previous complete* operation. Both transfer entry
-// points record undo only after the `!result.ok` early return, never on a failed
-// /cancelled result. Pin that ordering in the drag path and the paste path.
+// UN-009 (2026-12-21 修订): 回滚删掉的副本不入撤销栈。失败或取消后仍留在磁盘上的
+// 已提交项要进入撤销，Ctrl+Z 只处理这些残留项。粘贴、菜单和拖放都经 afterTransfer
+// 记录，不再要求整批成功。
 const dropSurface = readFileSync(join(root, "src/state/dnd/surface.ts"), "utf8");
 const menu = readFileSync(join(root, "src/components/navigator/NavigatorContextMenu.vue"), "utf8");
 for (const entry of [view, menu, dropSurface]) {
   assert.match(entry, /const result = await (?:pasteClipboard|transferEntries)\([^;]+;[^{}]{0,90}await afterTransfer\(result,/);
   assert.doesNotMatch(entry, /record(?:Copy|Move|Transfer)Undo\(/);
 }
-assert.match(mutation, /if \(result\.ok\) recordTransferUndo\(result\);/);
-assert.match(fileUndo, /if \(!result\.ok \|\| !result\.changes\?\.length\) return;/);
-assert.ok(fileUndo.includes("moveUndoRecord(result.changes)"));
-assert.ok(fileUndo.includes("recordCopyUndo(createdPaths(result.changes))"));
+assert.match(mutation, /recordTransferUndo\(result\);/);
+assert.doesNotMatch(mutation, /if \(result\.ok\) recordTransferUndo\(result\);/);
+assert.ok(fileUndo.includes("committedUndoPlan(result.changes)"));
+assert.ok(stackMod.includes("export function committedUndoPlan"));
+assert.ok(fileUndo.includes("recordCopyUndo(plan.created)"));
+assert.doesNotMatch(fileUndo, /if \(!result\.ok \|\| !result\.changes\?\.length\) return;/);
 assert.doesNotMatch(stackMod, /sources\[index\]/);
 assert.match(fileUndo, /invoke<FileOpsResult>\("file_ops_undo_move", \{ from, to \}\)/);
 assert.match(ops, /#\[tauri::command\]\s*pub async fn file_ops_undo_move\(/);

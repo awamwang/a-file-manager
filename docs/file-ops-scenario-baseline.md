@@ -235,7 +235,7 @@ Ctrl+Z undoes copy / move / rename / new / recycle-delete.
 | UN-006 | undo several ops in sequence | Ctrl+Z ×n | reverse order, each correctly undone | — | `✅ code+test` — stack is strict LIFO; FE unit drains copy/create/rename/move/delete last→first | `check-file-undo.mjs`→`file-undo-checks.ts` |
 | UN-007 | undo after the app was **closed/reopened** | Ctrl+Z | no undo across restart | — | `✅ code+test` — in-memory only, matches Explorer; grep pins no `localStorage`/`sessionStorage` in `fileUndo/*` | `check-file-undo.mjs` |
 | UN-008 | an external program modified the target between op and undo | Ctrl+Z | refuse / warn, do not clobber foreign change | — | `✅ code+test` — copy/create records capture fingerprints (`file_ops_fingerprints`), undo re-checks via `isContaminated`, refusal toasts `fileOps.undoContaminated` and pops the record (stack not stranded); BE test pins fingerprint drift on rewrite | `check-file-undo.mjs`→`file-undo-checks.ts` + cargo `fingerprint_changes_when_file_is_rewritten` |
-| UN-009 | undo a **partial/cancelled** transfer | Ctrl+Z | remove the partial results, source (if not lost) intact | ties to TR-011/LC | `✅ code+test` — cancel rollback is the transfer's teardown, never pushed; Ctrl+Z undoes the previous complete op | `check-file-undo.mjs` |
+| UN-009 | undo a **partial/cancelled** transfer | Ctrl+Z | remove the partial results, source (if not lost) intact | ties to TR-011/LC | `✅ code+test` — abort rollback drops the copies it deleted, and those copies stay out of undo; items still on disk after a failed or cancelled batch are recorded and Ctrl+Z undoes only those leftovers (2026-12-21) | `check-file-undo.mjs`→`file-undo-checks.ts` |
 | UN-010 | redo (Ctrl+Y) after undo | Ctrl+Y | no file-ops redo | DC has redo; AFM will not | `🔵 decided` — **no redo**, matches Explorer | **decided 2026-11-22** |
 
 ### Group 8 · Lifecycle & post-state (LC)
@@ -301,7 +301,7 @@ Verified in `explorer-baseline.md §选择` as 对齐: single, Ctrl, Shift, Ctrl
 | Cut 路径外部消失 (CLIP-008) | 跳过失效路径，继续其他项，最后 toast「N 项已跳过」；不弹 retry/skip/abort |
 | 还原原父目录不存在 (DEL-007) | 自动重建父目录链（对齐 Explorer） |
 | Undo 被外部污染 (UN-008) | 检测后拒绝 undo，toast「项目已被外部修改，无法撤销」；不强行执行不静默 skip |
-| Undo cancel 的回滚 (UN-009) | cancel + rollback 是传输本身的收尾，**不入 undo 栈**；Ctrl+Z 撤销上一个完整操作 |
+| Undo cancel 的回滚 (UN-009) | 回滚删掉的副本不入撤销栈；失败或取消后仍留在磁盘上的已提交项可以撤销 |
 | 长路径 >260 (LC-009) | 启用 `\\?\` 路径处理（Tauri manifest `longPathAware=true` + 代码层前缀拼接） |
 | Esc 行为边界 (SEL-010) | 三层：rename inline → 取消 rename；有选中 → 清空选中；无选中 → 不消费 |
 | 回收卷判定依据 (DEL-003) | **按卷文件系统类型判定**：仅 NTFS 可进回收站；FAT32/exFAT/UNC 弹确认后永久删除。2026-11-23 拍板。拍板时旧实现 `path_can_use_recycle_bin` 只挡 UNC，FAT32/exFAT 会被误判可回收→静默永久删除；**已修（`843ab704`）**：`platform/windows.rs` 按卷 FS 判定（`filesystem_supports_recycle_bin` / `volume_supports_recycle_bin`），CARGO `only_ntfs_recycles` / `fat_and_exfat_do_not_recycle` / `unknown_filesystem_defers_to_trash` / `unc_cannot_recycle`，见下方 ledger。 |
@@ -359,7 +359,7 @@ radius.
 - ~~**CLIP-008**~~ — **DECIDED 2026-11-22**: cut 路径外部消失时跳过该项，继续其他，最后 toast。
 - ~~**DEL-007**~~ — **DECIDED 2026-11-22**: 还原时原父目录不存在则自动重建（对齐 Explorer）。
 - ~~**UN-008**~~ — **DECIDED 2026-11-22**: 检测 undo 污染后拒绝并 toast，不强行不静默。
-- ~~**UN-009**~~ — **DECIDED 2026-11-22**: cancel + rollback 不入 undo 栈。
+- ~~**UN-009**~~ — **DECIDED 2026-11-22**, revised **2026-12-21**: 回滚删掉的副本不入 undo 栈；失败或取消后仍留在磁盘上的已提交项进入撤销。
 - ~~**LC-009**~~ — **DECIDED 2026-11-22**: 启用 `\\?\` 长路径处理（manifest `longPathAware=true`）。
 - ~~**SEL-010**~~ — **DECIDED 2026-11-22**: Esc 三层优先级 rename > 清选 > 不消费。
 - ~~**LC-001 / LC-002**~~ — **DECIDED 2026-11-23**: 复制/移动完成后选中新项（对齐 Explorer），仅缺 FE 验证。
@@ -405,7 +405,7 @@ of *scenario* truth.
 | apply-to-all per-operation scope | CF-003, TR-014 | FE (dialog state) | done — `check-name-conflict.mjs`（无 localStorage/`afm.nameConflictDefault` + `transferEntries` 调 `resetNameConflictBatch()`）+ `name-conflict-checks.ts` 批界重置 → ledger 行已存在 |
 | clipboard stale-cut-path drop | CLIP-008 | FE 验证 + 后端 `transferEntries` 跳过分支 | done 2026-11-24 — CARGO `move_missing_source_tags_path_missing_for_clip008`（后端 `path_missing` 标记）；FE `check-transfer-error.mjs`（move+`path_missing` 静默跳过 + `fileOps.skippedMissing` toast + 六语 {count}） |
 | undo contamination refusal | UN-008 | FE `file-undo-checks.ts` + CARGO | done 2026-11-24 — FE `isContaminated` 单元（无基线/路径消失/漂移各分支）；`check-file-undo.mjs` 钉 `file_ops_fingerprints` 往返 + `fileOps.undoContaminated` 六语 toast + copy/create 双分支检查；CARGO `fingerprint_changes_when_file_is_rewritten` |
-| cancel rollback excluded from undo stack | UN-009 (ties to LC-005) | FE reducer | guarded 2026-11-23 — `check-file-undo.mjs` asserts paste/drop callers early-return on `!result.ok` before `record*Undo` |
+| cancel rollback excluded from undo stack | UN-009 (ties to LC-005) | FE reducer | revised 2026-12-21 — `check-file-undo.mjs` asserts `afterTransfer` records remaining `changes` even when the batch failed; rolled-back copies are absent from that list |
 | in-use / disk-full errors reuse per-item retry/skip/abort | LC-006, LC-008 (→ LC-007) | FE + CARGO (error class) | guarded 2026-11-23 — `check-transfer-error.mjs`→`transfer-error-checks.ts` + `mod.rs` `classify_transfer_error*` + `copy_paths_succeeds_while_source_handle_is_open` |
 | long-path support via `\\?\` | LC-009 | CARGO + manifest 断言 | done 2026-11-24 — `build.rs` 替换式 manifest 加 `longPathAware=true`（`check-long-path.mjs` 钉，含 asInvoker/Common-Controls 保留）；cargo `long_path_ops_roundtrip` 用 `\\?\` 扩展形态做 >260 copy/rename/move 往返；出厂形态（display 路径 >260）依赖系统 LongPathsEnabled，GUI 冒烟补 |
 | Esc semantics (rename > clear > no-op) | SEL-010 | FE `esc-semantics-checks.ts` + gate | done 2026-11-24 — `navigatorSelection.escSemantics` 纯三层判定 + `check-esc-semantics.mjs`（钉 rename 输入框 `.stop` 拦截、列表 Escape 分支 `clearSelection`+消费）；顺带修复 `check-selection-view-order.mjs` needle 与 Phase5 Bug3 后的多行 `orderedPaths` 漂移 |

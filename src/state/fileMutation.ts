@@ -40,13 +40,13 @@ export async function afterFileMutation(
   });
 }
 
-/** 键盘、菜单与拖放共用同一提交清单，部分失败只刷新，不入撤销栈。 */
+/** 键盘、菜单与拖放共用同一提交清单。失败或取消后，仍留在磁盘上的已提交项进入撤销。 */
 export async function afterTransfer(
   result: FileOpsResult,
   destDir: string,
   includeSecondary: boolean,
 ): Promise<void> {
-  if (result.ok) recordTransferUndo(result);
+  recordTransferUndo(result);
   if (!result.ok && !result.changes?.length) return;
   const affected = new Set<string>();
   for (const { from, to, kind } of result.changes ?? []) {

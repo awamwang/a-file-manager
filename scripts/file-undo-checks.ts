@@ -5,6 +5,7 @@ import {
   createdPaths,
   dirsAffectedByUndo,
   isContaminated,
+  committedUndoPlan,
   moveUndoRecord,
   parentDir,
   popRecord,
@@ -51,6 +52,24 @@ assert.deepEqual(createdPaths([
   { kind: "created", from: "A", to: "B" },
   { kind: "replaced", from: "C", to: "B" },
 ]), []);
+assert.deepEqual(committedUndoPlan(undefined), { moves: [], created: [] });
+assert.deepEqual(committedUndoPlan([]), { moves: [], created: [] });
+assert.deepEqual(
+  committedUndoPlan([
+    { kind: "moved", from: "C:\\Temp\\afm-fixture\\src\\a.txt", to: "D:\\Temp\\afm-fixture\\dst\\a.txt" },
+  ]),
+  {
+    moves: [{ kind: "moved", from: "C:\\Temp\\afm-fixture\\src\\a.txt", to: "D:\\Temp\\afm-fixture\\dst\\a.txt" }],
+    created: [],
+  },
+);
+assert.deepEqual(
+  committedUndoPlan([
+    { kind: "created", from: "C:\\Temp\\afm-fixture\\src\\b.txt", to: "D:\\Temp\\afm-fixture\\dst\\b.txt" },
+    { kind: "replaced", from: "C:\\Temp\\afm-fixture\\src\\c.txt", to: "D:\\Temp\\afm-fixture\\dst\\c.txt" },
+  ]),
+  { moves: [], created: ["D:\\Temp\\afm-fixture\\dst\\b.txt"] },
+);
 const committed = [
   { kind: "moved", from: "D:/B/two.txt", to: "E:/out/two - Copy.txt" },
   { kind: "moved", from: "D:/work/photos/one.jpg", to: "E:/photos/one.jpg" },

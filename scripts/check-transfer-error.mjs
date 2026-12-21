@@ -60,8 +60,8 @@ assert.ok(
 );
 
 // 3. The paste/drop transfer loop (transferEntries) must consume the class:
-//    retry re-invokes, skip continues, abort rolls back completed copies (LC-005)
-//    and never pushes the undo stack (UN-009).
+//    retry re-invokes, skip continues, abort rolls back completed copies (LC-005).
+//    Rolled-back copies leave `changes` and stay out of undo; remaining items are recorded later.
 assert.ok(clip.includes("isRetryableTransferErrorClass"), "transferEntries must gate on retryable class");
 assert.ok(clip.includes("resolveTransferErrorChoice"), "transferEntries must await the dialog choice");
 assert.ok(
