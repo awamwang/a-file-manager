@@ -67,6 +67,17 @@ assert.ok(host.includes("cancelLongTask") && host.includes("kindCancellable"), "
 assert.ok(host.includes("taskRevealable") && host.includes("canReveal"), "reveal gated per task");
 assert.ok(host.includes('pillMode') && host.includes("task-pill--records"), "records capsule is distinct + minimal");
 assert.ok(host.includes("progressUnit"), "progress rendered by per-kind unit");
+assert.ok(host.includes("task-config-slider"), "retention and max-records use sliders");
+assert.equal(
+  (host.match(/class="task-config-slider"/g) ?? []).length,
+  2,
+  "only retention days and max records get sliders",
+);
+assert.ok(host.includes("onRetentionSlider") && host.includes("onMaxRecordsSlider"), "slider drafts stay in range");
+assert.ok(
+  host.includes("autoExpandMbDraft") && host.includes('type="number"'),
+  "the auto-expand threshold stays a number field",
+);
 
 // --- frontend call sites ----------------------------------------------------
 assert.ok(clip.includes("renameBatch") && clip.includes('invoke<RenameBatchResult>("file_ops_rename_batch"'), "renameBatch single backend call");

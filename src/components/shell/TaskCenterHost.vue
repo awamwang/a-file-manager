@@ -188,6 +188,14 @@ function applyConfig(): void {
   autoExpandMbDraft.value = Math.round(taskCenterConfig.value.autoExpandMinBytes / MB);
 }
 
+function onRetentionSlider(event: Event): void {
+  retentionDraft.value = clampRetentionDays(Number((event.target as HTMLInputElement).value));
+}
+
+function onMaxRecordsSlider(event: Event): void {
+  maxRecordsDraft.value = clampMaxRecords(Number((event.target as HTMLInputElement).value));
+}
+
 function kindLabel(task: LongTask): string {
   switch (task.kind) {
     case "move":
@@ -442,29 +450,55 @@ function onTab(tab: TaskTab): void {
       </header>
 
       <section v-if="configOpen" class="task-config">
-        <label class="task-config-row">
-          <span class="task-config-label">{{ t("taskCenter.retentionDays") }}</span>
+        <div class="task-config-field">
+          <label class="task-config-row">
+            <span class="task-config-label">{{ t("taskCenter.retentionDays") }}</span>
+            <input
+              v-model.number="retentionDraft"
+              class="fluent-control task-config-input"
+              type="number"
+              :min="MIN_RETENTION_DAYS"
+              :max="MAX_RETENTION_DAYS"
+              @change="applyConfig"
+            />
+          </label>
           <input
-            v-model.number="retentionDraft"
-            class="fluent-control task-config-input"
-            type="number"
+            class="task-config-slider"
+            type="range"
             :min="MIN_RETENTION_DAYS"
             :max="MAX_RETENTION_DAYS"
+            step="1"
+            :value="retentionDraft"
+            :aria-label="t('taskCenter.retentionDays')"
+            @input="onRetentionSlider"
             @change="applyConfig"
           />
-        </label>
+        </div>
         <p class="task-config-hint">{{ t("taskCenter.retentionDaysHint") }}</p>
-        <label class="task-config-row">
-          <span class="task-config-label">{{ t("taskCenter.maxRecords") }}</span>
+        <div class="task-config-field">
+          <label class="task-config-row">
+            <span class="task-config-label">{{ t("taskCenter.maxRecords") }}</span>
+            <input
+              v-model.number="maxRecordsDraft"
+              class="fluent-control task-config-input"
+              type="number"
+              :min="MIN_MAX_RECORDS"
+              :max="MAX_MAX_RECORDS"
+              @change="applyConfig"
+            />
+          </label>
           <input
-            v-model.number="maxRecordsDraft"
-            class="fluent-control task-config-input"
-            type="number"
+            class="task-config-slider"
+            type="range"
             :min="MIN_MAX_RECORDS"
             :max="MAX_MAX_RECORDS"
+            step="1"
+            :value="maxRecordsDraft"
+            :aria-label="t('taskCenter.maxRecords')"
+            @input="onMaxRecordsSlider"
             @change="applyConfig"
           />
-        </label>
+        </div>
         <p class="task-config-hint">{{ t("taskCenter.maxRecordsHint") }}</p>
         <label class="task-config-row">
           <span class="task-config-label">{{ t("taskCenter.autoExpandMin") }}</span>
@@ -757,8 +791,26 @@ function onTab(tab: TaskTab): void {
   font-size: var(--fluent-font-size-body);
 }
 
+.task-config-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
 .task-config-input {
   width: 6rem;
+}
+
+.task-config-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--fluent-color-fill-accent);
+  cursor: pointer;
+}
+
+.task-config-slider:focus-visible {
+  outline: 2px solid var(--fluent-color-stroke-focus);
+  outline-offset: 2px;
 }
 
 .task-config-hint {

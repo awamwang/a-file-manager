@@ -13,6 +13,12 @@ import {
   taskRevealable,
   tasks,
   DEFAULT_CONFIG,
+  clampMaxRecords,
+  clampRetentionDays,
+  MAX_MAX_RECORDS,
+  MAX_RETENTION_DAYS,
+  MIN_MAX_RECORDS,
+  MIN_RETENTION_DAYS,
   type LongTask,
   type LongTaskKind,
   type TaskCenterConfig,
@@ -111,5 +117,17 @@ for (const kind of ["copy", "move", "compress", "extract", "rename"] as LongTask
 for (const kind of ["delete", "restore"] as LongTaskKind[]) {
   assert.equal(kindCancellable(kind), false, `${kind} has no backend cancel token`);
 }
+
+// 8) 配置滑杆与数字框共用同一套夹取：越界回到上下限，非数字回到默认。
+assert.equal(clampRetentionDays(1), MIN_RETENTION_DAYS);
+assert.equal(clampRetentionDays(365), MAX_RETENTION_DAYS);
+assert.equal(clampRetentionDays(0), MIN_RETENTION_DAYS);
+assert.equal(clampRetentionDays(400), MAX_RETENTION_DAYS);
+assert.equal(clampRetentionDays(Number.NaN), DEFAULT_CONFIG.retentionDays);
+assert.equal(clampMaxRecords(10), MIN_MAX_RECORDS);
+assert.equal(clampMaxRecords(1000), MAX_MAX_RECORDS);
+assert.equal(clampMaxRecords(9), MIN_MAX_RECORDS);
+assert.equal(clampMaxRecords(1001), MAX_MAX_RECORDS);
+assert.equal(clampMaxRecords(Number.NaN), DEFAULT_CONFIG.maxRecords);
 
 console.log("task-center-checks OK (active/record split, expand gating, units, reveal, cancel set).");

@@ -118,7 +118,7 @@ assert.ok(browse.includes('import {\n  clearDrill,'), "浏览状态引用穿透�
 assert.ok(browse.includes("await refreshDrill(\"primary\")"), "变更后刷新摊平行");
 assert.ok(browse.includes("await refreshDrill(\"secondary\")"), "副窗格变更后刷新");
 
-// ---- 工具栏：图标 + chevron 弹层（关闭 / 1..5） ----
+// ---- 工具栏：图标 + chevron 弹层（滑杆 0..5 + 关闭 / 1..5） ----
 assert.ok(shell.includes('id="navigator-drill-menu"'), "穿透菜单容器");
 assert.ok(shell.includes('name="drill"'), "穿透图标");
 assert.ok(shell.includes("chooseDrillDepth"), "选择深度档位");
@@ -126,6 +126,18 @@ assert.ok(shell.includes("chooseDrillOff"), "关闭穿透");
 assert.ok(shell.includes("DRILL_DEPTHS"), "档位列表");
 assert.ok(shell.includes("menuitemradio"), "档位单选语义");
 assert.ok(shell.includes("drillMenuOpen"), "菜单开合状态");
+assert.ok(shell.includes('class="drill-depth-slider"'), "穿透层级滑杆");
+assert.ok(shell.includes('type="range"'), "滑杆使用 range 输入");
+assert.ok(shell.includes('min="0"'), "滑杆下限 0（关闭）");
+assert.ok(shell.includes(":max=\"MAX_DRILL_DEPTH\""), "滑杆上限与最大深度一致");
+assert.ok(shell.includes("DRILL_SLIDER_TICKS"), "滑杆刻度 0..5");
+assert.ok(shell.includes("commitDrillSlider"), "滑杆提交深度");
+assert.ok(shell.includes("drill-slider-sep"), "滑杆与下方菜单项用分隔线隔开");
+assert.ok(
+  shell.includes('class="drill-slider-block"') &&
+    shell.indexOf('class="drill-slider-block"') < shell.indexOf('@click="chooseDrillOff"'),
+  "滑杆位于穿透菜单最上边",
+);
 
 // ---- 五处路径显示改写 ----
 assert.ok(shell.includes("crumb--drill"), "面包屑 chip");
@@ -232,6 +244,9 @@ for (const loc of LOCALES) {
     "drillThrough",
     "drillOff",
     "drillDepth",
+    "drillSliderLabel",
+    "drillSliderOff",
+    "drillSliderValue",
     "drillChip",
     "drillChipTitle",
     "drillTabSuffix",

@@ -689,6 +689,33 @@ const DRILL_DEPTHS: number[] = Array.from(
   (_, index) => index + 1,
 );
 
+/** Slider ticks: 0 = off, then 1..MAX_DRILL_DEPTH. */
+const DRILL_SLIDER_TICKS: number[] = Array.from(
+  { length: MAX_DRILL_DEPTH + 1 },
+  (_, index) => index,
+);
+
+/** Live slider position while the drill popover is open (0 = off). */
+const drillSliderValue = ref(0);
+
+/** Debounce tree walks while the slider is dragged across levels. */
+let drillSliderTimer: ReturnType<typeof setTimeout> | null = null;
+
+function currentDrillSliderValue(): number {
+  return drillActive.value ? drillPaneDepth.value : 0;
+}
+
+function syncDrillSliderValue() {
+  drillSliderValue.value = currentDrillSliderValue();
+}
+
+function clearDrillSliderTimer() {
+  if (drillSliderTimer != null) {
+    clearTimeout(drillSliderTimer);
+    drillSliderTimer = null;
+  }
+}
+
 function toggleDrillMenu() {
   placesMenuOpen.value = false;
   workGroupMenuOpen.value = false;
@@ -697,10 +724,32 @@ function toggleDrillMenu() {
   groupMenuOpen.value = false;
   closeTypeFilterDialog();
   drillMenuOpen.value = !drillMenuOpen.value;
+  if (drillMenuOpen.value) syncDrillSliderValue();
+  else clearDrillSliderTimer();
 }
 
 function closeDrillMenu() {
+  clearDrillSliderTimer();
   drillMenuOpen.value = false;
+}
+
+/**
+ * Flatten the focused pane at `depth`, keeping the current drill root so the
+ * tree overview does not jump to the current path halfway through it.
+ */
+async function applyDrillDepth(depth: number) {
+  const pane = drillPane.value;
+  setDrillDepth(depth);
+  const state = drillPaneState(pane);
+  if (state.enabled.value && state.depth.value === depth) return;
+  const root =
+    state.enabled.value && state.root.value.trim()
+      ? state.root.value
+      : pane === "secondary"
+        ? secondaryPath.value
+        : currentPath.value;
+  if (!root.trim() || isGuidePath(root)) return;
+  await enableDrill(pane, root, depth);
 }
 
 /**
@@ -709,18 +758,43 @@ function closeDrillMenu() {
  * position halfway through it.
  */
 async function chooseDrillDepth(depth: number) {
-  const pane = drillPane.value;
-  setDrillDepth(depth);
-  const state = drillPaneState(pane);
-  const root =
-    state.enabled.value && state.root.value.trim()
-      ? state.root.value
-      : pane === "secondary"
-        ? secondaryPath.value
-        : currentPath.value;
   closeDrillMenu();
-  if (!root.trim() || isGuidePath(root)) return;
-  await enableDrill(pane, root, depth);
+  await applyDrillDepth(depth);
+}
+
+/**
+ * Apply the slider: 0 turns drill-through off; 1..5 flattens that many
+ * subfolder levels. The popover stays open so the user can keep adjusting.
+ */
+async function commitDrillSlider(raw: number) {
+  const depth = Math.min(MAX_DRILL_DEPTH, Math.max(0, Math.round(raw)));
+  drillSliderValue.value = depth;
+  if (depth <= 0) {
+    if (drillState.value.enabled.value) clearDrill(drillPane.value);
+    return;
+  }
+  await applyDrillDepth(depth);
+}
+
+function onDrillSliderInput(event: Event) {
+  const next = Number((event.target as HTMLInputElement).value);
+  drillSliderValue.value = Number.isFinite(next) ? next : 0;
+  clearDrillSliderTimer();
+  drillSliderTimer = setTimeout(() => {
+    drillSliderTimer = null;
+    void commitDrillSlider(drillSliderValue.value);
+  }, 160);
+}
+
+function onDrillSliderChange(event: Event) {
+  clearDrillSliderTimer();
+  const next = Number((event.target as HTMLInputElement).value);
+  void commitDrillSlider(Number.isFinite(next) ? next : 0);
+}
+
+function chooseDrillSliderTick(depth: number) {
+  clearDrillSliderTimer();
+  void commitDrillSlider(depth);
 }
 
 /** Turn drill-through off (shared by the breadcrumb chip and the menu). */
@@ -2763,6 +2837,7 @@ onUnmounted(() => {
     clearTimeout(tabLandedTimer);
     tabLandedTimer = null;
   }
+  clearDrillSliderTimer();
   tabLandedId.value = null;
   void flushOpenStatePersist();
   disposeUpdateAutoCheck?.();
@@ -3689,6 +3764,57 @@ onUnmounted(() => {
               role="menu"
               :aria-label="t('chrome.drillThrough')"
             >
+              <div
+                class="drill-slider-block"
+                role="group"
+                :aria-label="t('chrome.drillSliderLabel')"
+                @pointerdown.stop
+                @click.stop
+              >
+                <div class="drill-slider-head">
+                  <span class="drill-slider-label">{{ t("chrome.drillSliderLabel") }}</span>
+                  <span class="drill-slider-value">
+                    {{
+                      drillSliderValue <= 0
+                        ? t("chrome.drillSliderOff")
+                        : t("chrome.drillSliderValue", { depth: drillSliderValue })
+                    }}
+                  </span>
+                </div>
+                <input
+                  class="drill-depth-slider"
+                  type="range"
+                  min="0"
+                  :max="MAX_DRILL_DEPTH"
+                  step="1"
+                  :value="drillSliderValue"
+                  :aria-valuemin="0"
+                  :aria-valuemax="MAX_DRILL_DEPTH"
+                  :aria-valuenow="drillSliderValue"
+                  :aria-valuetext="
+                    drillSliderValue <= 0
+                      ? t('chrome.drillSliderOff')
+                      : t('chrome.drillSliderValue', { depth: drillSliderValue })
+                  "
+                  :aria-label="t('chrome.drillSliderLabel')"
+                  @input="onDrillSliderInput"
+                  @change="onDrillSliderChange"
+                />
+                <div class="drill-slider-ticks" aria-hidden="true">
+                  <button
+                    v-for="tick in DRILL_SLIDER_TICKS"
+                    :key="tick"
+                    type="button"
+                    class="drill-slider-tick"
+                    :class="{ 'drill-slider-tick--active': drillSliderValue === tick }"
+                    tabindex="-1"
+                    @click="chooseDrillSliderTick(tick)"
+                  >
+                    {{ tick }}
+                  </button>
+                </div>
+              </div>
+              <div class="places-sep drill-slider-sep" role="separator" />
               <button
                 type="button"
                 class="fluent-list-row places-item"
@@ -4663,6 +4789,77 @@ onUnmounted(() => {
   height: 1px;
   margin: var(--fluent-space-xs) var(--fluent-space-sm);
   background: var(--fluent-color-stroke-divider);
+}
+
+.drill-slider-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-sm);
+  padding: var(--fluent-space-sm) var(--fluent-space-sm) var(--fluent-space-md);
+}
+
+.drill-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--fluent-space-sm);
+}
+
+.drill-slider-label {
+  font-size: var(--fluent-font-size-caption);
+  font-weight: var(--fluent-font-weight-semibold);
+  color: var(--fluent-color-text-secondary);
+}
+
+.drill-slider-value {
+  font-size: var(--fluent-font-size-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--fluent-color-text-primary);
+}
+
+.drill-depth-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--fluent-color-fill-accent);
+  cursor: pointer;
+}
+
+.drill-depth-slider:focus-visible {
+  outline: 2px solid var(--fluent-color-stroke-focus);
+  outline-offset: 2px;
+}
+
+.drill-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.drill-slider-tick {
+  min-width: 1.4rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fluent-color-text-secondary);
+  font-size: var(--fluent-font-size-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.drill-slider-tick:hover,
+.drill-slider-tick:focus-visible {
+  color: var(--fluent-color-text-primary);
+}
+
+.drill-slider-tick--active {
+  color: var(--fluent-color-fill-accent);
+  font-weight: var(--fluent-font-weight-semibold);
+}
+
+.drill-slider-sep {
+  margin-top: var(--fluent-space-sm);
+  margin-bottom: var(--fluent-space-md);
 }
 
 .navigator-chrome-sep {

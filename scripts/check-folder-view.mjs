@@ -226,6 +226,12 @@ assert.ok(
   "the panel must offer the icon size and the column set",
 );
 assert.ok(panel.includes("navigatorIconSize"), "the panel edits the live icon size ref");
+assert.ok(panel.includes("props-icon-size-slider"), "icon size is a stepped slider");
+assert.ok(panel.includes('type="range"'), "icon size slider is a range input");
+assert.ok(panel.includes("properties.viewIconSizeAuto"), "icon size keeps the follow-view-mode toggle");
+assert.ok(panel.includes("folderIconSizeFromIndex"), "the slider writes a discrete icon-size step");
+assert.ok(!panel.includes('<option value="auto">'), "the old icon-size dropdown is gone");
+assert.ok(panel.includes(':for="iconSizeId"') && panel.includes(':id="iconSizeId"'), "the icon size caption labels the slider");
 assert.ok(panel.includes("visibleDetailsColumns"), "the panel edits the live column set");
 // same-source: bound to the shared refs, not local copies
 assert.ok(panel.includes("navigatorViewMode"), "panel binds the live view-mode ref");
@@ -474,6 +480,7 @@ for (const id of LOCALES) {
     "viewClearAllDone",
     "viewIconSize",
     "viewIconSizeAuto",
+    "viewIconSizeValue",
     "viewColumns",
     "viewColumnWidths",
     "resize",
@@ -484,6 +491,10 @@ for (const id of LOCALES) {
     );
   }
   // the count is interpolated from code, so every locale must keep the placeholder
+  assert.ok(
+    doc.properties.viewIconSizeValue.includes("{size}"),
+    `${id}.properties.viewIconSizeValue must keep {size}`,
+  );
   for (const key of ["viewClearAll", "viewClearAllMessage"]) {
     assert.ok(
       doc.properties[key].includes("{count}"),

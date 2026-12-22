@@ -28,7 +28,7 @@ Landed — 扩展字段与 feature 2 各平台解码（以下条目**均已完�
   - **macOS 解码**：`lsvp` plist 的 `columns` 映射（dict 键或 array 的 `identifier`）→ 列集合 + 列宽（`width`）。
   - **列的顺序不镜像**：AFM 的详情网格按自己的固定顺序（name/type/size/modified）布局，所以列集合会被规范化到该顺序，只镜像「可见集合 + 每列宽度」。
   - **应用**：图标尺寸是独立 ref（`navigatorIconSize`，可空 = 跟随模式）；可见列与列宽驱动详情网格的 `grid-template-columns` 与列的显隐（隐藏列时后续列自动前移，网格列号由 `detailsColumnGridIndex` 计算）。
-  - **面板**：新增「图标大小」（自动/16…256 px）与「详情列」两组控件；「重置」一并清回默认。
+  - **面板**：图标大小用档位滑杆（16…256 px）加「跟随视图模式」开关；详情列仍是一组开关；「重置」一并清回默认。
 - **Feature 2 Windows 已落地（只读）** — `folder_view/shell_bags.rs`：从 `HKCU\...\Shell\BagMRU` 解析「路径 → bag id」（每个 MRU 节点值的**末 4 字节**即 bag id；段名是该值末尾 NUL 之前的 UTF-16 串，比较用「后缀匹配」吸收前一个二进制字段残留的 1–2 个字符），再从 `Shell\Bags\{id}\Shell\{vid}` 解 `Mode`+`IconSize`→视图模式、`Sort` REG_BINARY→排序列+方向（`Sort` = `[16B 零头][u32 条数][(16B FMTID | u32 PID | u32 方向)]*`，FMTID/PID 取 Windows SDK 的 `PKEY_ItemNameDisplay`/`ItemTypeText`/`Size`/`DateModified`/`ItemType`，方向 `1`=升序、`0xFFFFFFFF`=降序；**只认第一项**＝主排序，主项不可映射时不顺延到次级项）。
   - **只认 `Shell` 族**（Explorer 视图）；`ComDlg` 族是「打开/保存对话框」的视图，不是 Explorer 的，不参与。实测：771 个 bag 有 Shell 视图、192 个只有 ComDlg（= 用户没改过该目录视图 → 系统层返回 None，回落全局，不猜）。
   - 保守规则：命中链至少两级（父+叶）且唯一；命中多个不同 bag 则返回 None。MRU 根节点是**盘符**（其 shell item 不含目录名），故比较前先去掉盘符分量。

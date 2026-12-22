@@ -13,6 +13,12 @@ import {
   folderViewReset,
   type ResolvedView,
 } from "../src/state/folderViewCore.ts";
+import {
+  FOLDER_ICON_SIZE_CHOICES,
+  folderIconSizeFromIndex,
+  folderIconSizeIndex,
+  nearestFolderIconSize,
+} from "../src/state/folderIconSize.ts";
 
 const global = {
   viewMode: "details",
@@ -314,6 +320,19 @@ const systemExtras = resolveFolderView({
 assert.equal(systemExtras.iconSize, 96);
 assert.deepEqual(systemExtras.columns, ["name", "size"]);
 assert.deepEqual(systemExtras.columnWidths, { name: 300 });
+
+// --- icon size slider steps ---
+assert.deepEqual([...FOLDER_ICON_SIZE_CHOICES], [16, 24, 32, 48, 64, 96, 128, 256]);
+assert.equal(nearestFolderIconSize(16), 16);
+assert.equal(nearestFolderIconSize(40), 32, "tie keeps the smaller step");
+assert.equal(nearestFolderIconSize(100), 96);
+assert.equal(nearestFolderIconSize(Number.NaN), 16);
+assert.equal(folderIconSizeIndex(48), 3);
+assert.equal(folderIconSizeIndex(100), 5, "off-ladder sizes snap for the slider");
+assert.equal(folderIconSizeFromIndex(0), 16);
+assert.equal(folderIconSizeFromIndex(7), 256);
+assert.equal(folderIconSizeFromIndex(-2), 16);
+assert.equal(folderIconSizeFromIndex(99), 256);
 
 console.log(
   "folder-view resolution OK (memory>system>global; partial merge; coercion; defaults; grouping; reset; icon size + columns).",

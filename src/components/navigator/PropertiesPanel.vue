@@ -19,6 +19,7 @@ import {
   navigatorGroupBy,
   navigatorGroupDirection,
   navigatorIconSize,
+  effectiveIconSize,
   NAVIGATOR_VIEW_MODES,
   NAVIGATOR_GROUP_FIELDS,
   viewModeLabelKey,
@@ -37,6 +38,12 @@ import {
   NAVIGATOR_SORT_COLUMNS,
   sortColumnLabelKey,
 } from "../../state/navigatorSort.ts";
+import {
+  FOLDER_ICON_SIZE_CHOICES,
+  folderIconSizeFromIndex,
+  folderIconSizeIndex,
+  nearestFolderIconSize,
+} from "../../state/folderIconSize.ts";
 import {
   saveCurrentFolderViewNow,
   saveFolderView,
@@ -316,14 +323,21 @@ const sortFieldId = `${uid}-sort-field`;
 const groupFieldId = `${uid}-group-field`;
 const iconSizeId = `${uid}-icon-size`;
 
-/** Icon sizes offered by the panel ("auto" = follow the view mode). */
-const ICON_SIZE_CHOICES: readonly number[] = [16, 24, 32, 48, 64, 96, 128, 256];
+const iconSizeAuto = computed(() => navigatorIconSize.value == null);
 
-const iconSizeChoice = computed(() => navigatorIconSize.value ?? "auto");
+/** Pixel size shown beside the slider: the override, or the view mode's own size. */
+const displayedIconSize = computed(() => navigatorIconSize.value ?? effectiveIconSize.value);
 
-function onIconSizeChange(event: Event): void {
-  const raw = (event.target as HTMLSelectElement).value;
-  navigatorIconSize.value = raw === "auto" ? null : Number(raw);
+const iconSizeIndex = computed(() => folderIconSizeIndex(displayedIconSize.value));
+
+function onIconSizeAutoChange(event: Event): void {
+  const checked = (event.target as HTMLInputElement).checked;
+  navigatorIconSize.value = checked ? null : nearestFolderIconSize(effectiveIconSize.value);
+}
+
+function onIconSizeSlider(event: Event): void {
+  const index = Number((event.target as HTMLInputElement).value);
+  navigatorIconSize.value = folderIconSizeFromIndex(Number.isFinite(index) ? index : 0);
 }
 
 /** Visible Details columns; "name" is always on (the file itself must show). */
@@ -768,18 +782,35 @@ watch(
                 <FluentIcon name="view" size="sm" />
                 {{ t("properties.viewIconSize") }}
               </label>
-              <div class="props-view-inline">
-                <select
+              <div class="props-icon-size">
+                <div class="props-icon-size-head">
+                  <span class="props-icon-size-value">
+                    {{ t("properties.viewIconSizeValue", { size: displayedIconSize }) }}
+                  </span>
+                  <label class="props-icon-size-auto">
+                    <input
+                      type="checkbox"
+                      class="fluent-field-check"
+                      :checked="iconSizeAuto"
+                      @change="onIconSizeAutoChange"
+                    />
+                    <span>{{ t("properties.viewIconSizeAuto") }}</span>
+                  </label>
+                </div>
+                <input
                   :id="iconSizeId"
-                  class="fluent-control"
-                  :value="iconSizeChoice"
-                  @change="onIconSizeChange"
-                >
-                  <option value="auto">{{ t("properties.viewIconSizeAuto") }}</option>
-                  <option v-for="size in ICON_SIZE_CHOICES" :key="size" :value="size">
-                    {{ size }} px
-                  </option>
-                </select>
+                  class="props-icon-size-slider"
+                  type="range"
+                  min="0"
+                  :max="FOLDER_ICON_SIZE_CHOICES.length - 1"
+                  step="1"
+                  :value="iconSizeIndex"
+                  :aria-valuemin="0"
+                  :aria-valuemax="FOLDER_ICON_SIZE_CHOICES.length - 1"
+                  :aria-valuenow="iconSizeIndex"
+                  :aria-valuetext="t('properties.viewIconSizeValue', { size: displayedIconSize })"
+                  @input="onIconSizeSlider"
+                />
               </div>
             </div>
 
@@ -1163,6 +1194,46 @@ watch(
   flex-wrap: wrap;
   align-items: center;
   gap: var(--fluent-space-sm);
+}
+
+.props-icon-size {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fluent-space-xs);
+}
+
+.props-icon-size-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fluent-space-sm);
+}
+
+.props-icon-size-value {
+  font-size: var(--fluent-font-size-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--fluent-color-text-primary);
+}
+
+.props-icon-size-auto {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  font-size: var(--fluent-font-size-caption);
+  color: var(--fluent-color-text-secondary);
+  cursor: pointer;
+}
+
+.props-icon-size-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--fluent-color-fill-accent);
+  cursor: pointer;
+}
+
+.props-icon-size-slider:focus-visible {
+  outline: 2px solid var(--fluent-color-stroke-focus);
+  outline-offset: 2px;
 }
 
 .props-view-inline > select:first-child {
