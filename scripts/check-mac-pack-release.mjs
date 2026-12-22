@@ -85,6 +85,17 @@ assert.ok(
   sharedJob.includes("VER_DITTO=") && sharedJob.includes("packs/ditto/pack.json"),
   "VER_DITTO must be read from ditto's pack.json",
 );
+// 商店安装的是 pack-dir zip；页面产物不入库，Windows slice 必须先编 ui 再打包。
+const feedNpmCiAt = sharedJob.indexOf("npm ci");
+const feedPackUiAt = sharedJob.indexOf("npm run build:pack-ui");
+const feedPackDirAt = sharedJob.indexOf("scripts/build_pack_feed.py pack-dir");
+assert.ok(feedNpmCiAt >= 0, "build-pack-feed Windows slice 必须 npm ci");
+assert.ok(feedPackUiAt >= 0, "build-pack-feed Windows slice 必须跑 npm run build:pack-ui");
+assert.ok(feedPackDirAt >= 0, "build-pack-feed 必须调用 pack-dir");
+assert.ok(
+  feedNpmCiAt < feedPackUiAt && feedPackUiAt < feedPackDirAt,
+  "feed pack-dir 顺序必须是 npm ci → build:pack-ui → pack-dir",
+);
 
 // 5. Builder contract: platform-keyed entries + ad-hoc signature on macOS.
 assert.ok(builder.includes("def artifact_platform_key("), "builder normalizes host platform keys");

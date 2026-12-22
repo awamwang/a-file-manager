@@ -774,6 +774,15 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
+      - name: Install frontend dependencies
+        run: npm ci
+
+      # packs/*/ui/ 是 gitignore 的构建产物；不先编页面，package-feature-packs 会因缺
+      # ui/index.html 直接失败，发出去的 zip 也会是空白扩展页。
+      - name: Build pack webview UI
+        shell: bash
+        run: npm run build:pack-ui
+
       - name: Package Feature Packs
         shell: bash
         run: node scripts/package-feature-packs.mjs "${{ needs.prepare.outputs.version }}"
@@ -893,6 +902,23 @@ jobs:
           echo "=== slice manifest ($PLATFORM) ==="; cat "$FEED/manifest.json"
 
       # pack zip 平台无关，只构建一次（Windows slice），避免三份同 SHA 资产重复上传。
+      # 商店安装的是这些 zip；页面产物不入库，必须在 pack-dir 之前编出来。
+      - name: Setup Node.js
+        if: matrix.platform == 'windows-x86_64'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install frontend dependencies
+        if: matrix.platform == 'windows-x86_64'
+        run: npm ci
+
+      - name: Build pack webview UI
+        if: matrix.platform == 'windows-x86_64'
+        shell: bash
+        run: npm run build:pack-ui
+
       - name: Package Feature Pack zips (platform-neutral, once)
         if: matrix.platform == 'windows-x86_64'
         shell: bash

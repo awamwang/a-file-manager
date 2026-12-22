@@ -146,6 +146,26 @@ assert.ok(
   "feature-pack tar paths must be repo-relative with forward slashes (Windows drive colon bug)",
 );
 
+// v0.6.0 首跑：build-feature-packs 直接打包，packs/*/ui/ 不入库，缺 ui/index.html 失败。
+const releaseNorm = releaseYml.replace(/\r\n/g, "\n");
+const featurePackJobStart = releaseNorm.indexOf("  build-feature-packs:\n");
+const featurePackJobEnd = releaseNorm.indexOf("  build-pack-feed:\n");
+assert.ok(
+  featurePackJobStart >= 0 && featurePackJobEnd > featurePackJobStart,
+  "release.yml 必须能切出 build-feature-packs job",
+);
+const featurePackJob = releaseNorm.slice(featurePackJobStart, featurePackJobEnd);
+const npmCiAt = featurePackJob.indexOf("npm ci");
+const packUiAt = featurePackJob.indexOf("npm run build:pack-ui");
+const packZipAt = featurePackJob.indexOf("scripts/package-feature-packs.mjs");
+assert.ok(npmCiAt >= 0, "build-feature-packs 必须先 npm ci，否则编不了扩展页");
+assert.ok(packUiAt >= 0, "build-feature-packs 必须跑 npm run build:pack-ui");
+assert.ok(packZipAt >= 0, "build-feature-packs 必须调用 package-feature-packs.mjs");
+assert.ok(
+  npmCiAt < packUiAt && packUiAt < packZipAt,
+  "build-feature-packs 顺序必须是 npm ci → build:pack-ui → package-feature-packs",
+);
+
 assert.ok(existsSync(skillPath), "仓库内 Agent skill 存在");
 const skill = read(".cursor/skills/afm-multi-pack-release/SKILL.md");
 assert.ok(skill.includes("prepare-release"), "skill 说明 prepare-release");
