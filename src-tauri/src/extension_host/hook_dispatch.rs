@@ -57,13 +57,21 @@ pub fn dispatch(
     if !entry.is_file() {
         return Err(format!("extension entry not found: {}", entry.display()));
     }
-    // 依赖落在扩展自己的 venv 里（与 sidecar 共用同一份，见 `deps`）：建过就用它，
-    // 没建过才退回按 `engines` 校验过的平台解释器。
+    // 依赖落在扩展自己的 venv 里（与 sidecar 共用同一份，见 `deps`）：先按包准备
+    // 依赖与解释器（ADR 0044），建过 venv 就用它，否则用 ABI/engines 匹配后的平台解释器。
+    super::deps::ensure_pack_venv(root).map_err(|err| {
+        format!("extension '{pack_id}' dependencies unavailable: {err}")
+    })?;
     let venv_python = super::deps::pack_venv_python(root);
     let python = if venv_python.is_file() {
         venv_python.to_string_lossy().into_owned()
     } else {
-        super::engines::resolve_python(&meta.engines)?
+        super::deps::resolve_pack_python(root).map_err(|err| {
+            format!(
+                "extension '{pack_id}' Python unavailable (engines.python={}): {err}",
+                meta.engines.python.as_deref().unwrap_or("*")
+            )
+        })?
     };
     // 随包依赖（`<pack>/deps`）靠 PYTHONPATH 可见；venv 档不需要（site-packages 已在 venv 里）。
     let envs: Vec<(String, String)> = if venv_python.is_file() {

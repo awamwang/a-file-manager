@@ -15,12 +15,18 @@
  *   4) allow-list 不变量：manifestUrl 与每条 assetUrl / installUrl（含回落）的 host
  *      都必须在 allowHosts 内；
  *   5) 禁本地：以上任何 URL 的 host 不得是 127.0.0.1 / localhost / ::1 等回环地址；
- *   6) 预期 pack 全部可安装（每个 expectedPackId 至少有一条 packs[]）。
+ *   6) 预期 pack 全部可安装（每个 expectedPackId 至少有一条 packs[]）；
+ *   7) 抽包扫描原生模块 ABI：带 `cpXY` / `cpython-XY` 标签的 `.pyd` / `.so` 必须是 3.12。
  *
  * 用法：node scripts/check-online-feed.mjs
  *   覆盖目标（dry-run / 校验别的源）：AFM_ONLINE_FEED_URL=<url> 可临时替换 manifestUrl。
  *   调重试 / 超时：AFM_ONLINE_FEED_RETRIES=<n>，AFM_ONLINE_FEED_TIMEOUT_MS=<ms>。
  */
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   ONLINE_FEED,
@@ -30,6 +36,61 @@ import {
 } from "./online-feed-config.mjs";
 
 const SHA256_HEX = /^[0-9a-fA-F]{64}$/;
+const OFFICIAL_ABI = "3.12";
+
+function nativeAbiTag(fileName) {
+  const unix = fileName.match(/cpython-(\d)(\d+)/);
+  if (unix) return `${unix[1]}.${unix[2]}`;
+  const win = fileName.match(/cp(\d)(\d+)/);
+  if (win) return `${win[1]}.${win[2]}`;
+  return null;
+}
+
+async function checkPackNativeAbi(pack, timeoutMs, out) {
+  const packId = pack?.packId ?? "?";
+  const url = pack?.installUrl;
+  if (typeof url !== "string" || url.trim() === "") return;
+  let buf;
+  try {
+    const res = await fetch(url, {
+      redirect: "follow",
+      signal: AbortSignal.timeout(Math.max(timeoutMs, 60000)),
+      headers: { "user-agent": "afm-release-gate/1" },
+    });
+    if (!res.ok) {
+      out.add(`${packId} 安装包不可下载: HTTP ${res.status}`);
+      return;
+    }
+    buf = Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    out.add(`${packId} 安装包下载失败: ${err.message}`);
+    return;
+  }
+  if (pack.sha256 && SHA256_HEX.test(pack.sha256)) {
+    const sha = createHash("sha256").update(buf).digest("hex");
+    if (sha !== pack.sha256.toLowerCase()) {
+      out.add(`${packId} zip sha256 与清单不符`);
+    }
+  }
+  const dir = mkdtempSync(join(tmpdir(), "afm-online-abi-"));
+  const zipPath = join(dir, "pack.zip");
+  try {
+    writeFileSync(zipPath, buf);
+    const listing = execFileSync("tar", ["-tf", zipPath], { encoding: "utf8" });
+    for (const line of listing.split(/\r?\n/)) {
+      const base = line.replace(/\\/g, "/").split("/").pop() ?? "";
+      if (!base.endsWith(".pyd") && !base.endsWith(".so")) continue;
+      const tag = nativeAbiTag(base);
+      if (tag && tag !== OFFICIAL_ABI) {
+        out.add(`${packId} 随包原生模块 ABI 不是 ${OFFICIAL_ABI}: ${base}`);
+      }
+    }
+  } catch (err) {
+    out.add(`${packId} 无法扫描 zip 原生 ABI: ${err.message}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 function collectFailures() {
   const failures = [];
@@ -119,7 +180,13 @@ export async function runCheck({
     out.add(`线上 manifest 不可达: ${err.message}`);
     return { ok: false, failures: out.list };
   }
-  console.log(`可达: HTTP ${fetched.status} → ${fetched.finalUrl}`);
+  let reachedHost = "";
+  try {
+    reachedHost = hostOf(fetched.finalUrl);
+  } catch {
+    reachedHost = "(unparsed)";
+  }
+  console.log(`可达: HTTP ${fetched.status} → ${reachedHost}`);
 
   // 2) 解析。
   let manifest;
@@ -173,6 +240,11 @@ export async function runCheck({
     if (!presentPackIds.has(id)) out.add(`线上 feed 缺预期 pack：${id}`);
   }
 
+  // 7) 抽包扫描原生 ABI。结构项已失败时仍扫描，方便一次看全。
+  for (const p of packs) {
+    if (p && typeof p === "object") await checkPackNativeAbi(p, timeoutMs, out);
+  }
+
   return { ok: out.list.length === 0, failures: out.list, entries, packs };
 }
 
@@ -186,7 +258,7 @@ if (invokedDirectly) {
   console.log("");
   if (result.ok) {
     console.log(
-      `PASS: 线上 feed 结构/allow-list/禁本地全部通过（entries=${result.entries.length}, packs=${result.packs.length}）`,
+      `PASS: 线上 feed 结构/allow-list/禁本地/原生 ABI 全部通过（entries=${result.entries.length}, packs=${result.packs.length}）`,
     );
     process.exit(0);
   }

@@ -42,7 +42,7 @@ _Avoid_: 运行时代码、UI 注入（那是 Webview 的行为）
 _Avoid_: 主进程 DOM、把 JS 注入 UI 宿主、iframe（实现可能用，但领域动词是 Webview）
 
 **engines（版本适配声明）**：
-清单中声明的最低宿主 API 版本（`engines.afm`）与 Python 版本范围（`engines.python`）。优先用平台 Python 并自检；不满足则 AFM 自装固定版本兜底；不兼容时未安装拒绝安装、已装提示升级、仍不兼容报错禁用。
+清单中声明的最低宿主 API 版本（`engines.afm`）与 Python 版本范围（`engines.python`）。`engines.python` 是源码范围；随包原生依赖的 CPython ABI 另按 ADR 0044 匹配。优先用平台 Python 并自检；ABI 不匹配且有 requirements 时本机建 venv；Python 不满足范围则报错，不静默降级。
 _Avoid_: 自动降级运行、静默忽略版本、把 engines 当 activation event
 
 **权限声明（permission declaration）**：

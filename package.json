@@ -200,6 +200,7 @@
     "test:pack-managed-lifecycle": "node scripts/check-pack-managed-lifecycle.mjs",
     "test:managed-port-authority": "node scripts/check-managed-port-authority.mjs",
     "test:pack-deps-abi": "node scripts/check-pack-deps-abi.mjs",
+    "test:python-runtime-match": "node scripts/check-python-runtime-match.mjs",
     "test:extension-feed-source": "node scripts/check-extension-feed-source.mjs",
     "test:extension-dev-mode": "node scripts/check-extension-dev-mode.mjs",
     "test:pack-batch": "node scripts/check-pack-batch.mjs",

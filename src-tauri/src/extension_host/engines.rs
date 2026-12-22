@@ -210,8 +210,9 @@ where
 
 /// 生产入口：候选来自平台适配层，版本探测走真实进程。
 ///
-/// 第一期：平台 Python 满足即用；不满足时报错提示需要共享运行时
-/// （自装 provisioning 尚未接线，见 ADR 0037 §4 与 Open questions）。
+/// 按包启动走 `deps::resolve_pack_python`（同时核对随包 ABI）。本函数仍是
+/// 只看 `engines.python` 的解析入口，供清单体检与后续 provisioning 复用。
+#[allow(dead_code)]
 pub fn resolve_python(engines: &super::types_v2::Engines) -> Result<String, String> {
     resolve_python_with(engines, &crate::platform::python_commands(), probe_python_version)
 }

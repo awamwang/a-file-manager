@@ -74,7 +74,7 @@ VS Code 官方文档确认的三段式：
 
 ### 4. 运行时与版本适配
 
-- **优先平台 Python**：`platform::python_command()` 解析到解释器后，执行版本自检；满足插件 `engines.python` 则直接用。
+- **优先平台 Python**：按候选列表探测解释器，满足插件 `engines.python` 则可用。随包原生模块的 ABI 匹配见 [ADR 0044](./0044-pack-python-abi-and-runtime-matching.md)：`engines.python` 是源码范围，不是 wheel ABI。
 - **扩展依赖装进每扩展独立 venv**（`<pack>/.venv`）：共享解释器只提供「能跑 Python」这一层，
   第三方依赖按包隔离。理由是三个 `service` 包依赖树各不相同，混装一份 3.12 会版本冲突，
   卸载也污染全局；放在 pack 目录内则随升级重建，不留孤儿环境。

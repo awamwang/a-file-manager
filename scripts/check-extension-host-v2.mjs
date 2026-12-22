@@ -258,8 +258,14 @@ assert.ok(
   "deps.rs must support dependencies shipped inside the pack (fully offline install)",
 );
 assert.ok(
-  deps.includes("if let Some(pythonpath) = pack_pythonpath(pack_dir)"),
-  "bundled deps must short-circuit before any pip run — otherwise installs hit the network",
+  deps.includes("fn bundled_native_abi") &&
+    deps.includes("fn resolve_pack_python") &&
+    deps.includes("bundled_deps_match_interpreter"),
+  "bundled deps must match the interpreter ABI before short-circuiting pip (ADR 0044)",
+);
+assert.ok(
+  deps.includes("if has_bundled_deps(pack_dir) && !venv_ready"),
+  "an existing pack venv must win over bundled deps so a mismatched ABI cannot leak back in",
 );
 const sidecarSrc = read("src-tauri/src/tool_runtime/sidecar.rs");
 assert.ok(
@@ -277,8 +283,10 @@ assert.ok(
 );
 const hookDispatch = read("src-tauri/src/extension_host/hook_dispatch.rs");
 assert.ok(
-  hookDispatch.includes("deps::pack_venv_python"),
-  "hook dispatch must run in the pack venv when it exists",
+  hookDispatch.includes("deps::pack_venv_python") &&
+    hookDispatch.includes("deps::ensure_pack_venv") &&
+    hookDispatch.includes("deps::resolve_pack_python"),
+  "hook dispatch must provision deps and resolve a pack-matched interpreter",
 );
 assert.ok(
   hookDispatch.includes("fn dispatch") && hookDispatch.includes("event_is_declared"),

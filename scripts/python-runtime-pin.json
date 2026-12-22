@@ -1,0 +1,4 @@
+{
+  "sharedPython": "3.12",
+  "enginesPython": ">=3.12,<4"
+}

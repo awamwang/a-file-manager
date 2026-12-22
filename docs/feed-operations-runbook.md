@@ -109,6 +109,8 @@ python scripts/build_pack_feed.py publish-feed \
 #   --with-deps 用 uv pip install --target 把依赖装进 packs/<id>/deps（随 zip 走，装完不联网）。
 #   解释器默认 uv 管理的 Python 3.12（AFM 共享运行时 ABI）；构建机是 3.14 时必须显式传
 #   --deps-python <python3.12 路径>，否则 pydantic_core 的 cp314 .pyd 会让 sidecar 启动即崩。
+#   运行期按 ADR 0044 匹配：目标机有 3.12 则离线用随包 deps；只有更新的 Python 且包内有
+#   requirements 则本机建 venv；Python 不满足 engines.python 则拒绝启动。
 ```
 
 要点：
@@ -231,6 +233,8 @@ npm run publish:feed
 
 # 发新内容前先升 packs/<id>/pack.json 的 version：客户端按「已装版本 !== feed 版本」判更新，
 # 内容（sha256）变了版本没升会打印 ⚠️ 警告（不阻塞上传，但已装同版本的用户看不到更新）。
+# 升级共享 Python 时主程序与扩展必须同时改 `scripts/python-runtime-pin.json` 并跑
+# `node scripts/check-python-runtime-match.mjs`，再重建随包 deps 后发布。
 
 # 常用变体
 npm run publish:feed -- --dry-run          # 只构建 + 打印上传计划，不联网

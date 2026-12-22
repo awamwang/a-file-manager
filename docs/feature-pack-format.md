@@ -77,6 +77,7 @@
 - 宿主探测**平台默认解释器**版本：满足就用平台的；不满足（或平台没有 Python）时**当前直接报错**，并说明
   需要共享运行时——自装 provisioning 尚未接线（ADR 0037 Open questions），这里不做静默降级；
 - `engines.python` 声明的是「扩展要求宿主提供什么」，方向是扩展→宿主，而不是宿主挑扩展版本。
+- `engines.python` 只约束源码能跑的语言范围。带 `.pyd` / `.so` 的随包依赖还绑定 CPython ABI；官方包 ABI 钉在 3.12（`cp312`）。运行期匹配顺序见 [ADR 0044](./adr/0044-pack-python-abi-and-runtime-matching.md)：已有 `.venv` → ABI 匹配的解释器 + 随包 deps → engines 满足但 ABI 不匹配且有 requirements 则本机建 venv → 否则明确失败。Python 过旧或缺失时拒绝启动。
 
 ## `contributions`
 

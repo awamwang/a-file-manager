@@ -274,7 +274,7 @@ fn resolve_working_dir(pack_install_dir: &Path, contrib: &SidecarContribution) -
 /// - `self`：产物自带解释器，`command` 即 argv0、`args` 原样（与迁移前行为一致）。
 /// - `shared(python|node)`：用 AFM 提供的共享解释器作 argv0，把 `command` 当脚本/入口
 ///   前置到 `args` 之前。Python 优先用**该扩展自己的 venv**（`<pack>/.venv`，ADR 0037），
-///   没建过才退回平台默认（`python3` / `node`）。
+///   没建过才按该包的 `engines.python` 与随包 ABI 解析平台解释器（ADR 0044）。
 pub(crate) fn resolve_spawn_command(
     pack_install_dir: &Path,
     contrib: &SidecarContribution,
@@ -288,7 +288,8 @@ pub(crate) fn resolve_spawn_command(
                     if venv.is_file() {
                         venv.to_string_lossy().into_owned()
                     } else {
-                        crate::platform::python_command().to_string()
+                        crate::extension_host::deps::resolve_pack_python(pack_install_dir)
+                            .unwrap_or_else(|_| crate::platform::python_command().to_string())
                     }
                 }
                 SharedRuntime::Node => crate::platform::node_command().to_string(),
@@ -362,6 +363,14 @@ pub(crate) fn spawn_sidecar_process(
                 pack_install_dir.display()
             )
         })?;
+        if !crate::extension_host::deps::pack_venv_python(pack_install_dir).is_file() {
+            crate::extension_host::deps::resolve_pack_python(pack_install_dir).map_err(|err| {
+                format!(
+                    "pack Python unavailable ({}): {err}",
+                    pack_install_dir.display()
+                )
+            })?;
+        }
     }
     let (exe, argv) = resolve_spawn_command(pack_install_dir, contrib);
     if exe.trim().is_empty() {
@@ -597,7 +606,9 @@ mod tests {
         };
         let pack = tempfile::tempdir().unwrap();
         let (exe, argv) = resolve_spawn_command(pack.path(), &c);
-        assert_eq!(exe, crate::platform::python_command());
+        let expected = crate::extension_host::deps::resolve_pack_python(pack.path())
+            .unwrap_or_else(|_| crate::platform::python_command().to_string());
+        assert_eq!(exe, expected);
         assert_eq!(
             argv,
             vec!["server.py".to_string(), "--transport".into(), "http".into()]
@@ -673,7 +684,9 @@ mod tests {
         contrib.runtime = SidecarRuntime::Shared(SharedRuntime::Python);
 
         let (exe, argv) = resolve_spawn_command(pack, &contrib);
-        assert_eq!(exe, crate::platform::python_command());
+        let expected = crate::extension_host::deps::resolve_pack_python(pack)
+            .unwrap_or_else(|_| crate::platform::python_command().to_string());
+        assert_eq!(exe, expected);
         assert_eq!(argv, vec!["src/server.py", "--transport", "http"]);
 
         // 扩展自建 venv 存在时优先用它（依赖落在里面，ADR 0037 §4）。
@@ -735,5 +748,23 @@ mod tests {
         contrib.runtime = SidecarRuntime::Shared(SharedRuntime::Python);
         // 没有 deps 目录 → 不凭空造 PYTHONPATH。
         assert!(spawn_env(pack.path(), &contrib).is_empty());
+    }
+
+    #[test]
+    fn spawn_env_skips_bundled_deps_when_pack_venv_exists() {
+        let pack = tempfile::tempdir().unwrap();
+        let deps = crate::extension_host::deps::bundled_deps_dir(pack.path());
+        std::fs::create_dir_all(deps.join("fastapi")).unwrap();
+        std::fs::write(deps.join("fastapi/__init__.py"), "").unwrap();
+        let venv_python = crate::extension_host::deps::pack_venv_python(pack.path());
+        std::fs::create_dir_all(venv_python.parent().unwrap()).unwrap();
+        std::fs::write(&venv_python, "fake").unwrap();
+
+        let mut contrib = sample_contrib();
+        contrib.runtime = SidecarRuntime::Shared(SharedRuntime::Python);
+        assert!(
+            spawn_env(pack.path(), &contrib).is_empty(),
+            "venv 档不得再把随包 deps 加进 PYTHONPATH"
+        );
     }
 }

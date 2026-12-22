@@ -27,6 +27,53 @@ use windows::{
 
 pub struct WindowsPlatform;
 
+/// uv 管理的 CPython 3.12。官方随包 wheel 钉在 cp312，PATH 上的裸 `python`
+/// 经常是更新的 3.14，必须把这份解释器放进候选列表。
+fn uv_python_312() -> Option<String> {
+    static CACHED: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            if let Some(uv) = crate::win_process::resolve_on_path("uv") {
+                let output = crate::win_process::command(&uv)
+                    .args(["python", "find", "3.12"])
+                    .output()
+                    .ok();
+                if let Some(output) = output {
+                    if output.status.success() {
+                        let found = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                        if Path::new(&found).is_file() {
+                            return Some(found);
+                        }
+                    }
+                }
+            }
+            let mut roots = Vec::new();
+            if let Ok(dir) = std::env::var("UV_PYTHON_INSTALL_DIR") {
+                roots.push(PathBuf::from(dir));
+            }
+            if let Ok(dir) = std::env::var("LOCALAPPDATA") {
+                roots.push(PathBuf::from(dir).join("uv").join("python"));
+            }
+            for root in roots {
+                let Ok(entries) = std::fs::read_dir(&root) else {
+                    continue;
+                };
+                for entry in entries.flatten() {
+                    let name = entry.file_name();
+                    let name = name.to_string_lossy();
+                    if name.starts_with("cpython-3.12-") {
+                        let exe = entry.path().join("python.exe");
+                        if exe.is_file() {
+                            return Some(exe.to_string_lossy().into_owned());
+                        }
+                    }
+                }
+            }
+            None
+        })
+        .clone()
+}
+
 /// COM is thread-apartment scoped; do not CoUninitialize (the host may own it).
 fn ensure_com_sta() {
     let _ = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
@@ -390,6 +437,18 @@ impl Platform for WindowsPlatform {
 
     fn python_command(&self) -> &'static str {
         "python"
+    }
+
+    fn python_commands(&self) -> Vec<String> {
+        // GUI 启动时 PATH 里的裸 `python` 可能是 3.14，而官方包随包 wheel 钉在
+        // cp312。候选里显式纳入 uv 管理的 3.12 与 `python3.12`，由按包解析器挑选。
+        let mut list = Vec::new();
+        if let Some(found) = uv_python_312() {
+            list.push(found);
+        }
+        list.push("python3.12".to_string());
+        list.push(self.python_command().to_string());
+        list
     }
 
     fn node_command(&self) -> &'static str {

@@ -18,6 +18,7 @@ boundaries. Read it before changing code.
 | Add or change a user-visible feature / Tauri command | §Testing new / changed features below + [ADR 0025](./docs/adr/0025-external-function-regression-baseline.md) — every external behavior must carry a baseline test |
 | Touch list/render performance or shell icon loading | [docs/dev-performance-conventions.md](./docs/dev-performance-conventions.md), [docs/shell-icon-thumbnail-loading.md](./docs/shell-icon-thumbnail-loading.md) |
 | Change AI skills / MCP distribution | [docs/ai-skills-mcp-distribution-design.md](./docs/ai-skills-mcp-distribution-design.md) |
+| Change the shared Python / pack native ABI (host runtime, pack `engines.python`, bundled `deps`, feed rebuild) | [ADR 0044](./docs/adr/0044-pack-python-abi-and-runtime-matching.md) and [`scripts/python-runtime-pin.json`](./scripts/python-runtime-pin.json) — upgrade them together, then run `node scripts/check-python-runtime-match.mjs` |
 
 ## Verification order
 
@@ -128,6 +129,7 @@ Reach for the feature map table when a row above does not name the file.
 
 ## Gotchas (read before refactoring)
 
+- **Shared Python and official packs move together.** The pin is `scripts/python-runtime-pin.json` (`sharedPython` + `enginesPython`). Changing the host runtime, `AFM_DEPS_PYTHON`, Windows uv candidate, pack `engines.python`, or bundled wheel ABI without the others produces packs that install and then fail to import. Same change must update every consumer listed in ADR 0044, rebuild `packs/*/deps` with that interpreter, bump pack versions before republishing the feed, and pass `node scripts/check-python-runtime-match.mjs`.
 - **Gates grep source symbols.** Many `scripts/check-*.mjs` assert an *exact string* read
   out of a `.vue`, `.rs`, or locale file. Example: `check-open-project-folder.mjs` asserts
   `async function openWorkspaceFolder` and its `@click` handler; `check-fluent-p1-color.mjs`
@@ -153,6 +155,7 @@ Reach for the feature map table when a row above does not name the file.
 
 **Always**
 - Run the checks that cover the change and see them pass before calling the work done.
+- When changing the shared Python version, upgrade the main program and official packs in the same change: pin file, host candidates, builder, `engines.python`, rebuild bundled deps, run `node scripts/check-python-runtime-match.mjs`.
 - Update every dependent locale and every dependent gate needle together with the change.
 - Stage only the files you modified for the current task.
 - Commit locally once a feature/change is verified green — i.e. the checks that cover the
