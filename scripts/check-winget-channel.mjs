@@ -47,6 +47,24 @@ assert.ok(script.includes("Silent: /S"), "NSIS 静默安装开关 /S");
 assert.ok(script.includes(WINGET_PKGS_REPO), "输出提交指引指向 microsoft/winget-pkgs");
 assert.ok(script.includes("--dry-run"), "支持 --dry-run");
 
+const prScript = read("scripts/publish-winget-pr.mjs");
+assert.ok(
+  prScript.includes("repos/${fork}/commits/master"),
+  "开 PR 必须以 fork 自己的 master SHA 建分支，PAT 不能指向尚未进入 fork 的 upstream SHA",
+);
+assert.ok(
+  prScript.includes("repos/${fork}/git/ref/heads/${branch}"),
+  "建分支失败后必须先确认分支是否真的存在，不能把 404 当成已存在",
+);
+assert.ok(
+  !prScript.includes("sha=${upstreamSha}"),
+  "禁止用 upstream master SHA 在 fork 上建分支（Classic PAT 会 404）",
+);
+assert.ok(
+  prScript.includes("merge-upstream"),
+  "开分支前应尝试同步 fork；PAT 无 workflow scope 时允许失败并回退到 fork master",
+);
+
 // --- 真执行：资产名 / URL / 目录布局 / 版本门 ---
 assert.equal(
   wingetInstallerAssetName("0.4.0"),

@@ -70,13 +70,26 @@ function main() {
     gh(["api", "--method", "POST", `repos/${UPSTREAM}/forks`], token);
   }
 
-  const upstreamSha = gh(["api", `repos/${UPSTREAM}/commits/master`, "--jq", ".sha"], token);
-  const branch = `add-afm-${version}`;
-  const createdRef = ghMaybe(
-    ["api", "--method", "POST", `repos/${fork}/git/refs`, "-f", `ref=refs/heads/${branch}`, "-f", `sha=${upstreamSha}`],
+  // Classic PAT 通常没有 workflow scope，merge-upstream 会 422；
+  // 且 PAT 不能把 fork 分支指到尚未进入该 fork 的 upstream SHA。
+  ghMaybe(
+    ["api", "--method", "POST", `repos/${fork}/merge-upstream`, "-f", "branch=master"],
     token,
   );
-  if (!createdRef) console.log(`分支 ${branch} 已存在，直接更新文件。`);
+  const baseSha = gh(["api", `repos/${fork}/commits/master`, "--jq", ".sha"], token);
+  const branch = `add-afm-${version}`;
+  const existingBranch = ghMaybe(
+    ["api", `repos/${fork}/git/ref/heads/${branch}`, "--jq", ".object.sha"],
+    token,
+  );
+  if (existingBranch) {
+    console.log(`分支 ${branch} 已存在，直接更新文件。`);
+  } else {
+    gh(
+      ["api", "--method", "POST", `repos/${fork}/git/refs`, "-f", `ref=refs/heads/${branch}`, "-f", `sha=${baseSha}`],
+      token,
+    );
+  }
 
   const localDir = join(root, "dist", "winget", "manifests", "a", "Awam", ID, version);
   if (!existsSync(localDir)) throw new Error(`找不到本地清单目录: ${localDir}（先跑 package-winget.mjs）`);
