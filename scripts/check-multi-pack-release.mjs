@@ -166,6 +166,17 @@ assert.ok(
   "build-feature-packs 顺序必须是 npm ci → build:pack-ui → package-feature-packs",
 );
 
+// 发版过程中 Release 仍是 draft；releases/tags/{tag} 对草稿恒 404，
+// scoop / winget / homebrew 取 digest 必须走能看见草稿的 gh release view。
+assert.ok(
+  !/releases\/tags\/\$\{/.test(releaseNorm),
+  "release.yml 不能用 releases/tags/{tag} 读草稿资产（scoop/winget 会 404）",
+);
+assert.ok(
+  releaseNorm.includes('gh release view "$TAG" --json assets'),
+  "scoop/winget 必须用 gh release view 读取草稿 Release 的资产 digest",
+);
+
 assert.ok(existsSync(skillPath), "仓库内 Agent skill 存在");
 const skill = read(".cursor/skills/afm-multi-pack-release/SKILL.md");
 assert.ok(skill.includes("prepare-release"), "skill 说明 prepare-release");

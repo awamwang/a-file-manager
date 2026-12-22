@@ -710,11 +710,12 @@ jobs:
         run: |
           set -euo pipefail
           V="${{ needs.prepare.outputs.version }}"
-          API="repos/${{ github.repository }}/releases/tags/${{ needs.prepare.outputs.tag }}"
+          TAG="${{ needs.prepare.outputs.tag }}"
+          # 草稿 Release 在 releases/tags/{tag} 恒 404；gh release view 认得草稿。
           A="A.File.Manager_${V}_aarch64.app.zip"
           X="A.File.Manager_${V}_x64.app.zip"
           for name in "$A" "$X"; do
-            digest="$(gh api "$API" --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
+            digest="$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
             if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
               echo "Missing sha256 digest for ${name}" >&2
               exit 1
@@ -1237,9 +1238,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          API="repos/${{ github.repository }}/releases/tags/${TAG}"
           name="A.File.Manager_${VERSION}_x64-setup.exe"
-          digest="$(gh api "$API" --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
+          # 草稿 Release 在 releases/tags/{tag} 恒 404；gh release view 认得草稿。
+          digest="$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "Missing sha256 digest for ${name}" >&2
             exit 1
@@ -1302,9 +1303,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          API="repos/${{ github.repository }}/releases/tags/${TAG}"
           name="A.File.Manager_${VERSION}_x64-setup.exe"
-          digest="$(gh api "$API" --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
+          # 草稿 Release 在 releases/tags/{tag} 恒 404；gh release view 认得草稿。
+          digest="$(gh release view "$TAG" --json assets --jq ".assets[] | select(.name == \"${name}\") | .digest // \"\"" | head -1)"
           if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             echo "Missing sha256 digest for ${name}" >&2
             exit 1
