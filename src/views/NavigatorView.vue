@@ -259,6 +259,7 @@ import {
 } from "../state/navigatorTabScroll";
 import { normalizePathKey, pathsEqual } from "../state/pathKey";
 import {
+  listingWatchNeedsSubtree,
   markListingDirty,
   visibleWatchPaths,
 } from "../state/navigatorListingCache";
@@ -1770,9 +1771,7 @@ let listingWatchTimer: ReturnType<typeof setTimeout> | null = null;
 const pendingListingChanges = new Set<string>();
 
 function listingRefreshBlocked(): boolean {
-  return Boolean(
-    renamingPath.value || marquee.value || listLoading.value || secondaryLoading.value,
-  );
+  return Boolean(renamingPath.value || marquee.value);
 }
 
 function queueListingChange(path: string): void {
@@ -1800,18 +1799,27 @@ async function flushListingChanges(): Promise<void> {
   const primary = currentPath.value;
   const secondary = secondaryPath.value;
   if (pending.has(normalizePathKey(primary))) {
-    const changed = await refreshChangedListing("primary");
-    // 子树变化不一定改当前目录 listing；穿透行和搜索结果仍要重取。
-    if (changed || primaryDrill.enabled.value) void refreshDrill("primary");
-    if (navigatorFilterQuery.value.trim()) scheduleFolderSearch("primary", primary);
-    if (changed && !inSecondary.value) keepVisibleSelection();
+    if (listLoading.value) {
+      pendingListingChanges.add(normalizePathKey(primary));
+    } else {
+      const changed = await refreshChangedListing("primary");
+      // 子树变化不一定改当前目录 listing；穿透行和搜索结果仍要重取。
+      if (changed || primaryDrill.enabled.value) void refreshDrill("primary");
+      if (navigatorFilterQuery.value.trim()) scheduleFolderSearch("primary", primary);
+      if (changed && !inSecondary.value) keepVisibleSelection();
+    }
   }
   if (dualPaneEnabled.value && pending.has(normalizePathKey(secondary))) {
-    const changed = await refreshChangedListing("secondary");
-    if (changed || secondaryDrill.enabled.value) void refreshDrill("secondary");
-    if (navigatorFilterQuery.value.trim()) scheduleFolderSearch("secondary", secondary);
-    if (changed && inSecondary.value) keepVisibleSelection();
+    if (secondaryLoading.value) {
+      pendingListingChanges.add(normalizePathKey(secondary));
+    } else {
+      const changed = await refreshChangedListing("secondary");
+      if (changed || secondaryDrill.enabled.value) void refreshDrill("secondary");
+      if (navigatorFilterQuery.value.trim()) scheduleFolderSearch("secondary", secondary);
+      if (changed && inSecondary.value) keepVisibleSelection();
+    }
   }
+  if (pendingListingChanges.size) scheduleListingFlush(LISTING_CHANGE_RETRY_MS);
 }
 
 /** 外部刷新后只去掉已消失的选中项，仍在列表中的选择和滚动保持不动。 */
@@ -1822,7 +1830,7 @@ function keepVisibleSelection(): void {
   else clearSelection();
 }
 
-async function watchVisibleListings(paths: string[]): Promise<void> {
+async function watchVisibleListings(paths: string[], recursive = false): Promise<void> {
   try {
     const channel = new Channel<string>();
     channel.onmessage = (path) => {
@@ -1830,29 +1838,58 @@ async function watchVisibleListings(paths: string[]): Promise<void> {
       queueListingChange(path);
     };
     listingWatchChannel = channel;
-    await invoke("navigator_watch_listings", { paths, onChange: channel });
+    await invoke("navigator_watch_listings", { paths, recursive, onChange: channel });
   } catch {
     /* 命令未注册或非 Windows：继续用焦点刷新和 F5 */
   }
 }
 
-function syncListingWatch(): void {
-  void watchVisibleListings(
-    visibleWatchPaths(
-      currentPath.value,
-      dualPaneEnabled.value ? secondaryPath.value : "",
-    ),
+function visibleListingPaths(): string[] {
+  return visibleWatchPaths(
+    currentPath.value,
+    dualPaneEnabled.value ? secondaryPath.value : "",
   );
 }
 
-watch([currentPath, secondaryPath, dualPaneEnabled], () => {
-  syncListingWatch();
-});
+function listingWatchRecursive(): boolean {
+  return listingWatchNeedsSubtree(
+    primaryDrill.enabled.value,
+    dualPaneEnabled.value && secondaryDrill.enabled.value,
+    navigatorFilterQuery.value,
+  );
+}
+
+function syncListingWatch(): void {
+  void watchVisibleListings(visibleListingPaths(), listingWatchRecursive());
+}
+
+/** 回到文件页或监视刚挂上时，按当前画面再对一次账。 */
+function reconcileVisibleListings(): void {
+  const primary = currentPath.value.trim();
+  if (primary) queueListingChange(primary);
+  const secondary = secondaryPath.value.trim();
+  if (dualPaneEnabled.value && secondary) queueListingChange(secondary);
+}
+
+watch(
+  [
+    currentPath,
+    secondaryPath,
+    dualPaneEnabled,
+    () => primaryDrill.enabled.value,
+    () => secondaryDrill.enabled.value,
+    navigatorFilterQuery,
+  ],
+  () => {
+    syncListingWatch();
+  },
+);
 
 /** KeepAlive 保活时 onUnmounted 不跑；进出页面时挂/卸文件快捷键，避免抢走其它页的 Ctrl+C。 */
 onActivated(() => {
   registerNavFileShortcuts();
   syncListingWatch();
+  reconcileVisibleListings();
   // Returning to the navigator (KeepAlive): if the preview session's directory
   // no longer matches the active tab, it is stale — end it before any selection
   // watcher fires, so a different tab's selection cannot resurrect the preview.

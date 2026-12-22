@@ -100,15 +100,16 @@ pub async fn navigator_drill_list(
 #[tauri::command]
 pub fn navigator_watch_listings(
     paths: Vec<String>,
+    recursive: Option<bool>,
     on_change: tauri::ipc::Channel<String>,
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
-        watch::replace(paths, on_change)
+        watch::replace(paths, recursive.unwrap_or(false), on_change)
     }
     #[cfg(not(windows))]
     {
-        let _ = (paths, on_change);
+        let _ = (paths, recursive, on_change);
         Ok(())
     }
 }

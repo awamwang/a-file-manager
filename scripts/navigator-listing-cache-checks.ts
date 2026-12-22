@@ -8,6 +8,7 @@ import {
   LISTING_CACHE_MAX_ENTRIES,
   listingCacheKey,
   listingCacheSize,
+  listingWatchNeedsSubtree,
   markListingDirty,
   sameLocalListing,
   visibleWatchPaths,
@@ -70,9 +71,14 @@ putCachedListing(shown, large);
 assert.ok(isListingCacheFresh(shown));
 assert.deepEqual(visibleWatchPaths("D:\\left", "d:/left/"), ["D:\\left"]);
 assert.deepEqual(visibleWatchPaths("D:\\left", "C:\\right"), ["D:\\left", "C:\\right"]);
-assert.deepEqual(visibleWatchPaths("awam://remote", "\\\\server\\share"), []);
+assert.deepEqual(visibleWatchPaths("awam://remote", "\\\\server\\share"), ["\\\\server\\share"]);
+assert.deepEqual(visibleWatchPaths("\\\\?\\C:\\long"), ["\\\\?\\C:\\long"]);
 assert.deepEqual(visibleWatchPaths("afm://guide", "D:relative"), []);
 assert.deepEqual(visibleWatchPaths("", "C:\\"), ["C:\\"]);
+assert.equal(listingWatchNeedsSubtree(false, false, ""), false);
+assert.equal(listingWatchNeedsSubtree(true, false, ""), true);
+assert.equal(listingWatchNeedsSubtree(false, true, ""), true);
+assert.equal(listingWatchNeedsSubtree(false, false, "  pdf "), true);
 assert.ok(sameLocalListing(large, sample(large.path, 100)));
 assert.ok(!sameLocalListing(large, sample(large.path, 99)));
 const updated = sample(large.path, 100);

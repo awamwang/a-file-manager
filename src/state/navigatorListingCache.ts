@@ -56,13 +56,22 @@ export function markListingDirty(path: string): void {
   }
 }
 
-/** 当前可见窗格里、后端愿意监听的本地盘路径。 */
+/** 穿透或目录内搜索打开时，可见目录的变更通知要包含子树。 */
+export function listingWatchNeedsSubtree(
+  drillEnabled: boolean,
+  secondaryDrillEnabled: boolean,
+  filterQuery: string,
+): boolean {
+  return drillEnabled || secondaryDrillEnabled || filterQuery.trim().length > 0;
+}
+
+/** 当前可见窗格里可以交给目录监视的路径：盘符、UNC 和 `\\?\` 长路径。 */
 export function visibleWatchPaths(...paths: Array<string | null | undefined>): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const raw of paths) {
     const path = raw?.trim() ?? "";
-    if (!/^[a-zA-Z]:[\\/]/.test(path)) continue;
+    if (!/^(?:[a-zA-Z]:[\\/]|\\\\[^\\/?]|\\\\\?\\)/.test(path)) continue;
     const key = normalizePathKey(path);
     if (!key || seen.has(key)) continue;
     seen.add(key);
