@@ -17,3 +17,11 @@ export function convertFileSrc(path: string, _proto?: string): string {
 
 export function __clearCache() {}
 export function hasWindowLoaded() { return true; }
+
+/** Browser stand-in for Tauri's IPC Channel; listing watch is a no-op here. */
+export class Channel<T = unknown> {
+  onmessage: (message: T) => void;
+  constructor(onmessage?: (message: T) => void) {
+    this.onmessage = onmessage ?? (() => {});
+  }
+}
