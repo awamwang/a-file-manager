@@ -248,6 +248,7 @@
     "test:app-update": "node scripts/check-app-update.mjs",
     "test:release-channels": "node scripts/check-release-channels.mjs",
     "test:online-feed": "node scripts/check-online-feed.mjs",
+    "test:online-feed-zip": "node scripts/check-online-feed-zip.mjs",
     "test:version-sync": "node scripts/check-version-sync.mjs",
     "publish:feed": "node scripts/publish-online-feed.mjs",
     "publish:oss": "node scripts/publish-oss-release.mjs"

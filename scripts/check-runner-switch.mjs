@@ -2,7 +2,7 @@
 /**
  * Regression baseline for the switchable macOS Release runner + feed-only repair
  * mode (2026-12-23). Layers:
- *   1. pure unit assertions on runner-switch.mjs / check-draft-release-assets.mjs;
+ *   1. pure unit assertions on runner-switch.mjs / draft-release-assets.mjs;
  *   2. static wiring assertions on release.yml (dispatch inputs, prepare outputs,
  *      runs-on expressions, per-job mode gating, finalize asset precondition).
  *
@@ -149,10 +149,18 @@ for (const name of ["build-pack-feed", "build-pack-feed-intel", "merge-pack-feed
     `${name} must run in feed-only mode`,
   );
 }
-for (const name of ["build-pack-feed", "build-pack-feed-intel", "merge-pack-feed", "verify-online-feed", "finalize"]) {
+for (const name of ["build-pack-feed", "build-pack-feed-intel", "merge-pack-feed"]) {
   assert.ok(
     job(name).includes("ref: \${{ needs.prepare.outputs.checkout_ref }}"),
     `${name} must check out the resolved release tag (no master HEAD skew in feed-only)`,
+  );
+}
+// Release-tooling jobs run the workflow's own scripts (e.g. draft-release-assets.mjs,
+// fixed check-online-feed.mjs), which do not exist in older tags like v0.6.0.
+for (const name of ["verify-online-feed", "finalize"]) {
+  assert.ok(
+    !job(name).includes("ref: \${{ needs.prepare.outputs.checkout_ref }}"),
+    `${name} must check out the workflow branch, not the target tag`,
   );
 }
 const finalize = job("finalize");

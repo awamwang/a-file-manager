@@ -1220,10 +1220,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # 校验脚本属于发版流程工具，须随 workflow 所在分支（master）走，
+      # 不能被目标 tag 的旧版脚本回退；产物构建 job 才钉 checkout_ref。
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -1536,10 +1536,11 @@ jobs:
     steps:
       # gh release edit/view resolve the repo from the working tree; without a
       # checkout they fail with "fatal: not a git repository".
+      # finalize 同样跑发版工具（scripts/draft-release-assets.mjs 只存在于 master），
+      # 因此用 workflow 默认 checkout，不能钉到目标 tag。
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare.outputs.checkout_ref }}
           fetch-depth: 0
 
       - name: Check dependent jobs

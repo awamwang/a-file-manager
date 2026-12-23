@@ -22,11 +22,7 @@
  *   覆盖目标（dry-run / 校验别的源）：AFM_ONLINE_FEED_URL=<url> 可临时替换 manifestUrl。
  *   调重试 / 超时：AFM_ONLINE_FEED_RETRIES=<n>，AFM_ONLINE_FEED_TIMEOUT_MS=<ms>。
  */
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   ONLINE_FEED,
@@ -46,13 +42,56 @@ function nativeAbiTag(fileName) {
   return null;
 }
 
-async function checkPackNativeAbi(pack, timeoutMs, out) {
+/**
+ * 读取 zip central directory 列出全部条目名（纯 Node，无外部命令依赖）。
+ * 之所以不用 `tar -tf`：GNU tar 只对 tar 归档有效，对 pack.zip 必然报
+ * "This does not look like a tar archive"，会把合法 feed 误判为失败。
+ */
+export function zipEntryNames(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 22) {
+    throw new Error("非 zip 文件：内容过短");
+  }
+  const searchStart = Math.max(0, buf.length - 65557);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= searchStart; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error("非 zip 文件：找不到 End of Central Directory");
+  const count = buf.readUInt16LE(eocd + 10);
+  const cdSize = buf.readUInt32LE(eocd + 12);
+  let offset = buf.readUInt32LE(eocd + 16);
+  if (count === 0xffff || cdSize === 0xffffffff || offset === 0xffffffff) {
+    throw new Error("暂不支持 zip64 格式的 pack zip");
+  }
+  if (offset + cdSize > buf.length) throw new Error("zip central directory 越界");
+  const names = [];
+  for (let i = 0; i < count; i++) {
+    if (offset + 46 > buf.length || buf.readUInt32LE(offset) !== 0x02014b50) {
+      throw new Error("zip central directory 条目损坏");
+    }
+    const nameLen = buf.readUInt16LE(offset + 28);
+    const extraLen = buf.readUInt16LE(offset + 30);
+    const commentLen = buf.readUInt16LE(offset + 32);
+    const nameStart = offset + 46;
+    if (nameStart + nameLen + extraLen + commentLen > buf.length) {
+      throw new Error("zip central directory 条目越界");
+    }
+    names.push(buf.toString("utf8", nameStart, nameStart + nameLen));
+    offset = nameStart + nameLen + extraLen + commentLen;
+  }
+  return names;
+}
+
+export async function checkPackNativeAbi(pack, timeoutMs, out, fetchImpl = fetch) {
   const packId = pack?.packId ?? "?";
   const url = pack?.installUrl;
   if (typeof url !== "string" || url.trim() === "") return;
   let buf;
   try {
-    const res = await fetch(url, {
+    const res = await fetchImpl(url, {
       redirect: "follow",
       signal: AbortSignal.timeout(Math.max(timeoutMs, 60000)),
       headers: { "user-agent": "afm-release-gate/1" },
@@ -72,13 +111,9 @@ async function checkPackNativeAbi(pack, timeoutMs, out) {
       out.add(`${packId} zip sha256 与清单不符`);
     }
   }
-  const dir = mkdtempSync(join(tmpdir(), "afm-online-abi-"));
-  const zipPath = join(dir, "pack.zip");
   try {
-    writeFileSync(zipPath, buf);
-    const listing = execFileSync("tar", ["-tf", zipPath], { encoding: "utf8" });
-    for (const line of listing.split(/\r?\n/)) {
-      const base = line.replace(/\\/g, "/").split("/").pop() ?? "";
+    for (const entry of zipEntryNames(buf)) {
+      const base = entry.replace(/\\/g, "/").split("/").pop() ?? "";
       if (!base.endsWith(".pyd") && !base.endsWith(".so")) continue;
       const tag = nativeAbiTag(base);
       if (tag && tag !== OFFICIAL_ABI) {
@@ -87,8 +122,6 @@ async function checkPackNativeAbi(pack, timeoutMs, out) {
     }
   } catch (err) {
     out.add(`${packId} 无法扫描 zip 原生 ABI: ${err.message}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -123,11 +156,11 @@ function checkUrl(label, url, allowHosts, out) {
   }
 }
 
-async function fetchManifest(url, { retries, timeoutMs }) {
+async function fetchManifest(url, { retries, timeoutMs, fetchImpl }) {
   let lastErr;
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      const res = await fetch(url, {
+      const res = await fetchImpl(url, {
         redirect: "follow",
         signal: AbortSignal.timeout(timeoutMs),
         headers: { "user-agent": "afm-release-gate/1" },
@@ -157,6 +190,7 @@ export async function runCheck({
   schema = ONLINE_FEED.schema,
   retries = Number(process.env.AFM_ONLINE_FEED_RETRIES ?? 5),
   timeoutMs = Number(process.env.AFM_ONLINE_FEED_TIMEOUT_MS ?? 20000),
+  fetchImpl = fetch,
 } = {}) {
   const out = collectFailures();
 
@@ -175,7 +209,7 @@ export async function runCheck({
   // 1) 拉取。
   let fetched;
   try {
-    fetched = await fetchManifest(manifestUrl, { retries, timeoutMs });
+    fetched = await fetchManifest(manifestUrl, { retries, timeoutMs, fetchImpl });
   } catch (err) {
     out.add(`线上 manifest 不可达: ${err.message}`);
     return { ok: false, failures: out.list };
@@ -242,7 +276,7 @@ export async function runCheck({
 
   // 7) 抽包扫描原生 ABI。结构项已失败时仍扫描，方便一次看全。
   for (const p of packs) {
-    if (p && typeof p === "object") await checkPackNativeAbi(p, timeoutMs, out);
+    if (p && typeof p === "object") await checkPackNativeAbi(p, timeoutMs, out, fetchImpl);
   }
 
   return { ok: out.list.length === 0, failures: out.list, entries, packs };
