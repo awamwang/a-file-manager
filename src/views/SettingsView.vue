@@ -119,6 +119,7 @@ import {
   normalizeSettingsStringForSave,
   type SettingsEffectiveDefaults,
 } from "../state/settingsEffectiveDefaults";
+import { updateAvailable } from "../state/appUpdate.ts";
 
 /** AIA-276: Health / Search stay off the default Settings chunk until that section opens. */
 const HealthView = defineAsyncComponent(() => import("./HealthView.vue"));
@@ -1433,6 +1434,13 @@ onMounted(() => {
             <FluentIcon :name="section.icon" size="md" />
           </span>
           <span class="tier-label">{{ section.label }}</span>
+          <span
+            v-if="section.id === 'about' && updateAvailable"
+            class="tier-update-dot"
+            role="img"
+            :title="t('update.badge')"
+            :aria-label="t('update.badge')"
+          />
         </button>
       </nav>
 
@@ -2286,6 +2294,16 @@ onMounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 发现新版时给「关于」导航项加红点：切到别的设置分区后仍看得到更新提醒（非模态）。 */
+.tier-update-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--fluent-color-status-danger);
 }
 
 .fields {

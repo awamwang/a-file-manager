@@ -184,4 +184,26 @@ if (!settingsUi.includes('"update.autoCheck"')) {
   fail("settingsUi.ts 未处理 update.autoCheck（会掉进 other 分组，与关于页开关重复）");
 }
 
+// ── 7. 设置侧边栏「关于」导航项的新版红点 ─────────────────────────
+// 非模态提醒从关于页延伸到导航项：切到别的设置分区后也不能完全失去「有新版」的信号。
+const settingsView = readFileSync(join(root, "src", "views", "SettingsView.vue"), "utf8");
+if (!settingsView.includes('import { updateAvailable } from "../state/appUpdate.ts"')) {
+  fail("SettingsView 未订阅 updateAvailable（导航红点不会随检查结果变化）");
+}
+if (/updateAvailable\s*=\s*computed/.test(settingsView)) {
+  fail("SettingsView 不得自制 updateAvailable（判定必须唯一来自 appUpdate.ts）");
+}
+if (!/v-if="section\.id === 'about' && updateAvailable"/.test(settingsView)) {
+  fail("设置侧边栏缺少仅针对 about 项、由 updateAvailable 驱动的红点");
+}
+if (!settingsView.includes('class="tier-update-dot"')) {
+  fail("设置侧边栏缺少 tier-update-dot 红点元素");
+}
+if (!settingsView.includes(':aria-label="t(\'update.badge\')"')) {
+  fail("导航红点缺少无障碍标签（update.badge）");
+}
+if (!/\.tier-update-dot\s*\{[^}]*--fluent-color-status-danger/s.test(settingsView)) {
+  fail("tier-update-dot 必须使用 --fluent-color-status-danger 令牌");
+}
+
 console.log("check-app-update: ok");
