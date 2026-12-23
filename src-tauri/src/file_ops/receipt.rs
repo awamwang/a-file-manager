@@ -33,6 +33,8 @@ impl TransferChange {
 }
 
 impl FileOpsResult {
+    // 仅测试使用：发布构建不产生 dead_code 告警。
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn into_paths(self) -> Result<Vec<String>, String> {
         match self.error {
             Some(error) => Err(error),

@@ -333,6 +333,8 @@ pub(super) fn followed_file_bytes(
 }
 
 /// Byte-count / entry-count mirror check (durable enough before deleting source).
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn verify_mirror(src: &Path, dest: &Path) -> Result<(), String> {
     verify_with_progress(src, dest, None)
 }
@@ -543,6 +545,8 @@ pub fn safe_move_entry_with_progress(
     }
 }
 
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn safe_copy_entry(src: &Path, dest: &Path, replace: bool) -> Result<(), String> {
     safe_copy_entry_with_progress(src, dest, replace, None)
 }

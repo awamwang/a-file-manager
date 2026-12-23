@@ -128,6 +128,8 @@ pub fn read_shortcut_target(lnk_path: &Path) -> Result<String, String> {
     }
 }
 
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn create_shortcuts(
     sources: &[String],
     dest_dir: &str,
