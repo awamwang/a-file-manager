@@ -45,6 +45,7 @@
     "test:projects-ops-cleanup": "node scripts/check-projects-ops-cleanup.mjs",
     "test:a11y-semantics": "node scripts/check-a11y-semantics.mjs",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "check:rust": "node scripts/check-rust-quick.mjs",
     "test:tokens": "node scripts/check-fluent-tokens.mjs",
     "test:chrome": "node scripts/check-fluent-chrome.mjs",
     "test:titlebar-theme": "node scripts/check-titlebar-theme.mjs",
