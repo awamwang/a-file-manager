@@ -372,6 +372,21 @@ assert.ok(
       readmeText.includes("brew install --cask awamwang/tap/a-file-manager"),
     "help and README must document the Homebrew install path",
   );
+  const readmeEn = read("README_EN.md");
+  const tapCmd = "brew tap awamwang/tap";
+  const installCmd = "brew install --cask awamwang/tap/a-file-manager";
+  assert.ok(
+    readmeEn.indexOf(tapCmd) !== -1 && readmeEn.indexOf(tapCmd) < readmeEn.indexOf(installCmd),
+    "English README must add the self-hosted tap before installing the cask",
+  );
+  assert.ok(
+    readmeText.includes("先执行 `brew update` 同步自建 tap") &&
+      release.includes("先执行 `brew update` 同步自建 tap") &&
+      readmeEn.includes("run `brew update`") &&
+      release.includes("brew update") &&
+      release.includes("refresh the tap"),
+    "READMEs and release notes must explain refreshing the tap with brew update",
+  );
 
 // 3. Build entry reuses the existing flavor logic, only the bundle set differs.
 assert.ok(buildFlavor.includes("--target"), "build-flavor must forward --target");

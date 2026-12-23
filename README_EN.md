@@ -89,12 +89,17 @@ AFM is built in public. From the first file-browser prototype to packaging, sign
 **macOS one-liner (recommended):**
 
 ```sh
+brew tap awamwang/tap
 brew install --cask awamwang/tap/a-file-manager
 # Upgrade: brew upgrade --cask a-file-manager
 ```
 
 A self-hosted tap is not subject to the official homebrew/cask restrictions on unsigned packages;
 the quarantine flag is cleared automatically, and on macOS 15+ the app opens with a double-click.
+Add the tap first: `brew install --cask awamwang/tap/a-file-manager` does not tap automatically.
+If Homebrew auto-update is disabled and `brew upgrade --cask a-file-manager` reports the latest
+version is already installed while the version is still old, run `brew update` to refresh the
+self-hosted tap, then upgrade again.
 
 **Windows (winget, under review):**
 

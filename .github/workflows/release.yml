@@ -297,6 +297,7 @@ jobs:
             else
               echo "macOS 包为 ad-hoc 签名（未配置 Developer ID / 公证）。macOS 15+ 已移除 Finder 右键 →「打开」的单次放行入口。推荐 Homebrew 安装（自建 tap，装完自动清隔离）："
               echo '先 `brew tap awamwang/tap`，再 `brew install --cask awamwang/tap/a-file-manager`；之后 `brew upgrade --cask a-file-manager` 即可升级。'
+              echo '若关闭了 Homebrew 自动更新，升级时提示已是最新但版本号仍是旧版，先执行 `brew update` 同步自建 tap 后再升级。'
               echo '或下载本 Release 用安装脚本：macOS 15+ 会拦截从 DMG 挂载卷直接运行的脚本，请先把 App 与脚本拷到本地、清除隔离后再执行（完整命令见包内《打开帮助.txt》）：'
               echo '```bash'
               echo 'mkdir -p ~/Downloads/afm-install'
@@ -316,6 +317,7 @@ jobs:
             echo
             echo "Download a Windows NSIS \`.exe\`, a macOS \`.dmg\` / \`.app.zip\`, a Linux \`.AppImage\` / \`.deb\`, or Feature Pack \`.zip\` below."
             echo "macOS via Homebrew: \`brew tap awamwang/tap\` then \`brew install --cask awamwang/tap/a-file-manager\` (self-hosted tap)."
+            echo "If Homebrew auto-update is off and upgrade says the latest version is already installed while the version is old, run \`brew update\` first to refresh the tap."
             echo
             echo "All builds: https://github.com/${{ github.repository }}/releases"
           } > "${NOTES_FILE}"

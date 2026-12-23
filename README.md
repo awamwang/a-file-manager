@@ -81,7 +81,7 @@ brew install --cask awamwang/tap/a-file-manager
 # 升级：brew upgrade --cask a-file-manager
 ```
 
-自建 tap 不受官方 homebrew/cask 对未公证包的限制；首次需先 `brew tap`，全名安装不会自动添加 tap，也无需额外 `brew trust`。装完自动清隔离，macOS 15+ 可直接双击打开。
+自建 tap 不受官方 homebrew/cask 对未公证包的限制；首次需先 `brew tap`，全名安装不会自动添加 tap，也无需额外 `brew trust`。装完自动清隔离，macOS 15+ 可直接双击打开。若关闭了 Homebrew 自动更新，`brew upgrade --cask a-file-manager` 提示已是最新但版本号仍是旧版时，先执行 `brew update` 同步自建 tap 后再升级。
 
 **Windows（winget，审核中）：**
 
