@@ -144,7 +144,7 @@ assert.equal(en.dialog.conflictReplace, "Replace");
 assert.equal(en.dialog.conflictKeep, "Keep both");
 assert.ok(menu.includes("setClipboard"));
 assert.ok(menu.includes("pasteClipboard"));
-assert.ok(menu.includes("deleteEntries"));
+assert.ok(menu.includes("deleteWithRetry"));
 assert.ok(menu.includes("deletePermanentConfirm"));
 assert.ok(menu.includes("confirmPermanentDelete"));
 assert.ok(menu.includes("pathsWithoutRecycle"));

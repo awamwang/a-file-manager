@@ -154,7 +154,26 @@
     "transferErrorMessage": "無法複製或移動「{name}」。",
     "transferErrorRetry": "重試",
     "transferErrorSkip": "略過",
-    "transferErrorAbort": "中止"
+    "transferErrorAbort": "中止",
+    "deleteFailedTitle": "無法刪除",
+    "deleteFailedMessage": "無法刪除「{name}」：{reason}",
+    "deleteFailedUnlockHint": "可能有程式正在佔用它。可以先解除佔用，然後重試。",
+    "deleteFailedUnlockHolders": "佔用程式：{apps}",
+    "unlockRelease": "解除佔用",
+    "unlockTitle": "解除佔用",
+    "unlockForceTitle": "程式仍未釋放佔用",
+    "unlockMessage": "以下程式正在佔用「{name}」。解除佔用需要關閉這些程式，是否繼續？",
+    "unlockMessageForce": "以下程式在收到關閉請求後仍未釋放「{name}」。強制結束將遺失其中未儲存的資料，是否繼續？",
+    "unlockServiceBadge": "系統服務（需手動停止）",
+    "unlockLockedFiles": "佔用 {count} 個檔案",
+    "unlockCloseWarning": "關閉程式前，請先儲存這些程式中未儲存的工作。",
+    "unlockForceWarning": "強制結束程式會遺失其中未儲存的內容，可能導致資料遺失。",
+    "unlockConfirmClose": "關閉程式",
+    "unlockConfirmForce": "強制結束",
+    "unlockSuccess": "已解除佔用",
+    "unlockNoLockers": "未發現佔用該項目的程式",
+    "unlockStillLocked": "仍有程式佔用該項目，未能完全解除",
+    "unlockFailed": "解除佔用失敗：{error}"
   },
   "chrome": {
     "titleBar": "標題欄",
@@ -1907,7 +1926,8 @@
     "openInTerminalAdminNamed": "{name}（管理員）",
     "openInTerminalDefault": "預設終端",
     "toolbar": "快捷操作",
-    "pathCopied": "已複製路徑"
+    "pathCopied": "已複製路徑",
+    "releaseLocks": "解除佔用"
   },
   "favorites": {
     "label": "收藏",

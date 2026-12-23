@@ -77,7 +77,6 @@ import {
   clearClipboard,
   createFile,
   createFolder,
-  deleteEntries,
   isClipboardCutPath,
   pasteClipboard,
   pathsWithoutRecycle,
@@ -88,6 +87,7 @@ import {
   setClipboard,
 } from "../state/fileClipboard";
 import { localizeFileOpError } from "../state/fileOpsError";
+import { deleteWithRetry } from "../state/unlock";
 import { resetNameConflictBatch, resolveNameConflictChoice } from "../state/nameConflict";
 import {
   recordCreateUndo,
@@ -2999,20 +2999,38 @@ async function shortcutDelete(permanent = false) {
       const doomed = permanent ? paths : blocked;
       const done: string[] = [];
       if (recyclable.length) {
-        const recycled = await deleteEntries(recyclable, false);
+        const recycled = await deleteWithRetry(
+          recyclable,
+          false,
+          recyclable.length === 1
+            ? findVisibleEntry(recyclable[0] ?? null)?.name ?? recyclable[0] ?? ""
+            : t("navigator.nItems", { count: recyclable.length }),
+          t,
+        );
         recordDeleteUndo(recycled.paths);
         if (!recycled.ok) {
-          onNotice(localizeFileOpError(recycled, t, "contextMenu.opFailed"), "error");
+          if (!recycled.failureDismissed) {
+            onNotice(localizeFileOpError(recycled, t, "contextMenu.opFailed"), "error");
+          }
           await refreshListing({ invalidateEntryPaths: recycled.paths });
           return;
         }
         done.push(...recycled.paths);
       }
-      const result = await deleteEntries(doomed, true);
+      const result = await deleteWithRetry(
+        doomed,
+        true,
+        doomed.length === 1
+          ? findVisibleEntry(doomed[0] ?? null)?.name ?? doomed[0] ?? ""
+          : t("navigator.nItems", { count: doomed.length }),
+        t,
+      );
       if (!result.ok) {
         done.push(...result.paths);
         if (done.length) removePathsFromListings(done);
-        onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"), "error");
+        if (!result.failureDismissed) {
+          onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"), "error");
+        }
         await refreshListing({ invalidateEntryPaths: done });
         return;
       }
@@ -3027,10 +3045,12 @@ async function shortcutDelete(permanent = false) {
       cancelLabel: t("common.cancel"),
     });
     if (!ok) return;
-    const result = await deleteEntries(paths);
+    const result = await deleteWithRetry(paths, false, label, t);
     recordDeleteUndo(result.paths);
     if (!result.ok) {
-      onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"), "error");
+      if (!result.failureDismissed) {
+        onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"), "error");
+      }
       await refreshListing({ invalidateEntryPaths: result.paths });
       return;
     }

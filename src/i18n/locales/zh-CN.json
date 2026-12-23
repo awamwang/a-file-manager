@@ -154,7 +154,26 @@
     "transferErrorMessage": "无法复制或移动「{name}」。",
     "transferErrorRetry": "重试",
     "transferErrorSkip": "跳过",
-    "transferErrorAbort": "中止"
+    "transferErrorAbort": "中止",
+    "deleteFailedTitle": "无法删除",
+    "deleteFailedMessage": "无法删除「{name}」：{reason}",
+    "deleteFailedUnlockHint": "可能有程序正在占用它。可以先解除占用，然后重试。",
+    "deleteFailedUnlockHolders": "占用程序：{apps}",
+    "unlockRelease": "解除占用",
+    "unlockTitle": "解除占用",
+    "unlockForceTitle": "程序仍未释放占用",
+    "unlockMessage": "以下程序正在占用「{name}」。解除占用需要关闭这些程序，是否继续？",
+    "unlockMessageForce": "以下程序在收到关闭请求后仍未释放「{name}」。强制结束将丢失其中未保存的数据，是否继续？",
+    "unlockServiceBadge": "系统服务（需手动停止）",
+    "unlockLockedFiles": "占用 {count} 个文件",
+    "unlockCloseWarning": "关闭程序前，请先保存这些程序中未保存的工作。",
+    "unlockForceWarning": "强制结束程序会丢失其中未保存的内容，可能导致数据丢失。",
+    "unlockConfirmClose": "关闭程序",
+    "unlockConfirmForce": "强制结束",
+    "unlockSuccess": "已解除占用",
+    "unlockNoLockers": "未发现占用该项目的程序",
+    "unlockStillLocked": "仍有程序占用该项目，未能完全解除",
+    "unlockFailed": "解除占用失败：{error}"
   },
   "chrome": {
     "titleBar": "标题栏",
@@ -1907,7 +1926,8 @@
     "openInTerminalAdminNamed": "{name}（管理员）",
     "openInTerminalDefault": "默认终端",
     "toolbar": "快捷操作",
-    "pathCopied": "已复制路径"
+    "pathCopied": "已复制路径",
+    "releaseLocks": "解除占用"
   },
   "favorites": {
     "label": "收藏",

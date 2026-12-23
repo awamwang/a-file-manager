@@ -5,6 +5,7 @@
 
 pub(crate) mod cancel;
 pub(crate) mod clipboard;
+pub(crate) mod lock;
 pub(crate) mod new_templates;
 pub(crate) mod progress;
 mod receipt;

@@ -650,7 +650,26 @@
     "transferErrorMessage": "「{name}」をコピーまたは移動できませんでした。",
     "transferErrorRetry": "再試行",
     "transferErrorSkip": "スキップ",
-    "transferErrorAbort": "中止"
+    "transferErrorAbort": "中止",
+    "deleteFailedTitle": "削除できません",
+    "deleteFailedMessage": "「{name}」を削除できませんでした：{reason}",
+    "deleteFailedUnlockHint": "別のプログラムが使用中の可能性があります。ロックを解除してから再試行してください。",
+    "deleteFailedUnlockHolders": "使用中のプログラム：{apps}",
+    "unlockRelease": "ロックを解除",
+    "unlockTitle": "ロックを解除",
+    "unlockForceTitle": "プログラムがまだ使用中です",
+    "unlockMessage": "次のプログラムが「{name}」を使用しています。ロックを解除するには、これらのプログラムを閉じる必要があります。続けますか？",
+    "unlockMessageForce": "次のプログラムは終了要求後も「{name}」を解放していません。強制終了すると保存されていないデータが失われます。続けますか？",
+    "unlockServiceBadge": "システム サービス（手動で停止）",
+    "unlockLockedFiles": "{count} 個のファイルを使用中",
+    "unlockCloseWarning": "プログラムを閉じる前に、未保存の作業を保存してください。",
+    "unlockForceWarning": "プログラムを強制終了すると未保存の内容が失われ、データが失われる可能性があります。",
+    "unlockConfirmClose": "プログラムを閉じる",
+    "unlockConfirmForce": "強制終了",
+    "unlockSuccess": "ロックを解除しました",
+    "unlockNoLockers": "この項目を使用しているプログラムはありません",
+    "unlockStillLocked": "一部のプログラムがまだ項目を使用しています",
+    "unlockFailed": "ロックの解除に失敗しました：{error}"
   },
   "discovery": {
     "title": "検索",
@@ -1907,7 +1926,8 @@
     "openInTerminalAdminNamed": "{name}（管理者）",
     "openInTerminalDefault": "既定のターミナル",
     "toolbar": "クイック操作",
-    "pathCopied": "パスをコピーしました"
+    "pathCopied": "パスをコピーしました",
+    "releaseLocks": "ロックを解除"
   },
   "favorites": {
     "label": "お気に入り",

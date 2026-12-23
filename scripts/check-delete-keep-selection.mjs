@@ -67,7 +67,7 @@ assert.ok(menu.includes("afterDeleteSuccess(done, t(\"contextMenu.deletedPermane
 assert.ok(menu.includes("afterDeleteSuccess(paths, t(\"contextMenu.deleted\"), orderedSnapshot)"));
 // 快照必须先于任何会改变 listing 的调用。
 assert.ok(
-  menu.indexOf("const orderedSnapshot") < menu.indexOf("deleteEntries(recyclable, false)"),
+  menu.indexOf("const orderedSnapshot") < menu.indexOf("deleteWithRetry("),
 );
 
 assert.ok(pkg.includes('"test:delete-keep-selection"'));

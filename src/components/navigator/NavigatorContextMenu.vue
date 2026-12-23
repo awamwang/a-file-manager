@@ -28,7 +28,6 @@ import {
   clearClipboard,
   createFile,
   createFolder,
-  deleteEntries,
   hasClipboard,
   pathsWithoutRecycle,
   pasteClipboard,
@@ -37,6 +36,7 @@ import {
 } from "../../state/fileClipboard";
 import { beginLongTask, finishLongTask } from "../../state/taskCenter";
 import { localizeFileOpError } from "../../state/fileOpsError";
+import { deleteWithRetry, runUnlockFlow } from "../../state/unlock";
 import { clearSelection, selectOnly } from "../../state/navigatorSelection";
 import {
   recordCreateUndo,
@@ -563,6 +563,23 @@ async function afterDeleteSuccess(
   }
 }
 
+function deleteLabelFor(entry: NavigatorEntry, paths: string[]): string {
+  return paths.length === 1
+    ? entry.name
+    : t("navigator.nItems", { count: paths.length });
+}
+
+/** 右键「解除占用」：检测占用程序并弹框确认后解除。 */
+async function runUnlock(entry: NavigatorEntry) {
+  const paths = pathsForClipboard(entry);
+  try {
+    await runUnlockFlow(paths, deleteLabelFor(entry, paths), t);
+    await refreshListing();
+  } catch (err) {
+    emit("notice", err instanceof Error ? err.message : String(err));
+  }
+}
+
 async function runDelete(entry: NavigatorEntry) {
   const paths = pathsForClipboard(entry);
   const orderedSnapshot = [...(props.orderedPaths ?? [])];
@@ -583,20 +600,34 @@ async function runDelete(entry: NavigatorEntry) {
       const recyclable = paths.filter((path) => !blocked.includes(path));
       const done: string[] = [];
       if (recyclable.length) {
-        const recycled = await deleteEntries(recyclable, false);
+        const recycled = await deleteWithRetry(
+          recyclable,
+          false,
+          deleteLabelFor(entry, recyclable),
+          t,
+        );
         recordDeleteUndo(recycled.paths);
         if (!recycled.ok) {
-          emit("notice", localizeFileOpError(recycled, t, "contextMenu.opFailed"));
+          if (!recycled.failureDismissed) {
+            emit("notice", localizeFileOpError(recycled, t, "contextMenu.opFailed"));
+          }
           await refreshListing({ invalidateEntryPaths: recycled.paths });
           return;
         }
         done.push(...recycled.paths);
       }
-      const removed = await deleteEntries(blocked, true);
+      const removed = await deleteWithRetry(
+        blocked,
+        true,
+        deleteLabelFor(entry, blocked),
+        t,
+      );
       if (!removed.ok) {
         done.push(...removed.paths);
         if (done.length) removePathsFromListings(done);
-        emit("notice", localizeFileOpError(removed, t, "contextMenu.opFailed"));
+        if (!removed.failureDismissed) {
+          emit("notice", localizeFileOpError(removed, t, "contextMenu.opFailed"));
+        }
         await refreshListing({ invalidateEntryPaths: done });
         return;
       }
@@ -611,10 +642,12 @@ async function runDelete(entry: NavigatorEntry) {
       cancelLabel: t("common.cancel"),
     });
     if (!ok) return;
-    const result = await deleteEntries(paths);
+    const result = await deleteWithRetry(paths, false, label, t);
     recordDeleteUndo(result.paths);
     if (!result.ok) {
-      emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+      if (!result.failureDismissed) {
+        emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+      }
       await refreshListing({ invalidateEntryPaths: result.paths });
       return;
     }
@@ -899,6 +932,9 @@ async function run(id: string) {
       break;
     case "properties":
       if (entry) emit("openProperties", entry.path);
+      break;
+    case "releaseLocks":
+      if (entry) await runUnlock(entry);
       break;
     case "restore":
       if (!entry) break;
