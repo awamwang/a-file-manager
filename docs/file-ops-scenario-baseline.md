@@ -109,6 +109,7 @@ Clipboard is the **system** clipboard (`CF_HDROP`), verified: `src/state/fileCli
 | CLIP-005 | paste with **nothing** copied/cut | Ctrl+V | no-op, silent | — | `🟡 code` (`canPaste` guard) | `check-file-ops.mjs` |
 | CLIP-006 | copy in AFM | paste into **Explorer** | Explorer shows the item, paste works | requires system clipboard — now true | `🔵 decided`→`🟡 code` | `check-file-ops.mjs` |
 | CLIP-007 | copy in Explorer | paste into AFM | AFM reads `CF_HDROP` and pastes | — | `🟡 code` (`syncFromShell`) | `check-file-ops.mjs` |
+| CLIP-009 | copy/cut files on a remote machine via RustDesk / 向日葵 | paste into AFM | AFM reads `FileGroupDescriptorW` + `FileContents`, materializes locally, pastes as copy | Remote cut cannot delete the far-machine source | `🟡 code` | `check-file-ops.mjs`; CARGO nested-folder materialize |
 | CLIP-008 | clipboard cut paths later removed externally, paste | Ctrl+V | graceful error / drop stale cut, not panic | — | `✅ code+test` — move 源缺失后端打 `path_missing`（`classify_error`），FE `transferEntries` 对 `mode==="move"` 静默跳过该项、批次继续，末尾 toast「已跳过 {count} 项」（`fileOps.skippedMissing`，六语） | CARGO `move_missing_source_tags_path_missing_for_clip008`；`check-transfer-error.mjs`（跳过分支 + toast 键 + i18n {count}）；**2026-11-24** |
 
 **Paste-target resolution** (D1, the axis that causes the most surprise):

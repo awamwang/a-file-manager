@@ -18,6 +18,7 @@ const model = readFileSync(
   "utf8",
 );
 const clip = readFileSync(join(root, "src/state/fileClipboard.ts"), "utf8");
+const clipRs = readFileSync(join(root, "src-tauri/src/file_ops/clipboard.rs"), "utf8");
 const en = JSON.parse(readFileSync(join(root, "src/i18n/locales/en.json"), "utf8"));
 
 assert.ok(cargo.includes('trash = "5'));
@@ -107,9 +108,20 @@ assert.ok(clip.includes("file_ops_copy"));
 assert.ok(clip.includes("file_ops_move"));
 assert.ok(clip.includes("file_ops_clipboard_set"));
 assert.ok(clip.includes("file_ops_clipboard_get"));
+assert.ok(clip.includes("file_ops_clipboard_materialize"));
+assert.ok(clip.includes("clipboardVirtual"));
 assert.ok(rust.includes("mod clipboard") || rust.includes("pub(crate) mod clipboard"));
 assert.ok(lib.includes("file_ops_clipboard_set"));
 assert.ok(lib.includes("file_ops_clipboard_get"));
+assert.ok(lib.includes("file_ops_clipboard_materialize"));
+assert.ok(clipRs.includes("CFSTR_FILEDESCRIPTORW"));
+assert.ok(clipRs.includes("CFSTR_FILECONTENTS"));
+assert.ok(clipRs.includes("fn materialize_shell_clipboard"));
+assert.ok(clipRs.includes("fn probe_virtual_file_names"));
+assert.ok(
+  clipRs.includes('w!("FileGroupDescriptorW")'),
+  "remote paste must use the Shell FileGroupDescriptorW format name",
+);
 assert.ok(lib.includes("file_ops_name_exists"));
 assert.ok(rust.includes("NameConflict::Replace"));
 assert.ok(rust.includes("NameConflict::Skip"));

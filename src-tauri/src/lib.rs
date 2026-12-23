@@ -433,6 +433,7 @@ pub fn run() {
                     file_ops::file_ops_new_templates,
                     file_ops::clipboard::file_ops_clipboard_set,
                     file_ops::clipboard::file_ops_clipboard_get,
+                    file_ops::clipboard::file_ops_clipboard_materialize,
                     file_ops::clipboard::file_ops_clipboard_clear,
                     #[cfg(windows)]
                     drag_focus::dnd_arm_outbound_paths,

@@ -161,6 +161,10 @@ pub struct SearchProbe {
 pub struct ShellClipboard {
     pub paths: Vec<String>,
     pub mode: Option<String>,
+    /// True when `paths` are remote/virtual file names, not local filesystem
+    /// paths. Paste must materialize `FileContents` before copying.
+    #[serde(default)]
+    pub virtual_files: bool,
 }
 
 /// Neutral Recycle Bin row. Same reason as `ShellClipboard` (7.24).
@@ -200,6 +204,7 @@ pub trait ClipboardProvider: Send + Sync {
     fn set(&self, paths: &[String], mode: &str) -> Result<(), String>;
     fn get(&self) -> Result<ShellClipboard, String>;
     fn clear(&self) -> Result<(), String>;
+    fn materialize(&self) -> Result<ShellClipboard, String>;
 }
 
 /// Describes which desktop capabilities this build can actually deliver.
@@ -462,6 +467,10 @@ impl ClipboardProvider for NativeClipboard {
         crate::file_ops::clipboard::get_shell_clipboard()
     }
 
+    fn materialize(&self) -> Result<ShellClipboard, String> {
+        crate::file_ops::clipboard::materialize_shell_clipboard()
+    }
+
     fn clear(&self) -> Result<(), String> {
         crate::file_ops::clipboard::clear_shell_clipboard()
     }
@@ -678,6 +687,18 @@ pub fn clipboard_get() -> Result<ShellClipboard, String> {
         None => Ok(ShellClipboard {
             paths: Vec::new(),
             mode: None,
+            virtual_files: false,
+        }),
+    }
+}
+
+pub fn clipboard_materialize() -> Result<ShellClipboard, String> {
+    match current().clipboard_provider() {
+        Some(provider) => provider.materialize(),
+        None => Ok(ShellClipboard {
+            paths: Vec::new(),
+            mode: None,
+            virtual_files: false,
         }),
     }
 }

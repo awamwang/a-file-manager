@@ -53,6 +53,8 @@ export type FileOpsResult = {
 
 export const clipboardPaths = ref<string[]>([]);
 export const clipboardMode = ref<ClipboardMode | null>(null);
+/** 远程/虚拟文件剪贴板：paths 是描述符文件名，粘贴前要先 materialize。 */
+export const clipboardVirtual = ref(false);
 
 export const hasClipboard = computed(
   () => clipboardPaths.value.length > 0 && clipboardMode.value !== null,
@@ -77,6 +79,7 @@ export function isClipboardCutPath(path: string): boolean {
 export function setClipboard(paths: string[], mode: ClipboardMode): void {
   clipboardPaths.value = [...paths];
   clipboardMode.value = mode;
+  clipboardVirtual.value = false;
   // TR-203: link 模式是应用内状态（CF_HDROP 无链接语义），不写系统剪贴板。
   if (mode === "link") return;
   void invoke("file_ops_clipboard_set", { paths, mode }).catch(() => undefined);
@@ -85,19 +88,32 @@ export function setClipboard(paths: string[], mode: ClipboardMode): void {
 export function clearClipboard(): void {
   clipboardPaths.value = [];
   clipboardMode.value = null;
+  clipboardVirtual.value = false;
   void invoke("file_ops_clipboard_clear").catch(() => undefined);
+}
+
+type ShellClipboardPayload = {
+  paths: string[];
+  mode: ClipboardMode | null;
+  virtualFiles?: boolean;
+};
+
+function applyShellClipboard(result: ShellClipboardPayload): void {
+  clipboardPaths.value = result.paths ?? [];
+  clipboardMode.value =
+    result.mode === "copy" || result.mode === "cut" ? result.mode : null;
+  clipboardVirtual.value = Boolean(result.virtualFiles);
+  if (!clipboardPaths.value.length) {
+    clipboardMode.value = null;
+    clipboardVirtual.value = false;
+  }
 }
 
 /** Read CF_HDROP so paste works for copies made in File Explorer. */
 export async function refreshClipboardFromSystem(): Promise<void> {
   try {
-    const result = await invoke<{ paths: string[]; mode: ClipboardMode | null }>(
-      "file_ops_clipboard_get",
-    );
-    clipboardPaths.value = result.paths ?? [];
-    clipboardMode.value =
-      result.mode === "copy" || result.mode === "cut" ? result.mode : null;
-    if (!clipboardPaths.value.length) clipboardMode.value = null;
+    const result = await invoke<ShellClipboardPayload>("file_ops_clipboard_get");
+    applyShellClipboard(result);
   } catch {
     /* keep the last local snapshot if the shell clipboard is busy */
   }
@@ -129,10 +145,27 @@ export async function pasteClipboard(destDir: string): Promise<FileOpsResult> {
   // TR-203: link 是应用内剪贴板模式，系统剪贴板刷新会把它覆盖成
   // copy/cut/null，粘贴前跳过刷新。
   if (clipboardMode.value !== "link") await refreshClipboardFromSystem();
-  const paths = [...clipboardPaths.value];
-  const mode = clipboardMode.value;
+  let paths = [...clipboardPaths.value];
+  let mode = clipboardMode.value;
   if (!paths.length || !mode) {
     return { ok: false, paths: [], error: "Clipboard is empty" };
+  }
+  // 远程桌面剪贴板只有 FileGroupDescriptor + FileContents，先落到本机再复制。
+  if (clipboardVirtual.value) {
+    try {
+      const materialized = await invoke<ShellClipboardPayload>(
+        "file_ops_clipboard_materialize",
+      );
+      applyShellClipboard(materialized);
+      paths = [...clipboardPaths.value];
+      mode = clipboardMode.value;
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      return { ok: false, paths: [], error };
+    }
+    if (!paths.length || !mode) {
+      return { ok: false, paths: [], error: "Clipboard is empty" };
+    }
   }
   const result = await transferEntries(
     paths,

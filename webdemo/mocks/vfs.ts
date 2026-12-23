@@ -395,7 +395,8 @@ export function handle(cmd: string, a: any = {}): any {
     /* clipboard */
     case "file_ops_clipboard_set": clip = { paths: (a.paths || []).map(norm), mode: a.mode }; return null;
     case "file_ops_clipboard_clear": clip = { paths: [], mode: null }; return null;
-    case "file_ops_clipboard_get": return { paths: clip.paths, mode: clip.mode };
+    case "file_ops_clipboard_get": return { paths: clip.paths, mode: clip.mode, virtualFiles: false };
+    case "file_ops_clipboard_materialize": return { paths: clip.paths, mode: clip.mode, virtualFiles: false };
 
     /* file write ops */
     case "file_ops_name_exists": { const pn = findNode(norm(a.destDir)); return !!pn?.children?.[a.name]; }

@@ -35,14 +35,18 @@ round-trips being gated).
 
 3. **Read side (AFM as paste target).** `get_shell_clipboard` keeps the `CF_HDROP` fast path when
    the copied paths exist locally (unchanged same-machine behavior). When the path list is empty,
-   or contains an entry that does **not** resolve on this host, it re-reads through the clipboard
-   data object: enumerate `CFSTR_FILEDESCRIPTOR`, then per file call
-   `IDataObject::GetData(CFSTR_FILECONTENTS)` with `FORMATETC.lindex = i` (the index selects the
-   file — not `DVTARGETDEVICE`), materialize the `TYMED_HGLOBAL`/`TYMED_ISTREAM` bytes into a
-   fresh temp directory, and hand those local paths back as a forced `copy`. The existing
-   `file_ops_copy` pipeline then pastes them unchanged
+   or contains an entry that does **not** resolve on this host, it probes the clipboard data
+   object for the real Shell format names `FileGroupDescriptorW` (`CFSTR_FILEDESCRIPTORW`) and,
+   if needed, `FileGroupDescriptor` (`CFSTR_FILEDESCRIPTORA`). The invented name `FileDescriptor`
+   is not registered by RustDesk, 向日葵, or Explorer. Probe returns the top-level descriptor
+   names with `virtualFiles=true` and does **not** download bytes, because window-focus refresh
+   also calls get. Paste then calls `file_ops_clipboard_materialize`, which per file calls
+   `IDataObject::GetData(CFSTR_FILECONTENTS)` with `FORMATETC.lindex = i`, writes nested
+   relative names under a temp directory (rejecting `..` / absolute paths), and returns those
+   local top-level paths as a forced `copy`. The existing `file_ops_copy` pipeline then pastes
+   them unchanged
    (`src-tauri/src/file_ops/clipboard.rs` → `get_shell_clipboard`,
-   `materialize_filecontents_via_ole`, `read_filegroup_descriptors`).
+   `materialize_shell_clipboard`, `read_filegroup_descriptors`).
 
 4. **`FILEDESCRIPTORW`/`FILEGROUPDESCRIPTORW` are `#[repr(packed)]`.** Fields are read as
    unaligned bytes via `std::mem::offset_of!`, never by borrowing a packed field (a packed-field
@@ -100,9 +104,11 @@ round-trips being gated).
   multi-threaded run), and a `ClipboardSnapshot` guard flushes our ownership, empties the
   clipboard, and restores the prior text on drop, so the tests never leave synthetic payloads on
   the user's clipboard.
-- Remote **directories** are handled as flat file entries: the directory marker is skipped and
-  only file records are materialized. Recursive directory clipboard payloads (which Cliprdr
-  itself supports unevenly) are out of scope for v1.
+- Remote **directories** are restored from descriptor relative names (`Docs\\a.txt`). Directory
+  markers create folders; file records write into those folders. Paste returns the top-level
+  names so a copied folder lands as a folder, not a flattened file list.
+- Remote **cut** is pasted as copy. The bytes are already on this host; AFM does not delete the
+  far-machine source.
 - Aligns with ADR 0023 (providers behind `ClipboardProvider`): the new behavior stays inside the
   Windows backend; non-Windows hosts register no provider and keep degrading without panicking.
 - Touches the regression-baseline surface from ADR 0025: the copy/paste behavior execution is

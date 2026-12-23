@@ -83,7 +83,7 @@
 | --- | --- | --- | --- |
 | 新建文件夹 | Ctrl+Shift+N，或空白处菜单 | 同样快捷键和菜单 | 对齐 |
 | 新建文件 | 「新建」列出已注册类型（文本文档等） | 右键「新建」子菜单读 ShellNew；也可自定义名 / Ctrl+Alt+N | 对齐 |
-| 复制 / 剪切 / 粘贴 | 系统剪贴板。可以在资源管理器和别的程序之间贴 | 系统剪贴板 `CF_HDROP`（`file_ops/clipboard.rs` `encode/decode_hdrop` + `Preferred DropEffect` 记 copy/cut；`fileClipboard.ts`），可与资源管理器互相粘贴 | 对齐 |
+| 复制 / 剪切 / 粘贴 | 系统剪贴板。可以在资源管理器和别的程序之间贴 | 同机走 `CF_HDROP`；远程桌面（RustDesk / 向日葵）在路径不可用时走 `FileGroupDescriptorW` + `FileContents`，粘贴时落地再复制（ADR 0027） | 对齐 |
 | 同名冲突 | 替换 / 跳过 / 保留两者 | 粘贴撞名询问 **替换 / 跳过 / 保留两者**（`name-conflict` 对话框，`resolveNameConflictChoice`；选「保留两者」产出 `名称 - Copy`/`(2)`；「应用到全部」仅本次粘贴批次内生效） | 对齐 |
 | 拖放到文件夹 | 同盘移动，跨盘复制；Ctrl 复制，Shift 移动，Alt 快捷方式 | 拖到应用内文件夹一律 `file_ops_move`。拖出窗口交给系统时按复制（OLE） | 不一致 |
 | 重命名 | F2。文件不选中扩展名。多选会加 (1)(2) | F2，内联改名，文件只选中主名；多选按 `stem (n).ext` 序号 | 对齐 |
