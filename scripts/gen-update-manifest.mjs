@@ -125,6 +125,7 @@ export function edgeoneSourceUrl(releaseUrl, fileName) {
  * @param {{
  *   version: string, releaseUrl: string, ossApi: string, notes?: string,
  *   notesUrl?: string, pubDate?: string,
+ *   recommended?: boolean, recommendedNotes?: string,
  *   files: { fileName: string, sha256: string, size: number, signature?: string }[]
  * }} input
  */
@@ -193,6 +194,13 @@ export function buildUpdateManifest(input) {
   };
   if (Object.keys(litePlatforms).length > 0) {
     manifest.lite = { platforms: litePlatforms };
+  }
+  // 推荐升级（右下角主动弹框）是发布级开关：默认不写这两项，客户端据此保持静默。
+  // 说明留空时客户端会用默认提示词「推荐升级 xx 版本」，清单不必替它填。
+  if (input.recommended) {
+    manifest.recommended = true;
+    const recommendedNotes = String(input.recommendedNotes ?? "").trim();
+    if (recommendedNotes) manifest.recommendedNotes = recommendedNotes;
   }
   return manifest;
 }
@@ -269,6 +277,8 @@ function parseArgs(argv) {
     notes: null,
     notesFile: null,
     pubDate: null,
+    recommended: false,
+    recommendedNotes: "",
     keyFile: process.env.AFM_MINISIGN_KEY_FILE || "",
     password: process.env.AFM_MINISIGN_PASSWORD || "",
     dryRun: false,
@@ -286,6 +296,8 @@ function parseArgs(argv) {
     else if (a === "--notes") out.notes = argv[++i];
     else if (a === "--notes-file") out.notesFile = argv[++i];
     else if (a === "--pub-date") out.pubDate = argv[++i];
+    else if (a === "--recommended") out.recommended = true;
+    else if (a === "--recommended-notes") out.recommendedNotes = argv[++i] ?? "";
     else if (a === "--key-file") out.keyFile = argv[++i];
     else if (a === "--key-password") out.password = argv[++i];
     else if (!a.startsWith("-") && !out.version) out.version = a;
@@ -349,6 +361,8 @@ async function main() {
     ossApi: opts.ossApi,
     notes,
     pubDate: opts.pubDate || undefined,
+    recommended: opts.recommended,
+    recommendedNotes: opts.recommendedNotes,
     files,
   });
   assertAutoInstallTargets(manifest);

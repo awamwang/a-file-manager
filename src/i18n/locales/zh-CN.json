@@ -2466,7 +2466,12 @@
     "sidecarName": "后台服务 {id}",
     "confirmFootNote": "更新后不会恢复已打开的标签页与当前工作组。",
     "confirmOk": "更新并重启",
-    "badge": "有新版本"
+    "badge": "有新版本",
+    "recommendTitle": "推荐升级",
+    "recommendVersion": "目标版本 {version}",
+    "recommendDefault": "推荐升级 {version} 版本",
+    "recommendUpgrade": "立即更新",
+    "recommendDismiss": "暂不升级"
   },
   "fileGatewayPage": {
     "title": "资源网关",

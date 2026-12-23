@@ -60,6 +60,10 @@ export type UpdateCheckResult = {
   /** 装之前会被关掉的进程（确认框逐条列它们）。 */
   runningSidecars: UpdateSidecar[];
   installSupported: boolean;
+  /** 发布流程标记的「推荐升级」：true 时右下角主动弹框，默认 false。 */
+  recommended: boolean;
+  /** 弹框自定义说明；留空时前端补默认提示词「推荐升级 xx 版本」。 */
+  recommendedNotes: string;
 };
 
 export const updateStatus = ref<UpdateStatus | null>(null);

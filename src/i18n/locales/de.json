@@ -2466,7 +2466,12 @@
     "sidecarName": "Hintergrunddienst {id}",
     "confirmFootNote": "Geöffnete Tabs und die aktuelle Arbeitsgruppe werden nach dem Update nicht wiederhergestellt.",
     "confirmOk": "Aktualisieren und neu starten",
-    "badge": "Neu"
+    "badge": "Neu",
+    "recommendTitle": "Empfohlenes Update",
+    "recommendVersion": "Zielversion {version}",
+    "recommendDefault": "Upgrade auf Version {version} empfohlen",
+    "recommendUpgrade": "Jetzt aktualisieren",
+    "recommendDismiss": "Später"
   },
   "fileGatewayPage": {
     "title": "Ressource-Gateway",

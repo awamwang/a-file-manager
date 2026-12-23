@@ -5,7 +5,8 @@ description: >-
   (ai) NSIS, Lite (core) NSIS, and Feature Pack zip assets). Use when bumping version, tagging,
   preparing a release, building release artifacts, uploading with gh, dry-running
   packs, or when the user mentions prepare-release, build-release-artifacts,
-  feature-pack zip, FIL-63, or multi-pack release.
+  feature-pack zip, FIL-63, multi-pack release, or a recommended-update flag /
+  custom upgrade notice.
 ---
 
 # AFM 多包发版（Core / AI / Feature Pack）
@@ -49,6 +50,7 @@ git push origin HEAD && git push origin v0.3.0
    - matrix 构建 主线版(ai) / 精简版(core) NSIS，改名为上表规范名并 `gh release upload`（macOS 另出 `…_${arch}[-lite].dmg` / `.app.zip`）
    - 打包 Feature Pack zip 并上传
    - 全部成功后 undraft（`workflow_dispatch` 可将 `publish=false` 留 draft）
+   - 如需本次发版**主动弹框推荐升级**，在 `workflow_dispatch` 打开 `recommended` 并可选填写 `recommended_notes`（见下节）
 
 5. 本地只验证 Feature Pack / 命名（不跑完整 NSIS）：
 
@@ -65,7 +67,25 @@ npm run test:multi-pack-release
 | packs | `all`（默认）或 `core,ai,feature-pack` 子集（ai=主线版 / core=精简版） |
 | `--dry-run` | `prepare-release` / `build-release-artifacts` / `package:feature-packs` |
 | `--sync-version` | 仅 `build-release-artifacts`：构建前写入版本三文件 |
-| workflow_dispatch | `version`、`packs`、`publish` |
+| workflow_dispatch | `version`、`packs`、`publish`、`recommended`、`recommended_notes` |
+| `recommended` | 发布级推荐升级标记（boolean，默认 `false`）；`true` 时写入清单 `recommended: true`，客户端检测到该版本立即在右下角弹框 |
+| `recommended_notes` | 弹框自定义说明（string，默认空）；留空时客户端显示「推荐升级 xx 版本」。仅 `recommended=true` 时生效 |
+
+## 推荐升级标记（识别与设置）
+
+默认**不弹窗升级**：tag 推送和未勾选 `recommended` 的 dispatch 都不写标记，客户端保持 ADR 0035 §6 的非模态徽标/托盘提醒。
+
+设置方式（`workflow_dispatch`）：
+
+```text
+version=0.7.0, recommended=true, recommended_notes="重要安全修复，建议尽快升级"
+```
+
+- 只勾 `recommended` 不填 `recommended_notes`：弹框使用默认提示词「推荐升级 0.7.0 版本」。
+- 只填 `recommended_notes` 不勾 `recommended`：不生效，不会产生弹框。
+- 本地手工生成清单时可传 `node scripts/gen-update-manifest.mjs --version 0.7.0 --recommended --recommended-notes "说明"`。
+- 弹框出现在右下角；用户点「暂不升级」后，客户端记住该版本号，同版本不再弹框，后续新版本如再次标记仍会弹。
+- 发版技能识别用户话术：「推荐升级」「主动弹框」「弹窗升级」「这次要提示用户升级」→ 设置 `recommended=true`；附带说明文字 → 写入 `recommended_notes`。
 
 ## 脚本地图
 
@@ -77,6 +97,7 @@ npm run test:multi-pack-release
 | `scripts/package-feature-packs.mjs` | Feature Pack → `dist/release/*.zip` |
 | `scripts/build-release-artifacts.mjs` | 本地编排多包到 `dist/release/` |
 | `scripts/release-assets.mjs` | 命名与 pack 发现 |
+| `scripts/gen-update-manifest.mjs` | 生成并签名自更新清单（`--recommended` / `--recommended-notes` 控制推荐升级弹框） |
 | `scripts/check-multi-pack-release.mjs` | 门禁（无真实打包） |
 
 ## Secrets / 签名

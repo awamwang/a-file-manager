@@ -43,6 +43,17 @@ on:
         default: "auto"
         type: choice
         options: [auto, macos-15-intel, macos-26-intel, self-hosted-intel]
+      # 推荐升级（发布级标记）：默认关闭；开启后客户端检测到该版本会在右下角主动弹框。
+      recommended:
+        description: "推荐升级：检测到该版本时右下角主动弹框（默认关闭）"
+        required: false
+        default: false
+        type: boolean
+      recommended_notes:
+        description: "推荐升级弹框的自定义说明；留空则客户端显示「推荐升级 xx 版本」"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
@@ -71,6 +82,9 @@ jobs:
       intel_runner: ${{ steps.meta.outputs.intel_runner }}
       # feed-only 补包必须从目标 tag 的源码/submodule 构建，不能混进 master HEAD。
       checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
+      # 推荐升级标记与自定义说明（仅 workflow_dispatch 可设，tag 推送一律默认关闭）。
+      recommended: ${{ steps.meta.outputs.recommended }}
+      recommended_notes: ${{ steps.meta.outputs.recommended_notes }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -92,6 +106,8 @@ jobs:
           INPUT_MODE: ${{ inputs.mode }}
           INPUT_ARM_RUNNER: ${{ inputs.arm_runner }}
           INPUT_INTEL_RUNNER: ${{ inputs.intel_runner }}
+          INPUT_RECOMMENDED: ${{ inputs.recommended }}
+          INPUT_RECOMMENDED_NOTES: ${{ inputs.recommended_notes }}
           FEED_MAC_ARM_RUNNER: ${{ vars.FEED_MAC_ARM_RUNNER }}
           FEED_MAC_INTEL_RUNNER: ${{ vars.FEED_MAC_INTEL_RUNNER }}
           # 7.26 opt-in signing: presence of the full Apple credential set
@@ -193,6 +209,14 @@ jobs:
             *) echo "非法 intel_runner: ${INTEL_RUNNER}"; exit 1 ;;
           esac
 
+          # 推荐升级标记：只有显式 dispatch 开启时才写进清单；说明收成单行便于 GITHUB_OUTPUT 安全传递。
+          RECOMMENDED=false
+          RECOMMENDED_NOTES=""
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] && [ "${INPUT_RECOMMENDED}" = "true" ]; then
+            RECOMMENDED=true
+            RECOMMENDED_NOTES="$(printf '%s' "${INPUT_RECOMMENDED_NOTES:-}" | tr '\r\n' '  ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+          fi
+
           # 补包时 checkout 到目标 tag（存在则命中，否则用当前 dispatch commit）。
           CHECKOUT_REF="refs/tags/${TAG}"
           if ! git rev-parse --verify "$CHECKOUT_REF" >/dev/null 2>&1; then
@@ -229,8 +253,10 @@ jobs:
             echo "arm_runner=${ARM_RUNNER}"
             echo "intel_runner=${INTEL_RUNNER}"
             echo "checkout_ref=${CHECKOUT_REF}"
+            echo "recommended=${RECOMMENDED}"
+            echo "recommended_notes=${RECOMMENDED_NOTES}"
           } >> "$GITHUB_OUTPUT"
-          echo "Resolved tag=${TAG} version=${VERSION} packs=${PACKS_CSV} matrix=${FLAVOR_JSON} mac=${MAC_JSON} publish=${PUBLISH} mac_signing=${MAC_SIGNING} mode=${MODE} arm_runner=${ARM_RUNNER} intel_runner=${INTEL_RUNNER} checkout_ref=${CHECKOUT_REF}"
+          echo "Resolved tag=${TAG} version=${VERSION} packs=${PACKS_CSV} matrix=${FLAVOR_JSON} mac=${MAC_JSON} publish=${PUBLISH} mac_signing=${MAC_SIGNING} mode=${MODE} arm_runner=${ARM_RUNNER} intel_runner=${INTEL_RUNNER} checkout_ref=${CHECKOUT_REF} recommended=${RECOMMENDED}"
 
       - name: Checkout resolved tag
         shell: bash
@@ -1484,13 +1510,18 @@ jobs:
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
           PRE: ${{ needs.prepare.outputs.prerelease }}
+          RECOMMENDED: ${{ needs.prepare.outputs.recommended }}
+          RECOMMENDED_NOTES: ${{ needs.prepare.outputs.recommended_notes }}
         shell: bash
         run: |
           set -euo pipefail
           NAME=latest.json
           [ "$PRE" = "true" ] && NAME=latest-beta.json
           echo "MANIFEST_NAME=$NAME" >> "$GITHUB_ENV"
-          node scripts/gen-update-manifest.mjs --version "$VERSION" --assets-dir dist/release --out "dist/release/$NAME"
+          ARGS=()
+          [ "$RECOMMENDED" = "true" ] && ARGS+=(--recommended)
+          [ -n "${RECOMMENDED_NOTES:-}" ] && ARGS+=(--recommended-notes "$RECOMMENDED_NOTES")
+          node scripts/gen-update-manifest.mjs --version "$VERSION" --assets-dir dist/release --out "dist/release/$NAME" "${ARGS[@]}"
 
       - name: Upload manifest to the release
         env:

@@ -2466,7 +2466,12 @@
     "sidecarName": "Service d'arrière-plan {id}",
     "confirmFootNote": "Les onglets ouverts et le groupe de travail courant ne sont pas restaurés après la mise à jour.",
     "confirmOk": "Mettre à jour et redémarrer",
-    "badge": "Nouveau"
+    "badge": "Nouveau",
+    "recommendTitle": "Mise à jour recommandée",
+    "recommendVersion": "Version cible {version}",
+    "recommendDefault": "Mise à niveau vers la version {version} recommandée",
+    "recommendUpgrade": "Mettre à jour",
+    "recommendDismiss": "Plus tard"
   },
   "fileGatewayPage": {
     "title": "Passerelle de ressources",

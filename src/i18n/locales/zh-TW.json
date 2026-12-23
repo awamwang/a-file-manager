@@ -2466,7 +2466,12 @@
     "sidecarName": "背景服務 {id}",
     "confirmFootNote": "更新後不會還原已開啟的分頁與目前工作群組。",
     "confirmOk": "更新並重新啟動",
-    "badge": "有新版本"
+    "badge": "有新版本",
+    "recommendTitle": "推薦升級",
+    "recommendVersion": "目標版本 {version}",
+    "recommendDefault": "推薦升級 {version} 版本",
+    "recommendUpgrade": "立即更新",
+    "recommendDismiss": "暫不升級"
   },
   "fileGatewayPage": {
     "title": "資源閘道",

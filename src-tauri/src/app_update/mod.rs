@@ -132,6 +132,12 @@ pub struct UpdateManifest {
     /// 精简版。
     #[serde(default)]
     pub lite: Option<FlavorSection>,
+    /// 推荐升级（发布级标记）：true 时客户端检测到该版本立即在右下角弹框推荐升级。
+    #[serde(default)]
+    pub recommended: bool,
+    /// 推荐升级弹框的自定义说明；留空时前端用默认提示词「推荐升级 xx 版本」。
+    #[serde(default, rename = "recommendedNotes")]
+    pub recommended_notes: String,
 }
 
 /// 解析并轻校验清单。这里只拒绝「无法安全使用」的输入，不做业务判断。
@@ -465,6 +471,10 @@ pub struct UpdateCheckResult {
     pub running_sidecars: Vec<SidecarInfo>,
     /// 本平台能否应用内安装。macOS 为 false：只提示，不假装能装。
     pub install_supported: bool,
+    /// 本次检测结果是否为「推荐升级」（发布流程设置，默认 false）。
+    pub recommended: bool,
+    /// 推荐升级弹框的自定义说明；可能为空，由前端补默认提示词。
+    pub recommended_notes: String,
 }
 
 // ---------------------------------------------------------------- 真网络
@@ -616,6 +626,7 @@ fn check_blocking(app: &tauri::AppHandle) -> Result<UpdateCheckResult, String> {
 
     let order = compare_versions(&manifest.version, &current_version)
         .ok_or_else(|| format!("版本号无法比较: {} vs {current_version}", manifest.version))?;
+    let available = order == Ordering::Greater;
     let manifest_url = manifest_sources(channel)
         .into_iter()
         .find(|(source_host, _)| *source_host == host)
@@ -626,7 +637,7 @@ fn check_blocking(app: &tauri::AppHandle) -> Result<UpdateCheckResult, String> {
         sources_for(target).into_iter().map(|source| source.host).collect();
 
     Ok(UpdateCheckResult {
-        state: if order == Ordering::Greater { "available" } else { "upToDate" }.to_string(),
+        state: if available { "available" } else { "upToDate" }.to_string(),
         current_version,
         version: manifest.version,
         notes: manifest.notes,
@@ -637,6 +648,9 @@ fn check_blocking(app: &tauri::AppHandle) -> Result<UpdateCheckResult, String> {
         source_hosts,
         running_sidecars: running_sidecars(app),
         install_supported: install_supported(),
+        // 只有「确有新版」时才把推荐标记带出去，避免已最新版残留标记误弹框。
+        recommended: available && manifest.recommended,
+        recommended_notes: if available { manifest.recommended_notes } else { String::new() },
     })
 }
 
@@ -832,6 +846,21 @@ qW4P3Wa5TqyXBBY+XKLUCTXy4deU3A+VQ+6usjGfIH7WPf2aP5h7GfZOQPGSnIXWJVfw9s7IawB9WH6R
     fn unknown_fields_are_tolerated() {
         let with_extra = manifest_json().replace("\"channel\": \"stable\",", "\"channel\": \"stable\", \"futureField\": {\"a\": 1},");
         assert!(parse_manifest(&with_extra).is_ok());
+    }
+
+    #[test]
+    fn recommended_upgrade_fields_default_off_and_parse_camel_case() {
+        let plain = parse_manifest(manifest_json()).unwrap();
+        assert!(!plain.recommended, "默认不弹框推荐升级");
+        assert!(plain.recommended_notes.is_empty(), "默认无自定义说明");
+
+        let with_recommend = manifest_json().replace(
+            "\"version\": \"0.5.0\",",
+            "\"version\": \"0.5.0\", \"recommended\": true, \"recommendedNotes\": \"重要修复，请尽快升级\",",
+        );
+        let manifest = parse_manifest(&with_recommend).unwrap();
+        assert!(manifest.recommended);
+        assert_eq!(manifest.recommended_notes, "重要修复，请尽快升级");
     }
 
     #[test]

@@ -2466,7 +2466,12 @@
     "sidecarName": "Background service {id}",
     "confirmFootNote": "Open tabs and the current work group are not restored after the update.",
     "confirmOk": "Update and restart",
-    "badge": "New"
+    "badge": "New",
+    "recommendTitle": "Recommended update",
+    "recommendVersion": "Target version {version}",
+    "recommendDefault": "Recommended upgrade to version {version}",
+    "recommendUpgrade": "Update now",
+    "recommendDismiss": "Not now"
   },
   "fileGatewayPage": {
     "title": "Resource Gateway",

@@ -257,4 +257,29 @@ assert.equal(aliasKeyFor("latest-beta.json.minisig"), "releases/a-file-manager/l
 assert.equal(aliasKeyFor("A.File.Manager_0.4.0_x64-setup.exe"), null);
 assert.equal(aliasKeyFor("latest.json.bak"), null);
 
+// ── 推荐升级标记（发布级）：默认关闭，显式开启时才写说明 ──────────
+assert.equal("recommended" in manifest, false, "未开启时清单不写 recommended（默认不弹框）");
+assert.equal("recommendedNotes" in manifest, false, "未开启时清单不写 recommendedNotes");
+const recommendedManifest = buildUpdateManifest({
+  version: "0.4.0",
+  files: fullFiles,
+  recommended: true,
+  recommendedNotes: "  重要安全修复，请尽快升级  ",
+});
+assert.equal(recommendedManifest.recommended, true);
+assert.equal(recommendedManifest.recommendedNotes, "重要安全修复，请尽快升级");
+const recommendedNoNotes = buildUpdateManifest({
+  version: "0.4.0",
+  files: fullFiles,
+  recommended: true,
+});
+assert.equal(recommendedNoNotes.recommended, true);
+assert.equal("recommendedNotes" in recommendedNoNotes, false, "说明留空时不写字段，由客户端补默认提示词");
+const notesWithoutFlag = buildUpdateManifest({
+  version: "0.4.0",
+  files: fullFiles,
+  recommendedNotes: "不该生效",
+});
+assert.equal("recommended" in notesWithoutFlag, false, "只给说明不开启标记不得弹框");
+
 console.log("update-manifest-checks: ok");

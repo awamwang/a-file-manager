@@ -15,6 +15,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import CommandPanel from "../command/CommandPanel.vue";
 import ActionTipHost from "../common/ActionTipHost.vue";
 import ToastHost from "./ToastHost.vue";
+import UpdateRecommendCard from "./UpdateRecommendCard.vue";
 import TaskCenterHost from "./TaskCenterHost.vue";
 import ConfirmDialogHost from "./ConfirmDialogHost.vue";
 import NameConflictDialogHost from "./NameConflictDialogHost.vue";
@@ -4306,6 +4307,7 @@ onUnmounted(() => {
     <KnowledgeDocDialog />
     <MarkdownDocumentDialog />
     <ToastHost />
+    <UpdateRecommendCard />
     <TaskCenterHost />
     <ActionTipHost />
     <CommandPanel :commands="panelCommands" />

@@ -2466,7 +2466,12 @@
     "sidecarName": "バックグラウンドサービス {id}",
     "confirmFootNote": "更新後、開いていたタブと現在のワークグループは復元されません。",
     "confirmOk": "更新して再起動",
-    "badge": "新着"
+    "badge": "新着",
+    "recommendTitle": "アップデートのご案内",
+    "recommendVersion": "対象バージョン {version}",
+    "recommendDefault": "バージョン {version} へのアップグレードをおすすめします",
+    "recommendUpgrade": "今すぐ更新",
+    "recommendDismiss": "今はしない"
   },
   "fileGatewayPage": {
     "title": "リソースゲートウェイ",

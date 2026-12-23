@@ -15,16 +15,18 @@ function fail(msg) {
 }
 
 // ── 1. 清单纯函数基线（真执行） ─────────────────────────────────
-const runner = join(root, "scripts", "update-manifest-checks.ts");
 const registerUrl = pathToFileURL(join(root, "scripts/register-ts-resolve.mjs")).href;
-const result = spawnSync(
-  process.execPath,
-  ["--import", registerUrl, "--experimental-strip-types", runner],
-  { cwd: root, encoding: "utf8" },
-);
-if (result.stdout) process.stdout.write(result.stdout);
-if (result.stderr) process.stderr.write(result.stderr);
-if (result.status !== 0) process.exit(result.status ?? 1);
+for (const name of ["update-manifest-checks.ts", "update-recommend-checks.ts"]) {
+  const runner = join(root, "scripts", name);
+  const result = spawnSync(
+    process.execPath,
+    ["--import", registerUrl, "--experimental-strip-types", runner],
+    { cwd: root, encoding: "utf8" },
+  );
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
 
 // ── 2. 信任锚在位 ──────────────────────────────────────────────
 // 公钥是客户端唯一的信任来源；它丢了或被换掉，签名体系等于没有。
@@ -139,6 +141,7 @@ const requiredKeys = [
   "install", "installing", "sourceGithub", "sourceOss", "autoCheck", "autoCheckHint",
   "macosNotice", "downloadPage", "confirmTitle", "confirmIntro", "confirmApp",
   "sidecarName", "confirmFootNote", "confirmOk", "badge",
+  "recommendTitle", "recommendVersion", "recommendDefault", "recommendUpgrade", "recommendDismiss",
 ];
 for (const loc of locales) {
   const doc = JSON.parse(readFileSync(join(root, "src", "i18n", "locales", `${loc}.json`), "utf8"));
@@ -204,6 +207,45 @@ if (!settingsView.includes(':aria-label="t(\'update.badge\')"')) {
 }
 if (!/\.tier-update-dot\s*\{[^}]*--fluent-color-status-danger/s.test(settingsView)) {
   fail("tier-update-dot 必须使用 --fluent-color-status-danger 令牌");
+}
+
+// ── 8. 推荐升级（发布级标记 → 右下角主动弹框 → 同版本取消后不重弹） ──
+if (!rust.includes('rename = "recommendedNotes"') || !rust.includes("pub recommended: bool")) {
+  fail("app_update/mod.rs 缺少 recommended / recommendedNotes 清单字段");
+}
+if (!rust.includes("recommended: available && manifest.recommended")) {
+  fail("app_update 只在确有新版时透出推荐标记（避免已最新版误弹框）");
+}
+if (!feState.includes("recommendedNotes: string;") || !feState.includes("recommended: boolean;")) {
+  fail("appUpdate.ts 的 UpdateCheckResult 缺少推荐升级字段");
+}
+const recommendState = readFileSync(join(root, "src", "state", "updateRecommend.ts"), "utf8");
+for (const needle of [
+  "export function shouldShowRecommend",
+  "export function resolveRecommendNotes",
+  "export function readDismissedVersion",
+  "export function writeDismissedVersion",
+]) {
+  if (!recommendState.includes(needle)) fail(`updateRecommend.ts 缺少 ${needle}`);
+}
+const recommendCard = readFileSync(
+  join(root, "src", "components", "shell", "UpdateRecommendCard.vue"),
+  "utf8",
+);
+for (const needle of [
+  "shouldShowRecommend(updateResult.value, dismissedVersion.value)",
+  't("update.recommendDefault"',
+  "writeDismissedVersion(version)",
+  "t(\"update.recommendDismiss\")",
+]) {
+  if (!recommendCard.includes(needle)) fail(`UpdateRecommendCard.vue 缺少 ${needle}`);
+}
+if (!shell.includes("<UpdateRecommendCard />")) {
+  fail("AppShell 未挂载 UpdateRecommendCard（推荐升级弹框不会显示）");
+}
+const genManifest = readFileSync(join(root, "scripts", "gen-update-manifest.mjs"), "utf8");
+for (const needle of ['"--recommended"', '"--recommended-notes"']) {
+  if (!genManifest.includes(needle)) fail(`gen-update-manifest.mjs 缺少 ${needle}`);
 }
 
 console.log("check-app-update: ok");

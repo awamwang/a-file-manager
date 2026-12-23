@@ -183,4 +183,26 @@ assert.ok(skill.includes("prepare-release"), "skill 说明 prepare-release");
 assert.ok(skill.includes("dry-run") || skill.includes("--dry-run"), "skill 说明 dry-run");
 assert.ok(skill.includes("GITHUB_TOKEN") || skill.includes("GH_TOKEN"), "skill 说明 token");
 
+// 推荐升级标记：发版时可选开启并附自定义说明；默认关闭，且发版技能须能识别与设置。
+assert.ok(
+  releaseNorm.includes("      recommended:") && releaseNorm.includes("      recommended_notes:"),
+  "release.yml 的 workflow_dispatch 必须提供 recommended / recommended_notes 输入",
+);
+assert.ok(
+  releaseNorm.includes("recommended: ${{ steps.meta.outputs.recommended }}") &&
+    releaseNorm.includes("recommended_notes: ${{ steps.meta.outputs.recommended_notes }}"),
+  "prepare 必须输出 recommended / recommended_notes 供下游清单生成使用",
+);
+assert.ok(
+  releaseNorm.includes("ARGS+=(--recommended)") &&
+    releaseNorm.includes("ARGS+=(--recommended-notes \"$RECOMMENDED_NOTES\")"),
+  "清单生成步骤必须把推荐升级标记与说明透传给 gen-update-manifest.mjs",
+);
+assert.ok(
+  skill.includes("recommended_notes") &&
+    skill.includes("推荐升级标记") &&
+    skill.includes("--recommended"),
+  "发版技能必须说明识别与设置 recommended / recommended_notes",
+);
+
 console.log("multi-pack-release OK (FIL-63: core / ai / feature-pack @ one semver).");
