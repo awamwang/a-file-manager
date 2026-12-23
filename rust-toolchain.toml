@@ -1,4 +1,6 @@
 # 构建期 Rust 版本声明；CI / 本机 rustup 自动对齐。
+# FIL-67: 钉到 1.100.1。0.6.0 发布包是 CI 滚动 stable 的 rustc 1.100.1 编的，与本机
+# 1.100.0 出现版本漂移，导致本地无法复现发布包的 panic。固定版本消除该漂移。
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]

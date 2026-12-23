@@ -124,7 +124,11 @@ drag = { path = "patches/drag" }
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]
 codegen-units = 1
-lto = true
+# FIL-67: 0.6.0 发布包在 fat LTO 下出现启动期 non-unwinding panic（SIGABRT），
+# 本机 thin/false LTO 均不复现。改 thin 止血；strip=false + debug=1 让发布二进制
+# 保留符号，便于崩溃后 atos/nm 定位到具体源码行（0.6.1 起生效）。
+lto = "thin"
 opt-level = 3
 panic = "abort"
-strip = true
+strip = false
+debug = 1

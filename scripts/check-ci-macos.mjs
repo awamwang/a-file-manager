@@ -39,6 +39,8 @@ const finalizeAdhoc = code(read("scripts/finalize-macos-adhoc.mjs"));
 const caskTemplate = read("packaging/homebrew-tap/a-file-manager.rb.tmpl");
 const tapSync = code(read("scripts/sync-homebrew-tap.mjs"));
 const readmeText = read("README.md");
+const cargoToml = read("src-tauri/Cargo.toml");
+const rustToolchain = read("rust-toolchain.toml");
 
 // 1. CI is a real two-OS matrix, not a Windows job with a Mac afterthought.
 assert.ok(ci.includes("runs-on: ${{ matrix.os }}"), "CI must select runner from matrix");
@@ -419,4 +421,32 @@ assert.equal(conf.bundle.macOS.signingIdentity, undefined, "signing stays opt-in
 assert.ok(isGateWired(pkg, "test:macos-bundle"));
 assert.ok(isGateWired(pkg, "test:ci-macos"));
 
-console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + macOS 15 script guidance + 7.29 Homebrew tap + 3-host feed).");
+// 7. FIL-67 release-profile guard: 0.6.0's fat-LTO release build aborts at
+// startup with a non-unwinding panic on the CI toolchain. The release profile
+// must stay on thin LTO (all local thin/false-LTO builds are crash-free) and
+// keep symbols so a future crash can be located via atos/nm. The toolchain is
+// pinned to 1.100.1 to remove the CI rolling-stable version drift that made the
+// 0.6.0 crash unreproducible locally.
+const releaseProfile = cargoToml.slice(cargoToml.indexOf("[profile.release]"));
+assert.match(
+  releaseProfile,
+  /lto\s*=\s*"thin"/,
+  "release profile must use thin LTO (fat LTO reproduced the 0.6.0 startup panic)",
+);
+assert.match(
+  releaseProfile,
+  /strip\s*=\s*false/,
+  "release profile must keep symbols (strip=false) for post-crash localization",
+);
+assert.match(
+  releaseProfile,
+  /debug\s*=\s*\d/,
+  "release profile must emit debuginfo so strip=false actually retains symbols",
+);
+assert.match(
+  rustToolchain,
+  /channel\s*=\s*"1\.100\.1"/,
+  "rust-toolchain.toml must pin 1.100.1 to match the 0.6.0 release toolchain",
+);
+
+console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + macOS 15 script guidance + 7.29 Homebrew tap + 3-host feed + FIL-67 release profile).");
