@@ -22,6 +22,27 @@ on:
         required: false
         default: true
         type: boolean
+      # 可切换方案：共享 macos-latest（M1 arm64）池排队满时 job 会在 15 分钟后被
+      # "not acquired by Runner" 取消。tag push 走仓库变量 FEED_MAC_ARM_RUNNER /
+      # FEED_MAC_INTEL_RUNNER；dispatch 可用下面的输入临时覆盖，无需改 workflow 或挪 tag。
+      mode:
+        description: "full=完整发版；feed-only=只补 Feature Pack feed（沿用草稿 Release 已有安装包，不重打 app）"
+        required: false
+        default: "full"
+        type: choice
+        options: [full, feed-only]
+      arm_runner:
+        description: "Apple Silicon (arm64) feed runner：auto=仓库变量（默认 macos-latest）；self-hosted-arm64=自建 arm64 Mac 标签 afm-macos-arm64"
+        required: false
+        default: "auto"
+        type: choice
+        options: [auto, macos-latest, macos-15, macos-26, self-hosted-arm64]
+      intel_runner:
+        description: "Intel (x86_64) feed runner：auto=仓库变量（默认 macos-15-intel）；self-hosted-intel=自建 Intel Mac 标签 afm-macos-intel"
+        required: false
+        default: "auto"
+        type: choice
+        options: [auto, macos-15-intel, macos-26-intel, self-hosted-intel]
 
 permissions:
   contents: write
@@ -45,6 +66,11 @@ jobs:
       mac_matrix: ${{ steps.meta.outputs.mac_matrix }}
       publish: ${{ steps.meta.outputs.publish }}
       mac_signing: ${{ steps.meta.outputs.mac_signing }}
+      mode: ${{ steps.meta.outputs.mode }}
+      arm_runner: ${{ steps.meta.outputs.arm_runner }}
+      intel_runner: ${{ steps.meta.outputs.intel_runner }}
+      # feed-only 补包必须从目标 tag 的源码/submodule 构建，不能混进 master HEAD。
+      checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -63,6 +89,11 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_PACKS: ${{ inputs.packs }}
           INPUT_PUBLISH: ${{ inputs.publish }}
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_ARM_RUNNER: ${{ inputs.arm_runner }}
+          INPUT_INTEL_RUNNER: ${{ inputs.intel_runner }}
+          FEED_MAC_ARM_RUNNER: ${{ vars.FEED_MAC_ARM_RUNNER }}
+          FEED_MAC_INTEL_RUNNER: ${{ vars.FEED_MAC_INTEL_RUNNER }}
           # 7.26 opt-in signing: presence of the full Apple credential set
           # decides signed+notarized vs the default ad-hoc bundle. Never print
           # these values — only the derived boolean goes to GITHUB_OUTPUT.
@@ -133,6 +164,41 @@ jobs:
             PUBLISH=false
           fi
 
+          # Switchable runner + feed-only repair mode. Allowlists mirror
+          # scripts/runner-switch.mjs (gate: test:runner-switch) so an Intel
+          # label can never receive arm64 PyInstaller work.
+          MODE="${INPUT_MODE:-full}"
+          if [ -z "$MODE" ]; then MODE=full; fi
+          case "$MODE" in full|feed-only) ;; *) echo "非法 mode: ${MODE}"; exit 1 ;; esac
+
+          ARM_RUNNER="${INPUT_ARM_RUNNER:-auto}"
+          if [ -z "$ARM_RUNNER" ] || [ "$ARM_RUNNER" = "auto" ]; then
+            ARM_RUNNER="${FEED_MAC_ARM_RUNNER:-macos-latest}"
+          elif [ "$ARM_RUNNER" = "self-hosted-arm64" ]; then
+            ARM_RUNNER="afm-macos-arm64"
+          fi
+          case "$ARM_RUNNER" in
+            macos-latest|macos-14|macos-15|macos-26|afm-macos-arm64) ;;
+            *) echo "非法 arm_runner: ${ARM_RUNNER}"; exit 1 ;;
+          esac
+
+          INTEL_RUNNER="${INPUT_INTEL_RUNNER:-auto}"
+          if [ -z "$INTEL_RUNNER" ] || [ "$INTEL_RUNNER" = "auto" ]; then
+            INTEL_RUNNER="${FEED_MAC_INTEL_RUNNER:-macos-15-intel}"
+          elif [ "$INTEL_RUNNER" = "self-hosted-intel" ]; then
+            INTEL_RUNNER="afm-macos-intel"
+          fi
+          case "$INTEL_RUNNER" in
+            macos-15-intel|macos-26-intel|afm-macos-intel) ;;
+            *) echo "非法 intel_runner: ${INTEL_RUNNER}"; exit 1 ;;
+          esac
+
+          # 补包时 checkout 到目标 tag（存在则命中，否则用当前 dispatch commit）。
+          CHECKOUT_REF="refs/tags/${TAG}"
+          if ! git rev-parse --verify "$CHECKOUT_REF" >/dev/null 2>&1; then
+            CHECKOUT_REF="${GITHUB_SHA}"
+          fi
+
           # 7.26: sign + notarize only when all five Apple secrets are set.
           # A partial set is treated as unconfigured so CI never fails on
           # half-provided credentials — it just keeps the ad-hoc fallback.
@@ -159,8 +225,16 @@ jobs:
             echo "mac_matrix=${MAC_JSON}"
             echo "publish=${PUBLISH}"
             echo "mac_signing=${MAC_SIGNING}"
+            echo "mode=${MODE}"
+            echo "arm_runner=${ARM_RUNNER}"
+            echo "intel_runner=${INTEL_RUNNER}"
+            echo "checkout_ref=${CHECKOUT_REF}"
           } >> "$GITHUB_OUTPUT"
-          echo "Resolved tag=${TAG} version=${VERSION} packs=${PACKS_CSV} matrix=${FLAVOR_JSON} mac=${MAC_JSON} publish=${PUBLISH} mac_signing=${MAC_SIGNING}"
+          echo "Resolved tag=${TAG} version=${VERSION} packs=${PACKS_CSV} matrix=${FLAVOR_JSON} mac=${MAC_JSON} publish=${PUBLISH} mac_signing=${MAC_SIGNING} mode=${MODE} arm_runner=${ARM_RUNNER} intel_runner=${INTEL_RUNNER} checkout_ref=${CHECKOUT_REF}"
+
+      - name: Checkout resolved tag
+        shell: bash
+        run: git checkout -q "${{ steps.meta.outputs.checkout_ref }}"
 
       - name: Sync version into package / tauri / cargo
         shell: bash
@@ -290,7 +364,7 @@ jobs:
 
   build-app:
     needs: prepare
-    if: needs.prepare.outputs.flavor_matrix != '[]'
+    if: needs.prepare.outputs.mode != 'feed-only' && needs.prepare.outputs.flavor_matrix != '[]'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -406,7 +480,7 @@ jobs:
   # is code-signed + notarized (Gatekeeper-clean); otherwise it stays ad-hoc.
   build-app-macos:
     needs: prepare
-    if: needs.prepare.outputs.mac_matrix != '[]'
+    if: needs.prepare.outputs.mode != 'feed-only' && needs.prepare.outputs.mac_matrix != '[]'
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -580,7 +654,7 @@ jobs:
   # needs——它红了不会拦 Windows/macOS 发版；等 Linux 跑通后再提升为阻塞项。
   build-app-linux:
     needs: prepare
-    if: needs.prepare.outputs.flavor_matrix != '[]'
+    if: needs.prepare.outputs.mode != 'feed-only' && needs.prepare.outputs.flavor_matrix != '[]'
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -691,7 +765,7 @@ jobs:
   publish-homebrew-tap:
     needs: [prepare, build-app-macos]
     # 预发布不进 tap：cask 只有一条 latest 线，`brew upgrade` 会把 beta 装给所有人。
-    if: needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
+    if: needs.prepare.outputs.mode != 'feed-only' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -763,7 +837,7 @@ jobs:
   build-feature-packs:
     needs: prepare
     # 预发布不出 Feature Pack：feed 是应用内一键装 pack 的地址，指向 beta 等于给所有人发 beta。
-    if: needs.prepare.outputs.want_feature_pack == 'true' && needs.prepare.outputs.prerelease != 'true'
+    if: needs.prepare.outputs.mode != 'feed-only' && needs.prepare.outputs.want_feature_pack == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -825,11 +899,13 @@ jobs:
             platform: windows-x86_64
             name_suffix: ""
             python_rel: ".venv-feed/Scripts/python.exe"
-          - os: macos-latest            # Apple Silicon (arm64)
+          - os: macos-latest            # Apple Silicon (arm64) 默认；可由 arm_runner 覆盖
             platform: macos-aarch64
             name_suffix: ""
             python_rel: ".venv-feed/bin/python"
-    runs-on: ${{ matrix.os }}
+    # arm64 sidecar 只能用 arm64 macOS 宿主冻结（PyInstaller 不可跨平台）；
+    # 切换 runner 通过 prepare 的白名单输出，无需改 tag 或重跑整条 Release。
+    runs-on: ${{ matrix.platform == 'macos-aarch64' && needs.prepare.outputs.arm_runner || matrix.os }}
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
       # 主源：GitHub Release 扁平资产下载 URL 基址（feed manifest 的 assetUrl/installUrl 用 flat 布局指这里）。
@@ -838,6 +914,7 @@ jobs:
       - name: Checkout (含 submodule 源码)
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
           submodules: recursive
           fetch-depth: 0
 
@@ -969,7 +1046,7 @@ jobs:
             platform: macos-x86_64
             name_suffix: "-x64"
             python_rel: ".venv-feed/bin/python"
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.prepare.outputs.intel_runner }}
     env:
       TAG: ${{ needs.prepare.outputs.tag }}
       GH_FEED_BASE: https://github.com/${{ github.repository }}/releases/download/${{ needs.prepare.outputs.tag }}
@@ -977,6 +1054,7 @@ jobs:
       - name: Checkout (含 submodule 源码)
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
           submodules: recursive
           fetch-depth: 0
 
@@ -1056,6 +1134,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
@@ -1142,6 +1222,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -1158,7 +1240,7 @@ jobs:
   # 只有 publish=true 的最终版才写，避免草稿/预发布把站点下载卡指向不存在的版本。
   sync-release-channel-manifest:
     needs: [prepare, build-app, build-app-macos]
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true'
+    if: needs.prepare.outputs.mode != 'feed-only' && always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout master
@@ -1218,7 +1300,7 @@ jobs:
   # 预发布不推：bucket 只有一条 latest 线，`scoop update` 会把 beta 装给所有人。
   publish-scoop-bucket:
     needs: [prepare, build-app]
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
+    if: needs.prepare.outputs.mode != 'feed-only' && always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -1281,7 +1363,7 @@ jobs:
   # winget 社区源：清单自动生成并上传 artifact；配置 WINGET_PAT 后自动开 PR（公开行为， opt-in）。
   prepare-winget-manifests:
     needs: [prepare, build-app]
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
+    if: needs.prepare.outputs.mode != 'feed-only' && always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     outputs:
       pr_url: ${{ steps.publish_pr.outputs.pr_url }}
@@ -1342,7 +1424,7 @@ jobs:
     needs: [prepare, build-app]
     # 只在正式发布时推镜像：draft 的资产地址对外是 404，提前把清单发出去等于
     # 把「有新版本」告诉用户却给不了一个能下载的包。
-    if: always() && needs.prepare.result == 'success' && needs.build-app.result == 'success' && needs.prepare.outputs.publish == 'true'
+    if: needs.prepare.outputs.mode != 'feed-only' && always() && needs.prepare.result == 'success' && needs.build-app.result == 'success' && needs.prepare.outputs.publish == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -1457,6 +1539,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
           fetch-depth: 0
 
       - name: Check dependent jobs
@@ -1523,6 +1606,19 @@ jobs:
             echo "One or more build jobs failed; leaving release as draft"
             exit 1
           fi
+
+      # feed-only 重跑跳过了 app 构建，放行前必须确认草稿 Release 上的安装包仍齐全。
+      - name: Verify existing installer assets (feed-only)
+        if: needs.prepare.outputs.mode == 'feed-only' && needs.prepare.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.prepare.outputs.tag }}"
+          ASSETS="$(gh release view "$TAG" --json assets --jq '[.assets[].name]')"
+          node scripts/draft-release-assets.mjs \
+            --version "${{ needs.prepare.outputs.version }}" --assets-json "$ASSETS"
 
       - name: Publish release (undraft)
         if: needs.prepare.outputs.publish == 'true'

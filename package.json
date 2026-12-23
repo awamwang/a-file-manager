@@ -37,6 +37,7 @@
     "test:multi-pack-release": "node scripts/check-multi-pack-release.mjs",
     "test:winget-channel": "node scripts/check-winget-channel.mjs",
     "test:mac-pack-release": "node scripts/check-mac-pack-release.mjs",
+    "test:runner-switch": "node scripts/check-runner-switch.mjs",
     "test:deps-surface": "node scripts/check-deps-surface.mjs",
     "test:macos-bundle": "node scripts/check-macos-bundle.mjs",
     "test:ci-macos": "node scripts/check-ci-macos.mjs",

@@ -300,6 +300,15 @@ GitHub）都是 **22–25 KB/s**，18 MB 的 tool-runtime 包要 12 分钟、cur
 
    **2026-11-24 可行性实测**：在 Intel Mac（macOS 15.8.3 / x86_64 / Python 3.12）用 `release.yml` 同款 lockfile + PyInstaller 命令，三个后端全部冻成 x86_64 Mach-O onefile（约 27 MB/个），`codesign -dv` 均为 `Signature=adhoc`，manifest 写入三条 `platform: macos-x86_64`。此前 CI 注释声称的"pywin32 无 marker 阻断 Mac"已不成立——锁文件现为 `pywin32==312 ; sys_platform == 'win32'`，macOS 解析正确跳过。门禁 `npm run test:mac-pack-release` 钉住三平台矩阵与"失败即阻断"。
 
+### 可切换 runner 与 feed-only 补包（2026-12-23）
+
+GitHub 共享 arm64 macOS 池（M1，`macos-latest` / `macos-15` / `macos-26` 同一档）在高峰期会把排队超 15 分钟的作业以 `not acquired by Runner` 取消；2026-12-22 的 v0.6.0 就是除 `build-pack-feed (macos-latest, macos-aarch64)` 外全部成功，导致 `merge-pack-feed` 跳过、`finalize` 留 draft。PyInstaller 不能跨平台冻结，Intel Mac / Linux / Windows 都产不出 `macos-aarch64` sidecar，所以只能换 arm64 宿主，不能换架构。
+
+- **runner 切换**（无需改 workflow、无需挪 tag）：仓库 Variables 设 `FEED_MAC_ARM_RUNNER`（默认 `macos-latest`）/ `FEED_MAC_INTEL_RUNNER`（默认 `macos-15-intel`）；或在 Actions → Release → Run workflow 用 `arm_runner` / `intel_runner` 临时覆盖。`self-hosted-arm64` → 标签 `afm-macos-arm64`，`self-hosted-intel` → `afm-macos-intel`。白名单钉在 `scripts/runner-switch.mjs`，禁止把 arm64 作业派给 Intel runner。
+- **feed-only 补包**：dispatch 选 `mode=feed-only` + 目标 `version`（如 `0.6.0`），只跑 feed 三段 job（重建 windows / macos-x86_64 / macos-aarch64 slice → merge → 线上 feed 校验）与 `finalize`，跳过全部 app 打包 / tap / scoop / winget / 渠道同步；`finalize` 在 undraft 前用 `scripts/draft-release-assets.mjs` 校验草稿 Release 的 17 个规范安装包资产齐全，才允许正式发布。
+- **自建 runner 适配**：Apple Silicon Mac 装 actions runner 并打标签 `afm-macos-arm64` 可接 arm64 feed；Intel Mac（含本机 MacBookPro15,1）打 `afm-macos-intel` 只能接 `build-pack-feed-intel`，不能顶 arm64。Release 仅由 tag push / dispatch 触发，无 fork PR 执行自托管代码的风险。
+- 门禁：`npm run test:runner-switch`（纯解析单测 + release.yml 接线断言），已随 `npm test` 自动运行。
+
 ## 3.1 源码来源（submodule）
 
 AFM 通过 `upstream/` 下的 git submodule 锁定三个后端源码（`awam-file`@`056e020`、`awam-tool-manager`@`adcc1e2`、`awam-knowledge`@`91a6bcc`，均 `github.com/awamwang/*`）。
