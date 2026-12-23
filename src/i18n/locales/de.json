@@ -650,7 +650,26 @@
     "transferErrorMessage": "\"{name}\" konnte nicht kopiert oder verschoben werden.",
     "transferErrorRetry": "Wiederholen",
     "transferErrorSkip": "Überspringen",
-    "transferErrorAbort": "Abbrechen"
+    "transferErrorAbort": "Abbrechen",
+    "deleteFailedTitle": "Löschen fehlgeschlagen",
+    "deleteFailedMessage": "{name} konnte nicht gelöscht werden: {reason}",
+    "deleteFailedUnlockHint": "Möglicherweise wird es von einem anderen Programm verwendet. Heben Sie die Sperre auf und versuchen Sie es erneut.",
+    "deleteFailedUnlockHolders": "Verwendet von: {apps}",
+    "unlockRelease": "Sperre aufheben",
+    "unlockTitle": "Dateisperre aufheben",
+    "unlockForceTitle": "Programme verwenden das Element noch",
+    "unlockMessage": "Folgende Programme verwenden {name}. Um die Sperre aufzuheben, müssen sie geschlossen werden. Fortfahren?",
+    "unlockMessageForce": "Folgende Programme verwenden {name} auch nach der Aufforderung zum Schließen. Beim Beenden gehen ungespeicherte Änderungen verloren. Fortfahren?",
+    "unlockServiceBadge": "Systemdienst (manuell beenden)",
+    "unlockLockedFiles": "{count} Datei(en) in Verwendung",
+    "unlockCloseWarning": "Speichern Sie vor dem Schließen ungespeicherte Arbeit.",
+    "unlockForceWarning": "Das Erzwingen des Beendens verwirft ungespeicherte Änderungen und kann Datenverlust verursachen.",
+    "unlockConfirmClose": "Programme schließen",
+    "unlockConfirmForce": "Beenden erzwingen",
+    "unlockSuccess": "Sperre aufgehoben",
+    "unlockNoLockers": "Kein Programm verwendet dieses Element",
+    "unlockStillLocked": "Einige Programme verwenden das Element noch",
+    "unlockFailed": "Sperre konnte nicht aufgehoben werden: {error}"
   },
   "discovery": {
     "title": "Suche",
@@ -1907,7 +1926,8 @@
     "openInTerminalAdminNamed": "{name} (Admin)",
     "openInTerminalDefault": "Standardterminal",
     "toolbar": "Schnellaktionen",
-    "pathCopied": "Pfad kopiert"
+    "pathCopied": "Pfad kopiert",
+    "releaseLocks": "Dateisperre aufheben"
   },
   "favorites": {
     "label": "Favoriten",

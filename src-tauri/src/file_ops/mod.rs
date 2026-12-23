@@ -5,6 +5,7 @@
 
 pub(crate) mod cancel;
 pub(crate) mod clipboard;
+pub(crate) mod lock;
 pub(crate) mod new_templates;
 pub(crate) mod progress;
 mod receipt;
@@ -701,6 +702,8 @@ fn run_rollback(op: &RollbackOp) -> Result<(), String> {
     }
 }
 
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn copy_paths(
     sources: &[String],
     dest_dir: &str,
@@ -790,6 +793,8 @@ fn transfer_entries(
 }
 
 /// 待复制/移动的总字节数（目录递归求和；失败按 0 计，前端显示为不确定进度）。
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn total_transfer_bytes(sources: &[String]) -> u64 {
     transfer_bytes(sources, None, None)
 }
@@ -825,6 +830,8 @@ fn transfer_bytes(
     total
 }
 
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn move_paths(
     sources: &[String],
     dest_dir: &str,
@@ -1032,10 +1039,14 @@ pub fn create_empty_file(parent: &str, name: &str) -> Result<String, String> {
     Ok(display_path(&dest))
 }
 
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn delete_paths(paths: &[String]) -> Result<Vec<String>, String> {
     delete_batch(paths, false).into_paths()
 }
 
+// 仅测试使用：发布构建不产生 dead_code 告警。
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn delete_permanent_paths(paths: &[String]) -> Result<Vec<String>, String> {
     delete_batch(paths, true).into_paths()
 }

@@ -154,7 +154,26 @@
     "transferErrorMessage": "\"{name}\" could not be copied or moved.",
     "transferErrorRetry": "Retry",
     "transferErrorSkip": "Skip",
-    "transferErrorAbort": "Abort"
+    "transferErrorAbort": "Abort",
+    "deleteFailedTitle": "Couldn't delete",
+    "deleteFailedMessage": "Couldn't delete {name}: {reason}",
+    "deleteFailedUnlockHint": "Another program may be using it. Release the lock, then try again.",
+    "deleteFailedUnlockHolders": "Used by: {apps}",
+    "unlockRelease": "Release lock",
+    "unlockTitle": "Release file locks",
+    "unlockForceTitle": "Programs are still using the item",
+    "unlockMessage": "The following programs are using {name}. To release the lock, they need to be closed. Continue?",
+    "unlockMessageForce": "The following programs are still using {name} after being asked to close. Force-ending them will discard unsaved changes. Continue?",
+    "unlockServiceBadge": "System service (stop manually)",
+    "unlockLockedFiles": "{count} file(s) in use",
+    "unlockCloseWarning": "Save any unsaved work before closing these programs.",
+    "unlockForceWarning": "Force-ending a program discards unsaved changes and may lose data.",
+    "unlockConfirmClose": "Close programs",
+    "unlockConfirmForce": "Force end",
+    "unlockSuccess": "Lock released",
+    "unlockNoLockers": "No program is using this item",
+    "unlockStillLocked": "Some programs are still using the item",
+    "unlockFailed": "Failed to release lock: {error}"
   },
   "chrome": {
     "titleBar": "Title bar",
@@ -1907,7 +1926,8 @@
     "openInTerminalAdminNamed": "{name} (Admin)",
     "openInTerminalDefault": "Default terminal",
     "toolbar": "Quick actions",
-    "pathCopied": "Path copied"
+    "pathCopied": "Path copied",
+    "releaseLocks": "Release file locks"
   },
   "favorites": {
     "label": "Favorites",

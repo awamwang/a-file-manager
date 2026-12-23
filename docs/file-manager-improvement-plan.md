@@ -53,8 +53,9 @@ throughput, then consolidate the actions that expose those guarantees.
     slow-storage measurement is not done.
 - [x] **P4** Invalidate active listings on external changes, coalesce bursts,
   mark inactive paths dirty and preserve scroll/selection. Keep F5 as fallback.
-    Landed for visible Windows local-drive folders. UNC, mapped drives and
-    non-Windows still use focus refresh and F5.
+    Landed for visible Windows folders, including UNC and mapped drives.
+    Paths that cannot be watched re-list every few seconds while visible.
+    Non-Windows still uses focus refresh and F5.
 
 ## 3. Architecture
 

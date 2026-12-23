@@ -20,6 +20,8 @@ import TaskCenterHost from "./TaskCenterHost.vue";
 import ConfirmDialogHost from "./ConfirmDialogHost.vue";
 import NameConflictDialogHost from "./NameConflictDialogHost.vue";
 import TransferErrorDialogHost from "./TransferErrorDialogHost.vue";
+import DeleteFailureDialogHost from "./DeleteFailureDialogHost.vue";
+import UnlockDialogHost from "./UnlockDialogHost.vue";
 import PromptDialogHost from "./PromptDialogHost.vue";
 import KnowledgeDocDialog from "../knowledge/KnowledgeDocDialog.vue";
 import MarkdownDocumentDialog from "../markdown/MarkdownDocumentDialog.vue";
@@ -4303,6 +4305,8 @@ onUnmounted(() => {
     <ConfirmDialogHost />
     <NameConflictDialogHost />
     <TransferErrorDialogHost />
+    <DeleteFailureDialogHost />
+    <UnlockDialogHost />
     <PromptDialogHost />
     <KnowledgeDocDialog />
     <MarkdownDocumentDialog />

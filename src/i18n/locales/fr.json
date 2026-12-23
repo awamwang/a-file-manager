@@ -650,7 +650,26 @@
     "transferErrorMessage": "« {name} » n'a pas pu être copié ou déplacé.",
     "transferErrorRetry": "Réessayer",
     "transferErrorSkip": "Ignorer",
-    "transferErrorAbort": "Abandonner"
+    "transferErrorAbort": "Abandonner",
+    "deleteFailedTitle": "Impossible de supprimer",
+    "deleteFailedMessage": "Impossible de supprimer {name} : {reason}",
+    "deleteFailedUnlockHint": "Un autre programme l'utilise peut-être. Libérez le verrou, puis réessayez.",
+    "deleteFailedUnlockHolders": "Utilisé par : {apps}",
+    "unlockRelease": "Libérer le verrou",
+    "unlockTitle": "Libérer les verrous de fichiers",
+    "unlockForceTitle": "Des programmes utilisent encore l'élément",
+    "unlockMessage": "Les programmes suivants utilisent {name}. Pour libérer le verrou, ils doivent être fermés. Continuer ?",
+    "unlockMessageForce": "Les programmes suivants utilisent encore {name} après la demande de fermeture. Forcer leur arrêt perdra les modifications non enregistrées. Continuer ?",
+    "unlockServiceBadge": "Service système (à arrêter manuellement)",
+    "unlockLockedFiles": "{count} fichier(s) utilisé(s)",
+    "unlockCloseWarning": "Enregistrez tout travail non sauvegardé avant de fermer ces programmes.",
+    "unlockForceWarning": "Forcer l'arrêt d'un programme supprime les modifications non enregistrées et peut entraîner une perte de données.",
+    "unlockConfirmClose": "Fermer les programmes",
+    "unlockConfirmForce": "Forcer l'arrêt",
+    "unlockSuccess": "Verrou libéré",
+    "unlockNoLockers": "Aucun programme n'utilise cet élément",
+    "unlockStillLocked": "Certains programmes utilisent encore l'élément",
+    "unlockFailed": "Échec de la libération du verrou : {error}"
   },
   "discovery": {
     "title": "Recherche",
@@ -1907,7 +1926,8 @@
     "openInTerminalAdminNamed": "{name} (Admin)",
     "openInTerminalDefault": "Terminal par défaut",
     "toolbar": "Actions rapides",
-    "pathCopied": "Chemin copié"
+    "pathCopied": "Chemin copié",
+    "releaseLocks": "Libérer les verrous"
   },
   "favorites": {
     "label": "Favoris",

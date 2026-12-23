@@ -32,7 +32,7 @@
     "edgeone": {
       "type": "mirror",
       "status": "live",
-      "label": "EdgeOne 全球加速镜像",
+      "label": "加速下载镜像",
       "releasesUrl": "https://dl.awam.wang/awamwang/a-file-manager/releases",
       "note": "dl.awam.wang 以 CNAME 接入 EdgeOne，回源 GitHub Release 且回源 HOST=github.com，包体与 GitHub 逐字节一致；免费版全球可用区，作为 GitHub 之外的备用下载源。"
     },
@@ -67,7 +67,7 @@
     {
       "version": "0.6.0",
       "channel": "stable",
-      "publishedAt": "2026-12-22T14:55:07Z",
+      "publishedAt": "2026-12-23T10:27:56Z",
       "assets": [
         {
           "platform": "windows",
@@ -80,13 +80,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 主线版安装器）",
+              "label": "加速下载（Windows 主线版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.0/A.File.Manager_0.6.0_x64-setup.exe",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 精简版安装器）",
+              "label": "加速下载（Windows 精简版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.0/A.File.Manager_0.6.0_x64-lite-setup.exe",
               "primary": false
             }
@@ -103,13 +103,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Apple Silicon .dmg）",
+              "label": "加速下载（macOS Apple Silicon .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.0/A.File.Manager_0.6.0_aarch64.dmg",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Intel .dmg）",
+              "label": "加速下载（macOS Intel .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.0/A.File.Manager_0.6.0_x64.dmg",
               "primary": false
             }
@@ -133,13 +133,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 主线版安装器）",
+              "label": "加速下载（Windows 主线版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0/A.File.Manager_0.5.0_x64-setup.exe",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 精简版安装器）",
+              "label": "加速下载（Windows 精简版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0/A.File.Manager_0.5.0_x64-lite-setup.exe",
               "primary": false
             }
@@ -156,13 +156,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Apple Silicon .dmg）",
+              "label": "加速下载（macOS Apple Silicon .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0/A.File.Manager_0.5.0_aarch64.dmg",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Intel .dmg）",
+              "label": "加速下载（macOS Intel .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0/A.File.Manager_0.5.0_x64.dmg",
               "primary": false
             }
@@ -186,13 +186,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 主线版安装器）",
+              "label": "加速下载（Windows 主线版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_x64-setup.exe",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 精简版安装器）",
+              "label": "加速下载（Windows 精简版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_x64-lite-setup.exe",
               "primary": false
             }
@@ -209,13 +209,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Apple Silicon .dmg）",
+              "label": "加速下载（macOS Apple Silicon .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_aarch64.dmg",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Intel .dmg）",
+              "label": "加速下载（macOS Intel .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.5.0-beta.2/A.File.Manager_0.5.0-beta.2_x64.dmg",
               "primary": false
             }
@@ -239,13 +239,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 主线版安装器）",
+              "label": "加速下载（Windows 主线版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_x64-setup.exe",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（Windows 精简版安装器）",
+              "label": "加速下载（Windows 精简版安装器）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_x64-lite-setup.exe",
               "primary": false
             }
@@ -262,13 +262,13 @@
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Apple Silicon .dmg）",
+              "label": "加速下载（macOS Apple Silicon .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_aarch64.dmg",
               "primary": false
             },
             {
               "type": "edgeone",
-              "label": "EdgeOne 全球加速（macOS Intel .dmg）",
+              "label": "加速下载（macOS Intel .dmg）",
               "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.4.0/A.File.Manager_0.4.0_x64.dmg",
               "primary": false
             }

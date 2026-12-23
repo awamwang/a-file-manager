@@ -257,22 +257,39 @@ pub fn clear_shell_clipboard() -> Result<(), String> {
 #[cfg(windows)]
 pub fn get_shell_clipboard() -> Result<ShellClipboard, String> {
     let mut clip = with_clipboard(|| unsafe { read_formats() })?;
-    // A remote-desktop broker (RustDesk / MS-RDPECLIP Cliprdr) puts a CF_HDROP on
-    // the local clipboard whose paths point at the *far* machine — they do not
-    // resolve here, so a path-based paste would silently copy nothing. Re-read
-    // through the data object's CFSTR_FILEDESCRIPTOR + CFSTR_FILECONTENTS and
-    // materialize the real bytes locally so paste has files to work with. This
-    // only triggers when the path list is empty or holds entries absent from this
-    // host, so same-machine File Explorer paste keeps its original fast path.
+    // A remote-desktop broker (RustDesk / 向日葵 / MS-RDPECLIP Cliprdr) usually
+    // exposes FileGroupDescriptorW + FileContents, and any CF_HDROP it leaves
+    // points at the far machine. Probe the descriptor list so paste is enabled,
+    // but do not download bytes here: window-focus refresh also calls get.
     if filecontents_fallback_wanted(&clip.paths) {
-        if let Ok(Some(materialized)) = materialize_filecontents_via_ole() {
-            if !materialized.is_empty() {
-                clip.paths = materialized;
+        if let Ok(Some(names)) = probe_virtual_file_names() {
+            if !names.is_empty() {
+                clip.paths = names;
                 clip.mode = Some("copy".to_string());
+                clip.virtual_files = true;
             }
         }
     }
     Ok(clip)
+}
+
+/// Pull virtual clipboard files onto this host. Same-machine CF_HDROP stays on
+/// the path fast path; remote descriptors are written under a temp directory
+/// and returned as a forced copy for the existing paste pipeline.
+#[cfg(windows)]
+pub fn materialize_shell_clipboard() -> Result<ShellClipboard, String> {
+    let clip = with_clipboard(|| unsafe { read_formats() })?;
+    if !filecontents_fallback_wanted(&clip.paths) {
+        return Ok(clip);
+    }
+    match materialize_filecontents_via_ole()? {
+        Some(paths) if !paths.is_empty() => Ok(ShellClipboard {
+            paths,
+            mode: Some("copy".to_string()),
+            virtual_files: false,
+        }),
+        _ => Ok(clip),
+    }
 }
 
 /// True when the CF_HDROP list cannot be pasted by path: either empty (broker
@@ -283,107 +300,279 @@ fn filecontents_fallback_wanted(paths: &[String]) -> bool {
     paths.is_empty() || paths.iter().any(|p| !std::path::Path::new(p).exists())
 }
 
+/// Read descriptor names only. Used by `get_shell_clipboard` so focus refresh
+/// can enable paste without pulling remote file bytes.
+#[cfg(windows)]
+fn probe_virtual_file_names() -> Result<Option<Vec<String>>, String> {
+    let Some((_object, descriptors)) = read_virtual_descriptors_via_ole()? else {
+        return Ok(None);
+    };
+    let names = top_level_clipboard_names(&descriptors);
+    if names.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(names))
+    }
+}
+
 /// Pull the copied-file bytes out of the clipboard data object and write them to
-/// a fresh temp directory, returning the local paths. `Ok(None)` means there is
-/// no Shell file-descriptor on the clipboard, so the caller keeps its CF_HDROP
-/// result untouched.
+/// a fresh temp directory, returning the local top-level paths. `Ok(None)` means
+/// there is no Shell file-descriptor on the clipboard, so the caller keeps its
+/// CF_HDROP result untouched.
 #[cfg(windows)]
 fn materialize_filecontents_via_ole() -> Result<Option<Vec<String>>, String> {
-    use windows::core::w;
     use windows::Win32::System::Com::{
-        IDataObject, FORMATETC, STGMEDIUM, DVASPECT_CONTENT, TYMED_HGLOBAL, TYMED_ISTREAM,
+        FORMATETC, STGMEDIUM, DVASPECT_CONTENT, TYMED_HGLOBAL, TYMED_ISTREAM,
+        TYMED_ISTORAGE,
     };
-    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
-    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
-    use windows::Win32::System::Ole::{OleGetClipboard, ReleaseStgMedium};
+    use windows::Win32::System::Ole::ReleaseStgMedium;
 
-    unsafe {
-        ensure_ole();
-        let descriptor_format = RegisterClipboardFormatW(w!("FileDescriptor"));
-        let contents_format = RegisterClipboardFormatW(w!("FileContents"));
-        if descriptor_format == 0 || contents_format == 0 {
-            return Ok(None);
-        }
+    let Some((object, descriptors)) = read_virtual_descriptors_via_ole()? else {
+        return Ok(None);
+    };
+    if descriptors.is_empty() {
+        return Ok(None);
+    }
 
-        let object: IDataObject = match OleGetClipboard() {
-            Ok(object) => object,
-            Err(_) => return Ok(None),
-        };
+    let dir = fresh_virtual_clip_dir()?;
+    let contents_format = unsafe {
+        windows::Win32::System::DataExchange::RegisterClipboardFormatW(
+            windows::Win32::UI::Shell::CFSTR_FILECONTENTS,
+        )
+    };
+    if contents_format == 0 {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err("FileContents clipboard format is unavailable".to_string());
+    }
 
-        let descriptor_etc = FORMATETC {
-            cfFormat: descriptor_format as u16,
+    let wrote = materialize_descriptor_tree(&dir, &descriptors, |index, entry| {
+        let contents_etc = FORMATETC {
+            cfFormat: contents_format as u16,
             ptd: std::ptr::null_mut(),
             dwAspect: DVASPECT_CONTENT.0,
-            lindex: -1,
-            tymed: TYMED_HGLOBAL.0 as u32,
+            lindex: index as i32,
+            tymed: (TYMED_HGLOBAL.0 | TYMED_ISTREAM.0 | TYMED_ISTORAGE.0) as u32,
         };
-        let mut medium: STGMEDIUM = match object.GetData(&descriptor_etc) {
-            Ok(medium) => medium,
-            Err(_) => return Ok(None),
+        let mut file_medium: STGMEDIUM = unsafe { object.GetData(&contents_etc) }
+            .map_err(|err| format!("{}: {err}", entry.name))?;
+        let destination_result = if file_medium.tymed & TYMED_ISTREAM.0 as u32 != 0 {
+            let stream = unsafe { file_medium.u.pstm.as_ref() }.cloned();
+            match stream {
+                Some(stream) => read_stream_bytes(&stream),
+                None => Err("empty file contents stream".to_string()),
+            }
+        } else if file_medium.tymed & TYMED_HGLOBAL.0 as u32 != 0 {
+            unsafe { read_hglobal_bytes(file_medium.u.hGlobal, entry.size) }
+        } else {
+            Err("unsupported file contents medium".to_string())
         };
-        if medium.tymed & TYMED_HGLOBAL.0 as u32 == 0 {
-            ReleaseStgMedium(&mut medium);
-            return Ok(None);
+        unsafe { ReleaseStgMedium(&mut file_medium) };
+        destination_result
+    });
+    match wrote {
+        Ok(paths) => {
+            remember_virtual_clip_dir(dir);
+            Ok(Some(paths))
         }
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            Err(error)
+        }
+    }
+}
+
+#[cfg(windows)]
+fn read_virtual_descriptors_via_ole(
+) -> Result<Option<(windows::Win32::System::Com::IDataObject, Vec<FileDescriptorEntry>)>, String> {
+    use windows::Win32::UI::Shell::{CFSTR_FILEDESCRIPTORA, CFSTR_FILEDESCRIPTORW};
+
+    let object = match ole_get_clipboard() {
+        Ok(object) => object,
+        Err(_) => return Ok(None),
+    };
+    if let Some(bytes) = read_descriptor_bytes(&object, CFSTR_FILEDESCRIPTORW) {
+        let descriptors = read_filegroup_descriptors(&bytes);
+        if !descriptors.is_empty() {
+            return Ok(Some((object, descriptors)));
+        }
+    }
+    if let Some(bytes) = read_descriptor_bytes(&object, CFSTR_FILEDESCRIPTORA) {
+        let descriptors = read_filegroup_descriptors_a(&bytes);
+        if !descriptors.is_empty() {
+            return Ok(Some((object, descriptors)));
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(windows)]
+fn ole_get_clipboard() -> Result<windows::Win32::System::Com::IDataObject, String> {
+    use windows::Win32::System::Ole::OleGetClipboard;
+    ensure_ole();
+    let mut last = "Clipboard is busy".to_string();
+    for _ in 0..8 {
+        match unsafe { OleGetClipboard() } {
+            Ok(object) => return Ok(object),
+            Err(err) => last = err.to_string(),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    Err(last)
+}
+
+#[cfg(windows)]
+fn read_descriptor_bytes(
+    object: &windows::Win32::System::Com::IDataObject,
+    format_name: windows::core::PCWSTR,
+) -> Option<Vec<u8>> {
+    use windows::Win32::System::Com::{FORMATETC, STGMEDIUM, DVASPECT_CONTENT, TYMED_HGLOBAL};
+    use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+    use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows::Win32::System::Ole::ReleaseStgMedium;
+
+    let format = unsafe { RegisterClipboardFormatW(format_name) };
+    if format == 0 {
+        return None;
+    }
+    let descriptor_etc = FORMATETC {
+        cfFormat: format as u16,
+        ptd: std::ptr::null_mut(),
+        dwAspect: DVASPECT_CONTENT.0,
+        lindex: -1,
+        tymed: TYMED_HGLOBAL.0 as u32,
+    };
+    let mut medium: STGMEDIUM = unsafe { object.GetData(&descriptor_etc) }.ok()?;
+    if medium.tymed & TYMED_HGLOBAL.0 as u32 == 0 {
+        unsafe { ReleaseStgMedium(&mut medium) };
+        return None;
+    }
+    let bytes = unsafe {
         let hglobal = medium.u.hGlobal;
         let size = GlobalSize(hglobal);
         let base = GlobalLock(hglobal) as *const u8;
-        let descriptors = if base.is_null() || size < std::mem::size_of::<windows::Win32::UI::Shell::FILEGROUPDESCRIPTORW>() {
-            let _ = GlobalUnlock(hglobal);
-            ReleaseStgMedium(&mut medium);
-            return Ok(None);
+        let copied = if base.is_null() || size == 0 {
+            None
         } else {
-            let bytes = std::slice::from_raw_parts(base, size);
-            let parsed = read_filegroup_descriptors(bytes);
-            let _ = GlobalUnlock(hglobal);
-            parsed
+            Some(std::slice::from_raw_parts(base, size).to_vec())
         };
-        ReleaseStgMedium(&mut medium);
-        if descriptors.is_empty() {
-            return Ok(None);
-        }
+        let _ = GlobalUnlock(hglobal);
+        copied
+    };
+    unsafe { ReleaseStgMedium(&mut medium) };
+    bytes
+}
 
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|value| value.as_millis())
-            .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("afm-clip-{}-{}", std::process::id(), stamp));
-        std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+#[cfg(windows)]
+fn fresh_virtual_clip_dir() -> Result<std::path::PathBuf, String> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_millis())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("afm-clip-{}-{}", std::process::id(), stamp));
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+    Ok(dir)
+}
 
-        let mut materialized = Vec::new();
-        for (index, (name, is_directory)) in descriptors.into_iter().enumerate() {
-            if is_directory || name.is_empty() {
-                continue;
-            }
-            let contents_etc = FORMATETC {
-                cfFormat: contents_format as u16,
-                ptd: std::ptr::null_mut(),
-                dwAspect: DVASPECT_CONTENT.0,
-                lindex: index as i32,
-                tymed: (TYMED_HGLOBAL.0 | TYMED_ISTREAM.0) as u32,
-            };
-            let mut file_medium = match object.GetData(&contents_etc) {
-                Ok(medium) => medium,
-                Err(_) => continue,
-            };
-            let destination = dir.join(&name);
-            let wrote = if file_medium.tymed & TYMED_ISTREAM.0 as u32 != 0 {
-                let stream = file_medium.u.pstm.as_ref().cloned();
-                match stream {
-                    Some(stream) => write_stream_to_file(&stream, &destination),
-                    None => Err("empty file contents stream".to_string()),
-                }
-            } else if file_medium.tymed & TYMED_HGLOBAL.0 as u32 != 0 {
-                write_hglobal_to_file(file_medium.u.hGlobal, &destination)
-            } else {
-                Err("unsupported file contents medium".to_string())
-            };
-            ReleaseStgMedium(&mut file_medium);
-            if wrote.is_ok() {
-                materialized.push(destination.to_string_lossy().to_string());
-            }
+#[cfg(windows)]
+fn remember_virtual_clip_dir(dir: std::path::PathBuf) {
+    if let Ok(mut slot) = LAST_VIRTUAL_CLIP_DIR.lock() {
+        if let Some(previous) = slot.replace(dir) {
+            let _ = std::fs::remove_dir_all(previous);
         }
-        Ok(Some(materialized))
+    }
+}
+
+#[cfg(windows)]
+static LAST_VIRTUAL_CLIP_DIR: std::sync::Mutex<Option<std::path::PathBuf>> =
+    std::sync::Mutex::new(None);
+
+#[cfg(windows)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct FileDescriptorEntry {
+    name: String,
+    is_directory: bool,
+    size: Option<u64>,
+}
+
+/// Keep a descriptor name inside the materialize directory. Nested Cliprdr
+/// names such as `Docs\\a.txt` stay relative; `..`, drive letters and absolute
+/// paths are rejected.
+#[cfg(windows)]
+fn sanitize_clipboard_relative_path(name: &str) -> Option<String> {
+    let trimmed = name.trim().replace('/', "\\");
+    if trimmed.is_empty() || trimmed.starts_with('\\') {
+        return None;
+    }
+    if trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':' {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in trimmed.split('\\') {
+        if part.is_empty() {
+            continue;
+        }
+        if part == "." || part == ".." || part.contains(':') {
+            return None;
+        }
+        parts.push(part);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("\\"))
+    }
+}
+
+#[cfg(windows)]
+fn top_level_clipboard_names(entries: &[FileDescriptorEntry]) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for entry in entries {
+        let Some(relative) = sanitize_clipboard_relative_path(&entry.name) else {
+            continue;
+        };
+        let top = relative.split('\\').next().unwrap_or("").to_string();
+        if top.is_empty() {
+            continue;
+        }
+        if seen.insert(top.to_lowercase()) {
+            out.push(top);
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+fn materialize_descriptor_tree(
+    dir: &std::path::Path,
+    entries: &[FileDescriptorEntry],
+    mut contents_for: impl FnMut(usize, &FileDescriptorEntry) -> Result<Vec<u8>, String>,
+) -> Result<Vec<String>, String> {
+    for (index, entry) in entries.iter().enumerate() {
+        let relative = sanitize_clipboard_relative_path(&entry.name)
+            .ok_or_else(|| format!("unsafe clipboard file name: {}", entry.name))?;
+        let destination = dir.join(&relative);
+        if entry.is_directory {
+            std::fs::create_dir_all(&destination).map_err(|err| err.to_string())?;
+            continue;
+        }
+        if let Some(parent) = destination.parent() {
+            std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
+        }
+        let bytes = contents_for(index, entry)?;
+        std::fs::write(&destination, bytes).map_err(|err| err.to_string())?;
+    }
+    let mut paths = Vec::new();
+    for name in top_level_clipboard_names(entries) {
+        let path = dir.join(&name);
+        if path.exists() {
+            paths.push(path.to_string_lossy().to_string());
+        }
+    }
+    if paths.is_empty() {
+        Err("remote clipboard contained no writable files".to_string())
+    } else {
+        Ok(paths)
     }
 }
 
@@ -468,6 +657,7 @@ unsafe fn read_formats() -> Result<ShellClipboard, String> {
                 return Ok(ShellClipboard {
                     paths: Vec::new(),
                     mode: None,
+                    virtual_files: false,
                 });
             }
         };
@@ -478,6 +668,7 @@ unsafe fn read_formats() -> Result<ShellClipboard, String> {
             return Ok(ShellClipboard {
                 paths: Vec::new(),
                 mode: None,
+                virtual_files: false,
             });
         }
         let bytes = std::slice::from_raw_parts(ptr as *const u8, size);
@@ -510,30 +701,69 @@ unsafe fn read_formats() -> Result<ShellClipboard, String> {
                 _ => Some("copy".to_string()),
             }
         };
-        Ok(ShellClipboard { paths, mode })
+        Ok(ShellClipboard {
+            paths,
+            mode,
+            virtual_files: false,
+        })
     }
 }
 
 /// Parse a `FILEGROUPDESCRIPTORW` buffer (a `cItems` count followed by that many
-/// contiguous `FILEDESCRIPTORW` records) into `(name, is_directory)` pairs.
-/// `FILEDESCRIPTORW` is `#[repr(packed)]`, so fields are read as unaligned bytes
-/// via `offset_of!` rather than borrowed (borrowing a packed field is UB).
+/// contiguous `FILEDESCRIPTORW` records). `FILEDESCRIPTORW` is `#[repr(packed)]`,
+/// so fields are read as unaligned bytes via `offset_of!` rather than borrowed
+/// (borrowing a packed field is UB).
 #[cfg(windows)]
-fn read_filegroup_descriptors(bytes: &[u8]) -> Vec<(String, bool)> {
-    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
+fn read_filegroup_descriptors(bytes: &[u8]) -> Vec<FileDescriptorEntry> {
     use windows::Win32::UI::Shell::FILEDESCRIPTORW;
+    read_filegroup_descriptor_records(
+        bytes,
+        std::mem::size_of::<FILEDESCRIPTORW>(),
+        filegroup_array_offset(),
+        std::mem::offset_of!(FILEDESCRIPTORW, dwFlags),
+        std::mem::offset_of!(FILEDESCRIPTORW, dwFileAttributes),
+        std::mem::offset_of!(FILEDESCRIPTORW, nFileSizeHigh),
+        std::mem::offset_of!(FILEDESCRIPTORW, nFileSizeLow),
+        std::mem::offset_of!(FILEDESCRIPTORW, cFileName),
+        true,
+    )
+}
 
-    if bytes.len() < 4 {
+#[cfg(windows)]
+fn read_filegroup_descriptors_a(bytes: &[u8]) -> Vec<FileDescriptorEntry> {
+    use windows::Win32::UI::Shell::{FILEDESCRIPTORA, FILEGROUPDESCRIPTORA};
+    read_filegroup_descriptor_records(
+        bytes,
+        std::mem::size_of::<FILEDESCRIPTORA>(),
+        std::mem::offset_of!(FILEGROUPDESCRIPTORA, fgd),
+        std::mem::offset_of!(FILEDESCRIPTORA, dwFlags),
+        std::mem::offset_of!(FILEDESCRIPTORA, dwFileAttributes),
+        std::mem::offset_of!(FILEDESCRIPTORA, nFileSizeHigh),
+        std::mem::offset_of!(FILEDESCRIPTORA, nFileSizeLow),
+        std::mem::offset_of!(FILEDESCRIPTORA, cFileName),
+        false,
+    )
+}
+
+#[cfg(windows)]
+fn read_filegroup_descriptor_records(
+    bytes: &[u8],
+    element: usize,
+    base: usize,
+    flags_offset: usize,
+    attribute_offset: usize,
+    size_high_offset: usize,
+    size_low_offset: usize,
+    name_offset: usize,
+    wide: bool,
+) -> Vec<FileDescriptorEntry> {
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY;
+    use windows::Win32::UI::Shell::{FD_FILESIZE};
+
+    if bytes.len() < 4 || element == 0 {
         return Vec::new();
     }
     let c_items = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
-    let element = std::mem::size_of::<FILEDESCRIPTORW>();
-    if element == 0 {
-        return Vec::new();
-    }
-    let base = filegroup_array_offset();
-    let name_offset = std::mem::offset_of!(FILEDESCRIPTORW, cFileName);
-    let attribute_offset = std::mem::offset_of!(FILEDESCRIPTORW, dwFileAttributes);
     let mut out = Vec::new();
     for index in 0..c_items {
         let multiplied = match index.checked_mul(element) {
@@ -551,32 +781,86 @@ fn read_filegroup_descriptors(bytes: &[u8]) -> Vec<(String, bool)> {
         if end > bytes.len() {
             break;
         }
-        let attribute_start = record + attribute_offset;
-        let is_directory = attribute_start + 4 <= bytes.len()
-            && (u32::from_le_bytes(
-                bytes[attribute_start..attribute_start + 4]
-                    .try_into()
-                    .unwrap_or([0u8; 4]),
-            ) & FILE_ATTRIBUTE_DIRECTORY.0)
-                != 0;
-        let name_start = record + name_offset;
-        let mut units = Vec::with_capacity(260);
-        let mut position = 0usize;
-        while position < 260 {
-            let at = name_start + position * 2;
-            if at + 2 > bytes.len() {
-                break;
-            }
-            let unit = u16::from_le_bytes([bytes[at], bytes[at + 1]]);
-            if unit == 0 {
-                break;
-            }
-            units.push(unit);
-            position += 1;
-        }
-        out.push((String::from_utf16_lossy(&units), is_directory));
+        let flags = read_u32_le(bytes, record + flags_offset).unwrap_or(0);
+        let attributes = read_u32_le(bytes, record + attribute_offset).unwrap_or(0);
+        let is_directory = (attributes & FILE_ATTRIBUTE_DIRECTORY.0) != 0;
+        let size = if (flags & FD_FILESIZE.0 as u32) != 0 {
+            let high = read_u32_le(bytes, record + size_high_offset).unwrap_or(0) as u64;
+            let low = read_u32_le(bytes, record + size_low_offset).unwrap_or(0) as u64;
+            Some((high << 32) | low)
+        } else {
+            None
+        };
+        let name = if wide {
+            read_wide_name(bytes, record + name_offset)
+        } else {
+            read_ansi_name(bytes, record + name_offset)
+        };
+        out.push(FileDescriptorEntry {
+            name,
+            is_directory,
+            size,
+        });
     }
     out
+}
+
+#[cfg(windows)]
+fn read_u32_le(bytes: &[u8], start: usize) -> Option<u32> {
+    let slice = bytes.get(start..start + 4)?;
+    Some(u32::from_le_bytes(slice.try_into().ok()?))
+}
+
+#[cfg(windows)]
+fn read_wide_name(bytes: &[u8], name_start: usize) -> String {
+    let mut units = Vec::with_capacity(260);
+    for position in 0..260 {
+        let at = name_start + position * 2;
+        if at + 2 > bytes.len() {
+            break;
+        }
+        let unit = u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+        if unit == 0 {
+            break;
+        }
+        units.push(unit);
+    }
+    String::from_utf16_lossy(&units)
+}
+
+#[cfg(windows)]
+fn read_ansi_name(bytes: &[u8], name_start: usize) -> String {
+    use windows::Win32::Globalization::{MultiByteToWideChar, CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS};
+    let mut raw = Vec::with_capacity(260);
+    for position in 0..260 {
+        let Some(byte) = bytes.get(name_start + position).copied() else {
+            break;
+        };
+        if byte == 0 {
+            break;
+        }
+        raw.push(byte);
+    }
+    if raw.is_empty() {
+        return String::new();
+    }
+    unsafe {
+        let needed = MultiByteToWideChar(CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0), &raw, None);
+        if needed <= 0 {
+            return String::from_utf8_lossy(&raw).into_owned();
+        }
+        let mut wide = vec![0u16; needed as usize];
+        let written = MultiByteToWideChar(
+            CP_ACP,
+            MULTI_BYTE_TO_WIDE_CHAR_FLAGS(0),
+            &raw,
+            Some(&mut wide),
+        );
+        if written <= 0 {
+            return String::from_utf8_lossy(&raw).into_owned();
+        }
+        String::from_utf16_lossy(&wide[..written as usize])
+    }
 }
 
 /// Byte offset of the first `FILEDESCRIPTORW` inside `FILEGROUPDESCRIPTORW`,
@@ -588,10 +872,10 @@ fn filegroup_array_offset() -> usize {
 }
 
 #[cfg(windows)]
-fn write_hglobal_to_file(
+unsafe fn read_hglobal_bytes(
     hglobal: windows::Win32::Foundation::HGLOBAL,
-    destination: &std::path::Path,
-) -> Result<(), String> {
+    declared_size: Option<u64>,
+) -> Result<Vec<u8>, String> {
     use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
     unsafe {
         let size = GlobalSize(hglobal);
@@ -599,35 +883,38 @@ fn write_hglobal_to_file(
         if ptr.is_null() {
             return Err("failed to lock file contents".to_string());
         }
-        let bytes = std::slice::from_raw_parts(ptr, size);
-        let result = std::fs::write(destination, bytes).map_err(|err| err.to_string());
+        let available = size;
+        let take = match declared_size {
+            Some(declared) => declared.min(available as u64) as usize,
+            None => available,
+        };
+        let bytes = std::slice::from_raw_parts(ptr, take).to_vec();
         let _ = GlobalUnlock(hglobal);
-        result
+        Ok(bytes)
     }
 }
 
 #[cfg(windows)]
-fn write_stream_to_file(
-    stream: &windows::Win32::System::Com::IStream,
-    destination: &std::path::Path,
-) -> Result<(), String> {
+fn read_stream_bytes(stream: &windows::Win32::System::Com::IStream) -> Result<Vec<u8>, String> {
     use std::ffi::c_void;
-    use std::io::Write;
-    let mut file = std::fs::File::create(destination).map_err(|err| err.to_string())?;
+    let mut out = Vec::new();
     let mut buffer = vec![0u8; 64 * 1024];
     loop {
         let mut read = 0u32;
         let hr = unsafe {
-            stream.Read(buffer.as_mut_ptr() as *mut c_void, buffer.len() as u32, Some(&mut read))
+            stream.Read(
+                buffer.as_mut_ptr() as *mut c_void,
+                buffer.len() as u32,
+                Some(&mut read),
+            )
         };
         hr.ok().map_err(|err| err.to_string())?;
         if read == 0 {
             break;
         }
-        file.write_all(&buffer[..read as usize])
-            .map_err(|err| err.to_string())?;
+        out.extend_from_slice(&buffer[..read as usize]);
     }
-    Ok(())
+    Ok(out)
 }
 
 // Tauri commands are neutral entry points: they call the registered provider
@@ -640,6 +927,13 @@ pub fn file_ops_clipboard_set(paths: Vec<String>, mode: String) -> Result<(), St
 #[tauri::command]
 pub fn file_ops_clipboard_get() -> Result<ShellClipboard, String> {
     crate::platform::clipboard_get()
+}
+
+#[tauri::command]
+pub async fn file_ops_clipboard_materialize() -> Result<ShellClipboard, String> {
+    tauri::async_runtime::spawn_blocking(crate::platform::clipboard_materialize)
+        .await
+        .map_err(|err| format!("file_ops_clipboard_materialize worker failed: {err}"))?
 }
 
 #[tauri::command]
@@ -705,10 +999,92 @@ mod tests {
         let bytes = encode_descriptor_group(&[("alpha.txt", 0), ("\u{3b2} folder", 16)]);
         let parsed = read_filegroup_descriptors(&bytes);
         assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0].0, "alpha.txt");
-        assert!(!parsed[0].1);
-        assert_eq!(parsed[1].0, "\u{3b2} folder");
-        assert!(parsed[1].1);
+        assert_eq!(parsed[0].name, "alpha.txt");
+        assert!(!parsed[0].is_directory);
+        assert_eq!(parsed[1].name, "\u{3b2} folder");
+        assert!(parsed[1].is_directory);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn remote_clipboard_format_names_match_shell_contract() {
+        use windows::core::w;
+        use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
+        use windows::Win32::UI::Shell::{
+            CFSTR_FILECONTENTS, CFSTR_FILEDESCRIPTORA, CFSTR_FILEDESCRIPTORW,
+        };
+        unsafe {
+            assert_eq!(
+                RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORW),
+                RegisterClipboardFormatW(w!("FileGroupDescriptorW"))
+            );
+            assert_eq!(
+                RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORA),
+                RegisterClipboardFormatW(w!("FileGroupDescriptor"))
+            );
+            assert_eq!(
+                RegisterClipboardFormatW(CFSTR_FILECONTENTS),
+                RegisterClipboardFormatW(w!("FileContents"))
+            );
+            assert_ne!(
+                RegisterClipboardFormatW(CFSTR_FILEDESCRIPTORW),
+                RegisterClipboardFormatW(w!("FileDescriptor"))
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn clipboard_relative_path_keeps_nested_names_and_rejects_escape() {
+        assert_eq!(
+            sanitize_clipboard_relative_path(r"Docs\a.txt").as_deref(),
+            Some(r"Docs\a.txt")
+        );
+        assert_eq!(
+            sanitize_clipboard_relative_path("Docs/a.txt").as_deref(),
+            Some(r"Docs\a.txt")
+        );
+        assert_eq!(sanitize_clipboard_relative_path(r"..\secret.txt"), None);
+        assert_eq!(sanitize_clipboard_relative_path(r"C:\Windows\a.txt"), None);
+        assert_eq!(sanitize_clipboard_relative_path(r"\Windows\a.txt"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn nested_clipboard_folder_materializes_top_level_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let entries = vec![
+            FileDescriptorEntry {
+                name: "Docs".to_string(),
+                is_directory: true,
+                size: None,
+            },
+            FileDescriptorEntry {
+                name: r"Docs\a.txt".to_string(),
+                is_directory: false,
+                size: None,
+            },
+        ];
+        let paths = materialize_descriptor_tree(dir.path(), &entries, |index, _| {
+            assert_eq!(index, 1);
+            Ok(b"nested".to_vec())
+        })
+        .unwrap();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(
+            std::path::Path::new(&paths[0])
+                .file_name()
+                .and_then(|name| name.to_str()),
+            Some("Docs")
+        );
+        assert_eq!(
+            std::fs::read(dir.path().join("Docs").join("a.txt")).unwrap(),
+            b"nested"
+        );
+        assert_eq!(
+            top_level_clipboard_names(&entries),
+            vec!["Docs".to_string()]
+        );
     }
 
     #[cfg(windows)]
@@ -1022,7 +1398,6 @@ mod tests {
     #[test]
     #[ignore = "drives the real system clipboard; run with --ignored"]
     fn gated_read_side_materializes_remote_file_contents() {
-        use windows::core::w;
         use windows::Win32::System::DataExchange::RegisterClipboardFormatW;
         use windows::Win32::System::Ole::OleSetClipboard;
 
@@ -1030,9 +1405,15 @@ mod tests {
         let _guard = ClipboardSnapshot::capture();
         ensure_ole();
 
-        let descriptor_format = unsafe { RegisterClipboardFormatW(w!("FileDescriptor")) } as u16;
-        let contents_format = unsafe { RegisterClipboardFormatW(w!("FileContents")) } as u16;
-        assert_ne!(descriptor_format, 0, "FileDescriptor format should register");
+        let descriptor_format =
+            unsafe { RegisterClipboardFormatW(windows::Win32::UI::Shell::CFSTR_FILEDESCRIPTORW) }
+                as u16;
+        let contents_format =
+            unsafe { RegisterClipboardFormatW(windows::Win32::UI::Shell::CFSTR_FILECONTENTS) } as u16;
+        assert_ne!(
+            descriptor_format, 0,
+            "FileGroupDescriptorW format should register"
+        );
         assert_ne!(contents_format, 0, "FileContents format should register");
 
         // UTF-8 payload + a file name the far machine "copied"; no CF_HDROP, so
@@ -1048,9 +1429,15 @@ mod tests {
         let object: IDataObject = stub.into();
         unsafe { OleSetClipboard(&object) }.expect("OleSetClipboard");
 
-        let clip = get_shell_clipboard().expect("get_shell_clipboard");
+        let probed = get_shell_clipboard().expect("get_shell_clipboard");
+        assert_eq!(probed.paths, vec!["afm-gated-rt.txt".to_string()]);
+        assert_eq!(probed.mode.as_deref(), Some("copy"));
+        assert!(probed.virtual_files, "probe must not require a local path");
+
+        let clip = materialize_shell_clipboard().expect("materialize_shell_clipboard");
         assert_eq!(clip.paths.len(), 1, "expected one materialized file");
         assert_eq!(clip.mode.as_deref(), Some("copy"));
+        assert!(!clip.virtual_files);
         let path = std::path::Path::new(&clip.paths[0]);
         assert_eq!(
             path.file_name().and_then(|name| name.to_str()),

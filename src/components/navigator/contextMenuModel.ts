@@ -28,6 +28,7 @@ export type ContextMenuActionId =
   | "compressZip"
   | "extractZip"
   | "properties"
+  | "releaseLocks"
   | "delete";
 
 export type ContextMenuItemDef = {
@@ -318,6 +319,18 @@ export function buildContextMenuItems(
       enabled: true,
       icon: "settings",
     },
+    // Windows Restart Manager 占用检测/解除只存在于 Windows 适配器；
+    // caps.os 未返回（""）时保持 Windows-first 菜单不变。
+    ...(!options.caps?.os || options.caps.os === "windows"
+      ? [
+          {
+            id: "releaseLocks",
+            labelKey: "contextMenu.releaseLocks",
+            enabled: true,
+            icon: "lock" as FluentGlyphId,
+          },
+        ]
+      : []),
     {
       id: "delete",
       labelKey: "contextMenu.delete",

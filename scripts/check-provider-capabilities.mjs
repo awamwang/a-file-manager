@@ -44,6 +44,7 @@ for (const needle of [
   "pub fn trash_restore(",
   "pub fn clipboard_set(",
   "pub fn clipboard_get(",
+  "pub fn clipboard_materialize(",
   "pub fn clipboard_clear(",
   "pub(crate) fn assert_provider_capability_contract(",
 ]) {
@@ -108,12 +109,14 @@ assert.ok(
 assert.ok(
   clip.includes("crate::platform::clipboard_set(&paths, &mode)") &&
     clip.includes("crate::platform::clipboard_get()") &&
+    clip.includes("crate::platform::clipboard_materialize") &&
     clip.includes("crate::platform::clipboard_clear()"),
   "clipboard commands must go through the provider",
 );
 assert.ok(
   !/file_ops_clipboard_set[\s\S]{0,160}set_shell_clipboard\(/.test(clip) &&
-    !/file_ops_clipboard_get[\s\S]{0,160}get_shell_clipboard\(/.test(clip),
+    !/file_ops_clipboard_get[\s\S]{0,160}get_shell_clipboard\(/.test(clip) &&
+    !/file_ops_clipboard_materialize[\s\S]{0,200}materialize_shell_clipboard\(/.test(clip),
   "clipboard commands must not call the Windows backend directly",
 );
 

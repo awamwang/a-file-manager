@@ -21,15 +21,21 @@ assert.ok(view.includes('invoke("navigator_watch_listings"'));
 assert.match(backend, /#\[tauri::command\]\s*pub fn navigator_watch_listings\(/);
 assert.ok(readFileSync(join(root, "src-tauri/src/lib.rs"), "utf8").includes("navigator::navigator_watch_listings,"));
 const nativeWatch = readFileSync(join(root, "src-tauri/src/navigator/watch.rs"), "utf8");
-assert.ok(nativeWatch.includes("FindFirstChangeNotificationW("));
-assert.ok(nativeWatch.includes("FindCloseChangeNotification("));
+assert.ok(nativeWatch.includes("ReadDirectoryChangesW("));
+assert.ok(nativeWatch.includes("CreateFileW("));
+assert.ok(nativeWatch.includes("CancelIoEx("));
 assert.ok(nativeWatch.includes("WaitForMultipleObjects("));
-assert.ok(nativeWatch.includes("FindNextChangeNotification("));
+assert.ok(nativeWatch.includes("REMOTE_BUFFER_BYTES: usize = 64 * 1024"));
+assert.ok(nativeWatch.includes("\\\\?\\UNC\\"));
 assert.match(
   nativeWatch,
-  /FindFirstChangeNotificationW\([\s\S]*?true,/,
-  "visible directory watch must include the subtree used by drill-through",
+  /ReadDirectoryChangesW\([\s\S]*?dir\.recursive,/,
+  "subtree watch must follow the recursive flag used by drill-through and folder search",
 );
+assert.ok(nativeWatch.includes("watch_until_stopped"), "failed watches must retry and re-announce");
+assert.ok(view.includes("reconcileVisibleListings"), "returning to the navigator must re-list visible folders");
+assert.ok(view.includes("listingWatchNeedsSubtree"), "watch recursion must follow drill and folder search");
+assert.ok(view.includes("{ paths, recursive, onChange: channel }"), "watch invoke must pass recursive");
 const flush = view.split("async function flushListingChanges")[1].split("\n}")[0];
 assert.ok(flush.includes('refreshDrill("primary")'));
 assert.ok(flush.includes('refreshDrill("secondary")'));
@@ -40,6 +46,15 @@ assert.ok(view.includes("markListingDirty(path)"));
 assert.ok(view.includes("new Channel<string>"));
 assert.ok(view.includes("watchVisibleListings([])"));
 assert.ok(view.includes("renamingPath.value || marquee.value"));
+assert.ok(nativeWatch.includes("QUIET_MS: u32 = 250"));
+assert.ok(nativeWatch.includes("MAX_COALESCE_MS: u32 = 1_000"));
+const flushBody = view.split("async function flushListingChanges")[1].split("\n}")[0];
+assert.ok(flushBody.includes("listLoading.value"), "primary refresh waits only for the primary listing");
+assert.ok(flushBody.includes("secondaryLoading.value"), "secondary refresh waits only for the secondary listing");
+assert.ok(
+  !flushBody.includes("listLoading.value || secondaryLoading.value"),
+  "one pane loading must not block the other pane",
+);
 const background = browse.split("export async function refreshChangedListing")[1].split("\n}")[0];
 assert.ok(background.includes('invoke<NavigatorListingWire>("navigator_list"'));
 assert.ok(background.includes("sameLocalListing("));

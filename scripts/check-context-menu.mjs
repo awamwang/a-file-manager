@@ -107,7 +107,7 @@ assert.equal(zh.contextMenu.systemMenuLoading, "正在加载系统菜单…");
 assert.ok(menu.includes("toggleFavorite"));
 assert.ok(menu.includes("setClipboard"));
 assert.ok(menu.includes("pasteClipboard"));
-assert.ok(menu.includes("deleteEntries"));
+assert.ok(menu.includes("deleteWithRetry"));
 assert.ok(!menu.includes("deleteStub"));
 assert.ok(menu.includes("buildContextMenuItems"));
 assert.ok(model.includes('id: "openInNewTab"'));
