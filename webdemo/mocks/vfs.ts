@@ -285,7 +285,7 @@ export function handle(cmd: string, a: any = {}): any {
     case "ai_addon_status": return null;
     // Status bar / About / Health views poll the real backend's health_get;
     // without this the demo sits on "health: …" (pending) forever.
-    case "health_get": return { ok: true, name: "A File Manager", version: "0.5.0", identifier: "wang.awam.a-file-manager", aiAddon: false };
+    case "health_get": return { ok: true, name: "A File Manager", version: "0.6.0", identifier: "wang.awam.a-file-manager", aiAddon: false };
 
     /* favorites (linked to the same dirs) */
     case "favorites_get": return { favorites: [{ path: AFM, addedAt: Date.now(), isDir: true }, { path: KNOW, addedAt: Date.now(), isDir: true }, { path: VIBE, addedAt: Date.now(), isDir: true }] };
