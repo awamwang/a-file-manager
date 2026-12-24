@@ -6,6 +6,7 @@ import {
   buildNavigatorBreadcrumbs,
   canGoBack,
   canGoForward,
+  childPathFromAncestor,
   endHistoryNavigation,
   navigableParentPath,
   popBack,
@@ -105,6 +106,31 @@ assert.equal(
   navigableParentPath("awam://browser/edge/Profile%201"),
   "awam://browser/edge",
 );
+
+// 子→祖先跳转：返回沿路径紧邻祖先的第一级子目录（面包屑上钻/历史后退保持选中）。
+assert.equal(
+  childPathFromAncestor("C:\\Temp", "C:\\Temp\\afm-fixture\\Docs"),
+  "C:\\Temp\\afm-fixture",
+);
+assert.equal(
+  childPathFromAncestor("C:\\Temp\\afm-fixture", "C:\\Temp\\afm-fixture\\Docs"),
+  "C:\\Temp\\afm-fixture\\Docs",
+);
+assert.equal(childPathFromAncestor("C:\\", "C:\\Temp\\Docs"), "C:\\Temp");
+assert.equal(childPathFromAncestor("C:\\Temp", "C:\\Temp"), null);
+assert.equal(childPathFromAncestor("C:\\Temp", "C:\\Other\\Docs"), null);
+assert.equal(childPathFromAncestor("C:\\Temp\\Docs", "C:\\Temp"), null);
+assert.equal(
+  childPathFromAncestor("\\\\server\\share", "\\\\server\\share\\docs\\a"),
+  "\\\\server\\share\\docs",
+);
+assert.equal(childPathFromAncestor("/Users", "/Users/demo/Docs"), "/Users/demo");
+assert.equal(
+  childPathFromAncestor("awam://rclone", "awam://rclone/a/b"),
+  "awam://rclone/a",
+);
+assert.equal(childPathFromAncestor(GUIDE_PATH, "C:\\Temp"), null);
+assert.equal(childPathFromAncestor("D:\\", GUIDE_PATH), null);
 
 resetNavHistory();
 console.log("Nav history / breadcrumb checks OK (AIA-63).");

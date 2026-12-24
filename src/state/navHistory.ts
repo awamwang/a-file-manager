@@ -294,3 +294,33 @@ export function navigableParentPath(path: string): string | null {
   }
   return crumbs[crumbs.length - 2]!.path;
 }
+
+/**
+ * `toPath` 是 `fromPath` 的严格祖先目录时，返回沿路径从 `toPath` 向 `fromPath`
+ * 的**第一级子目录**（面包屑上钻 / 历史后退后保持子目录选中用）；否则返回 null。
+ * 例：`childPathFromAncestor("C:\\a", "C:\\a\\b\\c") === "C:\\a\\b"`。
+ */
+export function childPathFromAncestor(
+  toPath: string,
+  fromPath: string,
+): string | null {
+  const ancestor = toPath.trim();
+  const origin = fromPath.trim();
+  if (!ancestor || !origin) return null;
+  if (isGuidePath(ancestor) || isGuidePath(origin)) return null;
+  if (normalizeKey(ancestor) === normalizeKey(origin)) return null;
+  const ancestorCrumbs = buildBreadcrumbs(ancestor);
+  const originCrumbs = buildBreadcrumbs(origin);
+  if (!ancestorCrumbs.length || ancestorCrumbs.length >= originCrumbs.length) {
+    return null;
+  }
+  for (let i = 0; i < ancestorCrumbs.length; i++) {
+    if (
+      normalizeKey(ancestorCrumbs[i]!.path) !==
+      normalizeKey(originCrumbs[i]!.path)
+    ) {
+      return null;
+    }
+  }
+  return originCrumbs[ancestorCrumbs.length]?.path ?? null;
+}

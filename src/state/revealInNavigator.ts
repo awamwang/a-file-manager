@@ -14,7 +14,7 @@ import {
   newNavigatorTab,
   openOrFocusNavigatorTab,
 } from "./navigatorBrowse.ts";
-import { navigableParentPath } from "./navHistory.ts";
+import { childPathFromAncestor, navigableParentPath } from "./navHistory.ts";
 import { setSelection } from "./navigatorSelection.ts";
 import { normalizePathKey, pathsEqual } from "./pathKey.ts";
 
@@ -138,4 +138,41 @@ export async function openDirInNavigator(dirPath: string): Promise<void> {
   if (!target) return;
   await ensureNavigatorRoute();
   await openOrFocusNavigatorTab(target);
+}
+
+/**
+ * 上级跳转（goUp / 面包屑上钻）后，把「刚离开的那个子目录」在父目录列表里
+ * 保持选中并滚动到可见——Explorer 式行为，仅改变跳转后的选中态，不影响导航本身。
+ * 调用方须已 `await navigateTo(parentDir)`；此处只负责等 listing 就绪后定位条目。
+ * 条目不存在（被过滤/隐藏/异步刷新）时静默跳过，保持无选中即可。
+ */
+export async function revealChildAfterGoUp(
+  childPath: string,
+  parentDir: string,
+): Promise<void> {
+  const child = childPath.trim();
+  const parent = parentDir.trim();
+  if (!child || !parent) return;
+  // epoch 竞态防御：navigateTo 可能被并发导航覆盖而提前返回，listing 仍是旧目录。
+  await waitForListing(parent);
+  if (!pathsEqual(currentPath.value, parent)) return;
+  const entries = listing.value?.entries ?? [];
+  const hit = entries.find((entry) => pathsEqual(entry.path, child));
+  if (!hit) return;
+  setSelection([hit.path], hit.path);
+  scrollSelectionIntoView(hit.path);
+}
+
+/**
+ * 从 `fromPath` 跳到其祖先目录 `toPath` 后（面包屑上钻 / 历史后退前进），
+ * 把路径上紧邻 `toPath` 的子目录保持选中。非「子→祖先」关系时不做任何事。
+ * 调用方须已 `await navigateTo(toPath)`。
+ */
+export async function revealChildOnAncestorJump(
+  fromPath: string,
+  toPath: string,
+): Promise<void> {
+  const child = childPathFromAncestor(toPath, fromPath);
+  if (!child) return;
+  await revealChildAfterGoUp(child, toPath);
 }

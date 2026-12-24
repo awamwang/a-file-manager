@@ -1116,29 +1116,46 @@ export async function loadDefaultPath(): Promise<void> {
   }
 }
 
+/**
+ * goUp 跳转后保持「刚离开的子目录」选中。dynamic import 规避
+ * navigatorBrowse ↔ revealInNavigator 静态环（reveal 本就 import 本模块）。
+ */
+async function revealLeavingChild(child: string, parentDir: string): Promise<void> {
+  try {
+    const { revealChildAfterGoUp } = await import("./revealInNavigator.ts");
+    await revealChildAfterGoUp(child, parentDir);
+  } catch {
+    /* 选中失败不影响跳转本身 */
+  }
+}
+
 export async function goUp(): Promise<void> {
-  if (!currentPath.value || isGuidePath(currentPath.value)) return;
-  if (isRecyclePath(currentPath.value)) {
+  // 即将离开的子目录：跳到上级后让它在新列表里保持选中。
+  const leaving = currentPath.value;
+  if (!leaving || isGuidePath(leaving)) return;
+  if (isRecyclePath(leaving)) {
     await navigateTo(GUIDE_PATH);
     return;
   }
   // Breadcrumb-aligned parent (drive / UNC share root → guide). Prefer pure
   // path logic so Up matches the This PC crumb even when IPC parent is null.
   // Provider `awam://` also resolves here (backend root → Providers root → guide).
-  const logical = navigableParentPath(currentPath.value);
+  const logical = navigableParentPath(leaving);
   if (logical) {
     await navigateTo(logical);
+    await revealLeavingChild(leaving, logical);
     return;
   }
-  if (isProviderPath(currentPath.value)) {
+  if (isProviderPath(leaving)) {
     await navigateTo(GUIDE_PATH);
     return;
   }
   const parent = await invoke<string | null>("navigator_parent", {
-    path: currentPath.value,
+    path: leaving,
   });
   if (parent) {
     await navigateTo(parent);
+    await revealLeavingChild(leaving, parent);
     return;
   }
   // Last resort: Kernel root with no FS parent → guide landing.

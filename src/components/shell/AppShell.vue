@@ -126,6 +126,7 @@ import {
   popForward,
 } from "../../state/navHistory";
 import { installBrowserNavGestureGuards } from "../../state/browserNavGestures";
+import { revealChildOnAncestorJump } from "../../state/revealInNavigator";
 import { requestFolderContextMenu } from "../../state/folderContextMenu";
 import { requestProperties } from "../../state/propertiesRequest";
 import { isVirtualEntryPath } from "../../state/virtualEntryInfo";
@@ -1267,7 +1268,8 @@ function cycleChromeFocus(reverse = false) {
 }
 
 async function onGoBack() {
-  const target = popBack(currentPath.value);
+  const leaving = currentPath.value;
+  const target = popBack(leaving);
   if (!target) return;
   await ensureNavigatorRoute();
   beginHistoryNavigation();
@@ -1276,10 +1278,13 @@ async function onGoBack() {
   } finally {
     endHistoryNavigation();
   }
+  // 后退回到上级目录时，保持刚离开的子目录选中（Explorer 习惯）。
+  await revealChildOnAncestorJump(leaving, target);
 }
 
 async function onGoForward() {
-  const target = popForward(currentPath.value);
+  const leaving = currentPath.value;
+  const target = popForward(leaving);
   if (!target) return;
   await ensureNavigatorRoute();
   beginHistoryNavigation();
@@ -1288,12 +1293,16 @@ async function onGoForward() {
   } finally {
     endHistoryNavigation();
   }
+  await revealChildOnAncestorJump(leaving, target);
 }
 
 async function onBreadcrumb(path: string) {
   addressEditing.value = false;
   await ensureNavigatorRoute();
+  const leaving = currentPath.value;
   await navigateTo(path);
+  // 点击上级面包屑：选中当前路径上紧邻被点击目录的子目录（Explorer 习惯）。
+  await revealChildOnAncestorJump(leaving, path);
 }
 
 async function onRootCrumb() {
