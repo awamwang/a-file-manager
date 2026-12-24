@@ -491,4 +491,20 @@ for (const [wfName, wfSrc] of [
   }
 }
 
-console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + macOS 15 script guidance + 7.29 Homebrew tap + 3-host feed + FIL-67 release profile).");
+// 7c. macOS activation must call NSApplication's real `unhide:` selector via
+// the generated binding. Raw `msg_send![&*app, unhide]` sends a nonexistent
+// no-arg selector, raising an ObjC exception that aborts at the extern "C"
+// boundary on startup (RunEvent::Reopen -> show_main_window, 0.6.0/0.6.1).
+{
+  const activation = code(read("src-tauri/src/shortcuts/global/platform.rs"));
+  assert.ok(
+    activation.includes("app.unhide(None)"),
+    "macos_activate_app must call NSApplication::unhide(None) (`unhide:` selector)",
+  );
+  assert.ok(
+    !/msg_send!\[[^\]]*,\s*unhide\s*\]/.test(activation),
+    "macos_activate_app must not send the no-arg `unhide` selector",
+  );
+}
+
+console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + macOS 15 script guidance + 7.29 Homebrew tap + 3-host feed + FIL-67 release profile + macOS activation selector).");

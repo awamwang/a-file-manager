@@ -95,10 +95,11 @@ pub fn macos_activate_app() {
         return;
     };
     let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
-    unsafe {
-        let _: () = objc2::msg_send![&*app, unhide];
-        let _: () = objc2::msg_send![&*app, activateIgnoringOtherApps: true];
-    }
+    // NSApplication 的 selector 是 `unhide:`（带 sender 参数）；此前直接发无参
+    // `unhide` 会触发 ObjC unrecognized selector 异常，跨 extern "C" 边界变成
+    // `panic in a function that cannot unwind` 并 SIGABRT（0.6.0/0.6.1 启动崩溃）。
+    app.unhide(None);
+    app.activateIgnoringOtherApps(true);
 }
 
 /// `(is_foreground, window_visible)` for the main window.
