@@ -449,4 +449,25 @@ assert.match(
   "rust-toolchain.toml must pin 1.100.1 to match the 0.6.0 release toolchain",
 );
 
+// 7b. Every dtolnay/rust-toolchain step must request the same `toolchain` pin as
+// rust-toolchain.toml. Otherwise the action installs `stable` and lands `targets:`
+// on it while cargo (driven by rust-toolchain.toml) runs 1.100.1 — the x64 macOS
+// builds then fail with "Target x86_64-apple-darwin is not installed"
+// (run 51368752491 attempt 2).
+const pinnedToolchain = rustToolchain.match(/channel\s*=\s*"([^"]+)"/)?.[1];
+assert.equal(pinnedToolchain, "1.100.1");
+for (const [wfName, wfSrc] of [
+  ["release.yml", release],
+  ["ci.yml", ci],
+]) {
+  const blocks = wfSrc.split("dtolnay/rust-toolchain@").slice(1);
+  assert.ok(blocks.length > 0, `${wfName} must install Rust via dtolnay/rust-toolchain`);
+  for (const block of blocks) {
+    assert.ok(
+      block.slice(0, 300).includes(`toolchain: ${pinnedToolchain}`),
+      `${wfName} dtolnay/rust-toolchain step must pin toolchain: ${pinnedToolchain} so targets land on the toolchain cargo uses`,
+    );
+  }
+}
+
 console.log("CI macOS packaging checks OK (7.25 + 7.26 signing + 7.27 help + 7.28 installer + macOS 15 script guidance + 7.29 Homebrew tap + 3-host feed + FIL-67 release profile).");

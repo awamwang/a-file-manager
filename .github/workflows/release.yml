@@ -416,6 +416,8 @@ jobs:
 
       - name: Install Rust (respects rust-toolchain.toml)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -560,6 +562,7 @@ jobs:
       - name: Install Rust (target ${{ matrix.target }})
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
 
       - name: Rust cache (flavor + arch scoped)
@@ -721,6 +724,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
 
       - name: Rust cache (flavor scoped)
         uses: swatinem/rust-cache@v2
