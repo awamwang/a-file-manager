@@ -511,7 +511,9 @@ jobs:
   build-app-macos:
     needs: prepare
     if: needs.prepare.outputs.mode != 'feed-only' && needs.prepare.outputs.mac_matrix != '[]'
-    runs-on: macos-latest
+    # 按架构分流 runner：x64 用 Intel 池（macos-15-intel 等），arm64 用 arm_runner。
+    # 全部挤在 macos-latest 会与 arm64 feed 争抢同一公共池，排队 15 分钟后被 cancelled。
+    runs-on: ${{ matrix.arch == 'x64' && needs.prepare.outputs.intel_runner || needs.prepare.outputs.arm_runner }}
     strategy:
       fail-fast: false
       matrix:
@@ -799,7 +801,8 @@ jobs:
     needs: [prepare, build-app-macos]
     # 预发布不进 tap：cask 只有一条 latest 线，`brew upgrade` 会把 beta 装给所有人。
     if: needs.prepare.outputs.mode != 'feed-only' && needs.prepare.outputs.want_ai == 'true' && needs.prepare.outputs.prerelease != 'true'
-    runs-on: macos-latest
+    # 仅调用 GitHub Contents API 读取资产 digest 并推送 cask，无需 macOS，避免占用 macOS runner。
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7

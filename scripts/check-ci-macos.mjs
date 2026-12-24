@@ -66,7 +66,28 @@ assert.ok(
 
 // 2. Release builds Mac bundles on a real Mac, with no signing secrets.
 assert.ok(release.includes("build-app-macos:"), "release workflow needs a macOS job");
-assert.ok(release.includes("runs-on: macos-latest"), "macOS job must run on a Mac runner");
+{
+  const macAppJob = release.slice(
+    release.indexOf("  build-app-macos:"),
+    release.indexOf("  build-app-linux:"),
+  );
+  assert.ok(
+    macAppJob.includes(
+      "runs-on: ${{ matrix.arch == 'x64' && needs.prepare.outputs.intel_runner || needs.prepare.outputs.arm_runner }}",
+    ),
+    "macOS app builds must split x64 onto the Intel runner pool and arm64 onto arm_runner",
+  );
+}
+{
+  const tapJob = release.slice(
+    release.indexOf("  publish-homebrew-tap:"),
+    release.indexOf("  build-feature-packs:"),
+  );
+  assert.ok(
+    tapJob.includes("runs-on: ubuntu-latest"),
+    "publish-homebrew-tap must use ubuntu-latest so it does not contend for macOS runners",
+  );
+}
 assert.ok(
   release.includes("mac_matrix") && release.includes("macReleaseMatrix"),
   "mac matrix must be derived from the requested packs",
