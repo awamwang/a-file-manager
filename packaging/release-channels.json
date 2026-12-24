@@ -65,6 +65,59 @@
   },
   "releases": [
     {
+      "version": "0.6.2",
+      "channel": "stable",
+      "publishedAt": "2026-12-24T13:07:14Z",
+      "assets": [
+        {
+          "platform": "windows",
+          "downloadSources": [
+            {
+              "type": "github",
+              "label": "GitHub Release（主线版 / 精简版 / Feature Pack）",
+              "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.6.2",
+              "primary": true
+            },
+            {
+              "type": "edgeone",
+              "label": "加速下载（Windows 主线版安装器）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.2/A.File.Manager_0.6.2_x64-setup.exe",
+              "primary": false
+            },
+            {
+              "type": "edgeone",
+              "label": "加速下载（Windows 精简版安装器）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.2/A.File.Manager_0.6.2_x64-lite-setup.exe",
+              "primary": false
+            }
+          ]
+        },
+        {
+          "platform": "macos",
+          "downloadSources": [
+            {
+              "type": "github",
+              "label": "GitHub Release（Apple Silicon / Intel，含 .dmg 与 .app.zip）",
+              "url": "https://github.com/awamwang/a-file-manager/releases/tag/v0.6.2",
+              "primary": true
+            },
+            {
+              "type": "edgeone",
+              "label": "加速下载（macOS Apple Silicon .dmg）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.2/A.File.Manager_0.6.2_aarch64.dmg",
+              "primary": false
+            },
+            {
+              "type": "edgeone",
+              "label": "加速下载（macOS Intel .dmg）",
+              "url": "https://dl.awam.wang/awamwang/a-file-manager/releases/download/v0.6.2/A.File.Manager_0.6.2_x64.dmg",
+              "primary": false
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.6.1",
       "channel": "stable",
       "publishedAt": "2026-12-23T15:27:03Z",
