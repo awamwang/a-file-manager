@@ -41,6 +41,13 @@ export type ReleaseLocksResult = {
   error: string | null;
 };
 
+export type ForceUnlockResult = {
+  ok: boolean;
+  closedHandles: number;
+  remaining: LockHolder[];
+  error: string | null;
+};
+
 export type DeleteFailureChoice = "retry" | "cancel" | "unlock";
 
 export async function findLockers(paths: string[]): Promise<LockersResult> {
@@ -71,6 +78,22 @@ export async function releaseLocks(
     return {
       ok: false,
       closedPids: [],
+      remaining: [],
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+export async function forceUnlock(
+  paths: string[],
+): Promise<ForceUnlockResult> {
+  if (!paths.length) return { ok: true, closedHandles: 0, remaining: [], error: null };
+  try {
+    return await invoke<ForceUnlockResult>("file_ops_force_unlock", { paths });
+  } catch (err) {
+    return {
+      ok: false,
+      closedHandles: 0,
       remaining: [],
       error: err instanceof Error ? err.message : String(err),
     };
@@ -138,6 +161,7 @@ export function resolveDeleteFailure(choice: DeleteFailureChoice): void {
 // ---------------------------------------------------------------------------
 
 export type UnlockDialogStep = "graceful" | "force";
+export type UnlockDialogChoice = "cancel" | "graceful" | "force" | "unlockHandles";
 export type UnlockDialogRequest = {
   name: string;
   holders: LockHolder[];
@@ -147,13 +171,15 @@ export type UnlockDialogRequest = {
 export const unlockDialogOpen = ref(false);
 export const unlockDialogRequest = ref<UnlockDialogRequest | null>(null);
 
-let unlockDialogResolve: ((confirmed: boolean) => void) | null = null;
+let unlockDialogResolve: ((choice: UnlockDialogChoice) => void) | null = null;
 
-export function openUnlockDialog(request: UnlockDialogRequest): Promise<boolean> {
+export function openUnlockDialog(
+  request: UnlockDialogRequest,
+): Promise<UnlockDialogChoice> {
   if (unlockDialogResolve) {
     const prev = unlockDialogResolve;
     unlockDialogResolve = null;
-    prev(false);
+    prev("cancel");
   }
   unlockDialogRequest.value = request;
   unlockDialogOpen.value = true;
@@ -162,13 +188,13 @@ export function openUnlockDialog(request: UnlockDialogRequest): Promise<boolean>
   });
 }
 
-export function resolveUnlockDialog(confirmed: boolean): void {
+export function resolveUnlockDialog(choice: UnlockDialogChoice): void {
   if (!unlockDialogOpen.value) return;
   const resolve = unlockDialogResolve;
   unlockDialogResolve = null;
   unlockDialogOpen.value = false;
   unlockDialogRequest.value = null;
-  resolve?.(confirmed);
+  resolve?.(choice);
 }
 
 export type RunUnlockResult = {
@@ -179,8 +205,27 @@ export type RunUnlockResult = {
 
 type Translate = (key: string, named?: Record<string, unknown>) => string;
 
+/** 强制解除（不关闭程序）：远程关闭占用句柄后报告结果。 */
+async function finishForceUnlock(
+  paths: string[],
+  t: Translate,
+): Promise<RunUnlockResult> {
+  const result = await forceUnlock(paths);
+  if (result.ok && !result.remaining.length) {
+    showToast(t("dialog.unlockSuccess"), "success");
+    return { released: true, cancelled: false, holders: [] };
+  }
+  if (result.error) {
+    showToast(t("dialog.unlockFailed", { error: result.error }), "error");
+  } else {
+    showToast(t("dialog.unlockStillLocked"), "error");
+  }
+  return { released: false, cancelled: false, holders: result.remaining };
+}
+
 /** Full occupancy-release flow: detect → show holders → confirm → graceful close
- *  → (if still locked) confirm force close → result. */
+ *  (or force-release handles without closing) → (if still locked) confirm force
+ *  close → result. */
 export async function runUnlockFlow(
   paths: string[],
   label: string,
@@ -201,8 +246,11 @@ export async function runUnlockFlow(
     holders: probe.holders,
     step: "graceful",
   });
-  if (!graceful) {
+  if (graceful === "cancel") {
     return { released: false, cancelled: true, holders: probe.holders };
+  }
+  if (graceful === "unlockHandles") {
+    return finishForceUnlock(paths, t);
   }
 
   const pids = closeablePids(probe.holders);
@@ -232,8 +280,11 @@ export async function runUnlockFlow(
     holders: remaining,
     step: "force",
   });
-  if (!force) {
+  if (force === "cancel") {
     return { released: false, cancelled: true, holders: remaining };
+  }
+  if (force === "unlockHandles") {
+    return finishForceUnlock(paths, t);
   }
 
   release = await releaseLocks(paths, closeablePids(remaining), true);

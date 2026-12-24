@@ -170,6 +170,8 @@
     "unlockForceWarning": "Force-ending a program discards unsaved changes and may lose data.",
     "unlockConfirmClose": "Close programs",
     "unlockConfirmForce": "Force end",
+    "unlockConfirmHandles": "Force release (keep program running)",
+    "unlockHandlesWarning": "Force release closes the program's file handles without closing it: the program may error, crash, or lose unsaved data the next time it accesses this file.",
     "unlockSuccess": "Lock released",
     "unlockNoLockers": "No program is using this item",
     "unlockStillLocked": "Some programs are still using the item",

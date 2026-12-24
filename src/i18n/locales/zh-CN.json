@@ -170,6 +170,8 @@
     "unlockForceWarning": "强制结束程序会丢失其中未保存的内容，可能导致数据丢失。",
     "unlockConfirmClose": "关闭程序",
     "unlockConfirmForce": "强制结束",
+    "unlockConfirmHandles": "强制解除（不关闭程序）",
+    "unlockHandlesWarning": "强制解除会在不关闭程序的情况下关闭其文件句柄：占用程序之后访问该文件可能报错、崩溃或丢失未保存的数据。",
     "unlockSuccess": "已解除占用",
     "unlockNoLockers": "未发现占用该项目的程序",
     "unlockStillLocked": "仍有程序占用该项目，未能完全解除",

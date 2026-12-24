@@ -170,6 +170,8 @@
     "unlockForceWarning": "強制結束程式會遺失其中未儲存的內容，可能導致資料遺失。",
     "unlockConfirmClose": "關閉程式",
     "unlockConfirmForce": "強制結束",
+    "unlockConfirmHandles": "強制解除（不關閉程式）",
+    "unlockHandlesWarning": "強制解除會在未關閉程式的情況下關閉其檔案句柄：佔用程式之後存取該檔案可能出錯、崩潰或遺失未儲存的資料。",
     "unlockSuccess": "已解除佔用",
     "unlockNoLockers": "未發現佔用該項目的程式",
     "unlockStillLocked": "仍有程式佔用該項目，未能完全解除",

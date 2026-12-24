@@ -46,8 +46,17 @@ for (const api of ["RmStartSession", "RmRegisterResources", "RmGetList", "RmEndS
 }
 assert.ok(lockRs.includes("fn find_lockers_core"), "lock.rs: find_lockers_core missing");
 assert.ok(lockRs.includes("fn release_locks_core"), "lock.rs: release_locks_core missing");
+assert.ok(lockRs.includes("fn force_unlock_core"), "lock.rs: force_unlock_core missing");
 assert.ok(lockRs.includes("WM_CLOSE"), "graceful close must send WM_CLOSE");
 assert.ok(lockRs.includes("TerminateProcess"), "force close must use TerminateProcess");
+assert.ok(
+  lockRs.includes("NtQuerySystemInformation") && lockRs.includes("DUPLICATE_CLOSE_SOURCE"),
+  "force release (keep program running) must close remote file handles",
+);
+assert.ok(
+  lockRs.includes("close_handles_for_files"),
+  "force release must reuse close_handles_for_files",
+);
 assert.ok(
   lockRs.includes("PROCESS_QUERY_LIMITED_INFORMATION"),
   "force close must open process with query rights (for GetProcessTimes)",
@@ -65,10 +74,14 @@ assert.ok(
   libRs.includes("file_ops::lock::file_ops_release_locks"),
   "lib.rs must register file_ops_release_locks",
 );
-// camelCase serde contract matches the TS LockHolder / ReleaseLocksResult types.
 assert.ok(
-  (lockRs.match(/rename_all = "camelCase"/g) ?? []).length >= 3,
-  "LockHolder / LockersResult / ReleaseLocksResult must serialize camelCase",
+  libRs.includes("file_ops::lock::file_ops_force_unlock"),
+  "lib.rs must register file_ops_force_unlock",
+);
+// camelCase serde contract matches the TS LockHolder / ReleaseLocksResult / ForceUnlockResult types.
+assert.ok(
+  (lockRs.match(/rename_all = "camelCase"/g) ?? []).length >= 4,
+  "LockHolder / LockersResult / ReleaseLocksResult / ForceUnlockResult must serialize camelCase",
 );
 for (const [rustField, tsField] of [
   ["locked_files", "lockedFiles"],
@@ -76,6 +89,7 @@ for (const [rustField, tsField] of [
   ["service_short_name", "serviceShortName"],
   ["app_type", "appType"],
   ["closed_pids", "closedPids"],
+  ["closed_handles", "closedHandles"],
   ["remaining", "remaining"],
 ]) {
   assert.ok(lockRs.includes(rustField), `lock.rs field missing: ${rustField}`);
@@ -85,6 +99,7 @@ for (const [rustField, tsField] of [
 // --- 2. frontend invoke parity ---------------------------------------------------------------
 assert.ok(unlockTs.includes('invoke<LockersResult>("file_ops_find_lockers"'));
 assert.ok(unlockTs.includes('invoke<ReleaseLocksResult>("file_ops_release_locks"'));
+assert.ok(unlockTs.includes('invoke<ForceUnlockResult>("file_ops_force_unlock"'));
 assert.ok(unlockTs.includes("deleteFailureOpen"));
 assert.ok(unlockTs.includes("unlockDialogOpen"));
 assert.ok(unlockTs.includes("function deleteWithRetry"));
@@ -103,6 +118,14 @@ assert.ok(
 assert.ok(
   unlockTs.includes('step: "graceful"') && unlockTs.includes('step: "force"'),
   "unlock flow must ask graceful first, then force confirmation",
+);
+assert.ok(
+  unlockTs.includes('graceful === "unlockHandles"') && unlockTs.includes('force === "unlockHandles"'),
+  "both unlock dialog steps must offer force release (keep program running)",
+);
+assert.ok(
+  unlockTs.includes("function finishForceUnlock"),
+  "force release result handling must be shared",
 );
 
 // --- 3. delete flow routes through deleteWithRetry -------------------------------------------
@@ -139,11 +162,17 @@ assert.ok(
     failureHost.includes("deleteFailureRequest?.holders?.length"),
   "failure dialog must name the locking programs when present",
 );
-assert.ok(unlockHost.includes('resolveUnlockDialog(false)'));
-assert.ok(unlockHost.includes('resolveUnlockDialog(true)'));
+assert.ok(unlockHost.includes("resolveUnlockDialog('cancel')"));
+assert.ok(unlockHost.includes("resolveUnlockDialog('unlockHandles')"));
+assert.ok(unlockHost.includes("resolveUnlockDialog(confirmChoice())"));
 assert.ok(unlockHost.includes("dialog.unlockServiceBadge"), "service holders must be flagged in the dialog");
 assert.ok(unlockHost.includes("holder.lockedFiles"), "dialog must show which files are held");
 assert.ok(unlockHost.includes("unlockForceTitle"), "dialog must distinguish the force-close step");
+assert.ok(
+  unlockHost.includes("dialog.unlockConfirmHandles") &&
+    unlockHost.includes("dialog.unlockHandlesWarning"),
+  "dialog must offer the third option with an explicit risk warning",
+);
 assert.ok(unlockHost.includes("Escape"), "unlock dialog must cancel on Escape");
 assert.ok(failureHost.includes("Escape"), "delete failure dialog must cancel on Escape");
 
@@ -165,6 +194,8 @@ const requiredDialogKeys = [
   "unlockForceWarning",
   "unlockConfirmClose",
   "unlockConfirmForce",
+  "unlockConfirmHandles",
+  "unlockHandlesWarning",
   "unlockSuccess",
   "unlockNoLockers",
   "unlockStillLocked",

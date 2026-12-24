@@ -666,6 +666,8 @@
     "unlockForceWarning": "プログラムを強制終了すると未保存の内容が失われ、データが失われる可能性があります。",
     "unlockConfirmClose": "プログラムを閉じる",
     "unlockConfirmForce": "強制終了",
+    "unlockConfirmHandles": "強制解除（プログラムを閉じない）",
+    "unlockHandlesWarning": "強制解除はプログラムを終了せずにファイル ハンドルを閉じます。占有プログラムはこのファイルに次回アクセスした際にエラー、クラッシュ、未保存データの消失が発生する可能性があります。",
     "unlockSuccess": "ロックを解除しました",
     "unlockNoLockers": "この項目を使用しているプログラムはありません",
     "unlockStillLocked": "一部のプログラムがまだ項目を使用しています",

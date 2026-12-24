@@ -666,6 +666,8 @@
     "unlockForceWarning": "Das Erzwingen des Beendens verwirft ungespeicherte Änderungen und kann Datenverlust verursachen.",
     "unlockConfirmClose": "Programme schließen",
     "unlockConfirmForce": "Beenden erzwingen",
+    "unlockConfirmHandles": "Sperre erzwingen (Programm weiterlaufen lassen)",
+    "unlockHandlesWarning": "Beim erzwungenen Aufheben werden die Dateihandles des Programms geschlossen, ohne es zu beenden. Das Programm kann beim nächsten Zugriff auf diese Datei einen Fehler verursachen, abstürzen oder ungespeicherte Daten verlieren.",
     "unlockSuccess": "Sperre aufgehoben",
     "unlockNoLockers": "Kein Programm verwendet dieses Element",
     "unlockStillLocked": "Einige Programme verwenden das Element noch",

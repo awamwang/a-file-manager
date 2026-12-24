@@ -666,6 +666,8 @@
     "unlockForceWarning": "Forcer l'arrêt d'un programme supprime les modifications non enregistrées et peut entraîner une perte de données.",
     "unlockConfirmClose": "Fermer les programmes",
     "unlockConfirmForce": "Forcer l'arrêt",
+    "unlockConfirmHandles": "Forcer la libération (sans fermer le programme)",
+    "unlockHandlesWarning": "La libération forcée ferme les handles de fichier du programme sans le fermer : le programme risque d'échouer, de planter ou de perdre des données non enregistrées lors de son prochain accès à ce fichier.",
     "unlockSuccess": "Verrou libéré",
     "unlockNoLockers": "Aucun programme n'utilise cet élément",
     "unlockStillLocked": "Certains programmes utilisent encore l'élément",

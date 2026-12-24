@@ -37,10 +37,14 @@ function confirmLabel(): string {
   return isForce.value ? t("dialog.unlockConfirmForce") : t("dialog.unlockConfirmClose");
 }
 
+function confirmChoice(): "graceful" | "force" {
+  return isForce.value ? "force" : "graceful";
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (!unlockDialogOpen.value) return;
   if (event.key === "Escape") {
-    resolveUnlockDialog(false);
+    resolveUnlockDialog("cancel");
     event.preventDefault();
     event.stopPropagation();
   }
@@ -64,7 +68,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
     v-if="unlockDialogOpen && request"
     class="unlock-backdrop"
     role="presentation"
-    @click.self="resolveUnlockDialog(false)"
+    @click.self="resolveUnlockDialog('cancel')"
   >
     <div
       class="unlock-dialog fluent-surface"
@@ -119,13 +123,28 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
             : t("dialog.unlockCloseWarning")
         }}
       </p>
+      <p
+        v-if="actionable"
+        class="unlock-warning unlock-warning--handles"
+      >
+        {{ t("dialog.unlockHandlesWarning") }}
+      </p>
       <div class="unlock-actions">
         <button
           type="button"
           class="fluent-control"
-          @click="resolveUnlockDialog(false)"
+          @click="resolveUnlockDialog('cancel')"
         >
           {{ t("common.cancel") }}
+        </button>
+        <button
+          id="afm-unlock-handles"
+          type="button"
+          class="fluent-control unlock-handles-btn"
+          :disabled="!actionable"
+          @click="resolveUnlockDialog('unlockHandles')"
+        >
+          {{ t("dialog.unlockConfirmHandles") }}
         </button>
         <button
           id="afm-unlock-confirm"
@@ -133,7 +152,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
           class="fluent-control"
           :class="isForce ? 'unlock-force-btn' : 'fluent-control--accent'"
           :disabled="!actionable"
-          @click="resolveUnlockDialog(true)"
+          @click="resolveUnlockDialog(confirmChoice())"
         >
           {{ confirmLabel() }}
         </button>
@@ -243,12 +262,29 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
   line-height: 1.45;
 }
 
+.unlock-warning--handles {
+  color: var(--fluent-color-status-danger);
+}
+
 .unlock-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--fluent-space-xs);
   margin-top: var(--fluent-space-sm);
+}
+
+.unlock-handles-btn:not(:disabled) {
+  border-color: var(--fluent-color-status-danger);
+  color: var(--fluent-color-status-danger);
+}
+
+.unlock-handles-btn:hover:not(:disabled) {
+  background: color-mix(
+    in srgb,
+    var(--fluent-color-status-danger) 10%,
+    transparent
+  );
 }
 
 .unlock-force-btn:not(:disabled) {

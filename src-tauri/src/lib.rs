@@ -429,6 +429,7 @@ pub fn run() {
                     file_ops::file_ops_delete_permanent,
                     file_ops::lock::file_ops_find_lockers,
                     file_ops::lock::file_ops_release_locks,
+                    file_ops::lock::file_ops_force_unlock,
                     file_ops::file_ops_can_recycle,
                     file_ops::file_ops_recycle_list,
                     file_ops::file_ops_restore,
