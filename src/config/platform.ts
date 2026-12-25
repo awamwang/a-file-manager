@@ -50,6 +50,8 @@ export type PlatformCapabilities = {
   driveLetters: boolean;
   /** Mounted volumes enumerable, independent of drive-letter shape (7.16). */
   volumeList: boolean;
+  /** Removable volumes can be safely ejected via the OS (ADR 0045). */
+  volumeEject: boolean;
   systemTray: boolean;
   webview2Required: boolean;
   /** Synchronous OS microphone permission pre-check (Windows ConsentStore). */
@@ -93,6 +95,7 @@ export const NEUTRAL_PLATFORM: PlatformCapabilities = {
   hiddenFileAttributes: false,
   driveLetters: false,
   volumeList: false,
+  volumeEject: false,
   systemTray: false,
   webview2Required: false,
   microphonePermissionPrecheck: false,

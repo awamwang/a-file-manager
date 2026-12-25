@@ -2084,7 +2084,18 @@
     "providersRoot": "すべてのプロバイダー",
     "emptyFolders": "よく使うフォルダーが見つかりません",
     "emptyDrives": "ドライブが見つかりません",
-    "emptyProviders": "利用可能なプロバイダーはまだありません"
+    "emptyProviders": "利用可能なプロバイダーはまだありません",
+    "volumeRecycleSupported": "ごみ箱に対応",
+    "volumeRecycleUnsupported": "削除してもごみ箱に入りません",
+    "eject": {
+      "action": "安全に取り出す",
+      "actionLabel": "{name} を安全に取り出す",
+      "title": "{name} を安全に取り出しますか？",
+      "message": "このボリュームへの読み書きを停止してアンマウントします。使用中のプログラムやファイルがある場合、システムは取り出しを拒否して理由を表示します。",
+      "confirm": "取り出す",
+      "success": "{name} を安全に取り出しました",
+      "failed": "{name} を安全に取り出せませんでした：{reason}"
+    }
   },
   "recycleBin": {
     "tabName": "ごみ箱",

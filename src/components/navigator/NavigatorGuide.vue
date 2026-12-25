@@ -22,6 +22,13 @@ import {
   type UserFolderId,
 } from "../../state/guide";
 import { formatBytes } from "../../state/formatBytes";
+import {
+  canEjectDrive,
+  ejectVolumeWithConfirm,
+  ejectingVolumePath,
+  fetchVolumeInfo,
+  type VolumeInfo,
+} from "../../state/volumeLifecycle";
 import { scheduleAfterPaint } from "../../state/scheduleIdle";
 import { RECYCLE_PATH } from "../../state/recycle";
 import {
@@ -41,6 +48,12 @@ const { t } = useI18n();
 const folderRows = computed(() => userFolderItems(userFolders.value));
 const providerBackends = ref<ProviderBackendInfo[]>([]);
 const driveSpace = ref<Record<string, DiskSpaceInfo>>({});
+/** ADR 0045: volume-level info (filesystem / recycle-bin support) per ejectable drive. */
+const volumeInfo = ref<Record<string, VolumeInfo>>({});
+
+const ejectableDrives = computed(() =>
+  drivesList.value.filter((drive) => canEjectDrive(drive.kind)),
+);
 
 /**
  * ADR 0026: connected shares (`shellPlaces.network`, paints immediately) merged
@@ -206,6 +219,45 @@ function refreshDriveSpaces() {
   });
 }
 
+/** ADR 0045: fetch filesystem / recycle-bin info for ejectable volumes only. */
+function refreshVolumeInfo() {
+  const drives = ejectableDrives.value;
+  if (!drives.length) {
+    volumeInfo.value = {};
+    return;
+  }
+  void Promise.all(
+    drives.map(async (drive) => {
+      const info = await fetchVolumeInfo(drive.path);
+      return info ? ([drive.path, info] as const) : null;
+    }),
+  ).then((entries) => {
+    const out: Record<string, VolumeInfo> = {};
+    for (const entry of entries) {
+      if (entry) out[entry[0]] = entry[1];
+    }
+    volumeInfo.value = out;
+  });
+}
+
+function volumeMeta(drive: DriveInfo): string {
+  const info = volumeInfo.value[drive.path];
+  if (!info) return "";
+  const parts: string[] = [];
+  const fs = info.fileSystem.trim();
+  if (fs) parts.push(fs);
+  parts.push(
+    info.supportsRecycleBin
+      ? t("guide.volumeRecycleSupported")
+      : t("guide.volumeRecycleUnsupported"),
+  );
+  return parts.join(" · ");
+}
+
+async function onEjectDrive(drive: DriveInfo) {
+  await ejectVolumeWithConfirm({ path: drive.path, name: driveLabel(drive) });
+}
+
 onMounted(() => {
   void loadNavigatorPlaces().then(() => {
     refreshDriveSpaces();
@@ -229,6 +281,14 @@ onMounted(() => {
 watch(drivesList, () => {
   refreshDriveSpaces();
 });
+
+watch(
+  ejectableDrives,
+  () => {
+    refreshVolumeInfo();
+  },
+  { immediate: true },
+);
 
 /** 与 Navigator 列表一致：双击进入目录；键盘 Enter 同等打开。 */
 function onOpen(path: string) {
@@ -346,42 +406,54 @@ function onClearRecent() {
     <section class="guide-section" :aria-label="t('guide.sections.drives')">
       <h2 class="guide-section-title">{{ t("guide.sections.drives") }}</h2>
       <div class="guide-grid guide-grid--drives">
-        <button
-          v-for="drive in drivesList"
-          :key="drive.path"
-          type="button"
-          class="guide-card fluent-surface guide-card--drive"
-          :class="`guide-card--${driveTone(drive.kind)}`"
-          :title="drive.path"
-          @dblclick="onOpen(drive.path)"
-          @keydown.enter.prevent="onOpen(drive.path)"
-        >
-          <span class="guide-card-icon" aria-hidden="true">
-            <FluentIcon :name="driveIcon(drive.kind)" size="md" />
-          </span>
-          <span class="guide-card-label">{{ driveLabel(drive) }}</span>
-          <span
-            v-if="driveSpace[drive.path]"
-            class="guide-capacity"
-            :class="{ 'guide-capacity--critical': capacityCritical(driveSpace[drive.path]) }"
+        <div v-for="drive in drivesList" :key="drive.path" class="guide-cell">
+          <button
+            type="button"
+            class="guide-card fluent-surface guide-card--drive"
+            :class="`guide-card--${driveTone(drive.kind)}`"
+            :title="drive.path"
+            @dblclick="onOpen(drive.path)"
+            @keydown.enter.prevent="onOpen(drive.path)"
           >
+            <span class="guide-card-icon" aria-hidden="true">
+              <FluentIcon :name="driveIcon(drive.kind)" size="md" />
+            </span>
+            <span class="guide-card-label">{{ driveLabel(drive) }}</span>
             <span
-              class="guide-capacity-track"
-              role="progressbar"
-              :aria-valuemin="0"
-              :aria-valuemax="100"
-              :aria-valuenow="usedPercent(driveSpace[drive.path])"
-              :aria-label="capacityText(driveSpace[drive.path])"
+              v-if="driveSpace[drive.path]"
+              class="guide-capacity"
+              :class="{ 'guide-capacity--critical': capacityCritical(driveSpace[drive.path]) }"
             >
               <span
-                class="guide-capacity-fill"
-                :style="{ width: `${usedPercent(driveSpace[drive.path])}%` }"
-              />
+                class="guide-capacity-track"
+                role="progressbar"
+                :aria-valuemin="0"
+                :aria-valuemax="100"
+                :aria-valuenow="usedPercent(driveSpace[drive.path])"
+                :aria-label="capacityText(driveSpace[drive.path])"
+              >
+                <span
+                  class="guide-capacity-fill"
+                  :style="{ width: `${usedPercent(driveSpace[drive.path])}%` }"
+                />
+              </span>
+              <span class="guide-capacity-text">{{ capacityText(driveSpace[drive.path]) }}</span>
             </span>
-            <span class="guide-capacity-text">{{ capacityText(driveSpace[drive.path]) }}</span>
-          </span>
-          <span v-else class="guide-card-path">{{ drive.path }}</span>
-        </button>
+            <span v-else class="guide-card-path">{{ drive.path }}</span>
+            <span v-if="volumeMeta(drive)" class="guide-card-meta">{{ volumeMeta(drive) }}</span>
+          </button>
+          <button
+            v-if="canEjectDrive(drive.kind)"
+            type="button"
+            class="guide-card-eject"
+            :disabled="ejectingVolumePath === drive.path"
+            :title="t('guide.eject.action')"
+            :aria-label="t('guide.eject.actionLabel', { name: driveLabel(drive) })"
+            @click.stop="onEjectDrive(drive)"
+          >
+            <FluentIcon name="eject" size="sm" />
+          </button>
+        </div>
       </div>
       <p v-if="!drivesList.length" class="guide-empty">{{ t("guide.emptyDrives") }}</p>
     </section>
@@ -630,6 +702,35 @@ function onClearRecent() {
   background: var(--fluent-color-fill-control-hover);
 }
 
+/* ADR 0045: removable volume safe-eject action on the drive card. */
+.guide-card-eject {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  border-radius: var(--fluent-radius-sm);
+  background: var(--fluent-color-fill-layer, var(--fluent-color-fill-subtle));
+  color: var(--fluent-color-text-secondary);
+  cursor: pointer;
+}
+
+.guide-card-eject:hover,
+.guide-card-eject:focus-visible {
+  color: var(--fluent-color-text-primary);
+  background: var(--fluent-color-fill-control-hover);
+  outline: none;
+}
+
+.guide-card-eject:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .guide-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
@@ -721,6 +822,17 @@ function onClearRecent() {
 }
 
 .guide-capacity-text {
+  font-size: 0.75rem;
+  color: var(--fluent-color-text-secondary);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+/* ADR 0045: filesystem + recycle-bin hint under the capacity line. */
+.guide-card-meta {
   font-size: 0.75rem;
   color: var(--fluent-color-text-secondary);
   line-height: 1.3;

@@ -2084,7 +2084,18 @@
     "providersRoot": "All providers",
     "emptyFolders": "No common folders found",
     "emptyDrives": "No drives found",
-    "emptyProviders": "No providers available yet"
+    "emptyProviders": "No providers available yet",
+    "volumeRecycleSupported": "Recycle Bin supported",
+    "volumeRecycleUnsupported": "Deletes bypass Recycle Bin",
+    "eject": {
+      "action": "Safely eject",
+      "actionLabel": "Safely eject {name}",
+      "title": "Safely eject {name}?",
+      "message": "The system will stop all reads and writes and unmount this volume. If a program or open file is still using it, the system will refuse and explain why.",
+      "confirm": "Eject",
+      "success": "{name} was safely ejected",
+      "failed": "Could not safely eject {name}: {reason}"
+    }
   },
   "recycleBin": {
     "tabName": "Recycle Bin",

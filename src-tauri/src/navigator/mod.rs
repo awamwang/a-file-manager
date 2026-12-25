@@ -12,6 +12,7 @@ mod stat;
 #[cfg(windows)]
 mod watch;
 pub(crate) mod path_guard;
+pub(crate) mod volume_watcher;
 
 /// FIL-54: FS / COM / `net use` 不得占用 Tauri 同步命令线程；慢路径（UNC / 映射盘 / OneDrive）走 blocking 池。
 #[tauri::command]
@@ -232,6 +233,26 @@ pub async fn navigator_disk_space(path: String) -> Result<disk_space::DiskSpaceI
     tauri::async_runtime::spawn_blocking(move || disk_space::disk_space_for_path(&path))
         .await
         .map_err(|err| format!("navigator_disk_space worker failed: {err}"))?
+}
+
+/// ADR 0045: neutral volume-level info (filesystem, recycle-bin support,
+/// ejectability) for a mounted volume. Blocking pool — `GetVolumeInformationW`
+/// can touch a slow CD-ROM/FAT volume.
+#[tauri::command]
+pub async fn navigator_volume_info(path: String) -> Result<crate::platform::VolumeInfo, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::platform::volume_info(&path))
+        .await
+        .map_err(|err| format!("navigator_volume_info worker failed: {err}"))?
+}
+
+/// ADR 0045: safely eject a removable/CD-ROM volume through the OS API.
+/// The OS result is authoritative — a busy volume's reason is returned
+/// verbatim as `Err(String)`, never force-unmounted.
+#[tauri::command]
+pub async fn navigator_eject_volume(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || crate::platform::eject_volume(&path))
+        .await
+        .map_err(|err| format!("navigator_eject_volume worker failed: {err}"))?
 }
 
 #[tauri::command]

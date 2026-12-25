@@ -2,7 +2,7 @@
 
 ## Contexts
 
-- [核心概念（Core Concepts）](./docs/glossary-core-concepts.md)：工作组 / 项目 / AI 功能 / 收藏的权威定义；界面描述、上手提示与帮助文档的共同真相源。
+- [核心概念（Core Concepts）](./docs/glossary-core-concepts.md)：工作组 / 项目 / AI 功能 / 收藏，以及外接存储的设备 / 卷 / 可移动卷 / 驱动器的权威定义；界面描述、上手提示与帮助文档的共同真相源。
 - [AI Add-on（Skills / MCP）](./GLOSSARY.md)：面向 Agent 的公共库与按项目分发；权威源是 AFM 中央仓库。
 - [Feature Pack / 工具管理运行时](./docs/glossary-feature-pack.md)：可后装产品附加包，以及 AFM 对本机工具网关的薄客户端面。
 - [Ditto 扩展](./docs/glossary-ditto-extension.md)：把 AFM 中央仓库的 Library Skill 路径写入本机 Ditto 剪贴板条目的扩展上下文。

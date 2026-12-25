@@ -99,6 +99,12 @@ export function loadDrives(): Promise<DriveInfo[]> {
   return drivesHydrate;
 }
 
+/** ADR 0045: hotplug / eject invalidates the single-flight cache and re-enumerates. */
+export function reloadDrives(): Promise<DriveInfo[]> {
+  drivesHydrate = null;
+  return loadDrives();
+}
+
 export async function loadUserFolders(): Promise<UserFolders> {
   const folders = await invoke<UserFolders>("navigator_user_folders");
   userFolders.value = folders;

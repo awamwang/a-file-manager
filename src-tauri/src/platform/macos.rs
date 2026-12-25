@@ -10,7 +10,8 @@ use super::SearchHit;
 use super::{
     has_uri_scheme, ClipboardProvider, GlobalSearchEngine, LaunchTarget, Platform,
     PlatformCapabilities, PreviewProvider, RgbaIcon, SearchProbe, SearchQueryResult,
-    TerminalLaunchError, TrashProvider, Volume, VolumeKind, VolumeSpace, WindowChrome,
+    volume_kind_ejectable, TerminalLaunchError, TrashProvider, Volume, VolumeInfo, VolumeKind,
+    VolumeSpace, WindowChrome,
 };
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
@@ -253,6 +254,11 @@ impl Platform for MacosPlatform {
         caps.webview_drag_out = true;
         // 7.16: volumes() lists `/` and `/Volumes/*`; there are no drive letters.
         caps.volume_list = true;
+        #[cfg(target_os = "macos")]
+        {
+            // ADR 0045: diskutil eject on removable volumes.
+            caps.volume_eject = true;
+        }
         // 7.21: Spotlight is a host-wide index just like Everything, but it is
         // macOS-only — Linux must keep reporting "none".
         #[cfg(target_os = "macos")]
@@ -317,6 +323,15 @@ impl Platform for MacosPlatform {
             if !mount.is_dir() || volumes.iter().any(|v: &Volume| v.path == path) {
                 continue;
             }
+            // ADR 0045: sysinfo exposes `is_removable()` on macOS, so external
+            // volumes are no longer hardcoded to Fixed.
+            let kind = if path == "/" {
+                VolumeKind::Fixed
+            } else if disk.is_removable() {
+                VolumeKind::Removable
+            } else {
+                VolumeKind::Fixed
+            };
             volumes.push(Volume {
                 letter: mount
                     .file_name()
@@ -325,7 +340,7 @@ impl Platform for MacosPlatform {
                     .unwrap_or_else(|| path.clone()),
                 path,
                 label: disk.name().to_string_lossy().to_string(),
-                kind: VolumeKind::Fixed,
+                kind,
             });
         }
         Ok(volumes)
@@ -365,6 +380,56 @@ impl Platform for MacosPlatform {
             path: root,
             free_bytes,
             total_bytes,
+        })
+    }
+
+    /// ADR 0045: neutral volume info. `file_system` stays empty (sysinfo does
+    /// not expose it); recyclability follows the local-path rule; ejectability
+    /// comes from `is_removable()` on the matching volume.
+    fn volume_info(&self, path: &str) -> Result<VolumeInfo, String> {
+        let target = path.trim();
+        // Longest-prefix match: `/` is a prefix of every absolute path, so a
+        // plain `find` would always answer with the boot volume's `Fixed`.
+        let kind = self
+            .volumes()?
+            .into_iter()
+            .filter(|v| {
+                let root = v.path.trim_end_matches('/');
+                target == v.path || root.is_empty() || target.starts_with(&format!("{root}/"))
+            })
+            .max_by_key(|v| v.path.len())
+            .map(|v| v.kind);
+        Ok(VolumeInfo {
+            file_system: String::new(),
+            supports_recycle_bin: crate::platform::volume_supports_recycle_bin(target),
+            ejectable: kind.as_ref().is_some_and(volume_kind_ejectable),
+        })
+    }
+
+    /// ADR 0045: `diskutil eject` is the public DiskArbitration CLI front end —
+    /// no private framework symbols or AppKit run loop. Its exit status is the
+    /// authoritative system result; a busy volume is reported verbatim.
+    #[cfg(target_os = "macos")]
+    fn eject_volume(&self, path: &str) -> Result<(), String> {
+        let target = path.trim();
+        let info = self.volume_info(target)?;
+        if !info.ejectable {
+            return Err("Only removable volumes can be ejected".to_string());
+        }
+        let output = std::process::Command::new("diskutil")
+            .args(["eject", target])
+            .output()
+            .map_err(|err| format!("Failed to launch diskutil: {err}"))?;
+        if output.status.success() {
+            return Ok(());
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let reason = if stderr.is_empty() { stdout } else { stderr };
+        Err(if reason.is_empty() {
+            format!("diskutil eject failed ({})", output.status)
+        } else {
+            reason
         })
     }
 

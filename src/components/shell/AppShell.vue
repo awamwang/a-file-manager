@@ -140,6 +140,10 @@ import {
   loadNavigatorPlaces,
   resolveHomePath,
 } from "../../state/guide";
+import {
+  ensureVolumesWatchStarted,
+  syncPlatformCaps,
+} from "../../state/volumeLifecycle";
 import { isRecyclePath, RECYCLE_PATH } from "../../state/recycle";
 import {
   getProviderQuery,
@@ -2762,6 +2766,10 @@ onMounted(() => {
   // OS-level global shortcut (search panel only): hydrate state and listen
   // for backend-triggered / verification events.
   void initGlobalShortcutRuntime();
+  // ADR 0045: native volume hotplug events → invalidate + reload drives list;
+  // mirror host capabilities so eject actions stay capability-gated.
+  void syncPlatformCaps();
+  void ensureVolumesWatchStarted().catch(() => undefined);
   // FIL-51：鼠标侧键 / History traverse → Navigator 历史，而非 WebView SPA 历史。
   unlisteners.push(
     installBrowserNavGestureGuards({

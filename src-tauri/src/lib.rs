@@ -361,6 +361,12 @@ pub fn run() {
                 Err(err) => eprintln!("global shortcuts init failed: {err}"),
             }
 
+            // ADR 0045: native volume hotplug watcher. Emits
+            // `navigator:volumes-changed` so the frontend refreshes drives.
+            if primary_instance {
+                navigator::volume_watcher::spawn(app.handle().clone());
+            }
+
             if let Some(path) = add_favorite_path.clone() {
                 match favorites::apply_add_favorite_cli(app.handle(), &path) {
                     Ok(added) => eprintln!(
@@ -409,6 +415,8 @@ pub fn run() {
                     navigator::navigator_shell_places,
                     navigator::navigator_network_shares,
                     navigator::navigator_disk_space,
+                    navigator::navigator_volume_info,
+                    navigator::navigator_eject_volume,
                     navigator::navigator_expand_path,
                     navigator::navigator_watch_listings,
                     ide_launch::ide_list_apps,

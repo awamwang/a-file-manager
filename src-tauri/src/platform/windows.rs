@@ -5,7 +5,8 @@
 use super::{
     has_uri_scheme, ClipboardProvider, GlobalSearchEngine, LaunchTarget, Platform,
     PlatformCapabilities, PreviewProvider, RgbaIcon, SearchProbe, SearchQueryResult,
-    TerminalLaunchError, TrashProvider, Volume, VolumeKind, VolumeSpace, WindowChrome,
+    volume_kind_ejectable, TerminalLaunchError, TrashProvider, Volume, VolumeInfo, VolumeKind,
+    VolumeSpace, WindowChrome,
 };
 use std::ffi::c_void;
 use std::fs::Metadata;
@@ -221,6 +222,7 @@ impl Platform for WindowsPlatform {
         caps.hidden_file_attributes = true;
         caps.drive_letters = true;
         caps.volume_list = true; // volumes() enumerates the drive-letter bitmap
+        caps.volume_eject = true; // ADR 0045: CM_Request_Device_Eject on removable volumes
         caps.system_tray = true;
         caps.webview2_required = true;
         // Windows exposes a synchronous ConsentStore pre-check for the
@@ -314,6 +316,44 @@ impl Platform for WindowsPlatform {
             free_bytes: free_available,
             total_bytes: total,
         })
+    }
+
+    /// ADR 0045: filesystem + recyclability + ejectability of a volume root.
+    fn volume_info(&self, path: &str) -> Result<VolumeInfo, String> {
+        let root = volume_root(path).ok_or_else(|| "Path has no volume root".to_string())?;
+        if root.starts_with(r"\\") {
+            return Ok(VolumeInfo {
+                file_system: String::new(),
+                supports_recycle_bin: false,
+                ejectable: false,
+            });
+        }
+        let fs = filesystem_name_for_root(&root);
+        let kind = drive_kind_for_root(&root);
+        Ok(VolumeInfo {
+            file_system: fs.clone(),
+            supports_recycle_bin: filesystem_supports_recycle_bin(
+                if fs.is_empty() { None } else { Some(&fs) },
+            ),
+            ejectable: volume_kind_ejectable(&kind),
+        })
+    }
+
+    /// ADR 0045: safely eject a removable/CDROM volume. Maps the drive root to
+    /// its physical disk `DEVINST` via `IOCTL_STORAGE_GET_DEVICE_NUMBER` +
+    /// SetupAPI, then calls `CM_Request_Device_EjectW`. System API result is
+    /// authoritative: a veto (outstanding open, busy app) is returned verbatim
+    /// as a human-readable reason, never force-unmounted.
+    fn eject_volume(&self, path: &str) -> Result<(), String> {
+        let root = volume_root(path).ok_or_else(|| "Path has no volume root".to_string())?;
+        if root.starts_with(r"\\") {
+            return Err("Network volumes cannot be ejected".to_string());
+        }
+        let kind = drive_kind_for_root(&root);
+        if !volume_kind_ejectable(&kind) {
+            return Err("Only removable volumes and CD drives can be ejected".to_string());
+        }
+        eject_volume_win(&root)
     }
 
     fn is_hidden(&self, _name: &str, metadata: &Metadata) -> bool {
@@ -1025,18 +1065,14 @@ pub(crate) fn filesystem_supports_recycle_bin(file_system_name: Option<&str>) ->
     }
 }
 
-/// Read the volume file-system name for `path` and fold it into the
-/// recyclability decision. `path` is expected to be a non-UNC local path (the
-/// platform entry filters UNC before calling here).
-pub(crate) fn volume_supports_recycle_bin(path: &str) -> bool {
+/// Read the volume file-system name for a local root such as `C:\`; empty on
+/// failure. Shared by DEL-003 recyclability and ADR 0045 volume info.
+fn filesystem_name_for_root(root: &str) -> String {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
     use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
 
-    let Some(root) = volume_root(path) else {
-        return filesystem_supports_recycle_bin(None);
-    };
-    let wide: Vec<u16> = std::ffi::OsStr::new(&root)
+    let wide: Vec<u16> = std::ffi::OsStr::new(root)
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
@@ -1052,11 +1088,221 @@ pub(crate) fn volume_supports_recycle_bin(path: &str) -> bool {
         )
     };
     if ok.is_err() {
-        return filesystem_supports_recycle_bin(None);
+        return String::new();
     }
     let end = fs_name.iter().position(|&c| c == 0).unwrap_or(fs_name.len());
-    let fs = String::from_utf16_lossy(&fs_name[..end]);
+    String::from_utf16_lossy(&fs_name[..end]).trim().to_string()
+}
+
+/// Read the volume file-system name for `path` and fold it into the
+/// recyclability decision. `path` is expected to be a non-UNC local path (the
+/// platform entry filters UNC before calling here).
+pub(crate) fn volume_supports_recycle_bin(path: &str) -> bool {
+    let Some(root) = volume_root(path) else {
+        return filesystem_supports_recycle_bin(None);
+    };
+    let fs = filesystem_name_for_root(&root);
     filesystem_supports_recycle_bin(if fs.is_empty() { None } else { Some(&fs) })
+}
+
+/// Map a PNP_VETO_TYPE to a human-readable reason. Pure over the integer value
+/// so it is cargo-testable without a real USB device (ADR 0045 / ADR 0025).
+fn veto_reason(veto: i32) -> &'static str {
+    match veto {
+        1 => "Legacy device vetoed ejection",
+        2 => "Device is still closing",
+        3 => "A Windows app is using the device",
+        4 => "A Windows service is using the device",
+        5 => "The device has an open handle",
+        6 => "The device itself vetoed ejection",
+        7 => "The device driver vetoed ejection",
+        8 => "Illegal device request",
+        9 => "Insufficient power to eject",
+        10 => "Device cannot be disabled",
+        11 => "Legacy driver vetoed ejection",
+        12 => "Insufficient rights to eject",
+        13 => "Device was already removed",
+        _ => "Windows refused to eject the device",
+    }
+}
+
+fn storage_device_number(handle: windows::Win32::Foundation::HANDLE) -> Option<(u32, u32)> {
+    use windows::Win32::System::Ioctl::{IOCTL_STORAGE_GET_DEVICE_NUMBER, STORAGE_DEVICE_NUMBER};
+    let mut number = STORAGE_DEVICE_NUMBER::default();
+    let mut returned = 0u32;
+    let ok = unsafe {
+        windows::Win32::System::IO::DeviceIoControl(
+            handle,
+            IOCTL_STORAGE_GET_DEVICE_NUMBER,
+            None,
+            0,
+            Some(&mut number as *mut _ as *mut std::ffi::c_void),
+            std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32,
+            Some(&mut returned),
+            None,
+        )
+    };
+    (ok.is_ok() && returned >= std::mem::size_of::<STORAGE_DEVICE_NUMBER>() as u32)
+        .then_some((number.DeviceType, number.DeviceNumber))
+}
+
+/// Resolve a drive root (`X:\`) to the physical disk `DEVINST` by matching
+/// `STORAGE_DEVICE_NUMBER` against SetupAPI's `GUID_DEVINTERFACE_DISK` set.
+fn devinst_for_root(root: &str) -> Result<u32, String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
+        SetupDiGetDeviceInterfaceDetailW, SP_DEVICE_INTERFACE_DATA, SP_DEVINFO_DATA,
+        DIGCF_DEVICEINTERFACE, DIGCF_PRESENT,
+    };
+    use windows::Win32::Foundation::{CloseHandle, GENERIC_READ, HANDLE};
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+    use windows::Win32::System::Ioctl::GUID_DEVINTERFACE_DISK;
+
+    let dos_device = format!(r"\\.\{}", root.trim_end_matches('\\'));
+    let wide: Vec<u16> = std::ffi::OsStr::new(&dos_device)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let vol_handle = unsafe {
+        CreateFileW(
+            PCWSTR(wide.as_ptr()),
+            GENERIC_READ.0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            None,
+            OPEN_EXISTING,
+            windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL,
+            None,
+        )
+    }
+    .map_err(|err| format!("Cannot open {dos_device}: {err}"))?;
+    let target = storage_device_number(vol_handle);
+    unsafe { let _ = CloseHandle(vol_handle); }
+    let Some(target) = target else {
+        return Err("Volume has no storage device number".to_string());
+    };
+
+    let set = unsafe {
+        SetupDiGetClassDevsW(
+            Some(&GUID_DEVINTERFACE_DISK),
+            None,
+            None,
+            DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
+        )
+    }
+    .map_err(|err| format!("SetupDiGetClassDevsW failed: {err}"))?;
+
+    let mut found = Err("No matching storage device found for volume".to_string());
+    let mut index = 0u32;
+    loop {
+        let mut iface = SP_DEVICE_INTERFACE_DATA {
+            cbSize: std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32,
+            ..Default::default()
+        };
+        if unsafe { SetupDiEnumDeviceInterfaces(set, None, &GUID_DEVINTERFACE_DISK, index, &mut iface) }.is_err() {
+            break;
+        }
+        index += 1;
+        let mut required = 0u32;
+        let _ = unsafe {
+            SetupDiGetDeviceInterfaceDetailW(set, &iface, None, 0, Some(&mut required), None)
+        };
+        if required == 0 {
+            continue;
+        }
+        let mut buf = vec![0u8; required as usize];
+        let detail = buf.as_mut_ptr() as *mut windows::Win32::Devices::DeviceAndDriverInstallation::SP_DEVICE_INTERFACE_DETAIL_DATA_W;
+        // cbSize is the size of the fixed header, not the variable-length path.
+        unsafe {
+            (*detail).cbSize = std::mem::size_of::<
+                windows::Win32::Devices::DeviceAndDriverInstallation::SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+            >() as u32;
+        }
+        let mut dev_info = SP_DEVINFO_DATA {
+            cbSize: std::mem::size_of::<SP_DEVINFO_DATA>() as u32,
+            ..Default::default()
+        };
+        if unsafe {
+            SetupDiGetDeviceInterfaceDetailW(
+                set,
+                &iface,
+                Some(detail),
+                required,
+                None,
+                Some(&mut dev_info),
+            )
+        }
+        .is_err()
+        {
+            continue;
+        }
+        let path_len = (required as usize)
+            .saturating_sub(std::mem::offset_of!(
+                windows::Win32::Devices::DeviceAndDriverInstallation::SP_DEVICE_INTERFACE_DETAIL_DATA_W,
+                DevicePath
+            ))
+            / 2;
+        let device_path = unsafe {
+            std::slice::from_raw_parts((*detail).DevicePath.as_ptr(), path_len)
+        };
+        let path_str = String::from_utf16_lossy(device_path);
+        let path_wide: Vec<u16> = path_str.encode_utf16().chain(std::iter::once(0)).collect();
+        let disk_handle: HANDLE = unsafe {
+            CreateFileW(
+                PCWSTR(path_wide.as_ptr()),
+                GENERIC_READ.0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                None,
+                OPEN_EXISTING,
+                windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL,
+                None,
+            )
+        }
+        .unwrap_or_default();
+        if !disk_handle.is_invalid() {
+            if storage_device_number(disk_handle) == Some(target) {
+                found = Ok(dev_info.DevInst);
+            }
+            unsafe { let _ = CloseHandle(disk_handle); }
+        }
+        if found.is_ok() {
+            break;
+        }
+    }
+    unsafe { let _ = SetupDiDestroyDeviceInfoList(set); }
+    found
+}
+
+fn eject_volume_win(root: &str) -> Result<(), String> {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_Request_Device_EjectW, PNP_VETO_TYPE, CR_SUCCESS,
+    };
+
+    let devinst = devinst_for_root(root)?;
+    let mut veto = PNP_VETO_TYPE(0);
+    let mut veto_name = [0u16; 256];
+    let code = unsafe {
+        CM_Request_Device_EjectW(
+            devinst,
+            Some(&mut veto),
+            Some(&mut veto_name),
+            0,
+        )
+    };
+    if code == CR_SUCCESS {
+        return Ok(());
+    }
+    let end = veto_name.iter().position(|&c| c == 0).unwrap_or(veto_name.len());
+    let name = String::from_utf16_lossy(&veto_name[..end]).trim().to_string();
+    let reason = veto_reason(veto.0);
+    Err(if name.is_empty() {
+        format!("{reason} (code {})", code.0)
+    } else {
+        format!("{reason}: {name} (code {})", code.0)
+    })
 }
 
 fn volume_root(path: &str) -> Option<String> {
@@ -1268,5 +1514,15 @@ mod tests {
     #[test]
     fn unknown_filesystem_defers_to_trash() {
         assert!(filesystem_supports_recycle_bin(None));
+    }
+
+    /// ADR 0045: every PNP veto code maps to a distinct non-empty reason.
+    #[test]
+    fn eject_veto_codes_map_to_readable_reasons() {
+        assert!(veto_reason(5).contains("open handle"));
+        assert!(veto_reason(3).contains("app"));
+        for code in 0..=13 {
+            assert!(!veto_reason(code).is_empty(), "missing veto reason for {code}");
+        }
     }
 }

@@ -2084,7 +2084,18 @@
     "providersRoot": "Tous les fournisseurs",
     "emptyFolders": "Aucun dossier courant trouve",
     "emptyDrives": "Aucun lecteur trouve",
-    "emptyProviders": "Aucun fournisseur disponible pour le moment"
+    "emptyProviders": "Aucun fournisseur disponible pour le moment",
+    "volumeRecycleSupported": "Corbeille prise en charge",
+    "volumeRecycleUnsupported": "La suppression contourne la corbeille",
+    "eject": {
+      "action": "Ejecter en toute securite",
+      "actionLabel": "Ejecter {name} en toute securite",
+      "title": "Ejecter {name} en toute securite ?",
+      "message": "Le systeme arrete toutes les lectures et ecritures puis demonte ce volume. Si un programme ou un fichier ouvert l'utilise encore, le systeme refuse l'ejection et en indique la raison.",
+      "confirm": "Ejecter",
+      "success": "{name} a ete ejecte en toute securite",
+      "failed": "Impossible d'ejecter {name} en toute securite : {reason}"
+    }
   },
   "recycleBin": {
     "tabName": "Corbeille",

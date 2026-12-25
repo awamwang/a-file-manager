@@ -56,6 +56,7 @@ export type FluentGlyphId =
   | "hardDrive"
   | "usbDrive"
   | "opticalDrive"
+  | "eject"
   | "recycle"
   | "desktop"
   | "download"
@@ -527,6 +528,19 @@ export const FLUENT_GLYPHS: Record<FluentGlyphId, FluentGlyph> = {
     codepoint: "\uE958",
     paths: [
       "M8 2.4a5.6 5.6 0 1 0 0 11.2A5.6 5.6 0 0 0 8 2.4zm0 1.3a4.3 4.3 0 1 1 0 8.6 4.3 4.3 0 0 1 0-8.6zM8 6.2A1.8 1.8 0 1 0 8 9.8 1.8 1.8 0 0 0 8 6.2z",
+    ],
+  },
+  /**
+   * Safe eject — upward triangle over a tray line (ADR 0045). AFM-drawn
+   * metaphor, SVG rendering only so Windows never maps it to a stray PUA.
+   */
+  eject: {
+    // AFM-internal ID (never rendered through Segoe because of svgOnly).
+    codepoint: "\uF008",
+    svgOnly: true,
+    paths: [
+      "M8 2.2 4 7.4h2.4v4h3.2v-4H12L8 2.2z",
+      "M3.4 12.6h9.2v1.2H3.4v-1.2z",
     ],
   },
   /** Segoe RecycleBin. */

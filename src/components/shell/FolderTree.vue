@@ -138,6 +138,7 @@ onMounted(() => {
           :path="drive.path"
           :label="driveLabel(drive.letter, drive.label)"
           :depth="0"
+          :drive="drive"
         />
         <p v-if="!drivesList.length" class="folder-tree-empty">{{ t("guide.emptyDrives") }}</p>
       </div>

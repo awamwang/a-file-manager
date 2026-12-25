@@ -66,6 +66,25 @@ pub struct VolumeSpace {
     pub total_bytes: u64,
 }
 
+/// ADR 0045: neutral, OS-independent description of a volume's filesystem
+/// properties that the UI cannot infer from `Volume` / `VolumeSpace` alone.
+/// `ejectable` is true only for removable/CDROM volumes the host can safely
+/// eject; `supports_recycle_bin` reuses the DEL-003 decision.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeInfo {
+    pub file_system: String,
+    pub supports_recycle_bin: bool,
+    pub ejectable: bool,
+}
+
+/// ADR 0045: only removable and CD-ROM volumes may be ejected. Fixed, remote
+/// and ramdisk volumes are refused so a command can never pop a system disk.
+/// Pure over `VolumeKind` so it is cargo-testable on every host.
+pub(crate) fn volume_kind_ejectable(kind: &VolumeKind) -> bool {
+    matches!(kind, VolumeKind::Removable | VolumeKind::Cdrom)
+}
+
 /// Neutral description of a launchable desktop application (terminal / IDE).
 /// `resolved_path` is an absolute executable on Windows and an `.app` bundle
 /// or CLI binary on macOS; `None` means the app is not installed, so the UI
@@ -258,6 +277,8 @@ pub struct PlatformCapabilities {
     /// Mounted volumes are enumerable (drive letters on Windows, mount
     /// points on macOS). Independent of `drive_letters` (7.16).
     pub volume_list: bool,
+    /// ADR 0045: removable volumes can be safely ejected via the OS.
+    pub volume_eject: bool,
     pub system_tray: bool,
     pub webview2_required: bool,
     /// A synchronous OS permission pre-check exists for microphone capture
@@ -303,6 +324,7 @@ impl PlatformCapabilities {
             hidden_file_attributes: false,
             drive_letters: false,
             volume_list: false,
+            volume_eject: false,
             system_tray: false,
             webview2_required: false,
             microphone_permission_precheck: false,
@@ -356,6 +378,20 @@ pub trait Platform: Send + Sync {
     }
     /// Free / total space of the volume containing `path`.
     fn volume_space(&self, path: &str) -> Result<VolumeSpace, String>;
+    /// ADR 0045: neutral filesystem properties of a volume root; default
+    /// returns an empty filesystem and non-ejectable so adapters opt in.
+    fn volume_info(&self, _path: &str) -> Result<VolumeInfo, String> {
+        Ok(VolumeInfo {
+            file_system: String::new(),
+            supports_recycle_bin: true,
+            ejectable: false,
+        })
+    }
+    /// ADR 0045: safely eject a removable/CDROM volume root. Default refuses
+    /// on hosts without an eject backend; adapters override with the OS API.
+    fn eject_volume(&self, _path: &str) -> Result<(), String> {
+        Err("Volume ejection is not supported on this platform".to_string())
+    }
     /// Hidden-file semantics (Win32 attribute vs POSIX dot-files).
     fn is_hidden(&self, name: &str, metadata: &std::fs::Metadata) -> bool;
     /// Window chrome composition for the main window.
@@ -525,6 +561,16 @@ pub fn network_computers() -> Vec<String> {
 /// Single entry point for free-space queries (both OS adapters).
 pub fn volume_space(path: &str) -> Result<VolumeSpace, String> {
     current().volume_space(path)
+}
+
+/// ADR 0045: single entry point for neutral volume filesystem info.
+pub fn volume_info(path: &str) -> Result<VolumeInfo, String> {
+    current().volume_info(path)
+}
+
+/// ADR 0045: single entry point for safely ejecting a removable volume.
+pub fn eject_volume(path: &str) -> Result<(), String> {
+    current().eject_volume(path)
 }
 
 /// DEL-003: whether `path` can land in a real Recycle Bin. UNC / network shares
@@ -888,5 +934,31 @@ mod tests {
         assert_eq!(engine, "everything");
         #[cfg(not(any(target_os = "macos", windows)))]
         assert_eq!(engine, "none");
+    }
+
+    /// ADR 0045: only removable and CD-ROM volumes are ejectable — never a
+    /// fixed system disk, a network share or a ramdisk.
+    #[test]
+    fn only_removable_and_cdrom_volumes_are_ejectable() {
+        assert!(volume_kind_ejectable(&VolumeKind::Removable));
+        assert!(volume_kind_ejectable(&VolumeKind::Cdrom));
+        assert!(!volume_kind_ejectable(&VolumeKind::Fixed));
+        assert!(!volume_kind_ejectable(&VolumeKind::Remote));
+        assert!(!volume_kind_ejectable(&VolumeKind::Ramdisk));
+        assert!(!volume_kind_ejectable(&VolumeKind::Unknown));
+    }
+
+    /// ADR 0045: `volume_info` camelCase keys match the frontend contract.
+    #[test]
+    fn volume_info_serializes_camel_case() {
+        let value = serde_json::to_value(VolumeInfo {
+            file_system: "exFAT".to_string(),
+            supports_recycle_bin: false,
+            ejectable: true,
+        })
+        .unwrap();
+        assert_eq!(value["fileSystem"], "exFAT");
+        assert_eq!(value["supportsRecycleBin"], false);
+        assert_eq!(value["ejectable"], true);
     }
 }

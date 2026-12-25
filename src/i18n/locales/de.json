@@ -2084,7 +2084,18 @@
     "providersRoot": "Alle Anbieter",
     "emptyFolders": "Keine gaengigen Ordner gefunden",
     "emptyDrives": "Keine Laufwerke gefunden",
-    "emptyProviders": "Noch keine Anbieter verfuegbar"
+    "emptyProviders": "Noch keine Anbieter verfuegbar",
+    "volumeRecycleSupported": "Papierkorb wird unterstuetzt",
+    "volumeRecycleUnsupported": "Loeschen umgeht den Papierkorb",
+    "eject": {
+      "action": "Sicher auswerfen",
+      "actionLabel": "{name} sicher auswerfen",
+      "title": "{name} sicher auswerfen?",
+      "message": "Das System beendet alle Lese- und Schreibzugriffe und haengt dieses Laufwerk aus. Wenn ein Programm oder eine geoeffnete Datei es noch verwendet, lehnt das System das Auswerfen ab und nennt den Grund.",
+      "confirm": "Auswerfen",
+      "success": "{name} wurde sicher ausgeworfen",
+      "failed": "{name} konnte nicht sicher ausgeworfen werden: {reason}"
+    }
   },
   "recycleBin": {
     "tabName": "Papierkorb",

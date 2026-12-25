@@ -27,6 +27,12 @@ import {
   noticeKeyForDropMode,
 } from "../../state/dnd";
 import { toastError, toastSuccess } from "../../state/toast";
+import type { DriveInfo } from "../../state/guide";
+import {
+  canEjectDrive,
+  ejectVolumeWithConfirm,
+  ejectingVolumePath,
+} from "../../state/volumeLifecycle";
 import { scheduleAfterPaint } from "../../state/scheduleIdle";
 import { perfSpan } from "../../state/perfProbe";
 
@@ -37,8 +43,10 @@ const props = withDefaults(
     depth?: number;
     /** Legacy AIA-230 entry roots; Explorer tree uses `tree`. */
     highlightMode?: TreeHighlightMode;
+    /** ADR 0045: set on This PC drive-root rows to enable the safe-eject menu. */
+    drive?: DriveInfo | null;
   }>(),
-  { depth: 0, highlightMode: "tree" },
+  { depth: 0, highlightMode: "tree", drive: null },
 );
 
 const { t } = useI18n();
@@ -100,6 +108,52 @@ async function toggle() {
 
 function open() {
   void navigateTo(props.path);
+}
+
+/** ADR 0045: drive-root rows get a one-item right-click menu with 安全弹出. */
+const canEjectThis = computed(
+  () => props.drive != null && canEjectDrive(props.drive.kind),
+);
+const ejectMenu = ref<{ x: number; y: number } | null>(null);
+const ejectMenuEl = ref<HTMLElement | null>(null);
+
+function closeEjectMenu() {
+  if (ejectMenu.value === null) return;
+  ejectMenu.value = null;
+  window.removeEventListener("pointerdown", onEjectMenuPointerDown, true);
+  window.removeEventListener("keydown", onEjectMenuKey, true);
+  window.removeEventListener("blur", closeEjectMenu);
+}
+
+function onEjectMenuPointerDown(event: PointerEvent) {
+  const target = event.target;
+  if (target instanceof Node && ejectMenuEl.value?.contains(target)) return;
+  closeEjectMenu();
+}
+
+function onEjectMenuKey(event: KeyboardEvent) {
+  if (event.key === "Escape") closeEjectMenu();
+}
+
+function onTreeContextMenu(event: MouseEvent) {
+  if (!canEjectThis.value) return;
+  event.preventDefault();
+  event.stopPropagation();
+  closeEjectMenu();
+  // Clamp inside the viewport; the menu is small (one row + padding).
+  const x = Math.min(event.clientX, Math.max(0, window.innerWidth - 180));
+  const y = Math.min(event.clientY, Math.max(0, window.innerHeight - 60));
+  ejectMenu.value = { x, y };
+  window.addEventListener("pointerdown", onEjectMenuPointerDown, true);
+  window.addEventListener("keydown", onEjectMenuKey, true);
+  window.addEventListener("blur", closeEjectMenu);
+}
+
+async function onEjectFromMenu() {
+  const drive = props.drive;
+  closeEjectMenu();
+  if (!drive) return;
+  await ejectVolumeWithConfirm({ path: drive.path, name: props.label });
 }
 
 function onTreeDragOver(event: DragEvent) {
@@ -173,6 +227,7 @@ watch(folderTreeRevision, () => {
 
 onUnmounted(() => {
   hoverExpand.clear();
+  closeEjectMenu();
 });
 </script>
 
@@ -206,6 +261,7 @@ onUnmounted(() => {
       @dragover="onTreeDragOver"
       @dragleave="onTreeDragLeave"
       @drop="onTreeDrop"
+      @contextmenu="onTreeContextMenu"
     >
       <span
         class="tree-twist"
@@ -239,6 +295,30 @@ onUnmounted(() => {
         highlight-mode="tree"
       />
     </div>
+    <!-- ADR 0045: drive-root safe-eject menu (teleported so the scrollable
+         tree cannot clip it). -->
+    <Teleport to="body">
+      <div
+        v-if="ejectMenu && drive"
+        ref="ejectMenuEl"
+        class="drive-eject-menu fluent-surface"
+        role="menu"
+        :aria-label="props.label"
+        :style="{ left: `${ejectMenu.x}px`, top: `${ejectMenu.y}px` }"
+        @contextmenu.prevent
+      >
+        <button
+          type="button"
+          class="drive-eject-menu-item"
+          role="menuitem"
+          :disabled="ejectingVolumePath === drive.path"
+          @click="onEjectFromMenu"
+        >
+          <FluentIcon name="eject" size="sm" />
+          <span>{{ t("guide.eject.action") }}</span>
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -349,5 +429,42 @@ onUnmounted(() => {
   padding: 0 0 0 0.5rem;
   color: var(--fluent-color-text-secondary);
   font-size: var(--fluent-font-size-caption);
+}
+
+/* ADR 0045: drive-root safe-eject menu. */
+.drive-eject-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 9rem;
+  padding: var(--fluent-space-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-shadow: var(--fluent-shadow-flyout);
+}
+
+.drive-eject-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--fluent-space-xs);
+  border: 0;
+  border-radius: var(--fluent-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: var(--fluent-space-sm) var(--fluent-space-sm);
+  cursor: pointer;
+}
+
+.drive-eject-menu-item:hover,
+.drive-eject-menu-item:focus-visible {
+  background: var(--fluent-color-fill-selected);
+  outline: none;
+}
+
+.drive-eject-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 </style>

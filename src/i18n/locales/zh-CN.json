@@ -2084,7 +2084,18 @@
     "providersRoot": "全部 Providers",
     "emptyFolders": "未找到常用文件夹",
     "emptyDrives": "未找到驱动器",
-    "emptyProviders": "暂无可用 Provider"
+    "emptyProviders": "暂无可用 Provider",
+    "volumeRecycleSupported": "支持回收站",
+    "volumeRecycleUnsupported": "删除不进回收站",
+    "eject": {
+      "action": "安全弹出",
+      "actionLabel": "安全弹出 {name}",
+      "title": "安全弹出 {name}？",
+      "message": "系统会停止对该卷的所有读写并卸载它。如果仍有程序或文件正在使用该卷，系统会拒绝弹出并说明原因。",
+      "confirm": "安全弹出",
+      "success": "已安全弹出 {name}",
+      "failed": "无法安全弹出 {name}：{reason}"
+    }
   },
   "recycleBin": {
     "tabName": "回收站",

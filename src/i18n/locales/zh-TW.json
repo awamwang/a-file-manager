@@ -2084,7 +2084,18 @@
     "providersRoot": "全部 Providers",
     "emptyFolders": "未找到常用資料夾",
     "emptyDrives": "未找到驅動器",
-    "emptyProviders": "暫無可用 Provider"
+    "emptyProviders": "暫無可用 Provider",
+    "volumeRecycleSupported": "支援資源回收筒",
+    "volumeRecycleUnsupported": "刪除不進資源回收筒",
+    "eject": {
+      "action": "安全退出",
+      "actionLabel": "安全退出 {name}",
+      "title": "安全退出 {name}？",
+      "message": "系統會停止對該磁碟區的所有讀寫並卸載它。如果仍有程式或檔案正在使用該磁碟區，系統會拒絕退出並說明原因。",
+      "confirm": "安全退出",
+      "success": "已安全退出 {name}",
+      "failed": "無法安全退出 {name}：{reason}"
+    }
   },
   "recycleBin": {
     "tabName": "回收站",

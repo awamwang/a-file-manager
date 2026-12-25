@@ -243,6 +243,7 @@
     "test:transfer-error": "node scripts/check-transfer-error.mjs",
     "test:test-hygiene": "node scripts/check-test-hygiene.mjs",
     "test:ipc-parity": "node scripts/check-ipc-parity.mjs",
+    "test:volume-lifecycle": "node scripts/check-volume-lifecycle.mjs",
     "e2e": "playwright test",
     "e2e:install": "playwright install chromium",
     "e2e:report": "playwright show-report",
