@@ -25,6 +25,11 @@
  *   AFM_SKIP_RUST_CHECK=1 git commit ...              # bypass (hook only)
  *
  * Exit codes: 0 = clean / warnings only, 1 = compile errors or timeout.
+ *
+ * Deliberately NOT a `test:*` gate: ADR 0025 requires the `npm test` chain to be
+ * deterministic, while this helper aborts on a wall-clock budget (cold target / held
+ * cargo build lock). Wired as `npm run check:rust` + `.git/hooks/pre-commit`; exempted
+ * from the check-*.mjs wiring invariant in `scripts/check-test-hygiene.mjs`.
  */
 import { spawn } from "node:child_process";
 import { dirname, join, relative } from "node:path";
