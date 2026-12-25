@@ -841,4 +841,34 @@ for (const scrollTop of [0, 1500, 3210, Math.max(0, virtTotalHeight - 600)]) {
   );
 }
 
+// 切标签 / 切视图模式后旧 scrollTop 远大于新内容总高（如从图标大目录切回
+// details 小目录）：定高虚拟窗口绝不能切出空切片 + 巨大 offsetBeforePx
+// 撑出纯空白（F5 不动滚动无法自愈，只能重载窗口）。
+{
+  const total = LIST_VIRTUALIZE_MIN_ENTRIES + 40;
+  const stride = standardDetailsRowHeight();
+  const totalHeight = total * stride;
+  for (const scrollTop of [0, 400, totalHeight - 800, totalHeight, totalHeight + 2000, 100000]) {
+    for (const mode of ["details", "list", "iconsLarge"]) {
+      const win = computeListVirtualWindow({
+        total,
+        scrollTop,
+        viewportHeight: 800,
+        rowHeight: stride,
+        columns: mode.startsWith("icons") ? 4 : 1,
+        mode,
+      });
+      assert.ok(win.active, `${mode}@${scrollTop}: 必须启用窗口化`);
+      assert.ok(
+        win.startIndex >= 0 && win.endIndex > win.startIndex && win.endIndex <= total,
+        `${mode}@${scrollTop}: 窗口切片不得为空或越界（[${win.startIndex},${win.endIndex})）`,
+      );
+      assert.ok(
+        win.offsetBeforePx < totalHeight,
+        `${mode}@${scrollTop}: 前占位不得撑过内容总高（${win.offsetBeforePx} >= ${totalHeight}）`,
+      );
+    }
+  }
+}
+
 console.log("list-virtual-window checks OK");

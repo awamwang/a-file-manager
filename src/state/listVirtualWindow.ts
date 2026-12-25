@@ -152,7 +152,15 @@ export function computeListVirtualWindow(args: {
 
   const stride = rowStridePx(rowHeight, columns, args.mode);
   const totalRows = Math.ceil(total / columns);
-  const firstVisibleRow = Math.floor(scrollTop / stride);
+  // 切标签 / 切视图模式后内容总高可能骤缩，而恢复的 scrollTop 仍停在旧视图
+  // 的深度（甚至超过新列表总高）。不 clamp 会让 firstVisibleRow 越过 totalRows，
+  // 进而 startIndex > endIndex → 窗口切片为空 + offsetBeforePx 撑出巨大 spacer，
+  // 表现为「目录里所有文件都不展示」且 F5 不动滚动无法自愈。clamp 到末行，
+  // 保证窗口永不为空并挂载可视尾部行。
+  const firstVisibleRow = Math.min(
+    Math.max(0, Math.floor(scrollTop / stride)),
+    Math.max(0, totalRows - 1),
+  );
   const visibleRows = Math.ceil(viewportHeight / stride) + 1;
   const startRow = Math.max(0, firstVisibleRow - overscanRows);
   const endRow = Math.min(totalRows, firstVisibleRow + visibleRows + overscanRows);

@@ -67,6 +67,10 @@ assert.ok(
   view.includes("ownerScrollSettled"),
   "only presented tab content may be written back into the scroll memory",
 );
+assert.ok(
+  /primaryScrollTop\.value = listRoot\.value\.scrollTop;\s*\n\s*ownerScrollSettled = true;/.test(view),
+  "tab-scroll restore must read back the browser-clamped scrollTop so a shorter target view never slices an empty window",
+);
 
 // Closing tabs must drop their scroll memory (no leak).
 assert.ok(

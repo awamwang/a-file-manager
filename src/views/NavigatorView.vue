@@ -1336,6 +1336,9 @@ function maybeApplyPendingTabScroll(): void {
     if (scrollOwnerTabId !== ownerAtSchedule) return;
     primaryScrollTop.value = target;
     listRoot.value.scrollTop = target;
+    // 目标视图可能比记忆滚动时的视图更矮，浏览器会把越界 scrollTop clamp 到
+    // 内容总高；读回真实值同步，避免响应式滚动位置停在越界深度切出空窗口。
+    primaryScrollTop.value = listRoot.value.scrollTop;
     ownerScrollSettled = true;
   });
 }
@@ -1385,11 +1388,13 @@ watch(listing, () => {
   maybeApplyPendingTabScroll();
 });
 
-// 折叠组/切换分组字段会让内容总高骤缩：浏览器 clamp 滚动条之前，
-// primaryScrollTop 仍指向旧深度，虚拟窗口会切到尾部空切片（一帧空白）。
-// DOM 更新后读回浏览器已 clamp 的 scrollTop 同步进状态，首帧绘制前窗口即归位。
-watch([collapsedGroupKeys, navigatorGroupBy], async () => {
+// 折叠组/切换分组字段/切换视图模式会让行高、列数与内容总高骤缩：浏览器
+// clamp 滚动条之前，primaryScrollTop 仍指向旧深度，虚拟窗口会切到尾部空切片
+// （整目录文件不展示，F5 不动滚动无法自愈，只能重载窗口）。
+// DOM 更新后重测几何并读回浏览器已 clamp 的 scrollTop 同步进状态，窗口即归位。
+watch([collapsedGroupKeys, navigatorGroupBy, navigatorViewMode], async () => {
   await nextTick();
+  measurePaneGeometry(listRoot.value, primaryGridGeometry);
   if (listRoot.value) {
     primaryScrollTop.value = listRoot.value.scrollTop;
   }

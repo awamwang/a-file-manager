@@ -60,10 +60,20 @@ assert.ok(view.includes("@scroll"), "list surfaces must track scroll for the vir
 assert.ok(!view.includes("groupedVisibleEntries"), "grouped path must use flattened virt items");
 // Q2（2026-11-27 grilling）：折叠组/切分组字段让内容总高骤缩，DOM 更新后必须
 // 读回浏览器已 clamp 的 scrollTop 同步进响应式状态，否则虚拟窗口按过期深度
-// 切片（一帧空白/错位）。
+// 切片（一帧空白/错位）。2026-12-25 扩展到视图模式切换：切到记忆不同视图的
+// 目录标签时行高/列数骤缩，同样必须重测几何 + 同步 clamp 后的 scrollTop，
+// 否则整目录文件不展示且 F5 无法自愈。
 assert.ok(
-  view.includes("watch([collapsedGroupKeys, navigatorGroupBy]"),
-  "collapse/group-field switch must re-sync the clamped scrollTop after DOM update",
+  view.includes("watch([collapsedGroupKeys, navigatorGroupBy, navigatorViewMode]"),
+  "collapse/group-field/view-mode switch must re-sync the clamped scrollTop after DOM update",
+);
+assert.ok(
+  /watch\(\[collapsedGroupKeys, navigatorGroupBy, navigatorViewMode\][\s\S]*?measurePaneGeometry\(listRoot\.value, primaryGridGeometry\)/.test(view),
+  "view-mode switch must re-measure pane geometry before reading clamped scrollTop",
+);
+assert.ok(
+  state.includes("Math.max(0, totalRows - 1)"),
+  "fixed-height virtual window must clamp firstVisibleRow to the last row (never empty slice)",
 );
 // 分组缩略图请求窗（2026-11-27 真机 bug：分组后缩略图不加载/首屏不加载）：
 // 请求/取消窗必须跟分组视觉模型（桶序 + 组头高度），不能沿用扁平排序序几何。
