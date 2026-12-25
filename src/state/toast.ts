@@ -12,8 +12,8 @@ export type ToastItem = {
 };
 
 const DEFAULT_MS = 2800;
-/** 错误提示默认更久，便于选中复制详细报错。 */
-const ERROR_MS = 8000;
+/** error 默认常驻，必须点「确认」才消除（0 = 不自动消失）。 */
+const ERROR_MS = 0;
 const MAX_VISIBLE = 4;
 
 export const toasts = ref<ToastItem[]>([]);

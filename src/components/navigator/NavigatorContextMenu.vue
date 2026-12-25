@@ -107,7 +107,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
-  notice: [message: string];
+  notice: [message: string, kind?: "success" | "error"];
   favoritesChanged: [];
   listingChanged: [];
   openProperties: [path: string];
@@ -116,6 +116,11 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+/** 影响操作结果的失败提示：走 error 级别（常驻 + 确认按钮），不再以 success 绿框自动消失。 */
+function notifyError(message: string) {
+  emit("notice", message, "error");
+}
 const root = ref<HTMLElement | null>(null);
 const submenuRoot = ref<HTMLElement | null>(null);
 const pos = ref({ left: 0, top: 0 });
@@ -337,7 +342,7 @@ async function copyPath(path: string) {
     await navigator.clipboard.writeText(path);
     emit("notice", t("contextMenu.copiedPath"));
   } catch (err) {
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -356,28 +361,28 @@ async function refreshListing(options?: {
 async function runPaste() {
   const dest = props.baseDir || currentPath.value;
   if (!dest) {
-    emit("notice", t("contextMenu.pasteNoFolder"));
+    notifyError(t("contextMenu.pasteNoFolder"));
     return;
   }
   try {
     const result = await pasteClipboard(dest);
     await afterTransfer(result, dest, dualPaneEnabled.value);
     if (!result.ok) {
-      emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+      notifyError(localizeFileOpError(result, t, "contextMenu.opFailed"));
       return;
     }
     emit("notice", t("contextMenu.pasted", { count: result.paths.length }));
     // LC-001 / LC-002 / CLIP-003 / CLIP-004: select the freshly written items.
     await revealItemsInNavigator(result.paths);
   } catch (err) {
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
 async function runNewFolder() {
   const parent = props.baseDir || currentPath.value;
   if (!parent) {
-    emit("notice", t("contextMenu.pasteNoFolder"));
+    notifyError(t("contextMenu.pasteNoFolder"));
     return;
   }
   const suggested = await resolveNewFolderDefaultName(t("contextMenu.newFolderDefault"));
@@ -393,7 +398,7 @@ async function runNewFolder() {
   try {
     const result = await createFolder(parent, trimmed);
     if (!result.ok) {
-      emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+      notifyError(localizeFileOpError(result, t, "contextMenu.opFailed"));
       return;
     }
     const createdPath = result.paths[0];
@@ -406,14 +411,14 @@ async function runNewFolder() {
       scrollSelectionIntoView(createdPath);
     }
   } catch (err) {
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
 async function runNewFile(defaultName?: string) {
   const parent = props.baseDir || currentPath.value;
   if (!parent) {
-    emit("notice", t("contextMenu.pasteNoFolder"));
+    notifyError(t("contextMenu.pasteNoFolder"));
     return;
   }
   const suggested =
@@ -431,7 +436,7 @@ async function runNewFile(defaultName?: string) {
   try {
     const result = await createFile(parent, trimmed);
     if (!result.ok) {
-      emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+      notifyError(localizeFileOpError(result, t, "contextMenu.opFailed"));
       return;
     }
     const createdPath = result.paths[0];
@@ -444,7 +449,7 @@ async function runNewFile(defaultName?: string) {
       scrollSelectionIntoView(createdPath);
     }
   } catch (err) {
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -495,7 +500,7 @@ async function runAddAsSkill(entry: NavigatorEntry) {
       emit("notice", t("contextMenu.addAsSkillExists", { name: entry.name }));
       return;
     }
-    emit("notice", mapSkillError(err));
+    notifyError(mapSkillError(err));
   }
 }
 
@@ -506,7 +511,7 @@ async function runAddToWorkGroup(workGroupId: string, entry: NavigatorEntry) {
     let doc = await hydrateWorkGroups({ force: true });
     let target = doc.workGroups.find((group) => group.id === workGroupId);
     if (!target) {
-      emit("notice", t("contextMenu.opFailed"));
+      notifyError(t("contextMenu.opFailed"));
       return;
     }
     const displayName = workGroupDisplayName(target, t("workGroups.defaultName"));
@@ -538,7 +543,7 @@ async function runAddToWorkGroup(workGroupId: string, entry: NavigatorEntry) {
       t("contextMenu.addedToWorkGroup", { count: paths.length, name: displayName }),
     );
   } catch (err) {
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -576,7 +581,7 @@ async function runUnlock(entry: NavigatorEntry) {
     await runUnlockFlow(paths, deleteLabelFor(entry, paths), t);
     await refreshListing();
   } catch (err) {
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -609,7 +614,7 @@ async function runDelete(entry: NavigatorEntry) {
         recordDeleteUndo(recycled.paths);
         if (!recycled.ok) {
           if (!recycled.failureDismissed) {
-            emit("notice", localizeFileOpError(recycled, t, "contextMenu.opFailed"));
+            notifyError(localizeFileOpError(recycled, t, "contextMenu.opFailed"));
           }
           await refreshListing({ invalidateEntryPaths: recycled.paths });
           return;
@@ -626,7 +631,7 @@ async function runDelete(entry: NavigatorEntry) {
         done.push(...removed.paths);
         if (done.length) removePathsFromListings(done);
         if (!removed.failureDismissed) {
-          emit("notice", localizeFileOpError(removed, t, "contextMenu.opFailed"));
+          notifyError(localizeFileOpError(removed, t, "contextMenu.opFailed"));
         }
         await refreshListing({ invalidateEntryPaths: done });
         return;
@@ -646,14 +651,14 @@ async function runDelete(entry: NavigatorEntry) {
     recordDeleteUndo(result.paths);
     if (!result.ok) {
       if (!result.failureDismissed) {
-        emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+        notifyError(localizeFileOpError(result, t, "contextMenu.opFailed"));
       }
       await refreshListing({ invalidateEntryPaths: result.paths });
       return;
     }
     await afterDeleteSuccess(paths, t("contextMenu.deleted"), orderedSnapshot);
   } catch (err) {
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
     await refreshListing();
   }
 }
@@ -684,7 +689,7 @@ async function runCompressZip(entry: NavigatorEntry) {
     if (!result.ok) {
       const cancelled = result.message === "Cancelled";
       finishLongTask(taskId, false, cancelled ? null : result.message, 0);
-      emit("notice", result.message || t("contextMenu.opFailed"));
+      notifyError(result.message || t("contextMenu.opFailed"));
       return;
     }
     finishLongTask(
@@ -703,7 +708,7 @@ async function runCompressZip(entry: NavigatorEntry) {
     await refreshListing();
   } catch (err) {
     finishLongTask(taskId, false, err instanceof Error ? err.message : String(err), 0);
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -719,7 +724,7 @@ async function runExtractZip(entry: NavigatorEntry) {
     if (!result.ok) {
       const cancelled = result.message === "Cancelled";
       finishLongTask(taskId, false, cancelled ? null : result.message, 0);
-      emit("notice", result.message || t("contextMenu.opFailed"));
+      notifyError(result.message || t("contextMenu.opFailed"));
       return;
     }
     finishLongTask(
@@ -738,7 +743,7 @@ async function runExtractZip(entry: NavigatorEntry) {
     await refreshListing();
   } catch (err) {
     finishLongTask(taskId, false, err instanceof Error ? err.message : String(err), 0);
-    emit("notice", err instanceof Error ? err.message : String(err));
+    notifyError(err instanceof Error ? err.message : String(err));
   }
 }
 
@@ -754,7 +759,7 @@ async function openShellCascadeAt(x: number, y: number) {
   emit("close");
   try {
     const error = await showNativeShellContextMenu(entry.path, x, y);
-    if (error) emit("notice", error);
+    if (error) notifyError(error);
   } finally {
     endShellMenuGuard();
     shellCascadeOpening = false;
@@ -791,7 +796,7 @@ async function run(id: string) {
           await openEntry(entry);
         }
       } catch (err) {
-        emit("notice", err instanceof Error ? err.message : String(err));
+        notifyError(err instanceof Error ? err.message : String(err));
       }
       break;
     case "openInNewTab":
@@ -814,10 +819,10 @@ async function run(id: string) {
           { path: entry.path },
         );
         if (!result.success && result.error) {
-          emit("notice", result.error);
+          notifyError(result.error);
         }
       } catch (err) {
-        emit("notice", err instanceof Error ? err.message : String(err));
+        notifyError(err instanceof Error ? err.message : String(err));
       }
       break;
     case "openWithNative":
@@ -828,10 +833,10 @@ async function run(id: string) {
           error: string | null;
         }>("open_native_open_with_dialog", { path: entry.path });
         if (!result.success && result.error) {
-          emit("notice", result.error);
+          notifyError(result.error);
         }
       } catch (err) {
-        emit("notice", err instanceof Error ? err.message : String(err));
+        notifyError(err instanceof Error ? err.message : String(err));
       }
       break;
     case "openInTerminal":
@@ -847,10 +852,10 @@ async function run(id: string) {
           elevated: false,
         });
         if (!result.success && result.error) {
-          emit("notice", result.error);
+          notifyError(result.error);
         }
       } catch (err) {
-        emit("notice", err instanceof Error ? err.message : String(err));
+        notifyError(err instanceof Error ? err.message : String(err));
       }
       break;
     case "toggleFavorite":
@@ -865,7 +870,7 @@ async function run(id: string) {
         );
         emit("favoritesChanged");
       } catch (err) {
-        emit("notice", err instanceof Error ? err.message : String(err));
+        notifyError(err instanceof Error ? err.message : String(err));
       }
       break;
     case "addAsSkill":
@@ -881,7 +886,7 @@ async function run(id: string) {
       try {
         await revealItemInDir(entry.path);
       } catch (err) {
-        emit("notice", err instanceof Error ? err.message : String(err));
+        notifyError(err instanceof Error ? err.message : String(err));
       }
       break;
     case "copy":
@@ -942,7 +947,7 @@ async function run(id: string) {
         const paths = pathsForClipboard(entry);
         const result = await restoreRecyclePaths(paths);
         if (!result.ok) {
-          emit("notice", localizeFileOpError(result, t, "contextMenu.opFailed"));
+          notifyError(localizeFileOpError(result, t, "contextMenu.opFailed"));
           return;
         }
         if (!result.paths.length) {
@@ -953,7 +958,7 @@ async function run(id: string) {
         emit("notice", t("recycleBin.restored", { count: result.paths.length }));
         await refreshListing();
       } catch (err) {
-        emit("notice", err instanceof Error ? err.message : String(err));
+        notifyError(err instanceof Error ? err.message : String(err));
       }
       break;
     case "delete":
@@ -1016,10 +1021,10 @@ async function run(id: string) {
             { ideId, path: entry.path },
           );
           if (!result.success && result.error) {
-            emit("notice", result.error);
+            notifyError(result.error);
           }
         } catch (err) {
-          emit("notice", err instanceof Error ? err.message : String(err));
+          notifyError(err instanceof Error ? err.message : String(err));
         }
       } else if (id.startsWith("terminal:") && entry) {
         const rest = id.slice("terminal:".length);
@@ -1036,10 +1041,10 @@ async function run(id: string) {
             elevated,
           });
           if (!result.success && result.error) {
-            emit("notice", result.error);
+            notifyError(result.error);
           }
         } catch (err) {
-          emit("notice", err instanceof Error ? err.message : String(err));
+          notifyError(err instanceof Error ? err.message : String(err));
         }
       }
       break;

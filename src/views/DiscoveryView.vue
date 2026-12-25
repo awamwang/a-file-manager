@@ -153,8 +153,9 @@ function onHitContext(event: MouseEvent, hit: DiscoveryHit) {
   menuOpen.value = true;
 }
 
-function onNotice(message: string) {
-  toastSuccess(message);
+function onNotice(message: string, kind: "success" | "error" = "success") {
+  if (kind === "error") toastError(message);
+  else toastSuccess(message);
 }
 
 async function focusSearchInput() {

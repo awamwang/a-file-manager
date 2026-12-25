@@ -19,6 +19,16 @@ const { t } = useI18n();
     >
       <span class="toast-message fluent-text-selectable">{{ item.message }}</span>
       <button
+        v-if="item.kind === 'error'"
+        type="button"
+        class="toast-ack"
+        :aria-label="t('common.confirm')"
+        @click="dismissToast(item.id)"
+      >
+        {{ t("common.confirm") }}
+      </button>
+      <button
+        v-else
         type="button"
         class="toast-dismiss"
         :aria-label="t('common.dismiss')"
@@ -97,6 +107,20 @@ const { t } = useI18n();
   font: inherit;
   line-height: 1;
   padding: 0 0.15rem;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.toast-ack {
+  flex-shrink: 0;
+  border: var(--fluent-stroke-width) solid var(--fluent-color-status-danger);
+  border-radius: var(--fluent-radius-sm);
+  background: var(--fluent-color-fill-control);
+  color: var(--fluent-color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  line-height: 1.2;
+  padding: 0.1rem 0.5rem;
   -webkit-user-select: none;
   user-select: none;
 }

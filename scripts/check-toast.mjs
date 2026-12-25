@@ -24,11 +24,16 @@ assert.ok(toast.includes("toastSuccess"));
 assert.ok(toast.includes("pauseToast"));
 assert.ok(toast.includes("resumeToast"));
 assert.ok(toast.includes("ERROR_MS"));
+// error 提示常驻，必须点「确认」才消除，不自动消失。
+assert.ok(/const ERROR_MS\s*=\s*0\b/.test(toast));
 assert.ok(host.includes("position: fixed"));
 assert.ok(host.includes("toast-host"));
 assert.ok(host.includes("bottom:"));
 assert.ok(host.includes("right:"));
 assert.ok(host.includes("common.dismiss"));
+assert.ok(host.includes("common.confirm"));
+assert.ok(host.includes("item.kind === 'error'"));
+assert.ok(host.includes("toast-ack"));
 assert.ok(host.includes("pauseToast"));
 assert.ok(host.includes("resumeToast"));
 assert.ok(host.includes("user-select: text"));
@@ -45,8 +50,15 @@ assert.ok(workGroups.includes("toastSuccess") || workGroups.includes("toastInfo"
 assert.ok(extensions.includes("toastSuccess"));
 assert.ok(!extensions.includes("const notice = ref"));
 assert.ok(ctx.includes("favoriteAdded"));
+// 右键菜单的失败提示以 error 级别发出，不再以 success 绿框弹出。
+assert.ok(ctx.includes('notice: [message: string, kind?: "success" | "error"]'));
+assert.ok(ctx.includes('emit("notice", message, "error")'));
+assert.ok(ctx.includes("notifyError(localizeFileOpError"));
+assert.ok(/function onNotice\(message: string, kind: "success" \| "error"/.test(nav));
+assert.ok(/function onNotice\(message: string, kind: "success" \| "error"/.test(discovery));
 assert.ok(!shell.includes("chrome-wg-banner"));
 assert.ok(en.discovery.syntaxHint);
 assert.equal(en.common.dismiss, "Dismiss");
+assert.equal(en.common.confirm, "Confirm");
 
 console.log("toast checks OK (AIA-93/97).");
