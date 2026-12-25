@@ -12,6 +12,7 @@ import {
   isShellIconKnownThumbless,
   requestShellIcons,
   cancelShellIconRequests,
+  invalidateShellIconPaths,
   suspendQueuedContentThumbnails,
   clearShellIconQueue,
   setShellIconPinnedPaths,
@@ -191,6 +192,38 @@ assert.equal(
   false,
   "快通道（壳图标）不吃内容缩略图负缓存",
 );
+
+// --- 源文件变化后按路径失效：外部写入中途缓存的兜底图标必须让位给真正缩略图 ---
+clearShellIconQueue();
+shellIconResetThumblessForTests();
+shellIconClearCacheForTests();
+setShellIconPinnedPaths([]);
+shellIconPutForTests("/clip.mp4", 96, "data:image/png;base64,STALE");
+shellIconPutForTests("/keep.mp4", 96, "data:image/png;base64,KEEP");
+shellIconMarkThumblessForTests("/clip.mp4", 128);
+requestShellIcons([{ path: "/clip.mp4", preferThumbnail: false }], 64);
+assert.equal(shellIconQueueSizeForTests(), 1, "queued before invalidation");
+const genBeforeInvalidate = shellIconGenerationForTests();
+invalidateShellIconPaths(["/clip.mp4"]);
+assert.equal(iconUrlFor("/clip.mp4", 96), null, "stale cached fallback icon dropped");
+assert.equal(
+  isShellIconKnownThumbless("/clip.mp4", 128),
+  false,
+  "negative cache dropped across sizes so the finished file can retry",
+);
+assert.equal(shellIconQueueSizeForTests(), 0, "queued request dropped");
+assert.equal(shellIconPendingHasForTests("/clip.mp4", 64), false, "pending attempt dropped");
+assert.ok(iconUrlFor("/keep.mp4", 96), "unrelated paths stay cached");
+assert.equal(
+  shellIconGenerationForTests(),
+  genBeforeInvalidate,
+  "targeted invalidation must not bump global generation",
+);
+requestShellIcons([{ path: "/clip.mp4", preferThumbnail: true }], 96);
+assert.equal(shellIconQueueSizeForTests(), 1, "re-request queued again after invalidation");
+assert.ok(shellIconPendingHasForTests("/clip.mp4", 96), "fresh attempt pending");
+invalidateShellIconPaths([]);
+assert.equal(shellIconQueueSizeForTests(), 1, "empty invalidation is a no-op");
 
 // Clear timers so no stray flush fires invoke after the test exits.
 clearShellIconQueue();

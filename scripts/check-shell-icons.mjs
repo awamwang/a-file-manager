@@ -13,6 +13,7 @@ const lib = readFileSync(join(root, "src-tauri/src/lib.rs"), "utf8");
 const cargo = readFileSync(join(root, "src-tauri/Cargo.toml"), "utf8");
 const view = readFileSync(join(root, "src/views/NavigatorView.vue"), "utf8");
 const state = readFileSync(join(root, "src/state/shellIcons.ts"), "utf8");
+const browse = readFileSync(join(root, "src/state/navigatorBrowse.ts"), "utf8");
 const shellImg = readFileSync(
   join(root, "src/components/navigator/ShellIconImg.vue"),
   "utf8",
@@ -103,6 +104,20 @@ assert.ok(state.includes("takeNextBatch"), "folder/icon-first batch drain");
 assert.ok(
   state.includes("suspendQueuedContentThumbnails"),
   "scroll fling can drop queued content thumbs",
+);
+assert.ok(
+  rust.includes("thumbnail_cache_key") && rust.includes("source_stamp"),
+  "thumbnail memory cache key must follow the source file fingerprint (external writes)",
+);
+assert.ok(
+  /is_real_thumbnail[\s\S]*?disk_cache::store/.test(rust),
+  "only real thumbnails may persist; a mid-write fallback type icon must not poison the disk cache",
+);
+const diskCache = readFileSync(join(root, "src-tauri/src/shell_icons/disk_cache.rs"), "utf8");
+assert.ok(diskCache.includes("legacy_disk_key"), "pre-upgrade disk cache entries stay readable");
+assert.ok(
+  state.includes("invalidateShellIconPaths") && browse.includes("invalidateShellIconPaths"),
+  "listing metadata changes must invalidate stale icon cache entries",
 );
 assert.ok(
   view.includes("allowContentThumbnails") || view.includes("contentThumbnailsAllowed"),

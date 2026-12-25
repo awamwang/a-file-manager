@@ -79,6 +79,10 @@ assert.ok(
   browse.includes("invalidateListingParents"),
   "FIL-60 cut/move must invalidate source parent listings",
 );
+assert.ok(
+  browse.includes("changedListingPaths") && browse.includes("invalidateShellIconPaths"),
+  "background/explicit re-list must invalidate shell icon cache for changed or added entries",
+);
 
 const menu = readFileSync(
   join(root, "src/components/navigator/NavigatorContextMenu.vue"),

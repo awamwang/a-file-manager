@@ -30,6 +30,7 @@
 9. **编码前尺寸收口**：`encode_rgba_png_data_url(width, height, pixels, max_edge)` 内部先 `fit_rgba_within` 再编码。Shell 的 `SIIGBF_BIGGERSIZEOK` 会让视频/大图 handler 无视 `RESIZETOFIT` 回传原生分辨率帧（实测 720×1280 / 1280×720，PNG 编码后 **2.1–2.6 MB/张**），`file_icon` 兜底同病（实测 240×320）；原样编码会吃穿前端字节预算，并因 §2.8 的「固定条目最后淘汰」被击穿而挤掉**你正看着的那一屏**。clamp 落在编码器而非调用方，新调用点默认安全（回归锁 `encode_clamps_input_the_caller_forgot_to_fit`）。
 10. **磁盘缓存操作禁占主线程**：`shell_thumbnail_cache_stats` / `shell_thumbnail_cache_clear` / `shell_thumbnail_cache_set_enabled` 与 `settings_set` 均为 async + `spawn_blocking`；启动 `setup` 里应用开关也投递到 blocking 线程。原因：同步 `#[tauri::command]` 跑在 IPC 主线程，而统计要逐文件 `metadata`、清理要全量删盘（实测 3187 文件 / 512 MB 顶满）——内联执行会冻结整个 WebView。注意 `set_enabled` **自身保持同步清空语义**（隐私逃生门契约，由 `disable_blocks_paths_and_clears_store` 钉死）：变异步的是**执行线程**，不是「关即已清完」这个语义。
 11. **载荷格式按内容分流**（2026-12-08）：全不透明位图（照片、视频帧——tile 的绝大多数）编码为 **JPEG q82**；只要存在一个非 opaque 像素就保留 PNG，绝不把透明通道交给 JPEG 的黑色底。真实照片实测：96px PNG base64 20.4 KB vs JPEG 3.7 KB（**5.5×**），256px 115 KB vs 16 KB（**7.1×**），编码耗时 19.4 ms vs 0.3 ms。磁盘缓存文件名随格式（`{hash}.jpg|png`），`lookup` **按 JPEG 优先**、PNG 仍留在表内——否则升级后每个已填充目录都会冷重算，正是这层缓存要避免的代价；写新格式时删除同 key 的兄弟格式并回冲 `LIVE_BYTES`。回归锁：`opaque_tile_encodes_as_jpeg`、`one_semi_transparent_pixel_keeps_png`、`every_tile_is_a_renderable_data_url`、`video_frame_tile_is_two_orders_smaller_than_the_legacy_payload`、`jpeg_tile_persists_as_jpg_and_round_trips`、`legacy_png_tile_still_resolves_after_the_switch`、`jpeg_store_retires_the_legacy_png_sibling`。**不要**用合成噪声去断言「JPEG 必须小于 PNG」：高熵噪声上 JPEG 反而吃亏，该结论只能引真实照片的实测值（我曾据此写过一条断言，跑出来是红的）。
+12. **外部写入的文件必须随源文件变化刷新缩略图**（2026-12-26）：外部程序拷贝视频时，目录监听会在写入中途先重列一次，此时缩略图提取失败会退回类型图标并被当作成功结果缓存；文件写完后若无失效，视口同步在 `iconByPath` 命中处短路，真正缩略图永远不再生成。四层一起保证可恢复：① 后端内存缓存键含源文件指纹（`size + mtime`），文件变化自然换键（`thumbnail_cache_key`）；② 磁盘缓存键加入文件长度并对升级前无长度的键只读兼容（`disk_key` / `legacy_disk_key`）；③ 兜底类型图标**不落盘**（只有真正提取到的缩略图才 `disk_cache::store`）；④ 前端 `changedListingPaths` 对比同目录重列前后的条目（新增 / 大小 / mtime / kind 变化），`invalidateShellIconPaths` 清掉这些路径全部尺寸的缓存、排队项、在途 attempt 与「无缩略图」负缓存，随后视口同步重新请求。切到别的目录不触发失效（软缓存回退仍秒显）。回归锁：`thumbnail_cache_key_rotates_when_source_file_changes`、`disk_key_rotates_when_source_length_changes`、`legacy_lengthless_key_tile_still_resolves`、`navigator-listing-cache-checks`、`shell-icons-state-checks`。
 
 ## 3. 架构
 
@@ -142,6 +143,7 @@ padding、滚动条）存在系统性偏差，因此以实测为准：
 10. 串行队列被慢文件堵住时，先补齐的是**视口中部行**而非最上行（H 中心优先）；不应出现「上面几行好了、中间整片空白等很久」。填充形态为中心向外扩张的带状，而非自上而下的扫描带。
 11. 排序 / 重排 / 视图重挂载不引发缩略图风暴：几何失真帧（请求窗覆盖超过 `THUMB_REQUEST_WINDOW_MAX_ITEMS`=512 项）不请求、不扩窗、不 cancel；单帧 leaving 同时超过 64 与总量一半时跳过该帧 cancel（下一帧 retained 对齐后自然归零）。不得出现「退化窗 → 整目录 cancel+soft → 字节预算成批淘汰缓存 → 第一屏反复逐行重载」（2026-12-03 实测：win=0-2591 → cancelled=2321 → cache 474→52）。见 §4.3。
 12. 契约脚本：`scripts/check-shell-icons.mjs`、`check-shell-icon-queue.mjs`、`check-thumb-request-plan.mjs`、`check-shell-icon-budget.mjs`、`check-list-virtual.mjs` 通过。
+13. 外部程序向当前目录新增大视频并在写入中途触发重列：文件写完后自动重新生成缩略图，不停留在类型图标（`check-navigator-listing-cache.mjs` / `check-shell-icons.mjs` 钉住失效与换键逻辑）。
 
 ## 9. 参考
 

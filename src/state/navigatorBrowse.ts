@@ -73,6 +73,7 @@ import { normalizePathKey, toNativeFsPath } from "./pathKey.ts";
 import { joinFsPath } from "./fsPath.ts";
 import { perfSpan } from "./perfProbe.ts";
 import {
+  changedListingPaths,
   getCachedListing,
   invalidateListingCache,
   isListingCacheFresh,
@@ -80,6 +81,7 @@ import {
   putCachedListing,
   sameLocalListing,
 } from "./navigatorListingCache.ts";
+import { invalidateShellIconPaths } from "./shellIcons.ts";
 
 export {
   activeWorkGroupId,
@@ -239,6 +241,18 @@ function normalizeBrowseKey(path: string): string {
 }
 
 /**
+ * 同目录重列发现条目新增/元数据变化时，清掉这些路径的前端图标状态，让随后
+ * 的视口同步重新请求缩略图（含后端内存/磁盘缓存按源文件指纹换键）。
+ */
+function invalidateChangedIcons(
+  previous: NavigatorListing | null | undefined,
+  next: NavigatorListing | null | undefined,
+): void {
+  const changed = changedListingPaths(previous, next);
+  if (changed.length) invalidateShellIconPaths(changed);
+}
+
+/**
  * ADR 0031: drill-through survives navigation inside the tree and turns off
  * as soon as the pane leaves it (a different directory, a provider, the
  * recycle bin, the guide).
@@ -374,6 +388,7 @@ export async function refreshChangedListing(
         putCachedListing(listingCacheKey(hydrated.path, showHidden), hydrated);
         return false;
       }
+      invalidateChangedIcons(secondaryListing.value, hydrated);
       secondaryListing.value = hydrated;
       secondaryError.value = hydrated.error?.trim() ? hydrated.error : null;
     } else {
@@ -383,6 +398,7 @@ export async function refreshChangedListing(
         putCachedListing(listingCacheKey(hydrated.path, showHidden), hydrated);
         return false;
       }
+      invalidateChangedIcons(listing.value, hydrated);
       listing.value = hydrated;
       listError.value = hydrated.error?.trim() ? hydrated.error : null;
     }
@@ -485,6 +501,7 @@ export async function navigateSecondary(path: string): Promise<void> {
       () => ({ path: trimmed, n: entryCount, pane: "secondary" }),
     );
     if (!isCurrent()) return;
+    invalidateChangedIcons(secondaryListing.value, result);
     secondaryListing.value = result;
     if (!isProviderPath(result.path)) {
       putCachedListing(listingCacheKey(result.path, showHidden), result);
@@ -673,6 +690,7 @@ export async function navigateTo(
       () => ({ path: trimmed, n: entryCount }),
     );
     if (epoch !== browseEpoch) return;
+    invalidateChangedIcons(listing.value, result);
     listing.value = result;
     putCachedListing(listingCacheKey(result.path, showHiddenItems.value), result);
     currentPath.value = result.path;

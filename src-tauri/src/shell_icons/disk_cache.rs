@@ -116,9 +116,32 @@ pub fn init(app: &tauri::AppHandle) {
 }
 
 /// Stable disk key for a source path at a thumbnail size.
-/// Source mtime (secs + nanos) participates in the hash: file content changes
-/// rotate the key automatically without a separate invalidation pass.
+/// Source mtime (secs + nanos) and file length participate in the hash: file
+/// content changes rotate the key automatically without a separate invalidation pass.
+/// The length matters for files written in place externally while the folder is
+/// being watched — a coarse mtime or a copy tool that preserves timestamps must not
+/// make the completed file resolve the partial tile persisted mid-copy.
 pub fn disk_key(source: &Path, size: u16) -> Option<String> {
+    let meta = fs::metadata(source).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()?
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .ok()?;
+    let normalized = to_native_fs_path(&source.to_string_lossy());
+    let mut hasher = Sha256::new();
+    hasher.update(normalized.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(size.to_le_bytes());
+    hasher.update(meta.len().to_le_bytes());
+    hasher.update(mtime.as_secs().to_le_bytes());
+    hasher.update(mtime.subsec_nanos().to_le_bytes());
+    Some(format!("{:x}", hasher.finalize()))
+}
+
+/// Pre-2026-12-26 key (no file length). Kept read-only so a populated store is
+/// not thrown away on upgrade; new writes always use `disk_key`.
+fn legacy_disk_key(source: &Path, size: u16) -> Option<String> {
     let meta = fs::metadata(source).ok()?;
     let mtime = meta
         .modified()
@@ -144,15 +167,18 @@ pub fn lookup(source: &Path, size: u16) -> Option<String> {
     if size < MIN_DISK_CACHED_SIZE {
         return None;
     }
-    let hash = disk_key(source, size)?;
     let sdir = dir.join(size.to_string());
+    let hashes = [disk_key(source, size), legacy_disk_key(source, size)];
     // Walked in priority order, so a post-switch JPEG beats the legacy PNG of the
-    // same key instead of resurrecting the oversized tile.
-    for (prefix, ext) in DATA_URL_FORMATS {
-        let Ok(bytes) = fs::read(sdir.join(format!("{hash}.{ext}"))) else {
-            continue;
-        };
-        return Some(format!("{prefix}{}", BASE64.encode(&bytes)));
+    // same key instead of resurrecting the oversized tile. The length-aware key is
+    // checked before the legacy key so a completed file never reads a mid-copy tile.
+    for hash in hashes.into_iter().flatten() {
+        for (prefix, ext) in DATA_URL_FORMATS {
+            let Ok(bytes) = fs::read(sdir.join(format!("{hash}.{ext}"))) else {
+                continue;
+            };
+            return Some(format!("{prefix}{}", BASE64.encode(&bytes)));
+        }
     }
     None
 }
@@ -402,6 +428,46 @@ mod tests {
         assert_eq!(k1, k2, "same mtime must be stable within a run");
         assert_ne!(disk_key(&img, 128).unwrap(), k1, "size participates in key");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 外部写入中途落盘的半成品缩略图，在文件写完后不得被完成态命中：
+    /// 文件长度变化必须换键（即便 mtime 被拷贝工具保留 / 文件系统时间戳粒度粗）。
+    #[test]
+    fn disk_key_rotates_when_source_length_changes() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("key-len");
+        set_dir(&dir);
+        let clip = dir.join("clip.mp4");
+        fs::write(&clip, b"partial").unwrap();
+        let partial = disk_key(&clip, 96).unwrap();
+        fs::write(&clip, b"partial-plus-more-bytes").unwrap();
+        assert_ne!(
+            disk_key(&clip, 96).unwrap(),
+            partial,
+            "completed file must not resolve the mid-copy tile"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// 升级前的磁盘缓存（键不含文件长度）仍应命中，避免升级后所有已填充目录冷重生成。
+    #[test]
+    fn legacy_lengthless_key_tile_still_resolves() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let dir = temp_dir("legacy-key");
+        set_dir(&dir);
+        ENABLED.store(true, Ordering::Relaxed);
+        let fdir = temp_dir("legacy-key-src");
+        let img = fdir.join("old.jpg");
+        fs::write(&img, b"photo").unwrap();
+        let legacy_hash = legacy_disk_key(&img, 96).unwrap();
+        let sdir = dir.join("96");
+        fs::create_dir_all(&sdir).unwrap();
+        fs::write(sdir.join(format!("{legacy_hash}.png")), b"legacy-tile").unwrap();
+
+        let hit = lookup(&img, 96).expect("lengthless legacy entry must still resolve");
+        assert!(hit.starts_with(PNG_DATA_URL_PREFIX));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&fdir);
     }
 
     #[test]

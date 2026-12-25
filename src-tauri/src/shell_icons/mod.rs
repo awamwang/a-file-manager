@@ -178,6 +178,34 @@ fn cache_key(path: &str, size: u16, kind: &str) -> String {
     )
 }
 
+/// 源文件指纹（大小 + mtime）。外部程序还在写入时，目录监听会先把文件列出来并触发
+/// 一次缩略图请求；若不把指纹放进内存缓存键，这次「取不到缩略图 → 退回类型图标」
+/// 会永久驻留，文件写完后同一路径再也拿不到真正的缩略图。
+fn source_stamp(source: &Path) -> Option<String> {
+    let meta = std::fs::metadata(source).ok()?;
+    let mtime = meta
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    Some(format!(
+        "{}:{}:{}",
+        meta.len(),
+        mtime.as_secs(),
+        mtime.subsec_nanos()
+    ))
+}
+
+/// 内容缩略图的内存缓存键：在路径 + 尺寸之外带上源文件指纹，文件被外部改写/写完
+/// 后自然换键，不复用旧的缩略图或兜底图标。
+fn thumbnail_cache_key(path: &str, source: &Path, size: u16) -> String {
+    let base = cache_key(path, size, "thumbnail");
+    match source_stamp(source) {
+        Some(stamp) => format!("{base}|stamp:{stamp}"),
+        None => base,
+    }
+}
+
 /// Shared shell-icon key for the same file type (extension / dir), not per-path.
 ///
 /// `None` means the icon is file-specific and must stay on the per-path cache:
@@ -306,7 +334,11 @@ pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconR
     let source = icon_source_path(&pb);
     let want_thumb = prefer_thumbnail && source.is_file();
     let kind = if want_thumb { "thumbnail" } else { "icon" };
-    let path_key = cache_key(trimmed, size, kind);
+    let path_key = if want_thumb {
+        thumbnail_cache_key(trimmed, &source, size)
+    } else {
+        cache_key(trimmed, size, kind)
+    };
     let type_key = type_icon_cache_key(&source, size);
 
     if let Ok(cache) = ICON_CACHE.lock() {
@@ -344,11 +376,17 @@ pub fn resolve_icon(path: &str, size: u16, prefer_thumbnail: bool) -> ShellIconR
             Some(hit)
         } else {
             // AIA-143：系统缩略图（含 SageThumbs 等）优先；批内必须串行 COM。
-            let resolved = system_thumbnail_data_url(&source, size)
+            let extracted = system_thumbnail_data_url(&source, size);
+            let is_real_thumbnail = extracted.is_ok();
+            let resolved = extracted
                 .or_else(|_| shell_icon_data_url(&source, size))
                 .ok();
-            if let Some(ref url) = resolved {
-                disk_cache::store(&source, size, url);
+            // 只有真正的系统缩略图才落盘：兜底类型图标若在外部写入中途被持久化，
+            // 文件写完后会命中错误内容，且污染 512MB 缩略图缓存配额。
+            if is_real_thumbnail {
+                if let Some(ref url) = resolved {
+                    disk_cache::store(&source, size, url);
+                }
             }
             resolved
         }
@@ -484,6 +522,40 @@ mod tests {
         assert!(cache
             .get(&format!("k{}", MAX_ICON_CACHE_ENTRIES + 9))
             .is_some());
+    }
+
+    /// 外部写入中途被目录监听触发时会先扫描到半成品文件；文件写完后必须换缓存键，
+    /// 否则那次「取不到缩略图 → 退回类型图标」会让同一路径永久停在类型图标。
+    #[test]
+    fn thumbnail_cache_key_rotates_when_source_file_changes() {
+        let dir = std::env::temp_dir().join(format!("afm-thumb-stamp-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("clip.mp4");
+        let path = file.to_string_lossy().to_string();
+        fs::write(&file, b"partial").unwrap();
+        let first = thumbnail_cache_key(&path, &file, 96);
+        assert_eq!(
+            first,
+            thumbnail_cache_key(&path, &file, 96),
+            "unchanged file keeps a stable key"
+        );
+        assert_ne!(
+            thumbnail_cache_key(&path, &file, 128),
+            first,
+            "requested size still participates in the key"
+        );
+        // 长度变化必然换键（即使粗粒度文件系统没刷新 mtime）。
+        fs::write(&file, b"partial-with-trailing-bytes").unwrap();
+        let second = thumbnail_cache_key(&path, &file, 96);
+        assert_ne!(first, second, "file growth must invalidate the cached tile");
+        fs::write(&file, b"partial").unwrap();
+        assert_ne!(
+            second,
+            thumbnail_cache_key(&path, &file, 96),
+            "shrinking back must not reuse the later entry"
+        );
+        let _ = fs::remove_dir_all(&dir);
     }
 
     // Needs a real OS icon source (Windows shell / NSWorkspace). The shared Unix

@@ -525,6 +525,49 @@ export function cancelShellIconRequests(paths: string[], size?: number): void {
   }
 }
 
+/**
+ * 源文件内容/元数据变化后丢弃该路径的全部图标状态（所有尺寸）：
+ * 缓存（含兜底类型图标）、排队项、in-flight 尝试与「无缩略图」负缓存。
+ *
+ * 背景：外部程序写入文件时，目录监听会在写入中途触发一次重列与缩略图请求；
+ * 此时取不到帧会退回类型图标并被当作成功结果缓存下来。文件写完后的那次重列
+ * 若不清掉旧状态，视口同步会在 `iconByPath` 命中处直接短路，真正的缩略图
+ * 永远不会再生成。清掉 `attemptByKey` 还保证在途的旧结果被丢弃。
+ */
+export function invalidateShellIconPaths(paths: Iterable<string>): void {
+  const pathSet = new Set<string>();
+  for (const raw of paths) {
+    const p = raw.trim();
+    if (p) pathSet.add(p);
+  }
+  if (!pathSet.size) return;
+
+  const staleKeys: string[] = [];
+  for (const key of lruOrder.keys()) {
+    if (pathSet.has(keyPathOf(key))) staleKeys.push(key);
+  }
+  for (const key of staleKeys) dropEntry(key);
+
+  for (let i = queue.length - 1; i >= 0; i -= 1) {
+    if (pathSet.has(queue[i]!.path)) queue.splice(i, 1);
+  }
+
+  for (const key of [...pending]) {
+    if (pathSet.has(keyPathOf(key))) staleKeys.push(key);
+  }
+  for (const key of attemptByKey.keys()) {
+    if (pathSet.has(keyPathOf(key))) staleKeys.push(key);
+  }
+  for (const key of staleKeys) settleKey(key);
+
+  for (const key of [...thumblessUntil.keys()]) {
+    if (pathSet.has(keyPathOf(key))) thumblessUntil.delete(key);
+  }
+  for (let i = pendingApplies.length - 1; i >= 0; i -= 1) {
+    if (pathSet.has(keyPathOf(pendingApplies[i]!.key))) pendingApplies.splice(i, 1);
+  }
+}
+
 export function requestShellIcon(
   path: string,
   size = 20,

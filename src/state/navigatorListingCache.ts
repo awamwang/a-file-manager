@@ -123,9 +123,56 @@ export function sameLocalListing(
   });
 }
 
+type EntrySourceStamp = {
+  path?: string | null;
+  kind?: string;
+  size?: number;
+  modifiedMs?: number | null;
+};
+
+type ListingSourceSnapshot = {
+  path: string;
+  entries: ReadonlyArray<EntrySourceStamp>;
+};
+
+/**
+ * 同目录重列后哪些条目需要作废缓存图标。
+ *
+ * 只比较同一目录：切到别的目录时整批条目都是「新的」，但它们的图标可能仍在
+ * 软缓存里供回退秒显，不能误清。判定口径与 `sameLocalListing` 对齐
+ *（path + kind + size + modifiedMs）：新增条目（含删除后重建）或元数据变化
+ *（外部写入完成 / 文件替换）都算变化。目录未被替换或首次加载返回空。
+ */
+export function changedListingPaths(
+  previous: ListingSourceSnapshot | null | undefined,
+  next: ListingSourceSnapshot | null | undefined,
+): string[] {
+  if (!previous || !next) return [];
+  if (normalizePathKey(previous.path) !== normalizePathKey(next.path)) return [];
+  const beforeByPath = new Map<string, EntrySourceStamp>();
+  for (const entry of previous.entries) {
+    const path = entry.path?.trim() ?? "";
+    if (path) beforeByPath.set(normalizePathKey(path), entry);
+  }
+  const changed: string[] = [];
+  for (const entry of next.entries) {
+    const path = entry.path?.trim() ?? "";
+    if (!path) continue;
+    const before = beforeByPath.get(normalizePathKey(path));
+    if (
+      !before ||
+      before.kind !== entry.kind ||
+      before.size !== entry.size ||
+      (before.modifiedMs ?? null) !== (entry.modifiedMs ?? null)
+    ) {
+      changed.push(path);
+    }
+  }
+  return changed;
+}
+
 /** 删改/刷新后作废；不传 path 则清空。 */
-export function invalidateListingCache(path?: string): void {
-  if (path == null || !path.trim()) {
+export function invalidateListingCache(path?: string): void {  if (path == null || !path.trim()) {
     cache.clear();
     return;
   }
