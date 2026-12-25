@@ -8,12 +8,27 @@ export type ListDensity = "standard" | "compact";
 let currentTheme: UiTheme = "system";
 let currentDensity: ListDensity = "standard";
 
+export type ListDensityChangeListener = () => void;
+const listDensityListeners = new Set<ListDensityChangeListener>();
+
 export function getUiTheme(): UiTheme {
   return currentTheme;
 }
 
 export function getListDensity(): ListDensity {
   return currentDensity;
+}
+
+/**
+ * 订阅列表密度变化（standard ↔ compact）。密度通过 <html> dataset 非响应式生效，
+ * CSS 行高骤缩后浏览器会 clamp 列表 scrollTop；列表视图据此重测几何并回读两栏
+ * clamp 后的 scrollTop，避免虚拟窗口/缩略图请求窗按过期深度错位。
+ */
+export function onListDensityChange(listener: ListDensityChangeListener): () => void {
+  listDensityListeners.add(listener);
+  return () => {
+    listDensityListeners.delete(listener);
+  };
 }
 
 function asTheme(value: unknown): UiTheme {
@@ -27,6 +42,7 @@ function asDensity(value: unknown): ListDensity {
 
 /** Apply theme + list density to <html> for CSS selectors. Chrome never uses Compact. */
 export function applyUiChrome(theme: UiTheme, density: ListDensity): void {
+  const densityChanged = currentDensity !== density;
   currentTheme = theme;
   currentDensity = density;
 
@@ -43,6 +59,10 @@ export function applyUiChrome(theme: UiTheme, density: ListDensity): void {
     root.dataset.listDensity = "compact";
   } else {
     delete root.dataset.listDensity;
+  }
+
+  if (densityChanged) {
+    for (const listener of listDensityListeners) listener();
   }
 }
 

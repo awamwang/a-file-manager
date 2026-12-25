@@ -68,12 +68,26 @@ assert.ok(
   "collapse/group-field/view-mode switch must re-sync the clamped scrollTop after DOM update",
 );
 assert.ok(
-  /watch\(\[collapsedGroupKeys, navigatorGroupBy, navigatorViewMode\][\s\S]*?measurePaneGeometry\(listRoot\.value, primaryGridGeometry\)/.test(view),
-  "view-mode switch must re-measure pane geometry before reading clamped scrollTop",
+  /watch\(\[collapsedGroupKeys, navigatorGroupBy, navigatorViewMode\], \(\) => \{\s*void resyncListScrollAfterGeometryChange\(\);/.test(view),
+  "collapse/group-field/view-mode switch must trigger the geometry resync",
 );
 assert.ok(
-  state.includes("Math.max(0, totalRows - 1)"),
-  "fixed-height virtual window must clamp firstVisibleRow to the last row (never empty slice)",
+  /async function resyncListScrollAfterGeometryChange\(\)[\s\S]*?measurePaneGeometry\(listRoot\.value, primaryGridGeometry\)[\s\S]*?primaryScrollTop\.value = listRoot\.value\.scrollTop[\s\S]*?secondaryScrollTop\.value = secondaryListRoot\.value\.scrollTop/.test(view),
+  "geometry resync must re-measure both panes and read back clamped scrollTop for both",
+);
+assert.ok(
+  view.includes("stopListDensityListener = onListDensityChange") &&
+    view.includes("stopListDensityListener?.()") &&
+    view.includes("stopListDensityListener = null"),
+  "list density changes must trigger geometry resync and clean up the listener",
+);
+assert.ok(
+  /function syncListViewport\([\s\S]*?geom\.value\.columns !== prev\.columns[\s\S]*?scrollTopRef\.value = el\.scrollTop/.test(view),
+  "viewport geometry changes (pane/panel resize) must read back clamped scrollTop",
+);
+assert.ok(
+  (state.match(/Math\.max\(0, totalRows - 1\)/g) ?? []).length >= 2,
+  "both fixed-height virtual window and thumbnail request window must clamp firstVisibleRow to the last row (never empty slice)",
 );
 // 分组缩略图请求窗（2026-11-27 真机 bug：分组后缩略图不加载/首屏不加载）：
 // 请求/取消窗必须跟分组视觉模型（桶序 + 组头高度），不能沿用扁平排序序几何。

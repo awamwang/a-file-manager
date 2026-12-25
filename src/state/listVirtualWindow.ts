@@ -221,7 +221,14 @@ export function computeThumbRequestWindow(args: {
 
   const stride = rowStridePx(rowHeight, columns, args.mode);
   const totalRows = Math.ceil(total / columns);
-  const firstVisibleRow = Math.floor(scrollTop / stride);
+  // 与 computeListVirtualWindow 同口径：切视图/切密度/面板开合后旧 scrollTop 可能
+  // 远大于新内容总高。不 clamp 会让 startIndex > endIndex、visibleCount 为负，
+  // thumbWindowIndices 夹成空集合 → 缩略图请求清零 + retained 归零 + 全量 cancel
+  // （图标/平铺视图图标空白）。clamp 到末行保证请求窗恒非空且界内。
+  const firstVisibleRow = Math.min(
+    Math.max(0, Math.floor(scrollTop / stride)),
+    Math.max(0, totalRows - 1),
+  );
   const visibleRows = Math.max(1, Math.ceil(viewportHeight / stride) + 1);
   const startRow = Math.max(0, firstVisibleRow - overscanRows);
   const endRow = Math.min(totalRows, firstVisibleRow + visibleRows + overscanRows);

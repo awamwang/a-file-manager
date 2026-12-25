@@ -726,8 +726,11 @@ assertGridThumbWindowCoversViewport(
   driftTotalHeight - THUMB_VH,
   "多组贴底",
 );
-// 场景自检（钉死旧路径的故障机制，防止测试场景失效后静默通过）：
-// 同一深滚位置，旧扁平几何越过 totalRows → 空窗（startIndex >= endIndex）。
+// 场景自检（2026-12-25 修复后更新）：扁平几何在深滚处越过 totalRows，
+// 旧实现会漂移成空窗（startIndex > endIndex），这也是分组场景必须走独立
+// 分组几何的原因；如今扁平窗口也 clamp 到末行，不再空窗。分组场景本身
+// 的有效性由上方 assertGridThumbWindowCoversViewport(..., 3700, "多组深滚")
+// 钉死——若场景失效（无可见条目/窗口不覆盖），该断言会失败。
 {
   const flatWin = computeThumbRequestWindow({
     total: driftEntries.length,
@@ -738,8 +741,8 @@ assertGridThumbWindowCoversViewport(
     mode: "iconsLarge",
   });
   assert.ok(
-    flatWin.endIndex <= flatWin.startIndex,
-    "扁平几何必须在多组深滚处漂移成空窗（否则本场景不再复现原 bug）",
+    flatWin.endIndex > flatWin.startIndex && flatWin.endIndex <= driftEntries.length,
+    "深滚处扁平缩略图请求窗也必须界内非空（clamp 兜底）",
   );
 }
 
@@ -866,6 +869,34 @@ for (const scrollTop of [0, 1500, 3210, Math.max(0, virtTotalHeight - 600)]) {
       assert.ok(
         win.offsetBeforePx < totalHeight,
         `${mode}@${scrollTop}: 前占位不得撑过内容总高（${win.offsetBeforePx} >= ${totalHeight}）`,
+      );
+    }
+  }
+}
+
+// 切视图/切密度/面板开合后旧 scrollTop 远大于新内容总高：缩略图请求窗绝不能
+// startIndex > endIndex（负 visibleCount 会被 thumbWindowIndices 夹成空集合 →
+// 缩略图请求清零 + retained 归零 + 全量 cancel，表现为图标/平铺图标空白）。
+{
+  const total = LIST_VIRTUALIZE_MIN_ENTRIES + 40;
+  const stride = standardDetailsRowHeight();
+  const totalHeight = total * stride;
+  for (const scrollTop of [0, 400, totalHeight - 800, totalHeight, totalHeight + 2000, 100000]) {
+    for (const mode of ["details", "list", "iconsLarge"]) {
+      const win = computeThumbRequestWindow({
+        total,
+        scrollTop,
+        viewportHeight: 800,
+        rowHeight: stride,
+        columns: mode.startsWith("icons") ? 4 : 1,
+        mode,
+      });
+      assert.ok(
+        win.startIndex >= 0 &&
+          win.startIndex <= win.endIndex &&
+          win.endIndex <= total &&
+          win.visibleCount > 0,
+        `${mode}@${scrollTop}: 缩略图请求窗不得为空/越界（[${win.startIndex},${win.endIndex})）`,
       );
     }
   }

@@ -53,6 +53,7 @@ import ProviderErrorBanner from "../components/common/ProviderErrorBanner.vue";
 import HelpLink from "../help/components/HelpLink.vue";
 import HintBubble from "../help/components/HintBubble.vue";
 import { hydrateSettings } from "../state/settingsHydrate";
+import { onListDensityChange } from "../state/uiChrome";
 import {
   cancelShellIconRequests,
   clearShellIconQueue,
@@ -568,6 +569,7 @@ const primaryGridGeometry = ref({ columns: 0, rowHeight: 0 });
 const secondaryGridGeometry = ref({ columns: 0, rowHeight: 0 });
 let listSizeObserver: ResizeObserver | null = null;
 let secondarySizeObserver: ResizeObserver | null = null;
+let stopListDensityListener: (() => void) | null = null;
 const marquee = ref<{ x: number; y: number; w: number; h: number } | null>(null);
 let marqueeOrigin: { x: number; y: number } | null = null;
 let marqueeActive = false;
@@ -1388,16 +1390,20 @@ watch(listing, () => {
   maybeApplyPendingTabScroll();
 });
 
-// 折叠组/切换分组字段/切换视图模式会让行高、列数与内容总高骤缩：浏览器
-// clamp 滚动条之前，primaryScrollTop 仍指向旧深度，虚拟窗口会切到尾部空切片
-// （整目录文件不展示，F5 不动滚动无法自愈，只能重载窗口）。
-// DOM 更新后重测几何并读回浏览器已 clamp 的 scrollTop 同步进状态，窗口即归位。
-watch([collapsedGroupKeys, navigatorGroupBy, navigatorViewMode], async () => {
+// 折叠组/切分组字段/切视图模式/改列表密度/面板开合改列数会让行高、列数与内容
+// 总高骤缩：浏览器 clamp 滚动条之前，滚动状态仍指向旧深度，虚拟窗口会切到尾部
+// 空切片（整目录文件不展示，F5 不动滚动无法自愈，只能重载窗口）。DOM 更新后
+// 重测两栏几何并读回浏览器已 clamp 的 scrollTop 同步进状态，窗口即归位。
+async function resyncListScrollAfterGeometryChange(): Promise<void> {
   await nextTick();
   measurePaneGeometry(listRoot.value, primaryGridGeometry);
-  if (listRoot.value) {
-    primaryScrollTop.value = listRoot.value.scrollTop;
-  }
+  measurePaneGeometry(secondaryListRoot.value, secondaryGridGeometry);
+  if (listRoot.value) primaryScrollTop.value = listRoot.value.scrollTop;
+  if (secondaryListRoot.value) secondaryScrollTop.value = secondaryListRoot.value.scrollTop;
+}
+
+watch([collapsedGroupKeys, navigatorGroupBy, navigatorViewMode], () => {
+  void resyncListScrollAfterGeometryChange();
 });
 
 watch(secondaryPath, () => {
@@ -1916,6 +1922,12 @@ onMounted(() => {
   window.addEventListener("mousemove", onMarqueeMove);
   window.addEventListener("mouseup", onMarqueeEnd);
   window.addEventListener("focus", onWindowFocus);
+  // 设置页改列表密度（standard ↔ compact）通过 <html> dataset 非响应式生效，
+  // 不触发任何监听 ref；订阅其变化以便在 CSS 行高骤缩后重测几何 + 回读两栏 scrollTop。
+  stopListDensityListener?.();
+  stopListDensityListener = onListDensityChange(() => {
+    void resyncListScrollAfterGeometryChange();
+  });
   syncListingWatch();
   // Tauri: returning from Explorer often skips DOM focus; listen to OS focus.
   void getCurrentWindow()
@@ -1976,6 +1988,8 @@ onUnmounted(() => {
   listSizeObserver = null;
   secondarySizeObserver?.disconnect();
   secondarySizeObserver = null;
+  stopListDensityListener?.();
+  stopListDensityListener = null;
   unregisterNavFileShortcuts();
   window.removeEventListener("mousemove", onMarqueeMove);
   window.removeEventListener("mouseup", onMarqueeEnd);
@@ -2252,6 +2266,7 @@ function syncListViewport(
   el: HTMLElement | null,
   target: typeof listViewport,
   geom: typeof primaryGridGeometry,
+  scrollTopRef: typeof primaryScrollTop,
 ): void {
   if (!el) {
     target.value = { w: 0, h: 0 };
@@ -2259,7 +2274,13 @@ function syncListViewport(
     return;
   }
   target.value = { w: el.clientWidth, h: el.clientHeight };
+  const prev = geom.value;
   measurePaneGeometry(el, geom);
+  // 预览/详情面板开合、双栏切换会缩窄容器并改网格列数，内容总高随之骤缩；
+  // 几何变化时读回浏览器已 clamp 的 scrollTop，避免残留深度让窗口错位。
+  if (geom.value.columns !== prev.columns || geom.value.rowHeight !== prev.rowHeight) {
+    scrollTopRef.value = el.scrollTop;
+  }
 }
 
 function bindListSizeObserver(
@@ -2267,11 +2288,14 @@ function bindListSizeObserver(
   previous: ResizeObserver | null,
   target: typeof listViewport,
   geom: typeof primaryGridGeometry,
+  scrollTopRef: typeof primaryScrollTop,
 ): ResizeObserver | null {
   previous?.disconnect();
-  syncListViewport(el, target, geom);
+  syncListViewport(el, target, geom, scrollTopRef);
   if (!el || typeof ResizeObserver === "undefined") return null;
-  const observer = new ResizeObserver(() => syncListViewport(el, target, geom));
+  const observer = new ResizeObserver(() =>
+    syncListViewport(el, target, geom, scrollTopRef),
+  );
   observer.observe(el);
   return observer;
 }
@@ -2282,12 +2306,14 @@ watch([listRoot, secondaryListRoot], () => {
     listSizeObserver,
     listViewport,
     primaryGridGeometry,
+    primaryScrollTop,
   );
   secondarySizeObserver = bindListSizeObserver(
     secondaryListRoot.value,
     secondarySizeObserver,
     secondaryViewport,
     secondaryGridGeometry,
+    secondaryScrollTop,
   );
 });
 
