@@ -41,18 +41,25 @@ async function ensureNavigatorRoute(): Promise<void> {
   }
 }
 
-/** 列表行按 data-entry-path 渲染；滚动首个选中行进入可视区。 */
-export function scrollSelectionIntoView(path: string, attempts = 10): void {
+/**
+ * 列表行按 data-entry-path 渲染；滚动首个选中行进入可视区。
+ * `block` 默认 `"nearest"`（贴边可见）；上级跳转等场景传 `"center"` 让选中行在 Y 轴居中。
+ */
+export function scrollSelectionIntoView(
+  path: string,
+  block: ScrollLogicalPosition = "nearest",
+  attempts = 10,
+): void {
   requestAnimationFrame(() => {
     const row = document.querySelector<HTMLElement>(
       `[data-entry-path="${CSS.escape(path)}"]`,
     );
     if (row) {
-      row.scrollIntoView({ block: "nearest", inline: "nearest" });
+      row.scrollIntoView({ block, inline: "nearest" });
       return;
     }
     // 虚拟列表/新 listing 首帧可能尚未渲染目标行：有界重试。
-    if (attempts > 1) scrollSelectionIntoView(path, attempts - 1);
+    if (attempts > 1) scrollSelectionIntoView(path, block, attempts - 1);
   });
 }
 
@@ -142,7 +149,7 @@ export async function openDirInNavigator(dirPath: string): Promise<void> {
 
 /**
  * 上级跳转（goUp / 面包屑上钻）后，把「刚离开的那个子目录」在父目录列表里
- * 保持选中并滚动到可见——Explorer 式行为，仅改变跳转后的选中态，不影响导航本身。
+ * 保持选中并 Y 轴居中显示——Explorer 式行为，仅改变跳转后的选中态，不影响导航本身。
  * 调用方须已 `await navigateTo(parentDir)`；此处只负责等 listing 就绪后定位条目。
  * 条目不存在（被过滤/隐藏/异步刷新）时静默跳过，保持无选中即可。
  */
@@ -160,7 +167,8 @@ export async function revealChildAfterGoUp(
   const hit = entries.find((entry) => pathsEqual(entry.path, child));
   if (!hit) return;
   setSelection([hit.path], hit.path);
-  scrollSelectionIntoView(hit.path);
+  // Y 轴居中显示在浏览区中央，而非仅贴边可见。
+  scrollSelectionIntoView(hit.path, "center");
 }
 
 /**

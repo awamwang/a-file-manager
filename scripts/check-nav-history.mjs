@@ -39,6 +39,16 @@ assert.ok(shell.includes("installBrowserNavGestureGuards"));
 assert.equal(en.chrome.breadcrumbs, "Breadcrumb path");
 assert.equal(en.shortcuts.items.navigatorBack, "Navigate back");
 
+const revealSrc = readFileSync(
+  join(root, "src/state/revealInNavigator.ts"),
+  "utf8",
+);
+// 子→父跳转后保持子目录选中，并让选中行在 Y 轴居中（block: "center"）。
+assert.ok(revealSrc.includes("revealChildAfterGoUp"));
+assert.ok(revealSrc.includes("scrollSelectionIntoView(hit.path, \"center\")"));
+assert.ok(revealSrc.includes('block: ScrollLogicalPosition = "nearest"'));
+assert.ok(revealSrc.includes("row.scrollIntoView({ block, inline: \"nearest\" })"));
+
 const gesturesSrc = readFileSync(
   join(root, "src/state/browserNavGestures.ts"),
   "utf8",
