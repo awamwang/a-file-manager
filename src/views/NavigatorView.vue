@@ -358,27 +358,24 @@ async function refreshPreviewSetting() {
 }
 
 /**
- * AIA-174: while a Space preview session is open, push selection changes.
- * The session is bound to the directory that opened it (`previewSessionDir`):
- * a tab switch / navigation away ends it, so a stale session cannot follow a
- * different tab's selection and decouple the preview from the file manager.
+ * AIA-174: while a preview session is open, push selection changes so the
+ * preview window keeps following the latest selected file. The session stays
+ * connected across navigation, tab switches and Work Group switches (and
+ * across an empty selection while the next context settles) — it ends only
+ * when the user closes the preview itself: QuickLook/Peek window closed by
+ * hand (backend reports sessionActive false), Space toggle, or the pane ×.
  */
 let followTimer: ReturnType<typeof setTimeout> | null = null;
-let followSeq = 0;
-let previewSessionDir: string | null = null;
 
 /**
- * End the Space preview session and drop the sticky flag. Also tears down the
- * backend Peek/QL session, so a preview the user already closed (or a tab we
- * left) cannot be resurrected by a later selection change (AIA-244 follow-up).
+ * End the preview session and drop the sticky flag. Also tears down the
+ * backend Peek/QL session when the user explicitly closed the preview (pane ×).
  */
 function endPreviewSession(): void {
   if (followTimer) {
     clearTimeout(followTimer);
     followTimer = null;
   }
-  followSeq += 1;
-  previewSessionDir = null;
   if (previewBridgeSessionActive.value) {
     void dismissPreviewBridge();
   }
@@ -400,22 +397,16 @@ async function shortcutPreviewBridge() {
   try {
     const result = await invokePreviewBridge(paths);
     if (result.backend === "off") {
-      previewSessionDir = null;
       return;
     }
     if (!result.success && result.backend === "none") {
-      previewSessionDir = null;
       toastInfo(result.error ?? t("previewBridge.noPath"));
       return;
     }
     if (result.fallbackBuiltin && result.error) {
       toastInfo(t("previewBridge.fallbackBuiltin"));
     }
-    // Bound the follow session to the directory that opened it. A second
-    // Space (toggle-close) leaves previewBridgeSessionActive false → clear.
-    previewSessionDir = previewBridgeSessionActive.value ? activePath.value : null;
   } catch (err) {
-    previewSessionDir = null;
     toastError(err instanceof Error ? err.message : String(err));
   }
 }
@@ -424,34 +415,23 @@ watch(
   selectedPaths,
   (paths) => {
     if (!previewBridgeSessionActive.value) return;
-    // Tab switched or navigated away: the old session is stale — end it
-    // instead of pushing the new context's selection into the old preview.
-    if (previewSessionDir !== null && previewSessionDir !== activePath.value) {
-      endPreviewSession();
-      return;
-    }
     if (isGuidePath(activePath.value)) return;
     if (!paths.length) {
-      // Nothing selected: end the session so the next click cannot resurrect
-      // a preview the user closed outside the file manager.
-      endPreviewSession();
+      // Tab / Work Group switches and navigation clear the selection before
+      // the next click: keep the session and the last preview until a file is
+      // selected again. Only closing the preview window ends the session.
       return;
     }
     if (followTimer) clearTimeout(followTimer);
     // Debounce Peek kill/respawn under arrow-key scrubbing; QL Switch is cheap.
     followTimer = setTimeout(() => {
       followTimer = null;
-      const my = ++followSeq;
       const snapshot = [...paths];
       void (async () => {
         try {
-          const result = await switchPreviewBridge(snapshot);
-          if (my !== followSeq) return;
-          // Backend session ended (e.g. QuickLook/Peek quit, pipe died): stop
-          // following so we neither spam nor resurrect.
-          if (result && result.sessionActive === false) {
-            previewSessionDir = null;
-          }
+          // Backend ends the session (sessionActive false) when the user
+          // closed the preview window by hand or the bridge is gone.
+          await switchPreviewBridge(snapshot);
         } catch {
           // Selection follow is best-effort; avoid toast spam while scrubbing.
         }
@@ -460,16 +440,6 @@ watch(
   },
   { deep: true },
 );
-
-// Leaving the directory that opened the preview ends the session (tab switch /
-// navigation), even when the new tab's selection happens to be identical and
-// would not otherwise fire the watcher above.
-watch(activePath, (dir) => {
-  if (!previewBridgeSessionActive.value) return;
-  if (previewSessionDir !== null && previewSessionDir !== dir) {
-    endPreviewSession();
-  }
-});
 
 function shortcutProperties() {
   const selected = selectionPaths().find((path) => path && !isGuidePath(path));
@@ -1901,16 +1871,6 @@ onActivated(() => {
   registerNavFileShortcuts();
   syncListingWatch();
   reconcileVisibleListings();
-  // Returning to the navigator (KeepAlive): if the preview session's directory
-  // no longer matches the active tab, it is stale — end it before any selection
-  // watcher fires, so a different tab's selection cannot resurrect the preview.
-  if (
-    previewBridgeSessionActive.value &&
-    previewSessionDir !== null &&
-    previewSessionDir !== activePath.value
-  ) {
-    endPreviewSession();
-  }
 });
 
 onDeactivated(() => {
@@ -1932,14 +1892,11 @@ onMounted(() => {
   // Tauri: returning from Explorer often skips DOM focus; listen to OS focus.
   void getCurrentWindow()
     .onFocusChanged(({ payload: focused }) => {
+      // Losing OS focus only means the user looked elsewhere (or clicked the
+      // preview window itself) — it must never end the preview session. The
+      // session ends only when the preview window is actually closed.
       if (focused) {
         onWindowFocus();
-      } else if (previewBridgeSessionActive.value) {
-        // AFM lost OS focus while a Space session was active. QuickLook/Peek
-        // present without stealing focus, so the user has moved to (and most
-        // likely closed) the preview window — end the session so selecting the
-        // next file cannot resurrect it. Re-press Space to preview again.
-        endPreviewSession();
       }
     })
     .then((unlisten) => {

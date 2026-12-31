@@ -11,13 +11,16 @@
 //! provider registered in `platform/`; missing bridges always fall back to the
 //! built-in pane without hard-failing.
 //!
-//! Selection follow (AIA-174): while a Space-opened session is active, AFM can
-//! push path updates — QuickLook `Switch|path`, Peek replace-by-PID (CLI has no
-//! single-instance / follow-file API; dual spawn opens a second window), built-in
-//! pane via frontend computed path.
+//! Selection follow (AIA-174): once a Space-opened session is active it stays
+//! connected across navigation, tab switches and Work Group switches; every
+//! selection change pushes the latest path (QuickLook `Switch|path`, Peek
+//! replace-by-PID — CLI has no single-instance / follow-file API; dual spawn
+//! opens a second window; built-in pane via frontend computed path).
 //!
-//! AIA-244: dismissing via the preview pane × (or an explicit dismiss) clears the
-//! session so selection changes alone must not re-open until Space / preview again.
+//! The session ends only when the user closes the preview itself: the Peek
+//! process exits, the QuickLook preview window disappears (`quicklook_window_visible`),
+//! Space toggles it closed, or the pane × / explicit dismiss (AIA-244). An empty
+//! selection, tab switch or focus loss must never drop the session.
 
 use crate::platform::PreviewProvider;
 use serde::Serialize;
@@ -33,6 +36,11 @@ const SETTING_KEY: &str = "preview.externalProvider";
 const QL_PIPE_PREFIX: &str = r"\\.\pipe\QuickLook.App.Pipe.";
 const QL_TOGGLE_PREFIX: &str = "QuickLook.App.PipeMessages.Toggle|";
 const QL_SWITCH_PREFIX: &str = "QuickLook.App.PipeMessages.Switch|";
+/// QuickLook's preview window is a visible top-level WPF window whose class
+/// name starts with `HwndWrapper[QuickLook.exe;;` (followed by a GUID). The
+/// resident tray process also keeps hidden helper windows of that same class,
+/// so `IsWindowVisible` is what tells "preview open" from "preview closed".
+const QL_WINDOW_CLASS_PREFIX: &str = "HwndWrapper[QuickLook.exe;;";
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -52,6 +60,39 @@ struct BridgeSession {
     backend: String,
     /// PID of the Peek.UI process AFM spawned (for replace-on-follow / Space close).
     peek_pid: Option<u32>,
+    /// QuickLook: true once its preview window was observed visible during
+    /// this session. Only after that does an invisible window mean the user
+    /// closed the preview by hand.
+    quicklook_window_seen: bool,
+}
+
+/// How a selection change should treat the QuickLook preview window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum QuickLookFollow {
+    /// Window is visible: keep the session and send `Switch|path`.
+    Follow,
+    /// Window not visible yet right after opening (WPF creates it
+    /// asynchronously): keep the session and still send `Switch` — QuickLook
+    /// queues pipe messages in order, so a pending preview picks it up.
+    Pending,
+    /// Window was seen open and is now invisible: the user closed it by hand;
+    /// end the session so later selections cannot resurrect it.
+    Closed,
+}
+
+fn quicklook_follow_decision(window_visible: bool, window_seen: bool) -> QuickLookFollow {
+    if window_visible {
+        QuickLookFollow::Follow
+    } else if window_seen {
+        QuickLookFollow::Closed
+    } else {
+        QuickLookFollow::Pending
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_quicklook_window_class(class_name: &str) -> bool {
+    class_name.starts_with(QL_WINDOW_CLASS_PREFIX)
 }
 
 static SESSION: Mutex<Option<BridgeSession>> = Mutex::new(None);
@@ -115,8 +156,60 @@ fn set_session(backend: &str, peek_pid: Option<u32>) {
         *g = Some(BridgeSession {
             backend: backend.to_string(),
             peek_pid,
+            quicklook_window_seen: false,
         });
     }
+}
+
+fn mark_quicklook_window_seen() {
+    if let Ok(mut g) = SESSION.lock() {
+        if let Some(session) = g.as_mut() {
+            session.quicklook_window_seen = true;
+        }
+    }
+}
+
+/// Side-effect-free check for a visible QuickLook preview window. Enumerating
+/// windows never touches QuickLook's named pipe (connecting to the pipe to
+/// probe it kills QuickLook's pipe server — see `quicklook_available`).
+#[cfg(windows)]
+fn quicklook_window_visible() -> bool {
+    use std::cell::Cell;
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, IsWindowVisible,
+    };
+
+    thread_local! {
+        static FOUND: Cell<bool> = const { Cell::new(false) };
+    }
+
+    unsafe extern "system" fn enum_quicklook_proc(hwnd: HWND, _lparam: LPARAM) -> BOOL {
+        if IsWindowVisible(hwnd).as_bool() {
+            let mut buf = [0u16; 256];
+            let n = GetClassNameW(hwnd, &mut buf);
+            if n > 0 {
+                let name = String::from_utf16_lossy(&buf[..n as usize]);
+                if is_quicklook_window_class(&name) {
+                    FOUND.with(|found| found.set(true));
+                    return BOOL(0);
+                }
+            }
+        }
+        BOOL(1)
+    }
+
+    FOUND.with(|found| found.set(false));
+    unsafe {
+        let _ = EnumWindows(Some(enum_quicklook_proc), LPARAM(0));
+    }
+    FOUND.with(|found| found.get())
+}
+
+#[cfg(not(windows))]
+fn quicklook_window_visible() -> bool {
+    false
 }
 
 fn provider_mode(app: &AppHandle) -> String {
@@ -538,12 +631,18 @@ pub fn invoke_bridge(app: &AppHandle, paths: &[String]) -> PreviewBridgeResult {
             // PID already gone — fall through to open again.
         }
         Some("quicklook") if matches!(mode.as_str(), "auto" | "quicklook") => {
-            let local_for_close = filter_local_paths(paths);
-            if !local_for_close.is_empty() {
-                let _ = try_quicklook_toggle(&local_for_close);
+            // Only a preview window that is still open is toggled closed. If
+            // the user already closed it by hand, fall through and open a
+            // fresh preview (Toggle with no visible window opens one).
+            if quicklook_window_visible() {
+                let local_for_close = filter_local_paths(paths);
+                if !local_for_close.is_empty() {
+                    let _ = try_quicklook_toggle(&local_for_close);
+                }
+                clear_session();
+                return result_ok("quicklook", false);
             }
             clear_session();
-            return result_ok("quicklook", false);
         }
         Some("builtin") if matches!(mode.as_str(), "auto" | "builtin" | "peek" | "quicklook") => {
             // Space again dismisses the force-shown built-in pane.
@@ -629,8 +728,11 @@ pub fn invoke_bridge(app: &AppHandle, paths: &[String]) -> PreviewBridgeResult {
 
 /// Selection follow while a Space-opened preview session is active.
 /// Peek: terminate AFM-spawned PID then launch with the new path (CLI has no update API).
-/// QuickLook: `Switch|path` (no-op if QL window closed; rematches plugin on type change).
+/// QuickLook: `Switch|path` (ends the session only when the preview window was
+/// closed by hand; rematches plugin on type change).
 /// Built-in: session stays active; frontend PreviewPane already watches selection.
+/// The session itself is not bound to a directory/tab/Work Group — callers may
+/// push selections from any tab or Work Group until the preview is closed.
 pub fn switch_bridge(app: &AppHandle, paths: &[String]) -> PreviewBridgeResult {
     let mode = provider_mode(app);
     if mode == "off" {
@@ -675,14 +777,31 @@ pub fn switch_bridge(app: &AppHandle, paths: &[String]) -> PreviewBridgeResult {
                 }
             }
         }
-        "quicklook" => match invoke_quicklook_switch(&local) {
-            Ok(()) => result_ok("quicklook", true),
-            Err(err) => {
-                // Pipe gone ⇒ QL quit; drop session so we stop spamming.
-                clear_session();
-                result_none(err)
+        "quicklook" => {
+            // Tab switches / Work Group switches / navigation keep this
+            // session alive; only the user closing the QuickLook window ends
+            // it. Until the window has been observed visible (just opened),
+            // an invisible window is "still starting", not "closed".
+            match quicklook_follow_decision(
+                quicklook_window_visible(),
+                session.quicklook_window_seen,
+            ) {
+                QuickLookFollow::Follow => mark_quicklook_window_seen(),
+                QuickLookFollow::Pending => {}
+                QuickLookFollow::Closed => {
+                    clear_session();
+                    return result_none("Quick Look preview closed");
+                }
             }
-        },
+            match invoke_quicklook_switch(&local) {
+                Ok(()) => result_ok("quicklook", true),
+                Err(err) => {
+                    // Pipe gone ⇒ QL quit; drop session so we stop spamming.
+                    clear_session();
+                    result_none(err)
+                }
+            }
+        }
         "builtin" => result_ok("builtin", true),
         other => result_none(format!("Unknown session backend: {other}")),
     }
@@ -816,5 +935,26 @@ mod tests {
     #[test]
     fn auto_falls_back_to_builtin_when_both_external_missing() {
         assert_eq!(pick_auto_backend(false, false), "builtin");
+    }
+
+    #[test]
+    fn quicklook_window_class_matches_visible_wpf_wrapper_only() {
+        assert!(is_quicklook_window_class(
+            "HwndWrapper[QuickLook.exe;;8a9110c8-bad4-4b12-b2f7-fb06c505b290]"
+        ));
+        assert!(!is_quicklook_window_class("TrayIconHostWindowClass"));
+        assert!(!is_quicklook_window_class("HwndWrapper[QuickLook.exe]"));
+        assert!(!is_quicklook_window_class("HwndWrapper[Other.exe;;guid]"));
+    }
+
+    #[test]
+    fn quicklook_follow_ends_only_after_window_was_seen_open() {
+        // Open window: follow (and arm the "seen open" latch).
+        assert_eq!(quicklook_follow_decision(true, false), QuickLookFollow::Follow);
+        assert_eq!(quicklook_follow_decision(true, true), QuickLookFollow::Follow);
+        // Right after opening, WPF may not have shown the window yet: still follow.
+        assert_eq!(quicklook_follow_decision(false, false), QuickLookFollow::Pending);
+        // Was seen open, now invisible ⇒ user closed it by hand ⇒ end session.
+        assert_eq!(quicklook_follow_decision(false, true), QuickLookFollow::Closed);
     }
 }

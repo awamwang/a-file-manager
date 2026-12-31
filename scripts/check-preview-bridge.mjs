@@ -87,6 +87,33 @@ assert.ok(nav.includes("closePreviewPane"));
 assert.ok(nav.includes('previewBridgeSessionActive'));
 assert.ok(nav.includes("previewBridgeForcePane"));
 assert.ok(nav.includes('@close="closePreviewPane"'));
+// Persistent preview session: tab switch / Work Group switch / navigation /
+// empty selection / OS focus loss must not end the external preview session.
+assert.ok(
+  !nav.includes("previewSessionDir"),
+  "preview session must not be bound to a directory/tab (tab + Work Group switches keep following)",
+);
+assert.ok(
+  !nav.includes("AFM lost OS focus while a Space session was active"),
+  "losing OS focus must not end the preview session",
+);
+assert.ok(
+  !nav.includes("old session is stale"),
+  "tab navigation must not discard the preview session",
+);
+assert.ok(
+  /Tab \/ Work Group switches and navigation clear the selection[\s\S]{0,400}?return;/.test(nav),
+  "empty selection (tab / Work Group switch clear) keeps the session alive",
+);
+assert.ok(
+  bridgeRs.includes("quicklook_window_visible"),
+  "QuickLook manual close is detected through a visible preview window probe",
+);
+assert.ok(bridgeRs.includes("HwndWrapper[QuickLook.exe;;"));
+assert.ok(bridgeRs.includes("quicklook_follow_decision"));
+assert.ok(bridgeRs.includes("quicklook_window_seen"));
+assert.ok(bridgeRs.includes("quicklook_follow_ends_only_after_window_was_seen_open"));
+assert.ok(bridgeRs.includes("quicklook_window_class_matches_visible_wpf_wrapper_only"));
 assert.ok(fe.includes("preview_bridge_invoke"));
 assert.ok(fe.includes("preview_bridge_switch"));
 assert.ok(fe.includes("preview_bridge_dismiss"));

@@ -4,8 +4,11 @@
  * Peek CLI / built-in preview pane (`auto` prefers QL; AIA-254). One AFM
  * bridge + thin protocol backends — not zero-adapter for every QL-class tool.
  *
- * AIA-174: while a Space-opened session is active, selection changes call
- * `preview_bridge_switch` (QL Switch / Peek PID replace / builtin no-op).
+ * AIA-174: once a Space-opened session is active, every selection change
+ * (same tab, another tab, another Work Group) calls `preview_bridge_switch`
+ * (QL Switch / Peek PID replace / builtin no-op). The session stays connected
+ * until the user closes the preview window itself (backend reports
+ * `sessionActive: false`), Space toggles it closed, or the pane × dismisses it.
  *
  * AIA-244: pane × (dismiss) clears the session sticky — selection alone must
  * not re-open until Space / preview command opens again.
@@ -25,7 +28,7 @@ export type PreviewBridgeResult = {
 /** Session force-show for experimental PreviewPane when bridge falls back. */
 export const previewBridgeForcePane = ref(false);
 
-/** True after Space opened Peek/QL/builtin until session ends. */
+/** True after Space opened Peek/QL/builtin until the preview window is closed. */
 export const previewBridgeSessionActive = ref(false);
 
 /**
