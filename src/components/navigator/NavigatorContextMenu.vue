@@ -92,6 +92,7 @@ import {
   shortcutOverridesVersion,
 } from "../../shortcuts/index.ts";
 import { getCachedPlatformCapabilities } from "../../config/platform.ts";
+import { recordPasteSuccess } from "../../help/tips/index.ts";
 
 const props = defineProps<{
   entry: NavigatorEntry | null;
@@ -107,7 +108,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: [];
-  notice: [message: string, kind?: "success" | "error"];
+  notice: [message: string, kind?: "success" | "error", undoable?: boolean];
   favoritesChanged: [];
   listingChanged: [];
   openProperties: [path: string];
@@ -371,7 +372,8 @@ async function runPaste() {
       notifyError(localizeFileOpError(result, t, "contextMenu.opFailed"));
       return;
     }
-    emit("notice", t("contextMenu.pasted", { count: result.paths.length }));
+    emit("notice", t("contextMenu.pasted", { count: result.paths.length }), "success", true);
+    recordPasteSuccess();
     // LC-001 / LC-002 / CLIP-003 / CLIP-004: select the freshly written items.
     await revealItemsInNavigator(result.paths);
   } catch (err) {
@@ -403,7 +405,7 @@ async function runNewFolder() {
     }
     const createdPath = result.paths[0];
     if (createdPath) recordCreateUndo(createdPath);
-    emit("notice", t("contextMenu.folderCreated"));
+    emit("notice", t("contextMenu.folderCreated"), "success", !!createdPath);
     await refreshListing();
     // Explorer 式反馈：选中新建项并滚动到可见。
     if (createdPath) {
@@ -441,7 +443,7 @@ async function runNewFile(defaultName?: string) {
     }
     const createdPath = result.paths[0];
     if (createdPath) recordCreateUndo(createdPath);
-    emit("notice", t("contextMenu.fileCreated"));
+    emit("notice", t("contextMenu.fileCreated"), "success", !!createdPath);
     await refreshListing();
     // Explorer 式反馈：选中新建项并滚动到可见。
     if (createdPath) {
@@ -551,6 +553,7 @@ async function afterDeleteSuccess(
   paths: string[],
   notice: string,
   orderedSnapshot: string[],
+  undoable = true,
 ) {
   // orderedSnapshot 是删除前的可见顺序：据此把选中移到被删块的下一个条目。
   const nextPath = orderedSnapshot.length
@@ -560,7 +563,7 @@ async function afterDeleteSuccess(
   clearClipboard();
   removePathsFromListings(paths);
   bumpFolderTreeRevision();
-  emit("notice", notice);
+  emit("notice", notice, "success", undoable);
   await refreshListing();
   if (nextPath) {
     selectOnly(nextPath);
@@ -637,7 +640,7 @@ async function runDelete(entry: NavigatorEntry) {
         return;
       }
       done.push(...blocked);
-      await afterDeleteSuccess(done, t("contextMenu.deletedPermanent"), orderedSnapshot);
+      await afterDeleteSuccess(done, t("contextMenu.deletedPermanent"), orderedSnapshot, false);
       return;
     }
     const ok = await confirmDeleteIfNeeded({

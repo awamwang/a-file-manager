@@ -129,6 +129,10 @@ const EXPECTED_KEYS = [
   "favorites.osVerb",
   "ai.agents.noticeOpened",
   "ai.project.dirsHint",
+  // Gesture labels and the inline undo action use Windows chords in the base
+  // catalog; macOS shows ⌥ / ⌘ instead.
+  "chrome.duplicateTabGesture",
+  "contextMenu.undoAction",
 ];
 const expectedSorted = [...EXPECTED_KEYS].sort();
 

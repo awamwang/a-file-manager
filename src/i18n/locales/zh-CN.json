@@ -58,6 +58,8 @@
       "ai.skills.libraryRootHint": "默认 ~/Library/Application Support/com.a-file-manager.app/.agents/skills。留空/重置即用默认。",
       "chrome.commandsShortcut": "⌘+⇧+P",
       "chrome.commandsTitle": "命令面板 (⌘+⇧+P)",
+      "chrome.duplicateTabGesture": "复制标签 · ⌥+单击",
+      "contextMenu.undoAction": "撤销 (⌘+Z)",
       "searchPalette.hint": "↑↓ 移动 · Enter 打开 · ⌥+1–9 切换范围 · Esc 关闭 · ⌘+⇧+P",
       "detailsPane.multiHint": "选中单项可查看完整详细信息，或按 ⌥+Enter 打开属性。",
       "discovery.meta": "按文件名或路径搜索这台 Mac",
@@ -135,7 +137,10 @@
     "retry": "重试",
     "renameHint": "双击可改名",
     "nameTooLong": "名称不能超过 {max} 个字符",
-    "nameInvalidChars": "名称不能包含换行或控制字符"
+    "nameInvalidChars": "名称不能包含换行或控制字符",
+    "renameDblclick": "重命名 · 双击",
+    "moveUp": "上移",
+    "moveDown": "下移"
   },
   "dialog": {
     "confirmTitle": "确认",
@@ -285,7 +290,11 @@
     "viewIconsExtraLarge": "超大图标",
     "viewIconsLarge": "大图标",
     "viewIconsMedium": "中等图标",
-    "viewIconsSmall": "小图标"
+    "viewIconsSmall": "小图标",
+    "tabCloseGesture": "关闭 · 中键",
+    "duplicateTabGesture": "复制标签 · Alt+单击",
+    "pinTabGesture": "固定标签 · 双击",
+    "unpinTabGesture": "取消固定 · 双击"
   },
   "nav": {
     "navigator": "资源管理器",
@@ -1461,6 +1470,7 @@
     "addTabToMembers": "添加到成员",
     "addedTabToMembers": "已将「{name}」添加为成员",
     "alreadyMember": "已是成员",
+    "dropToMembersHint": "松开添加为成员",
     "saveMembersFromTabs": "打开标签 → 成员配置",
     "errorSavePrompt": "静默切换时出现意外的保存提示",
     "promoteToProject": "从工作组创建项目",
@@ -1929,7 +1939,8 @@
     "openInTerminalDefault": "默认终端",
     "toolbar": "快捷操作",
     "pathCopied": "已复制路径",
-    "releaseLocks": "解除占用"
+    "releaseLocks": "解除占用",
+    "undoAction": "撤销 (Ctrl+Z)"
   },
   "favorites": {
     "label": "收藏",
@@ -2368,6 +2379,18 @@
       "ai": {
         "title": "AI 功能"
       }
+    },
+    "tips": {
+      "tabReorder": "拖动标签可调整顺序",
+      "tabPin": "双击标签可固定",
+      "tabCloseMiddle": "中键单击标签可关闭",
+      "tabWheel": "滚轮可横向滚动",
+      "wgTabReorder": "拖动卡片可调整顺序",
+      "wgTabToMembers": "也可直接把标签拖到成员区",
+      "listReorder": "拖动条目可调整顺序",
+      "navigatorDragFiles": "也可把文件直接拖到目标位置",
+      "navigatorMarquee": "在空白处拖动可框选",
+      "colResize": "拖动调整列宽"
     }
   },
   "tour": {

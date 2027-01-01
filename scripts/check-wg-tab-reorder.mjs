@@ -94,7 +94,7 @@ assert.ok(
   "the drop zone wraps the whole member grid (and the empty placeholder)",
 );
 assert.ok(
-  /onDrop: async \(tabId\) => \{[\s\S]*?await addTabToMembers\(tab\);/.test(wg),
+  /onDrop: async \(tabId\) => \{[\s\S]*?await addTabToMembers\(tab, "drop"\);/.test(wg),
   "dropping a tab on a member reuses addTabToMembers (same semantics as the ↑ button)",
 );
 assert.ok(
@@ -103,7 +103,7 @@ assert.ok(
   "hover target accepts folder tabs (existing members are skipped on drop)",
 );
 assert.ok(
-  /onDrop: async \(tabId\) => \{[\s\S]*?await addTabToMembers\(tab\);/.test(wg),
+  /onDrop: async \(tabId\) => \{[\s\S]*?await addTabToMembers\(tab, "drop"\);/.test(wg),
   "drop still routes through addTabToMembers which dedupes existing members",
 );
 assert.ok(
@@ -125,23 +125,26 @@ assert.ok(
   "the dashed box appears whenever a folder tab is lifted (even if already a member)",
 );
 
-// ---- 已打开标签卡片：可拖动视觉 + 悬停提示 ------------------------------
+// ---- 已打开标签卡片：可拖动视觉 + 一次性教学（不再悬停弹条）-------------
 assert.ok(
-  wg.includes("tab-card-shell") &&
-    wg.includes("path-card-drag-grip") &&
-    wg.includes("tab-drag-tip"),
-  "open-tab cards carry the draggable grip and hover tooltip shell",
+  wg.includes("tab-card-shell") && wg.includes("path-card-drag-grip"),
+  "open-tab cards carry the draggable grip shell",
 );
 assert.ok(
-  wg.includes('role="tooltip"') &&
-    wg.includes('t("workGroups.dragTabHint")') &&
-    wg.includes("!tabDragMoved"),
-  "hovering an open-tab card shows the drag / add-to-members hint (hidden while dragging)",
+  !wg.includes("tab-drag-tip") && !wg.includes("dragTabHint"),
+  "the pre-emptive hover tooltip is gone (it covered the card before dragging)",
 );
 assert.ok(
-  /\.tab-card-shell:hover \.tab-drag-tip/.test(wg) &&
-    /\.tab-drag-tip \{[\s\S]*?position: absolute;/.test(wg),
-  "the hint floats above the hovered card",
+  wg.includes("wg-member-drop-hint") &&
+    wg.includes('t("workGroups.dropToMembersHint")') &&
+    wg.includes("tabDropTargetId === MEMBER_DROP_ZONE_ID"),
+  "dragging a folder tab over the member zone shows the in-flow release hint",
+);
+assert.ok(
+  wg.includes("recordWgTabReorderDone") &&
+    wg.includes("recordWorkGroupSwitch") &&
+    wg.includes("recordWgTabDropToMembersDone"),
+  "one-time teaching tips are wired (post-action bubbles + graduated drag/drop capabilities)",
 );
 assert.ok(
   /\.path-card--sortable \{[\s\S]*?cursor: grab;/.test(wg) &&
@@ -168,6 +171,9 @@ for (const id of localeIds) {
   const value = catalogs[id].workGroups.dragTabHint;
   assert.equal(typeof value, "string", `${id} missing workGroups.dragTabHint`);
   assert.ok(value.trim().length > 0, `${id} empty workGroups.dragTabHint`);
+  const dropHint = catalogs[id].workGroups.dropToMembersHint;
+  assert.equal(typeof dropHint, "string", `${id} missing workGroups.dropToMembersHint`);
+  assert.ok(dropHint.trim().length > 0, `${id} empty workGroups.dropToMembersHint`);
 }
 
 // ---- 纯行为单元（真执行） ----------------------------------------------

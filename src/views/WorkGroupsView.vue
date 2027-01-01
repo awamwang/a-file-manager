@@ -31,6 +31,17 @@ import {
 import FluentIcon from "../components/icons/FluentIcon.vue";
 import HelpLink from "../help/components/HelpLink.vue";
 import HintBubble from "../help/components/HintBubble.vue";
+import {
+  recordListMenuOpen,
+  recordListReorderDone,
+  recordListRenameDblclick,
+  recordWgAddTabToMembers,
+  recordWgCopyPath,
+  recordWgSaveMembers,
+  recordWgTabDropToMembersDone,
+  recordWgTabReorderDone,
+  recordWorkGroupSwitch,
+} from "../help/tips/index.ts";
 import { openConfirmDialog } from "../state/confirmDialog";
 import {
   DISPLAY_NAME_LIMITS,
@@ -244,10 +255,29 @@ async function reorderGroups(fromId: string, toId: string) {
     document.value = next;
     rememberHydratedWorkGroups(next);
     workGroupsDoc.value = next;
+    recordListReorderDone();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
     toastError(error.value);
   }
+}
+
+/** C3 non-drag alternative: move one list item up/down via the same reorder IPC. */
+function canMoveGroup(groupId: string, delta: number): boolean {
+  const list = document.value?.workGroups ?? [];
+  const idx = list.findIndex((group) => group.id === groupId);
+  if (idx < 0) return false;
+  return idx + delta >= 0 && idx + delta < list.length;
+}
+
+async function moveGroupByStep(groupId: string, delta: number) {
+  const list = document.value?.workGroups ?? [];
+  const idx = list.findIndex((group) => group.id === groupId);
+  const target = idx >= 0 ? list[idx + delta] : undefined;
+  listMoreOpenId.value = null;
+  moreMenuOpen.value = false;
+  if (!target) return;
+  await reorderGroups(groupId, target.id);
 }
 
 const {
@@ -329,6 +359,11 @@ async function silentSwitch(targetId: string) {
       result.openStateToRestore,
       { reveal: !paintedOptimistic },
     );
+    recordWorkGroupSwitch({
+      groupId: result.document.activeWorkGroupId,
+      groupCount: result.document.workGroups.length,
+      liveTabs: liveTabs.value.length,
+    });
   } catch (err) {
     if (paintedOptimistic && priorDoc) {
       document.value = priorDoc;
@@ -392,6 +427,7 @@ async function saveMembersFromTabs() {
       },
     );
     toastSuccess(t("workGroups.membersSavedFromTabs"));
+    recordWgSaveMembers(liveTabs.value.length);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     error.value = msg;
@@ -406,7 +442,10 @@ async function saveMembersFromTabs() {
  * 后端 add_member 会顺带把成员补进运行时 Open State；这里标签本来就开着，
  * 因此正常不会新开标签，也不会动焦点。
  */
-async function addTabToMembers(tab: { id: string; path: string; name?: string }) {
+async function addTabToMembers(
+  tab: { id: string; path: string; name?: string },
+  source: "button" | "drop" = "button",
+) {
   if (!active.value) return;
   const path = (tab.path ?? "").trim();
   if (!path || isHardMember(path)) return;
@@ -434,6 +473,11 @@ async function addTabToMembers(tab: { id: string; path: string; name?: string })
     toastSuccess(
       t("workGroups.addedTabToMembers", { name: tab.name || pathLabel(path) }),
     );
+    if (source === "drop") {
+      recordWgTabDropToMembersDone();
+    } else {
+      recordWgAddTabToMembers(liveTabs.value.length);
+    }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     error.value = msg;
@@ -455,6 +499,7 @@ async function reorderLiveTabs(fromTabId: string, toTabId: string) {
   );
   if (!pair) return;
   await reorderNavigatorTabs(pair.from, pair.to);
+  recordWgTabReorderDone();
 }
 
 const MEMBER_DROP_ZONE_ID = "work-group-members";
@@ -489,7 +534,7 @@ const {
     onDrop: async (tabId) => {
       const tab = liveTabById(tabId);
       if (!tab || !canDropTabToMembers(tab, isHardMember)) return;
-      await addTabToMembers(tab);
+      await addTabToMembers(tab, "drop");
     },
   },
 });
@@ -535,6 +580,7 @@ async function copyMemberPath(path: string) {
   try {
     await navigator.clipboard.writeText(text);
     toastSuccess(t("contextMenu.copiedPath"));
+    recordWgCopyPath(liveTabs.value.length);
   } catch {
     toastError(t("contextMenu.opFailed"));
   }
@@ -605,8 +651,9 @@ function setListRenameInputEl(el: unknown) {
   listRenameInputEl.value = el instanceof HTMLInputElement ? el : null;
 }
 
-function startInlineRename() {
+function startInlineRename(event?: Event) {
   if (!active.value || active.value.isDefault) return;
+  if (event?.type === "dblclick") recordListRenameDblclick();
   renameDraft.value = active.value.name;
   renaming.value = true;
   moreMenuOpen.value = false;
@@ -674,6 +721,7 @@ function toggleListMore(groupId: string, event: Event) {
     event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (anchor) positionMorePopover(anchor, listMoreMenuStyle);
   listMoreOpenId.value = groupId;
+  recordListMenuOpen();
 }
 
 function toggleDetailMore() {
@@ -685,11 +733,13 @@ function toggleDetailMore() {
   }
   if (moreTriggerEl.value) positionMorePopover(moreTriggerEl.value, moreMenuStyle);
   moreMenuOpen.value = true;
+  recordListMenuOpen();
 }
 
 function startListRename(group: WorkGroup, event?: Event) {
   if (group.isDefault) return;
   event?.stopPropagation();
+  if (event?.type === "dblclick") recordListRenameDblclick();
   listMoreOpenId.value = null;
   moreMenuOpen.value = false;
   renaming.value = false;
@@ -939,6 +989,7 @@ onUnmounted(() => {
       <div
         ref="masterListEl"
         data-tour-id="tour-workgroups-list"
+        data-tip-anchor="master-list"
         class="master-list"
         :class="{ 'master-list--reordering': listDragMoved && listDragFromId != null }"
       >
@@ -960,7 +1011,6 @@ onUnmounted(() => {
             role="presentation"
             :data-tour-id="group.id === EXAMPLE_WORK_GROUP_ID ? 'tour-workgroups-group' : undefined"
             :data-list-item-id="group.id"
-            :title="t('workGroups.dragReorderHint')"
             @pointerdown="onListPointerDown($event, group.id)"
             @click="onGroupActivate(group.id)"
           >
@@ -985,7 +1035,6 @@ onUnmounted(() => {
                   class="group-title"
                   role="button"
                   tabindex="0"
-                  :title="group.isDefault ? undefined : t('workGroups.renameHint')"
                   @click.stop="onGroupActivate(group.id)"
                   @dblclick.stop="startListRename(group, $event)"
                   @keydown.enter.prevent="onGroupActivate(group.id)"
@@ -1050,8 +1099,7 @@ onUnmounted(() => {
             v-else
             class="inline-title"
             :data-tour-id="active.isDefault ? undefined : 'tour-workgroups-rename'"
-            :title="t('workGroups.renameHint')"
-            @dblclick="active.isDefault ? undefined : startInlineRename"
+            @dblclick="active.isDefault ? undefined : startInlineRename($event)"
           >
             {{ workGroupDisplayName(active, t("workGroups.defaultName")) }}
           </h2>
@@ -1083,6 +1131,13 @@ onUnmounted(() => {
           }"
           :data-wg-member-drop="MEMBER_DROP_ZONE_ID"
         >
+          <p
+            v-if="tabDropTargetId === MEMBER_DROP_ZONE_ID"
+            class="wg-member-drop-hint"
+            aria-hidden="true"
+          >
+            {{ t("workGroups.dropToMembersHint") }}
+          </p>
           <div v-if="active.memberPaths.length" class="path-card-grid">
             <div
               v-for="path in active.memberPaths"
@@ -1151,7 +1206,7 @@ onUnmounted(() => {
         </form>
 
         <h3>{{ t("workGroups.runtimeOpenState") }}</h3>
-        <div v-if="liveTabs.length" class="path-card-grid">
+        <div v-if="liveTabs.length" class="path-card-grid" data-tip-anchor="wg-live-tabs">
           <div
             v-for="tab in liveTabs"
             :key="tab.id"
@@ -1210,11 +1265,6 @@ onUnmounted(() => {
                 </button>
               </div>
             </div>
-            <span
-              v-if="!tabDragMoved"
-              class="tab-drag-tip"
-              role="tooltip"
-            >{{ t("workGroups.dragTabHint") }}</span>
           </div>
         </div>
         <p v-else class="fluent-page-meta">{{ t("workGroups.noOpenTabs") }}</p>
@@ -1312,9 +1362,29 @@ onUnmounted(() => {
           type="button"
           class="more-item"
           role="menuitem"
+          :disabled="!canMoveGroup(listMoreGroup.id, -1)"
+          @click="moveGroupByStep(listMoreGroup.id, -1)"
+        >
+          {{ t("common.moveUp") }}
+        </button>
+        <button
+          v-if="!listMoreGroup.isDefault"
+          type="button"
+          class="more-item"
+          role="menuitem"
+          :disabled="!canMoveGroup(listMoreGroup.id, 1)"
+          @click="moveGroupByStep(listMoreGroup.id, 1)"
+        >
+          {{ t("common.moveDown") }}
+        </button>
+        <button
+          v-if="!listMoreGroup.isDefault"
+          type="button"
+          class="more-item"
+          role="menuitem"
           @click="startListRename(listMoreGroup, $event)"
         >
-          {{ t("workGroups.rename") }}
+          {{ t("common.renameDblclick") }}
         </button>
         <button
           v-if="!listMoreGroup.isDefault"
@@ -1349,9 +1419,29 @@ onUnmounted(() => {
           type="button"
           class="more-item"
           role="menuitem"
-          @click="startInlineRename"
+          :disabled="!canMoveGroup(active.id, -1)"
+          @click="moveGroupByStep(active.id, -1)"
         >
-          {{ t("workGroups.rename") }}
+          {{ t("common.moveUp") }}
+        </button>
+        <button
+          v-if="!active.isDefault"
+          type="button"
+          class="more-item"
+          role="menuitem"
+          :disabled="!canMoveGroup(active.id, 1)"
+          @click="moveGroupByStep(active.id, 1)"
+        >
+          {{ t("common.moveDown") }}
+        </button>
+        <button
+          v-if="!active.isDefault"
+          type="button"
+          class="more-item"
+          role="menuitem"
+          @click="startInlineRename($event)"
+        >
+          {{ t("common.renameDblclick") }}
         </button>
         <button
           v-if="!active.isDefault"
@@ -1475,6 +1565,15 @@ onUnmounted(() => {
 
 .more-item:hover {
   background: var(--fluent-color-fill-selected);
+}
+
+.more-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.more-item:disabled:hover {
+  background: transparent;
 }
 
 .more-item--danger {
@@ -1695,40 +1794,6 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-/* 浮动提示：悬停已打开标签时出现，说明可拖动排序和拖到成员区。 */
-.tab-drag-tip {
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 6px);
-  z-index: 6;
-  max-width: min(20rem, 80vw);
-  padding: 4px 8px;
-  border: 1px solid var(--fluent-color-stroke-divider);
-  border-radius: var(--fluent-radius-sm);
-  background: var(--fluent-color-fill-control);
-  color: var(--fluent-color-text-primary);
-  box-shadow: var(--fluent-shadow-flyout);
-  font-size: var(--fluent-font-size-caption);
-  line-height: 1.3;
-  text-align: center;
-  white-space: normal;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translate(-50%, 4px);
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease,
-    visibility 0.12s;
-}
-
-.tab-card-shell:hover .tab-drag-tip,
-.tab-card-shell:focus-within .tab-drag-tip {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0);
-}
-
 /* 已打开标签卡片：虚线描边 + 左侧抓手点阵，悬停抬起，明示可拖动。 */
 .path-card--sortable {
   position: relative;
@@ -1816,11 +1881,27 @@ onUnmounted(() => {
 /* 成员区整体是单一拖放目标（非单个成员卡片）：整区撑满整行，
    多行时覆盖到最后一行尾部空白。 */
 .wg-member-drop-zone {
+  position: relative;
   width: 100%;
   min-height: 3.5rem;
   border-radius: var(--fluent-radius-md);
   box-sizing: border-box;
   transition: background 0.12s ease;
+}
+
+.wg-member-drop-hint {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  z-index: 1;
+  margin: 0;
+  padding: 2px 8px;
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-md);
+  background: var(--fluent-color-fill-control);
+  color: var(--fluent-color-text-primary);
+  font-size: var(--fluent-font-size-caption);
+  pointer-events: none;
 }
 
 .wg-member-drop-zone .path-card-grid {

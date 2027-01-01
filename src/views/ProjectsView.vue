@@ -27,6 +27,12 @@ import { createListPointerReorder } from "../state/listPointerReorder";
 import FluentIcon from "../components/icons/FluentIcon.vue";
 import HelpLink from "../help/components/HelpLink.vue";
 import HintBubble from "../help/components/HintBubble.vue";
+import {
+  recordListMenuOpen,
+  recordListReorderDone,
+  recordListRenameDblclick,
+  recordProjectActivate,
+} from "../help/tips/index.ts";
 import { AI_ADDON_ENABLED } from "../config/flavor";
 import { aiProjectOpenEditor } from "../ai";
 import {
@@ -284,6 +290,10 @@ async function selectProject(id: string) {
         t("workGroups.softSync", { paths: soft.openedMemberPaths.join(", ") }),
       );
     }
+    recordProjectActivate({
+      projectId: id,
+      projectCount: document.value?.projects.length ?? 0,
+    });
   } catch (err) {
     error.value = mapProjectError(err);
   }
@@ -313,10 +323,29 @@ async function reorderProjects(fromId: string, toId: string) {
       projects,
       activeProjectId: list.activeSlug,
     };
+    recordListReorderDone();
   } catch (err) {
     error.value = mapProjectError(err);
     toastError(error.value);
   }
+}
+
+/** C3 non-drag alternative: move one project up/down via the same reorder IPC. */
+function canMoveProject(projectId: string, delta: number): boolean {
+  const list = document.value?.projects ?? [];
+  const idx = list.findIndex((project) => project.id === projectId);
+  if (idx < 0) return false;
+  return idx + delta >= 0 && idx + delta < list.length;
+}
+
+async function moveProjectByStep(projectId: string, delta: number) {
+  const list = document.value?.projects ?? [];
+  const idx = list.findIndex((project) => project.id === projectId);
+  const target = idx >= 0 ? list[idx + delta] : undefined;
+  listMoreOpenId.value = null;
+  projectMoreOpen.value = false;
+  if (!target) return;
+  await reorderProjects(projectId, target.id);
 }
 
 const {
@@ -464,8 +493,9 @@ function setListRenameInputEl(el: unknown) {
   listRenameInputEl.value = el instanceof HTMLInputElement ? el : null;
 }
 
-function startProjectInlineRename() {
+function startProjectInlineRename(event?: Event) {
   if (!selected.value) return;
+  if (event?.type === "dblclick") recordListRenameDblclick();
   projectRenameDraft.value = selected.value.name;
   renamingProject.value = true;
   projectMoreOpen.value = false;
@@ -532,6 +562,7 @@ function toggleListMore(projectId: string, event: Event) {
     event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   if (anchor) positionMorePopover(anchor, listMoreMenuStyle);
   listMoreOpenId.value = projectId;
+  recordListMenuOpen();
 }
 
 function toggleProjectDetailMore() {
@@ -544,6 +575,7 @@ function toggleProjectDetailMore() {
     positionMorePopover(projectMoreTriggerEl.value, projectMoreMenuStyle);
   }
   projectMoreOpen.value = true;
+  recordListMenuOpen();
 }
 
 /** Open/close the "在其他地方打开" menu. Its entries are the shared open-tool
@@ -575,6 +607,7 @@ function chooseElsewhere(target: string) {
 
 function startListRename(project: UserProject, event?: Event) {
   event?.stopPropagation();
+  if (event?.type === "dblclick") recordListRenameDblclick();
   listMoreOpenId.value = null;
   projectMoreOpen.value = false;
   renamingProject.value = false;
@@ -1070,6 +1103,7 @@ onUnmounted(() => {
       <div
         ref="masterListEl"
         data-tour-id="tour-projects-list"
+        data-tip-anchor="master-list"
         class="master-list"
         :class="{ 'master-list--reordering': listDragMoved && listDragFromId != null }"
       >
@@ -1091,7 +1125,6 @@ onUnmounted(() => {
             role="presentation"
             data-tour-id="tour-projects-group"
             :data-list-item-id="project.id"
-            :title="t('projects.dragReorderHint')"
             @pointerdown="onListPointerDown($event, project.id)"
             @click="onProjectActivate(project.id)"
           >
@@ -1116,7 +1149,6 @@ onUnmounted(() => {
                   class="group-title"
                   role="button"
                   tabindex="0"
-                  :title="t('projects.renameHint')"
                   @click.stop="onProjectActivate(project.id)"
                   @dblclick.stop="startListRename(project, $event)"
                   @keydown.enter.prevent="onProjectActivate(project.id)"
@@ -1205,7 +1237,6 @@ onUnmounted(() => {
             v-else
             class="inline-title"
             data-tour-id="tour-projects-rename"
-            :title="t('projects.renameHint')"
             @dblclick="startProjectInlineRename"
           >
             {{ selected.name }}
@@ -1487,9 +1518,27 @@ onUnmounted(() => {
           type="button"
           class="more-item"
           role="menuitem"
+          :disabled="!canMoveProject(listMoreProject.id, -1)"
+          @click="moveProjectByStep(listMoreProject.id, -1)"
+        >
+          {{ t("common.moveUp") }}
+        </button>
+        <button
+          type="button"
+          class="more-item"
+          role="menuitem"
+          :disabled="!canMoveProject(listMoreProject.id, 1)"
+          @click="moveProjectByStep(listMoreProject.id, 1)"
+        >
+          {{ t("common.moveDown") }}
+        </button>
+        <button
+          type="button"
+          class="more-item"
+          role="menuitem"
           @click="startListRename(listMoreProject, $event)"
         >
-          {{ t("projects.rename") }}
+          {{ t("common.renameDblclick") }}
         </button>
         <button
           type="button"
@@ -1522,9 +1571,27 @@ onUnmounted(() => {
           type="button"
           class="more-item"
           role="menuitem"
+          :disabled="!canMoveProject(selected.id, -1)"
+          @click="moveProjectByStep(selected.id, -1)"
+        >
+          {{ t("common.moveUp") }}
+        </button>
+        <button
+          type="button"
+          class="more-item"
+          role="menuitem"
+          :disabled="!canMoveProject(selected.id, 1)"
+          @click="moveProjectByStep(selected.id, 1)"
+        >
+          {{ t("common.moveDown") }}
+        </button>
+        <button
+          type="button"
+          class="more-item"
+          role="menuitem"
           @click="startProjectInlineRename"
         >
-          {{ t("projects.rename") }}
+          {{ t("common.renameDblclick") }}
         </button>
         <button
           type="button"
@@ -1982,6 +2049,15 @@ onUnmounted(() => {
 
 .more-item:hover {
   background: var(--fluent-color-fill-selected);
+}
+
+.more-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.more-item:disabled:hover {
+  background: transparent;
 }
 
 .more-item--danger {

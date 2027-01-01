@@ -58,6 +58,8 @@
       "ai.skills.libraryRootHint": "Standard: ~/Library/Application Support/com.a-file-manager.app/.agents/skills. Leer / zurücksetzen = Standard.",
       "chrome.commandsShortcut": "⌘+⇧+P",
       "chrome.commandsTitle": "Befehlspalette (⌘+⇧+P)",
+      "chrome.duplicateTabGesture": "Tab duplizieren · ⌥+Klick",
+      "contextMenu.undoAction": "Rückgängig (⌘+Z)",
       "searchPalette.hint": "↑↓ bewegen · Enter öffnen · ⌥+1–9 Bereich · Esc schließen · ⌘+⇧+P",
       "detailsPane.multiHint": "Ein Element für volle Details wählen oder Eigenschaften (⌥+Enter) öffnen.",
       "discovery.meta": "Diesen Mac nach Name oder Pfad durchsuchen",
@@ -222,7 +224,11 @@
     "viewIconsExtraLarge": "Sehr große Symbole",
     "viewIconsLarge": "Große Symbole",
     "viewIconsMedium": "Mittlere Symbole",
-    "viewIconsSmall": "Kleine Symbole"
+    "viewIconsSmall": "Kleine Symbole",
+    "tabCloseGesture": "Schließen · Mittlere Taste",
+    "duplicateTabGesture": "Tab duplizieren · Alt+Klick",
+    "pinTabGesture": "Tab anheften · Doppelklick",
+    "unpinTabGesture": "Anheften aufheben · Doppelklick"
   },
   "commands": {
     "goUp": "Einen Ordner nach oben",
@@ -631,7 +637,10 @@
     "retry": "Erneut versuchen",
     "renameHint": "Doppelklick zum Umbenennen",
     "nameTooLong": "Der Name darf höchstens {max} Zeichen lang sein",
-    "nameInvalidChars": "Der Name darf keine Zeilenumbrüche oder Steuerzeichen enthalten"
+    "nameInvalidChars": "Der Name darf keine Zeilenumbrüche oder Steuerzeichen enthalten",
+    "renameDblclick": "Umbenennen · Doppelklick",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten"
   },
   "dialog": {
     "confirmTitle": "Bestätigen",
@@ -1681,6 +1690,7 @@
     "addTabToMembers": "Zu Mitgliedern hinzufügen",
     "addedTabToMembers": "\"{name}\" zu den Mitgliedern hinzugefügt",
     "alreadyMember": "Bereits ein Mitglied",
+    "dropToMembersHint": "Loslassen, um als Mitglied hinzuzufügen",
     "defaultName": "Standard",
     "defaultHint": "Zum vorübergehenden Durchsuchen, wenn es keine eigene Arbeitsgruppe gibt. Kann nicht gelöscht werden.",
     "detailMeta": "id {id} · Mitglieder {count}",
@@ -1929,7 +1939,8 @@
     "openInTerminalDefault": "Standardterminal",
     "toolbar": "Schnellaktionen",
     "pathCopied": "Pfad kopiert",
-    "releaseLocks": "Dateisperre aufheben"
+    "releaseLocks": "Dateisperre aufheben",
+    "undoAction": "Rückgängig (Ctrl+Z)"
   },
   "favorites": {
     "label": "Favoriten",
@@ -2368,6 +2379,18 @@
       "ai": {
         "title": "KI-Funktionen"
       }
+    },
+    "tips": {
+      "tabReorder": "Tabs zum Sortieren ziehen",
+      "tabPin": "Tab per Doppelklick anheften",
+      "tabCloseMiddle": "Tab per Mittelklick schließen",
+      "tabWheel": "Mausrad zum horizontalen Scrollen",
+      "wgTabReorder": "Karten zum Sortieren ziehen",
+      "wgTabToMembers": "Tab auch direkt in den Mitgliederbereich ziehen",
+      "listReorder": "Einträge zum Sortieren ziehen",
+      "navigatorDragFiles": "Dateien auch direkt an das Ziel ziehen",
+      "navigatorMarquee": "Auf leerer Fläche ziehen zum Auswählen",
+      "colResize": "Zum Ändern der Spaltenbreite ziehen"
     }
   },
   "tour": {

@@ -253,7 +253,15 @@ import {
   typeFilterCategories,
   typeFilterExtensions,
 } from "../state/navigatorTypeFilter";
-import { toastError, toastInfo, toastSuccess } from "../state/toast";
+import { toastError, toastInfo, toastSuccess, toastSuccessAction } from "../state/toast";
+import {
+  isTipCapabilityLearned,
+  recordColResizeDone,
+  recordMarqueeDone,
+  recordMultiSelectCombo,
+  recordNativeDropDone,
+  recordPasteSuccess,
+} from "../help/tips/index.ts";
 import {
   planTabScroll,
   saveTabScroll,
@@ -742,7 +750,11 @@ async function commitInlineRename() {
         renamedPaths.push(pair.to);
       }
       if (batch.cancelled) {
-        onNotice(t("contextMenu.renamedMulti", { count: renamedPaths.length }));
+        onNotice(
+          t("contextMenu.renamedMulti", { count: renamedPaths.length }),
+          "success",
+          renamedPaths.length > 0,
+        );
       } else if (!batch.ok) {
         // 失败项保留原样；告知成功数量并展示错误。
         onNotice(
@@ -752,7 +764,11 @@ async function commitInlineRename() {
           "error",
         );
       } else {
-        onNotice(t("contextMenu.renamedMulti", { count: renamedPaths.length || plan.length }));
+        onNotice(
+          t("contextMenu.renamedMulti", { count: renamedPaths.length || plan.length }),
+          "success",
+          renamedPaths.length > 0,
+        );
       }
       await refreshListing();
       if (stillHere() && renamedPaths.length) setSelection(renamedPaths);
@@ -784,7 +800,7 @@ async function commitInlineRename() {
       if (replacedPath && !replaced.changes?.some((item) => item.kind === "movedReplace")) {
         recordRenameUndo(entry.path, replacedPath);
       }
-      onNotice(t("contextMenu.renamed"));
+      onNotice(t("contextMenu.renamed"), "success", true);
       await refreshListing();
       if (stillHere() && replacedPath) selectOnly(replacedPath);
       return;
@@ -796,7 +812,7 @@ async function commitInlineRename() {
     }
     const renamed = result.paths[0];
     if (renamed) recordRenameUndo(entry.path, renamed);
-    onNotice(t("contextMenu.renamed"));
+    onNotice(t("contextMenu.renamed"), "success", true);
     await refreshListing();
     if (stillHere() && renamed) selectOnly(renamed);
   } catch (err) {
@@ -1933,6 +1949,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearPendingNameRename();
+  clearColResizeTipTimers();
   disarmRenameOutsideListener();
   resetThumbRequestWindows();
   resetContentThumbScrollGate();
@@ -2091,9 +2108,74 @@ let columnResize: {
   widths: DetailsColumnWidths;
 } | null = null;
 
+/* D3: safe-anchor tooltip for the column separator (does not use tip quota). */
+const COL_RESIZE_TIP_DWELL_MS = 400;
+const COL_RESIZE_TIP_LEAVE_MS = 500;
+const colResizeTip = ref<{ left: number; top: number } | null>(null);
+let colResizeTipShowTimer: ReturnType<typeof setTimeout> | null = null;
+let colResizeTipHideTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearColResizeTipTimers() {
+  if (colResizeTipShowTimer) {
+    clearTimeout(colResizeTipShowTimer);
+    colResizeTipShowTimer = null;
+  }
+  if (colResizeTipHideTimer) {
+    clearTimeout(colResizeTipHideTimer);
+    colResizeTipHideTimer = null;
+  }
+}
+
+function hideColResizeTip() {
+  clearColResizeTipTimers();
+  colResizeTip.value = null;
+}
+
+function onColResizerEnter(event: PointerEvent) {
+  if (columnResize || colResizeTip.value) return;
+  if (isTipCapabilityLearned("col.resize")) return;
+  if (colResizeTipHideTimer) {
+    clearTimeout(colResizeTipHideTimer);
+    colResizeTipHideTimer = null;
+  }
+  const target = event.currentTarget;
+  if (colResizeTipShowTimer) clearTimeout(colResizeTipShowTimer);
+  colResizeTipShowTimer = setTimeout(() => {
+    colResizeTipShowTimer = null;
+    if (columnResize || isTipCapabilityLearned("col.resize")) return;
+    if (!(target instanceof HTMLElement) || !target.isConnected) return;
+    const rect = target.getBoundingClientRect();
+    const width = 132;
+    const height = 32;
+    const left = Math.min(
+      Math.max(8, rect.left + rect.width / 2 - width / 2),
+      Math.max(8, window.innerWidth - width - 8),
+    );
+    let top = rect.bottom + 6;
+    if (top + height > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - height - 6);
+    }
+    colResizeTip.value = { left, top };
+  }, COL_RESIZE_TIP_DWELL_MS);
+}
+
+function onColResizerLeave() {
+  if (colResizeTipShowTimer) {
+    clearTimeout(colResizeTipShowTimer);
+    colResizeTipShowTimer = null;
+  }
+  if (!colResizeTip.value) return;
+  if (colResizeTipHideTimer) clearTimeout(colResizeTipHideTimer);
+  colResizeTipHideTimer = setTimeout(() => {
+    colResizeTipHideTimer = null;
+    colResizeTip.value = null;
+  }, COL_RESIZE_TIP_LEAVE_MS);
+}
+
 function onColumnResizeStart(event: PointerEvent, column: DetailsColumnId) {
   event.preventDefault();
   event.stopPropagation();
+  hideColResizeTip();
   columnResize = {
     column,
     startX: event.clientX,
@@ -2118,9 +2200,16 @@ function onColumnResizeMove(event: PointerEvent) {
 }
 
 function onColumnResizeEnd() {
+  const finished = columnResize;
   columnResize = null;
   window.removeEventListener("pointermove", onColumnResizeMove);
   window.removeEventListener("pointerup", onColumnResizeEnd);
+  if (
+    finished &&
+    columnWidths.value[finished.column] !== finished.widths[finished.column]
+  ) {
+    recordColResizeDone();
+  }
 }
 
 const iconPixelSize = computed(() => effectiveIconSize.value);
@@ -2664,12 +2753,14 @@ function onRowClick(event: MouseEvent, entry: NavigatorEntry) {
     clearPendingNameRename();
     selectRange(activeOrderedPaths.value, selectionAnchor.value, entry.path);
     focusEntryRow(entry.path);
+    recordMultiSelectCombo(selectionPaths().length);
     return;
   }
   if (event.ctrlKey || event.metaKey) {
     clearPendingNameRename();
     toggleInSelection(entry.path);
     focusEntryRow(entry.path);
+    recordMultiSelectCombo(selectionPaths().length);
     return;
   }
   selectOnly(entry.path);
@@ -2740,9 +2831,25 @@ watch(propertiesRequest, (req) => {
   revealPropertiesSection(req.path, req.section, req.seq);
 });
 
-function onNotice(message: string, kind: "success" | "error" = "success") {
-  if (kind === "error") toastError(message);
-  else toastSuccess(message);
+function onNotice(
+  message: string,
+  kind: "success" | "error" = "success",
+  undoable = false,
+) {
+  if (kind === "error") {
+    toastError(message);
+    return;
+  }
+  if (undoable) {
+    toastSuccessAction(message, {
+      label: t("contextMenu.undoAction"),
+      run: () => {
+        void shortcutUndo();
+      },
+    });
+    return;
+  }
+  toastSuccess(message);
 }
 
 async function refreshListing(options?: {
@@ -2804,7 +2911,10 @@ async function shortcutPaste() {
       onNotice(localizeFileOpError(result, t, "contextMenu.opFailed"));
       return;
     }
-    onNotice(t("contextMenu.pasted", { count: result.paths.length }));
+    onNotice(t("contextMenu.pasted", { count: result.paths.length }), "success", true);
+    // D1: a successful clipboard transfer is the "standard way" that precedes
+    // teaching drag-and-drop, after any conflict dialog has resolved.
+    recordPasteSuccess();
     // Explorer 式反馈：粘贴完成后选中新粘贴的条目并滚动到可见。
     if (pane !== activePane.value || dir !== activePath.value) return;
     if (pane === "secondary") {
@@ -2894,7 +3004,7 @@ async function shortcutNewFolder() {
     }
     const createdPath = result.paths[0];
     if (createdPath) recordCreateUndo(createdPath);
-    onNotice(t("contextMenu.folderCreated"));
+    onNotice(t("contextMenu.folderCreated"), "success", !!createdPath);
     await refreshListing();
     // Explorer 式反馈：选中新建项并滚动到可见。
     if (pane !== activePane.value || dir !== activePath.value) return;
@@ -2937,7 +3047,7 @@ async function shortcutNewFile() {
     }
     const createdPath = result.paths[0];
     if (createdPath) recordCreateUndo(createdPath);
-    onNotice(t("contextMenu.fileCreated"));
+    onNotice(t("contextMenu.fileCreated"), "success", !!createdPath);
     await refreshListing();
     // Explorer 式反馈：选中新建项并滚动到可见。
     if (pane !== activePane.value || dir !== activePath.value) return;
@@ -2951,14 +3061,18 @@ async function shortcutNewFile() {
   }
 }
 
-async function afterShortcutDelete(paths: string[], notice: string) {
+async function afterShortcutDelete(
+  paths: string[],
+  notice: string,
+  undoable = false,
+) {
   // 先用删除前的可见顺序算出下一个应选中条目（Explorer 习惯），再清列表。
   const nextPath = nextSelectionAfterRemoval(activeOrderedPaths.value, paths);
   clearSelection();
   clearClipboard();
   removePathsFromListings(paths);
   bumpFolderTreeRevision();
-  onNotice(notice);
+  onNotice(notice, "success", undoable);
   await refreshListing();
   if (nextPath) {
     selectOnly(nextPath);
@@ -3042,7 +3156,7 @@ async function shortcutDelete(permanent = false) {
       await refreshListing({ invalidateEntryPaths: result.paths });
       return;
     }
-    await afterShortcutDelete(paths, t("contextMenu.deleted"));
+    await afterShortcutDelete(paths, t("contextMenu.deleted"), true);
   } catch (err) {
     onNotice(err instanceof Error ? err.message : String(err), "error");
     await refreshListing();
@@ -3203,6 +3317,7 @@ function onMarqueeMove(event: MouseEvent) {
 function onMarqueeEnd() {
   if (marqueeActive && marqueeDidDrag) {
     suppressClickAfterMarquee = true;
+    if (selectionPaths().length > 0) recordMarqueeDone();
   }
   marqueeActive = false;
   marqueeDidDrag = false;
@@ -3347,6 +3462,9 @@ async function transferDroppedPaths(
   if (result.mode && result.count != null) {
     onNotice(t(noticeKeyForDropMode(result.mode), { count: result.count, name: destLabel }));
   }
+  // D1: successfully dropping files (in-app folders, tabs, sidebar or path bar)
+  // means the drag gesture is learned; never teach it again.
+  recordNativeDropDone();
   // Dual-pane secondary listing is outside refreshActiveListing — keep prior behavior.
   await refreshListing();
 }
@@ -3512,6 +3630,7 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
       v-if="listing || listLoading"
       ref="listRoot"
       data-tour-id="tour-navigator-list"
+      data-tip-anchor="navigator-list"
       class="fluent-surface list"
       :class="{
         'list--details': isDetailsView,
@@ -3565,6 +3684,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             class="col-resizer"
             role="separator"
             aria-orientation="vertical"
+            @pointerenter="onColResizerEnter"
+            @pointerleave="onColResizerLeave"
             @pointerdown.stop="onColumnResizeStart($event, 'name')"
           />
         </button>
@@ -3582,6 +3703,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             class="col-resizer"
             role="separator"
             aria-orientation="vertical"
+            @pointerenter="onColResizerEnter"
+            @pointerleave="onColResizerLeave"
             @pointerdown.stop="onColumnResizeStart($event, 'type')"
           />
         </button>
@@ -3599,6 +3722,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             class="col-resizer"
             role="separator"
             aria-orientation="vertical"
+            @pointerenter="onColResizerEnter"
+            @pointerleave="onColResizerLeave"
             @pointerdown.stop="onColumnResizeStart($event, 'size')"
           />
         </button>
@@ -3616,6 +3741,8 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
             class="col-resizer"
             role="separator"
             aria-orientation="vertical"
+            @pointerenter="onColResizerEnter"
+            @pointerleave="onColResizerLeave"
             @pointerdown.stop="onColumnResizeStart($event, 'modified')"
           />
         </button>
@@ -4015,6 +4142,16 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
       @attributes-changed="refreshListing"
     />
     <HintBubble entry-id="navigator" tour-id="quickstart" />
+    <Teleport to="body">
+      <div
+        v-if="colResizeTip"
+        class="col-resize-tip fluent-surface"
+        role="tooltip"
+        :style="{ left: `${colResizeTip.left}px`, top: `${colResizeTip.top}px` }"
+      >
+        {{ t("help.tips.colResize") }}
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -4645,6 +4782,21 @@ async function onListDrop(event: DragEvent, destPath: string | null | undefined)
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.col-resize-tip {
+  position: fixed;
+  z-index: 1360;
+  padding: 4px 10px;
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-md);
+  background: var(--fluent-color-fill-control);
+  box-shadow: var(--fluent-shadow-flyout);
+  color: var(--fluent-color-text-primary);
+  font-size: var(--fluent-font-size-caption);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .marquee {

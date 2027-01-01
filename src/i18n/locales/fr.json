@@ -58,6 +58,8 @@
       "ai.skills.libraryRootHint": "Par défaut ~/Library/Application Support/com.a-file-manager.app/.agents/skills. Vide / réinitialiser = défaut.",
       "chrome.commandsShortcut": "⌘+⇧+P",
       "chrome.commandsTitle": "Palette de commandes (⌘+⇧+P)",
+      "chrome.duplicateTabGesture": "Dupliquer l'onglet · ⌥+clic",
+      "contextMenu.undoAction": "Annuler (⌘+Z)",
       "searchPalette.hint": "↑↓ déplacer · Entrée ouvrir · ⌥+1–9 périmètre · Échap fermer · ⌘+⇧+P",
       "detailsPane.multiHint": "Sélectionnez un élément pour les détails complets, ou ouvrez Propriétés (⌥+Entrée).",
       "discovery.meta": "Rechercher sur ce Mac par nom ou chemin",
@@ -222,7 +224,11 @@
     "viewIconsExtraLarge": "Très grandes icônes",
     "viewIconsLarge": "Grandes icônes",
     "viewIconsMedium": "Icônes moyennes",
-    "viewIconsSmall": "Petites icônes"
+    "viewIconsSmall": "Petites icônes",
+    "tabCloseGesture": "Fermer · Clic du milieu",
+    "duplicateTabGesture": "Dupliquer l'onglet · Alt+clic",
+    "pinTabGesture": "Épingler l'onglet · Double-clic",
+    "unpinTabGesture": "Désépingler · Double-clic"
   },
   "commands": {
     "goUp": "Remonter d’un dossier",
@@ -631,7 +637,10 @@
     "retry": "Réessayer",
     "renameHint": "Double-cliquez pour renommer",
     "nameTooLong": "Le nom ne doit pas dépasser {max} caractères",
-    "nameInvalidChars": "Le nom ne peut pas contenir de retours à la ligne ou de caractères de contrôle"
+    "nameInvalidChars": "Le nom ne peut pas contenir de retours à la ligne ou de caractères de contrôle",
+    "renameDblclick": "Renommer · Double-clic",
+    "moveUp": "Monter",
+    "moveDown": "Descendre"
   },
   "dialog": {
     "confirmTitle": "Confirmer",
@@ -1681,6 +1690,7 @@
     "addTabToMembers": "Ajouter aux membres",
     "addedTabToMembers": "\"{name}\" ajouté aux membres",
     "alreadyMember": "Déjà membre",
+    "dropToMembersHint": "Relâchez pour ajouter comme membre",
     "defaultName": "Groupe par défaut",
     "defaultHint": "Navigation temporaire lorsqu’il n’y a pas de groupe dédié. Impossible à supprimer.",
     "detailMeta": "id {id} · membres {count}",
@@ -1929,7 +1939,8 @@
     "openInTerminalDefault": "Terminal par défaut",
     "toolbar": "Actions rapides",
     "pathCopied": "Chemin copié",
-    "releaseLocks": "Libérer les verrous"
+    "releaseLocks": "Libérer les verrous",
+    "undoAction": "Annuler (Ctrl+Z)"
   },
   "favorites": {
     "label": "Favoris",
@@ -2368,6 +2379,18 @@
       "ai": {
         "title": "Fonctions IA"
       }
+    },
+    "tips": {
+      "tabReorder": "Faites glisser les onglets pour les réorganiser",
+      "tabPin": "Double-cliquez sur un onglet pour l'épingler",
+      "tabCloseMiddle": "Clic du milieu sur un onglet pour le fermer",
+      "tabWheel": "Molette pour faire défiler horizontalement",
+      "wgTabReorder": "Faites glisser les cartes pour les réorganiser",
+      "wgTabToMembers": "Vous pouvez aussi glisser un onglet vers les membres",
+      "listReorder": "Faites glisser les éléments pour les réorganiser",
+      "navigatorDragFiles": "Vous pouvez aussi glisser les fichiers vers la destination",
+      "navigatorMarquee": "Faites glisser dans le vide pour sélectionner",
+      "colResize": "Faites glisser pour ajuster la colonne"
     }
   },
   "tour": {

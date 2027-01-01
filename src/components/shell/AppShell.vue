@@ -27,6 +27,20 @@ import KnowledgeDocDialog from "../knowledge/KnowledgeDocDialog.vue";
 import MarkdownDocumentDialog from "../markdown/MarkdownDocumentDialog.vue";
 import FluentIcon from "../icons/FluentIcon.vue";
 import HelpTourHost from "../../help/components/HelpTourHost.vue";
+import TeachingTipHost from "../../help/components/TeachingTipHost.vue";
+import {
+  recordNativeDropDone,
+  recordTabCloseMiddle,
+  recordTabCloseX,
+  recordTabDuplicateAltClick,
+  recordTabMenuOpen,
+  recordTabOpened,
+  recordTabPinDblclick,
+  recordTabReorderDone,
+  recordTabSwitch,
+  recordTabWheelEdgeDwell,
+  recordTabWheelScrolled,
+} from "../../help/tips/index.ts";
 import FolderTree from "./FolderTree.vue";
 import { toastError, toastInfo, toastSuccess } from "../../state/toast";
 import { initTaskCenter } from "../../state/taskCenter";
@@ -2088,8 +2102,24 @@ async function onSwitchNavigatorTab(groupIndex: number) {
 }
 
 async function onSwitchNavigatorTabAdjacent(direction: "next" | "previous") {
+  const fromId =
+    stripTabs.value.find(
+      (tab) => tab.groupIndex === liveOpenState.value.currentTabGroupIndex,
+    )?.id ?? "";
   await ensureNavigatorRoute();
   await switchNavigatorTabAdjacent(direction);
+  const toId =
+    stripTabs.value.find(
+      (tab) => tab.groupIndex === liveOpenState.value.currentTabGroupIndex,
+    )?.id ?? "";
+  if (fromId && toId && fromId !== toId) {
+    recordTabSwitch({
+      fromId,
+      toId,
+      existingBoth: true,
+      tabCount: stripTabs.value.length,
+    });
+  }
 }
 
 /** AIA-237: drag the sidenav / folder-tree edge to widen path labels. */
@@ -2250,6 +2280,7 @@ async function onTabFileDrop(event: DragEvent, groupIndex: number) {
     const name = tab.name || tabLabel(tab.path);
     toastSuccess(t(noticeKeyForDropMode(result.mode), { count: result.count, name }));
   }
+  recordNativeDropDone();
   if (liveOpenState.value.currentTabGroupIndex !== groupIndex) {
     await switchNavigatorTab(groupIndex);
   } else {
@@ -2324,7 +2355,15 @@ function dropEdgeFor(from: number, to: number): "before" | "after" {
 /** Explorer/browser muscle: middle-click a tab closes it (button 1 fires auxclick, not click). */
 function onTabAuxClick(event: MouseEvent, groupIndex: number): void {
   if (event.button !== 1) return;
-  onCloseNavigatorTab(event, groupIndex);
+  void onCloseNavigatorTab(event, groupIndex).then(() => {
+    recordTabCloseMiddle();
+  });
+}
+
+/** Explicit × click: standard alternative to middle-click close (counted for A3). */
+async function onTabCloseClick(event: Event, groupIndex: number): Promise<void> {
+  await onCloseNavigatorTab(event, groupIndex);
+  recordTabCloseX(stripTabs.value.length);
 }
 
 function onTabPointerDown(event: PointerEvent, groupIndex: number) {
@@ -2424,24 +2463,72 @@ async function onTabPointerUp(event: PointerEvent) {
   tabReorderBusy = true;
   try {
     await reorderNavigatorTabs(from, to);
+    recordTabReorderDone();
     armTabLanded(fromId);
   } finally {
     tabReorderBusy = false;
   }
 }
 
+/** A tab is "clipped" when the hidden-scrollbar strip cuts it at either edge. */
+function isClippedTabTarget(event: MouseEvent): boolean {
+  const strip = tabstripRef.value;
+  if (!strip) return false;
+  const target = event.currentTarget;
+  if (!(target instanceof HTMLElement)) return false;
+  const tabRect = target.getBoundingClientRect();
+  const stripRect = strip.getBoundingClientRect();
+  return tabRect.left < stripRect.left - 1 || tabRect.right > stripRect.right + 1;
+}
+
 async function onTabClick(event: MouseEvent, groupIndex: number) {
   if (tabDragMoved.value) return;
   if (event.altKey) {
     await duplicateNavigatorTab(groupIndex);
+    recordTabDuplicateAltClick();
     return;
   }
+  const strip = tabstripRef.value;
+  const clippedTab = strip ? isClippedTabTarget(event) : false;
+  const overflow = Boolean(strip && strip.scrollWidth > strip.clientWidth);
+  const fromId =
+    stripTabs.value.find(
+      (tab) => tab.groupIndex === liveOpenState.value.currentTabGroupIndex,
+    )?.id ?? "";
+  const toId = stripTabs.value.find((tab) => tab.groupIndex === groupIndex)?.id ?? "";
   await onSwitchNavigatorTab(groupIndex);
+  if (fromId && toId && fromId !== toId) {
+    recordTabSwitch({
+      fromId,
+      toId,
+      existingBoth: true,
+      tabCount: stripTabs.value.length,
+      clippedTab,
+      overflow,
+    });
+  }
 }
 
 function onToggleTabPin(tabId: string) {
   // FIL-68 / FIL-79：固定后追加进最左固定块并持久化路径；取消固定则留在原位成为普通块首。
   toggleNavigatorTabPin(tabId);
+  recordTabPinDblclick();
+}
+
+const tabContextPinned = computed<boolean>(() => {
+  const idx = tabContextGroupIndex.value;
+  if (idx == null) return false;
+  const tab = stripTabs.value.find((item) => item.groupIndex === idx);
+  return Boolean(tab && isTabPinned(tab.id));
+});
+
+function onToggleTabPinFromContext() {
+  const idx = tabContextGroupIndex.value;
+  const tab = idx != null ? stripTabs.value.find((item) => item.groupIndex === idx) : null;
+  closeTabContextMenu();
+  if (!tab) return;
+  // 菜单固定只说明功能已知（pullExposed 已由打开菜单记录），不算双击手势毕业。
+  toggleNavigatorTabPin(tab.id);
 }
 
 /** Tab strip is a horizontal scroll container (see .tabstrip). The native
@@ -2453,8 +2540,56 @@ function onTabstripWheel(event: WheelEvent) {
   if (!el || el.scrollWidth <= el.clientWidth) return;
   // Native horizontal intent (trackpad swipe / shift-wheel) already scrolls.
   if (event.deltaX !== 0) return;
+  cancelTabstripEdgeDwell();
+  const before = el.scrollLeft;
   el.scrollLeft += event.deltaY;
   event.preventDefault();
+  if (el.scrollLeft !== before) {
+    recordTabWheelScrolled();
+  }
+}
+
+/** A4 safe anchor: pointer resting on the overflow fade edge (not on a tab). */
+const TABSTRIP_EDGE_DWELL_MS = 450;
+let tabstripEdgeDwellTimer: number | null = null;
+let tabstripEdgeOverflowing = false;
+
+function cancelTabstripEdgeDwell(): void {
+  if (tabstripEdgeDwellTimer != null) {
+    window.clearTimeout(tabstripEdgeDwellTimer);
+    tabstripEdgeDwellTimer = null;
+  }
+}
+
+function onTabstripPointerMove(event: PointerEvent): void {
+  const el = tabstripRef.value;
+  if (!el || tabDragMoved.value) return;
+  const overflow = el.scrollWidth > el.clientWidth;
+  if (!overflow) {
+    cancelTabstripEdgeDwell();
+    return;
+  }
+  const rect = el.getBoundingClientRect();
+  const canRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+  const canLeft = el.scrollLeft > 1;
+  const nearRight = canRight && event.clientX >= rect.right - 24;
+  const nearLeft = canLeft && event.clientX <= rect.left + 24;
+  const onEdge = nearRight || nearLeft;
+  if (!onEdge) {
+    cancelTabstripEdgeDwell();
+    return;
+  }
+  if (tabstripEdgeDwellTimer != null && tabstripEdgeOverflowing === overflow) return;
+  cancelTabstripEdgeDwell();
+  tabstripEdgeOverflowing = overflow;
+  tabstripEdgeDwellTimer = window.setTimeout(() => {
+    tabstripEdgeDwellTimer = null;
+    recordTabWheelEdgeDwell(true);
+  }, TABSTRIP_EDGE_DWELL_MS);
+}
+
+function onTabstripPointerLeave(): void {
+  cancelTabstripEdgeDwell();
 }
 
 /** Keep the active tab visible after switching / closing tabs in a narrow
@@ -2630,10 +2765,11 @@ function onTabContextMenu(event: MouseEvent, groupIndex: number) {
   event.stopPropagation();
   closeChromeMenus();
   if (!Number.isInteger(groupIndex) || groupIndex < 0) return;
+  recordTabMenuOpen();
   tabContextGroupIndex.value = groupIndex;
   const menuWidth = Math.min(220, window.innerWidth * 0.7);
-  // 6 项（关闭 / 关闭其他 / 关闭右侧 / 复制 + 分隔线 + 在第二窗格打开 / 发送到工作组）。
-  const menuHeight = 268;
+  // 7 项（关闭 / 关闭其他 / 关闭右侧 / 复制 / 固定 + 分隔线 + 在第二窗格打开 / 发送到工作组）。
+  const menuHeight = 306;
   let left = event.clientX;
   if (left + menuWidth > window.innerWidth - 8) {
     left = Math.max(8, window.innerWidth - menuWidth - 8);
@@ -2714,6 +2850,7 @@ async function onNewNavigatorTab() {
   if (tabDragMoved.value) return;
   await ensureNavigatorRoute();
   await newNavigatorTab();
+  recordTabOpened(stripTabs.value.length);
   // 新标签打开后，焦点直接落在地址栏，便于立即输入路径跳转。
   focusAddressBar();
 }
@@ -3078,12 +3215,15 @@ onUnmounted(() => {
         <div
           ref="tabstripRef"
           class="tabstrip"
+          data-tip-anchor="tabstrip"
           :class="{ 'tabstrip--reordering': tabDragMoved && tabDragFrom != null }"
           role="tablist"
           data-focus-region="tabstrip"
           tabindex="-1"
           :aria-label="t('chrome.tabs')"
           @wheel="onTabstripWheel"
+          @pointermove="onTabstripPointerMove"
+          @pointerleave="onTabstripPointerLeave"
         >
           <div
             v-for="tab in stripTabs"
@@ -3131,7 +3271,7 @@ onUnmounted(() => {
               role="presentation"
               aria-hidden="true"
               :title="t('chrome.closeTab')"
-              @click="onCloseNavigatorTab($event, tab.groupIndex)"
+              @click="onTabCloseClick($event, tab.groupIndex)"
               @pointerdown.stop
             >
               <FluentIcon name="close" size="sm" aria-hidden="true" />
@@ -4108,7 +4248,7 @@ onUnmounted(() => {
               role="menuitem"
               @click="onCloseTabFromContext"
             >
-              {{ t("chrome.tabClose") }}
+              {{ t("chrome.tabCloseGesture") }}
             </button>
             <button
               type="button"
@@ -4135,7 +4275,15 @@ onUnmounted(() => {
               :disabled="!tabContextHasPath"
               @click="onDuplicateTabFromContext"
             >
-              {{ t("chrome.duplicateTab") }}
+              {{ t("chrome.duplicateTabGesture") }}
+            </button>
+            <button
+              type="button"
+              class="tab-context-item"
+              role="menuitem"
+              @click="onToggleTabPinFromContext"
+            >
+              {{ tabContextPinned ? t("chrome.unpinTabGesture") : t("chrome.pinTabGesture") }}
             </button>
             <div class="tab-context-sep" role="separator" />
             <button
@@ -4333,6 +4481,7 @@ onUnmounted(() => {
     <ActionTipHost />
     <CommandPanel :commands="panelCommands" />
     <HelpTourHost />
+    <TeachingTipHost />
   </div>
 </template>
 

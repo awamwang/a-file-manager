@@ -5,10 +5,17 @@ import { ref } from "vue";
 
 export type ToastKind = "info" | "success" | "error";
 
+/** Optional inline action (e.g. the undo button on an undoable file operation). */
+export type ToastAction = {
+  label: string;
+  run: () => void;
+};
+
 export type ToastItem = {
   id: number;
   message: string;
   kind: ToastKind;
+  action?: ToastAction;
 };
 
 const DEFAULT_MS = 2800;
@@ -75,16 +82,36 @@ export function showToast(
   message: string,
   kind: ToastKind = "info",
   durationMs?: number,
+  action?: ToastAction,
 ): number {
   const text = message.trim();
   if (!text) return -1;
   const id = nextId++;
-  toasts.value = [...toasts.value, { id, message: text, kind }].slice(-MAX_VISIBLE);
+  toasts.value = [
+    ...toasts.value,
+    { id, message: text, kind, ...(action ? { action } : {}) },
+  ].slice(-MAX_VISIBLE);
   const ms = durationMs ?? (kind === "error" ? ERROR_MS : DEFAULT_MS);
   if (ms > 0) {
     armTimer(id, ms);
   }
   return id;
+}
+
+/** Dismiss a toast and run its inline action (used by the undo button). */
+export function runToastAction(id: number): void {
+  const item = toasts.value.find((toast) => toast.id === id);
+  if (!item?.action) return;
+  dismissToast(id);
+  item.action.run();
+}
+
+export function toastSuccessAction(
+  message: string,
+  action: ToastAction,
+  durationMs = 6000,
+): number {
+  return showToast(message, "success", durationMs, action);
 }
 
 export function toastSuccess(message: string, durationMs = DEFAULT_MS): number {

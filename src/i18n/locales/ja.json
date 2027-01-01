@@ -58,6 +58,8 @@
       "ai.skills.libraryRootHint": "既定は ~/Library/Application Support/com.a-file-manager.app/.agents/skills。空/リセットで既定。",
       "chrome.commandsShortcut": "⌘+⇧+P",
       "chrome.commandsTitle": "コマンドパネル (⌘+⇧+P)",
+      "chrome.duplicateTabGesture": "タブを複製 · ⌥+クリック",
+      "contextMenu.undoAction": "元に戻す (⌘+Z)",
       "searchPalette.hint": "↑↓ 移動 · Enter 開く · ⌥+1–9 スコープ · Esc 閉じる · ⌘+⇧+P",
       "detailsPane.multiHint": "1 件選択で詳細を表示、または ⌥+Enter でプロパティを開きます。",
       "discovery.meta": "名前やパスでこの Mac を検索",
@@ -222,7 +224,11 @@
     "viewIconsExtraLarge": "特大アイコン",
     "viewIconsLarge": "大アイコン",
     "viewIconsMedium": "中アイコン",
-    "viewIconsSmall": "小アイコン"
+    "viewIconsSmall": "小アイコン",
+    "tabCloseGesture": "閉じる · 中クリック",
+    "duplicateTabGesture": "タブを複製 · Alt+クリック",
+    "pinTabGesture": "タブを固定 · ダブルクリック",
+    "unpinTabGesture": "固定を解除 · ダブルクリック"
   },
   "commands": {
     "goUp": "一つ上のフォルダーへ",
@@ -631,7 +637,10 @@
     "retry": "再試行",
     "renameHint": "ダブルクリックで名前変更",
     "nameTooLong": "名前は{max}文字以内にしてください",
-    "nameInvalidChars": "名前に改行や制御文字は使用できません"
+    "nameInvalidChars": "名前に改行や制御文字は使用できません",
+    "renameDblclick": "名前を変更 · ダブルクリック",
+    "moveUp": "上へ移動",
+    "moveDown": "下へ移動"
   },
   "dialog": {
     "confirmTitle": "確認",
@@ -1681,6 +1690,7 @@
     "addTabToMembers": "メンバーに追加",
     "addedTabToMembers": "「{name}」をメンバーに追加しました",
     "alreadyMember": "すでにメンバーです",
+    "dropToMembersHint": "離してメンバーに追加",
     "defaultName": "既定のワークグループ",
     "defaultHint": "専用のワークグループがないときの一時的な閲覧用です。削除できません。",
     "detailMeta": "id {id} · メンバー {count}",
@@ -1929,7 +1939,8 @@
     "openInTerminalDefault": "既定のターミナル",
     "toolbar": "クイック操作",
     "pathCopied": "パスをコピーしました",
-    "releaseLocks": "ロックを解除"
+    "releaseLocks": "ロックを解除",
+    "undoAction": "元に戻す (Ctrl+Z)"
   },
   "favorites": {
     "label": "お気に入り",
@@ -2368,6 +2379,18 @@
       "ai": {
         "title": "AI 機能"
       }
+    },
+    "tips": {
+      "tabReorder": "タブをドラッグして並べ替え",
+      "tabPin": "タブをダブルクリックで固定",
+      "tabCloseMiddle": "タブを中クリックで閉じる",
+      "tabWheel": "ホイールで横にスクロール",
+      "wgTabReorder": "カードをドラッグして並べ替え",
+      "wgTabToMembers": "タブをメンバー領域へ直接ドラッグできます",
+      "listReorder": "項目をドラッグして並べ替え",
+      "navigatorDragFiles": "ファイルを直接ドラッグして移動できます",
+      "navigatorMarquee": "空白をドラッグして範囲選択",
+      "colResize": "ドラッグで列幅を調整"
     }
   },
   "tour": {

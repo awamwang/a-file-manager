@@ -37,8 +37,10 @@ assert.ok(wg.includes("group--drop-target"));
 assert.ok(wg.includes("group--dragging"));
 assert.ok(wg.includes("group--drop-before"));
 assert.ok(wg.includes("list-drag-ghost"));
-assert.ok(wg.includes("workGroups.dragReorderHint"));
+assert.ok(!wg.includes("workGroups.dragReorderHint"));
 assert.ok(!wg.includes('@click="silentSwitch(group.id)"'));
+assert.ok(wg.includes("recordListReorderDone") && projects.includes("recordListReorderDone"));
+assert.ok(wg.includes("recordListMenuOpen") && projects.includes("recordListMenuOpen"));
 
 assert.ok(projects.includes("createListPointerReorder"));
 assert.ok(projects.includes("projects_workspace_reorder"));
@@ -48,7 +50,7 @@ assert.ok(projects.includes("group--drop-target"));
 assert.ok(projects.includes("group--dragging"));
 assert.ok(projects.includes("group--drop-before"));
 assert.ok(projects.includes("list-drag-ghost"));
-assert.ok(projects.includes("projects.dragReorderHint"));
+assert.ok(!projects.includes("projects.dragReorderHint"));
 assert.ok(!projects.includes('@click="selectProject(project.id)"'));
 
 assert.ok(libRs.includes("work_groups::work_groups_reorder"));

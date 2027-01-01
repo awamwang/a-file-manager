@@ -51,10 +51,12 @@ assert.ok(extensions.includes("toastSuccess"));
 assert.ok(!extensions.includes("const notice = ref"));
 assert.ok(ctx.includes("favoriteAdded"));
 // 右键菜单的失败提示以 error 级别发出，不再以 success 绿框弹出。
-assert.ok(ctx.includes('notice: [message: string, kind?: "success" | "error"]'));
+assert.ok(
+  ctx.includes('notice: [message: string, kind?: "success" | "error", undoable?: boolean]'),
+);
 assert.ok(ctx.includes('emit("notice", message, "error")'));
 assert.ok(ctx.includes("notifyError(localizeFileOpError"));
-assert.ok(/function onNotice\(message: string, kind: "success" \| "error"/.test(nav));
+assert.ok(/function onNotice\([\s\S]{0,120}message: string,[\s\S]{0,100}kind: "success" \| "error"/.test(nav));
 assert.ok(/function onNotice\(message: string, kind: "success" \| "error"/.test(discovery));
 assert.ok(!shell.includes("chrome-wg-banner"));
 assert.ok(en.discovery.syntaxHint);

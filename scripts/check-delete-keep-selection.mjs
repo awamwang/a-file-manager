@@ -57,13 +57,13 @@ assert.match(
 );
 assert.match(
   menu,
-  /async function afterDeleteSuccess\(\s*paths: string\[\],\s*notice: string,\s*orderedSnapshot: string\[\],\s*\)/,
+  /async function afterDeleteSuccess\(\s*paths: string\[\],\s*notice: string,\s*orderedSnapshot: string\[\],\s*(?:undoable = true,\s*)?\)/,
 );
 assert.match(
   menu,
   /afterDeleteSuccess\([\s\S]*?nextSelectionAfterRemoval\(orderedSnapshot, paths\)[\s\S]*?await refreshListing\(\);[\s\S]*?selectOnly\(nextPath\);[\s\S]*?scrollSelectionIntoView\(nextPath\);/,
 );
-assert.ok(menu.includes("afterDeleteSuccess(done, t(\"contextMenu.deletedPermanent\"), orderedSnapshot)"));
+assert.ok(menu.includes("afterDeleteSuccess(done, t(\"contextMenu.deletedPermanent\"), orderedSnapshot, false)"));
 assert.ok(menu.includes("afterDeleteSuccess(paths, t(\"contextMenu.deleted\"), orderedSnapshot)"));
 // 快照必须先于任何会改变 listing 的调用。
 assert.ok(

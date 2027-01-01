@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
-import { dismissToast, pauseToast, resumeToast, toasts } from "../../state/toast";
+import { dismissToast, pauseToast, resumeToast, runToastAction, toasts } from "../../state/toast";
 
 const { t } = useI18n();
 </script>
@@ -18,6 +18,14 @@ const { t } = useI18n();
       @mouseleave="resumeToast(item.id)"
     >
       <span class="toast-message fluent-text-selectable">{{ item.message }}</span>
+      <button
+        v-if="item.action"
+        type="button"
+        class="toast-action"
+        @click="runToastAction(item.id)"
+      >
+        {{ item.action.label }}
+      </button>
       <button
         v-if="item.kind === 'error'"
         type="button"
@@ -96,6 +104,26 @@ const { t } = useI18n();
   -webkit-user-select: text;
   user-select: text;
   cursor: text;
+}
+
+.toast-action {
+  flex-shrink: 0;
+  align-self: center;
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-sm);
+  background: var(--fluent-color-fill-control);
+  color: var(--fluent-color-fill-accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--fluent-font-weight-semibold);
+  line-height: 1.2;
+  padding: 0.12rem 0.5rem;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.toast-action:hover {
+  background: var(--fluent-color-fill-selected);
 }
 
 .toast-dismiss {

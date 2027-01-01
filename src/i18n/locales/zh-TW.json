@@ -58,6 +58,8 @@
       "ai.skills.libraryRootHint": "預設 ~/Library/Application Support/com.a-file-manager.app/.agents/skills。留空/重置即用預設。",
       "chrome.commandsShortcut": "⌘+⇧+P",
       "chrome.commandsTitle": "命令面板 (⌘+⇧+P)",
+      "chrome.duplicateTabGesture": "複製標籤 · ⌥+點擊",
+      "contextMenu.undoAction": "復原 (⌘+Z)",
       "searchPalette.hint": "↑↓ 移動 · Enter 開啟 · ⌥+1–9 切換範圍 · Esc 關閉 · ⌘+⇧+P",
       "detailsPane.multiHint": "選中單項可檢視完整詳細資訊，或按 ⌥+Enter 開啟屬性。",
       "discovery.meta": "按檔名或路徑搜尋這臺 Mac",
@@ -135,7 +137,10 @@
     "retry": "重試",
     "renameHint": "雙擊可改名",
     "nameTooLong": "名稱不能超過 {max} 個字元",
-    "nameInvalidChars": "名稱不能包含換行或控制字元"
+    "nameInvalidChars": "名稱不能包含換行或控制字元",
+    "renameDblclick": "重新命名 · 雙擊",
+    "moveUp": "上移",
+    "moveDown": "下移"
   },
   "dialog": {
     "confirmTitle": "確認",
@@ -285,7 +290,11 @@
     "viewIconsExtraLarge": "超大圖示",
     "viewIconsLarge": "大圖示",
     "viewIconsMedium": "中等圖示",
-    "viewIconsSmall": "小圖示"
+    "viewIconsSmall": "小圖示",
+    "tabCloseGesture": "關閉 · 中鍵",
+    "duplicateTabGesture": "複製標籤 · Alt+單擊",
+    "pinTabGesture": "固定標籤 · 雙擊",
+    "unpinTabGesture": "取消固定 · 雙擊"
   },
   "nav": {
     "navigator": "資源管理器",
@@ -1461,6 +1470,7 @@
     "addTabToMembers": "加入成員",
     "addedTabToMembers": "已將「{name}」加入成員",
     "alreadyMember": "已是成員",
+    "dropToMembersHint": "鬆開新增為成員",
     "saveMembersFromTabs": "開啟標籤 → 成員配置",
     "errorSavePrompt": "靜默切換時出現意外的儲存提示",
     "promoteToProject": "從工作組建立專案",
@@ -1929,7 +1939,8 @@
     "openInTerminalDefault": "預設終端",
     "toolbar": "快捷操作",
     "pathCopied": "已複製路徑",
-    "releaseLocks": "解除佔用"
+    "releaseLocks": "解除佔用",
+    "undoAction": "復原 (Ctrl+Z)"
   },
   "favorites": {
     "label": "收藏",
@@ -2368,6 +2379,18 @@
       "ai": {
         "title": "AI 功能"
       }
+    },
+    "tips": {
+      "tabReorder": "拖動標籤可調整順序",
+      "tabPin": "雙擊標籤可固定",
+      "tabCloseMiddle": "中鍵單擊標籤可關閉",
+      "tabWheel": "滾輪可橫向捲動",
+      "wgTabReorder": "拖動卡片可調整順序",
+      "wgTabToMembers": "也可直接將標籤拖到成員區",
+      "listReorder": "拖動項目可調整順序",
+      "navigatorDragFiles": "也可把檔案直接拖到目標位置",
+      "navigatorMarquee": "在空白處拖動可框選",
+      "colResize": "拖動調整欄寬"
     }
   },
   "tour": {
