@@ -524,7 +524,7 @@ pub fn run() {
                     providers::provider_preload,
                     providers::provider_cache_invalidate,
                     work_groups::work_groups_get,
-                    work_groups::work_groups_set_pinned_tab,
+                    work_groups::work_groups_set_pinned_tabs,
                     work_groups::work_groups_create,
                     work_groups::work_groups_add_member,
                     work_groups::work_groups_remove_member,

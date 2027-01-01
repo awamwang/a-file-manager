@@ -61,7 +61,7 @@ pub fn default_document() -> UserWorkGroups {
     UserWorkGroups {
         work_groups: vec![create_default_work_group(None)],
         active_work_group_id: DEFAULT_WORK_GROUP_ID.to_string(),
-        pinned_tab: None,
+        pinned_tabs: Vec::new(),
     }
 }
 
@@ -208,7 +208,7 @@ pub fn reorder_work_groups_in_list(
     Ok(UserWorkGroups {
         work_groups: groups,
         active_work_group_id: document.active_work_group_id.clone(),
-        pinned_tab: document.pinned_tab.clone(),
+        pinned_tabs: document.pinned_tabs.clone(),
     })
 }
 
@@ -453,7 +453,7 @@ pub fn silent_switch_work_group(
         document: UserWorkGroups {
             work_groups: next_groups,
             active_work_group_id: target.id.clone(),
-            pinned_tab: document.pinned_tab.clone(),
+            pinned_tabs: document.pinned_tabs.clone(),
         },
         open_state_to_restore: Some(restored_with_members),
         require_save_prompt: false,
@@ -558,7 +558,7 @@ mod tests {
         let document = UserWorkGroups {
             work_groups: vec![default, previous.clone(), target.clone()],
             active_work_group_id: previous.id.clone(),
-            pinned_tab: None,
+            pinned_tabs: Vec::new(),
         };
         let live = open_state(&["D:/live-left"]);
         let result = silent_switch_work_group(&document, &target.id, Some(&live)).unwrap();
@@ -585,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn silent_switch_and_reorder_keep_pinned_tab() {
+    fn silent_switch_and_reorder_keep_pinned_tabs() {
         let default = create_default_work_group(Some(open_state(&["D:/default"])));
         let other = WorkGroup {
             id: "wg-other".into(),
@@ -594,26 +594,33 @@ mod tests {
             member_paths: vec!["D:/other".to_string()],
             open_state: Some(open_state(&["D:/other-tab"])),
         };
-        let pinned = crate::work_groups::types::PinnedTab {
-            path: r"D:\pinned".to_string(),
-            name: "pinned".to_string(),
+        let pinned_a = crate::work_groups::types::PinnedTab {
+            path: r"D:/pinned-a".to_string(),
+            name: "pinned-a".to_string(),
             tab_type: "directory".to_string(),
             strip_index: 0,
         };
+        let pinned_b = crate::work_groups::types::PinnedTab {
+            path: r"D:/pinned-b".to_string(),
+            name: "pinned-b".to_string(),
+            tab_type: "directory".to_string(),
+            strip_index: 0,
+        };
+        let pinned = vec![pinned_a, pinned_b];
         let document = UserWorkGroups {
             work_groups: vec![default.clone(), other.clone()],
             active_work_group_id: default.id.clone(),
-            pinned_tab: Some(pinned.clone()),
+            pinned_tabs: pinned.clone(),
         };
 
-        // FIL-68：pin 不归属工作组，切换 / 排序均须原样保留。
+        // FIL-68：多个 pin 不归属工作组，切换 / 排序均须按数组顺序保留。
         let switched =
             silent_switch_work_group(&document, &other.id, Some(&open_state(&["D:/live"])))
                 .unwrap();
-        assert_eq!(switched.document.pinned_tab, Some(pinned.clone()));
+        assert_eq!(switched.document.pinned_tabs, pinned);
 
         let reordered = reorder_work_groups_in_list(&document, &other.id, &default.id).unwrap();
-        assert_eq!(reordered.pinned_tab, Some(pinned));
+        assert_eq!(reordered.pinned_tabs, pinned);
         assert_eq!(reordered.work_groups[0].id, other.id);
     }
 
@@ -669,7 +676,7 @@ mod tests {
         let document = UserWorkGroups {
             work_groups: vec![default.clone(), a.clone(), b.clone()],
             active_work_group_id: "wg-a".into(),
-            pinned_tab: None,
+            pinned_tabs: Vec::new(),
         };
 
         // The Default group can never be deleted (guard must not regress).
@@ -720,7 +727,7 @@ mod tests {
         let document = UserWorkGroups {
             work_groups: vec![default.clone(), a.clone(), b.clone()],
             active_work_group_id: a.id.clone(),
-            pinned_tab: None,
+            pinned_tabs: Vec::new(),
         };
         let next = reorder_work_groups_in_list(&document, &b.id, &default.id).unwrap();
         assert_eq!(
@@ -753,7 +760,7 @@ mod tests {
         let document = UserWorkGroups {
             work_groups: vec![create_default_work_group(None), source.clone()],
             active_work_group_id: DEFAULT_WORK_GROUP_ID.to_string(),
-            pinned_tab: None,
+            pinned_tabs: Vec::new(),
         };
         let (next, created) = copy_work_group_in_list(&document, &source.id).unwrap();
         assert_eq!(created.name, "Focus (copy)");
@@ -798,7 +805,7 @@ mod tests {
         let document = UserWorkGroups {
             work_groups: vec![previous.clone()],
             active_work_group_id: previous.id.clone(),
-            pinned_tab: None,
+            pinned_tabs: Vec::new(),
         };
         let live = open_state(&["D:/live"]);
         let (switch, created) =

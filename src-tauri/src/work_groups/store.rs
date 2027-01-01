@@ -32,8 +32,11 @@ pub fn load_from_path(config_dir: &Path) -> Result<UserWorkGroups, String> {
     }
     let text =
         fs::read_to_string(&path).map_err(|err| format!("Failed to read work groups: {err}"))?;
-    let mut document: UserWorkGroups = serde_json::from_str(&text)
-        .map_err(|err| format!("Failed to parse work groups JSON: {err}"))?;
+    let (mut document, migrated_pinned_tabs) = parse_document(&text)?;
+    if migrated_pinned_tabs {
+        // 旧版单值 pinnedTab 字段已并入 pinnedTabs 数组，立即按新 wire 形状写回。
+        save_to_path(config_dir, &document)?;
+    }
     if document.work_groups.is_empty() {
         document = default_document();
         save_to_path(config_dir, &document)?;
@@ -47,6 +50,35 @@ pub fn load_from_path(config_dir: &Path) -> Result<UserWorkGroups, String> {
         save_to_path(config_dir, &document)?;
     }
     Ok(document)
+}
+
+/// 解析 work-groups.json，并把旧版顶层单值 `pinnedTab` 迁移为 `pinnedTabs` 数组。
+/// 返回 `(document, migrated)`；`migrated` 为 true 时调用方应写回新形状。
+fn parse_document(text: &str) -> Result<(UserWorkGroups, bool), String> {
+    let mut value: serde_json::Value = serde_json::from_str(text)
+        .map_err(|err| format!("Failed to parse work groups JSON: {err}"))?;
+    let mut migrated = false;
+    if let Some(obj) = value.as_object_mut() {
+        let list_has_items = obj
+            .get("pinnedTabs")
+            .and_then(|v| v.as_array())
+            .map(|rows| !rows.is_empty())
+            .unwrap_or(false);
+        if let Some(legacy) = obj.remove("pinnedTab") {
+            if !legacy.is_null() {
+                if !list_has_items {
+                    obj.insert(
+                        "pinnedTabs".to_string(),
+                        serde_json::Value::Array(vec![legacy]),
+                    );
+                }
+                migrated = true;
+            }
+        }
+    }
+    let document: UserWorkGroups = serde_json::from_value(value)
+        .map_err(|err| format!("Failed to parse work groups JSON: {err}"))?;
+    Ok((document, migrated))
 }
 
 pub fn save_to_path(config_dir: &Path, document: &UserWorkGroups) -> Result<(), String> {
@@ -88,7 +120,9 @@ mod tests {
     }
 
     #[test]
-    fn pinned_tab_round_trip_keeps_wire_shape() {
+    fn pinned_tabs_round_trip_keeps_wire_shape() {
+        use crate::work_groups::types::PinnedTab;
+
         let dir = std::env::temp_dir().join(format!(
             "a-file-manager-wg-pin-{}",
             std::process::id()
@@ -96,34 +130,65 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
-        let mut document = load_from_path(&dir).unwrap();
-        document.pinned_tab = Some(crate::work_groups::types::PinnedTab {
-            path: r"D:\pinned".to_string(),
-            name: "pinned".to_string(),
+        let pinned_a = PinnedTab {
+            path: r"D:/pinned-a".to_string(),
+            name: "pinned-a".to_string(),
             tab_type: "directory".to_string(),
-            strip_index: 1,
-        });
+            strip_index: 0,
+        };
+        let pinned_b = PinnedTab {
+            path: r"D:/pinned-b".to_string(),
+            name: "pinned-b".to_string(),
+            tab_type: "file".to_string(),
+            strip_index: 3,
+        };
+
+        let mut document = load_from_path(&dir).unwrap();
+        document.pinned_tabs = vec![pinned_a.clone(), pinned_b.clone()];
         save_to_path(&dir, &document).unwrap();
 
-        // 落盘 wire 形状：顶层 pinnedTab + camelCase + type 改名。
+        // 落盘 wire 形状：顶层 pinnedTabs 数组 + camelCase + type 改名；不再写旧单值字段。
         let raw = fs::read_to_string(work_groups_file_path(&dir)).unwrap();
-        assert!(raw.contains("\"pinnedTab\""), "missing pinnedTab key: {raw}");
-        assert!(raw.contains("\"stripIndex\": 1"), "missing stripIndex: {raw}");
-        assert!(raw.contains("\"type\": \"directory\""), "missing type rename: {raw}");
+        assert!(raw.contains("\"pinnedTabs\""), "missing pinnedTabs key: {raw}");
+        assert!(
+            !raw.contains("\"pinnedTab\""),
+            "legacy pinnedTab key must not be written: {raw}"
+        );
+        assert!(raw.contains("\"stripIndex\": 3"), "missing stripIndex: {raw}");
+        assert!(raw.contains("\"type\": \"file\""), "missing type rename: {raw}");
 
+        // 多个固定标签按数组顺序原样回读。
         let loaded = load_from_path(&dir).unwrap();
-        assert_eq!(loaded.pinned_tab, document.pinned_tab);
+        assert_eq!(loaded.pinned_tabs, vec![pinned_a.clone(), pinned_b]);
 
-        // 旧文件缺 pinnedTab 字段（#[serde(default)]）仍可解析为 None。
-        let legacy = UserWorkGroups {
-            work_groups: document.work_groups.clone(),
-            active_work_group_id: document.active_work_group_id.clone(),
-            pinned_tab: None,
-        };
-        let legacy_json = serde_json::to_string(&legacy).unwrap();
-        let manual: UserWorkGroups =
-            serde_json::from_str(&legacy_json.replace(",\"pinnedTab\":null", "")).unwrap();
-        assert!(manual.pinned_tab.is_none());
+        // 旧文件只有单值 pinnedTab：读盘迁移为 pinnedTabs 数组并写回新形状。
+        let legacy = serde_json::json!({
+            "workGroups": document.work_groups.clone(),
+            "activeWorkGroupId": document.active_work_group_id.clone(),
+            "pinnedTab": {
+                "path": r"D:/legacy-pin",
+                "name": "legacy-pin",
+                "type": "directory",
+                "stripIndex": 2
+            }
+        });
+        fs::write(work_groups_file_path(&dir), legacy.to_string()).unwrap();
+        let migrated = load_from_path(&dir).unwrap();
+        assert_eq!(migrated.pinned_tabs.len(), 1);
+        assert_eq!(migrated.pinned_tabs[0].path, r"D:/legacy-pin");
+        assert_eq!(migrated.pinned_tabs[0].strip_index, 2);
+        let rewritten = fs::read_to_string(work_groups_file_path(&dir)).unwrap();
+        assert!(rewritten.contains("\"pinnedTabs\""), "migration must write pinnedTabs: {rewritten}");
+        assert!(!rewritten.contains("\"pinnedTab\""), "legacy key must be dropped: {rewritten}");
+
+        // 旧文件缺 pinnedTabs 字段（#[serde(default)]）仍可解析为空列表。
+        let legacy_empty = serde_json::json!({
+            "workGroups": document.work_groups.clone(),
+            "activeWorkGroupId": document.active_work_group_id.clone(),
+        });
+        fs::write(work_groups_file_path(&dir), legacy_empty.to_string()).unwrap();
+        let manual = load_from_path(&dir).unwrap();
+        assert!(manual.pinned_tabs.is_empty());
 
         let _ = fs::remove_dir_all(&dir);
     }

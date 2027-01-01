@@ -420,18 +420,54 @@ function activeTabId(state: WorkGroupOpenState): string | null {
   return group[safeOpenStateIndex(state.currentTabIndex)]?.id ?? group[0]?.id ?? null;
 }
 
-/**
- * AIA-260: session strip allows at most one pinned tab.
- * Prefer `preferredId` when it is in the set; otherwise keep the first id.
- */
-export function collapsePinnedIds(
+/** 清理固定顺序：去空、去重，保留首次出现的顺序。 */
+function normalizePinnedOrder(pinnedOrder: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const order: string[] = [];
+  for (const raw of pinnedOrder) {
+    const id = typeof raw === "string" ? raw.trim() : "";
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    order.push(id);
+  }
+  return order;
+}
+
+/** 重新排列 tabGroups 后，让焦点继续落在原活动标签上（标签被移走才回退原下标）。 */
+function withFocusOnActiveTab(
+  original: WorkGroupOpenState,
+  tabGroups: WorkGroupOpenStateTab[][],
+): WorkGroupOpenState {
+  let currentTabGroupIndex = safeOpenStateIndex(original.currentTabGroupIndex);
+  let currentTabIndex = safeOpenStateIndex(original.currentTabIndex);
+  const activeId = activeTabId(original);
+  if (activeId) {
+    const groupIndex = tabGroups.findIndex((group) =>
+      group.some((tab) => tab.id === activeId),
+    );
+    if (groupIndex >= 0) {
+      currentTabGroupIndex = groupIndex;
+      currentTabIndex = Math.max(
+        tabGroups[groupIndex]?.findIndex((tab) => tab.id === activeId) ?? 0,
+        0,
+      );
+    }
+  }
+  return clampOpenStateIndices({ tabGroups, currentTabGroupIndex, currentTabIndex });
+}
+
+/** 当前 strip 里固定组（按其 strip 出现顺序）的标签 id 列表。 */
+export function pinnedIdsInStripOrder(
+  state: WorkGroupOpenState,
   pinnedIds: ReadonlySet<string>,
-  preferredId?: string | null,
-): Set<string> {
-  if (pinnedIds.size <= 1) return new Set(pinnedIds);
-  if (preferredId && pinnedIds.has(preferredId)) return new Set([preferredId]);
-  for (const id of pinnedIds) return new Set([id]);
-  return new Set();
+): string[] {
+  if (pinnedIds.size === 0) return [];
+  const order: string[] = [];
+  for (const group of state.tabGroups) {
+    const pinned = group.find((tab) => pinnedIds.has(tab.id));
+    if (pinned) order.push(pinned.id);
+  }
+  return order;
 }
 
 /** Drop pinned groups before a Work Group save so pins are not owned by that group. */
@@ -439,12 +475,11 @@ export function openStateWithoutPinned(
   state: WorkGroupOpenState,
   pinnedIds: ReadonlySet<string>,
 ): WorkGroupOpenState {
-  const single = collapsePinnedIds(pinnedIds, activeTabId(state));
-  if (single.size === 0) return clampOpenStateIndices(state);
+  if (pinnedIds.size === 0) return clampOpenStateIndices(state);
   const tabGroups: WorkGroupOpenStateTab[][] = [];
   let removedThroughActive = 0;
   state.tabGroups.forEach((group, index) => {
-    if (!groupIsPinned(group, single)) {
+    if (!groupIsPinned(group, pinnedIds)) {
       tabGroups.push(group.map((tab) => ({ ...tab })));
       return;
     }
@@ -461,50 +496,74 @@ export function openStateWithoutPinned(
 }
 
 /**
- * FIL-79：固定标签始终占 strip 最左（index 0）。把唯一 pin 组挪到槽位 0，
- * 其余组相对顺序不变；焦点下标随 reorder 语义调整。
+ * 固定标签块统一排在 strip 最左：固定组按 `pinnedOrder` 的顺序排列，
+ * 其余（普通已打开文件夹）组保持原有相对顺序紧随其后。焦点跟随原活动标签。
  */
 export function ensurePinnedAtStripStart(
   state: WorkGroupOpenState,
-  pinnedIds: ReadonlySet<string>,
+  pinnedOrder: readonly string[],
 ): WorkGroupOpenState {
-  const single = collapsePinnedIds(pinnedIds, activeTabId(state));
-  if (single.size === 0) return clampOpenStateIndices(state);
-  const pinIndex = state.tabGroups.findIndex((group) =>
-    groupIsPinned(group, single),
-  );
-  if (pinIndex <= 0) return clampOpenStateIndices(state);
-  return openStateAfterReorderGroups(state, pinIndex, 0);
+  const order = normalizePinnedOrder(pinnedOrder);
+  if (order.length === 0) return clampOpenStateIndices(state);
+  const pinnedSet = new Set(order);
+  const pinnedById = new Map<string, WorkGroupOpenStateTab[]>();
+  const unpinned: WorkGroupOpenStateTab[][] = [];
+  for (const group of state.tabGroups) {
+    const pinned = group.find((tab) => pinnedSet.has(tab.id));
+    if (pinned && !pinnedById.has(pinned.id)) {
+      pinnedById.set(pinned.id, group.map((tab) => ({ ...tab })));
+    } else {
+      unpinned.push(group.map((tab) => ({ ...tab })));
+    }
+  }
+  const orderedPinned: WorkGroupOpenStateTab[][] = [];
+  for (const id of order) {
+    const group = pinnedById.get(id);
+    if (group) orderedPinned.push(group);
+  }
+  if (orderedPinned.length === 0) return clampOpenStateIndices(state);
+  return withFocusOnActiveTab(state, [...orderedPinned, ...unpinned]);
 }
 
 /**
- * FIL-79：把 live 中的唯一 pin 固定在 strip index 0，其余槽按目标工作组
- * 非 pin 标签顺序填入（不再沿用上一 WG 的绝对下标）。
+ * 把 live 中的固定块整体（按 `pinnedOrder` 顺序）放到目标工作组标签之前，
+ * 其余槽按目标工作组已打开标签的原顺序填入（不再沿用上一 WG 的绝对下标）。
  */
 export function mergePinnedIntoOpenState(
   restored: WorkGroupOpenState,
   live: WorkGroupOpenState,
-  pinnedIds: ReadonlySet<string>,
+  pinnedOrder: readonly string[],
 ): WorkGroupOpenState {
-  const single = collapsePinnedIds(pinnedIds, activeTabId(live));
-  if (single.size === 0) return clampOpenStateIndices(restored);
-  const base = openStateWithoutPinned(restored, single);
-  const pinGroup = live.tabGroups.find((group) => groupIsPinned(group, single));
-  if (!pinGroup) return clampOpenStateIndices(restored);
+  const order = normalizePinnedOrder(pinnedOrder);
+  if (order.length === 0) return clampOpenStateIndices(restored);
+  const pinnedSet = new Set(order);
+  const base = openStateWithoutPinned(restored, pinnedSet);
+  const pinGroups: WorkGroupOpenStateTab[][] = [];
+  const pinnedIndexById = new Map<string, number>();
+  for (const id of order) {
+    const group = live.tabGroups.find((item) => item.some((tab) => tab.id === id));
+    if (!group || pinnedIndexById.has(id)) continue;
+    pinnedIndexById.set(id, pinGroups.length);
+    pinGroups.push(group.map((tab) => ({ ...tab })));
+  }
+  if (pinGroups.length === 0) return clampOpenStateIndices(restored);
   const tabGroups: WorkGroupOpenStateTab[][] = [
-    pinGroup.map((tab) => ({ ...tab })),
+    ...pinGroups,
     ...base.tabGroups.map((group) => group.map((tab) => ({ ...tab }))),
   ];
-  const liveActive = live.tabGroups[live.currentTabGroupIndex];
-  const activeIsPinned = liveActive ? groupIsPinned(liveActive, single) : false;
+  const liveActive = live.tabGroups[safeOpenStateIndex(live.currentTabGroupIndex)];
+  const liveActiveId = activeTabId(live);
+  const activeIsPinned = liveActive ? groupIsPinned(liveActive, pinnedSet) : false;
   let currentTabGroupIndex =
-    base.tabGroups.length > 0 ? base.currentTabGroupIndex + 1 : 0;
+    base.tabGroups.length > 0 ? base.currentTabGroupIndex + pinGroups.length : 0;
   let currentTabIndex = base.currentTabIndex;
-  if (activeIsPinned && liveActive) {
-    const activeId = liveActive[live.currentTabIndex]?.id ?? liveActive[0]?.id;
-    currentTabGroupIndex = 0;
+  if (activeIsPinned && liveActiveId && pinnedIndexById.has(liveActiveId)) {
+    currentTabGroupIndex = pinnedIndexById.get(liveActiveId) ?? 0;
+    const activeGroup = live.tabGroups.find((group) =>
+      group.some((tab) => tab.id === liveActiveId),
+    );
     currentTabIndex = Math.max(
-      liveActive.findIndex((tab) => tab.id === activeId),
+      activeGroup?.findIndex((tab) => tab.id === liveActiveId) ?? 0,
       0,
     );
   }
@@ -516,7 +575,7 @@ export function mergePinnedIntoOpenState(
 }
 
 /**
- * 第一个「非固定标签」的页组下标。固定标签是会话级的、永远占 strip index 0，
+ * 第一个「非固定标签」的页组下标。固定标签是会话级的、永远占 strip 最左的连续区，
  * 不属于任何工作组；工作组自己的第一个标签即本函数返回的下标。
  * 没有固定标签时为 0；strip 里只剩固定标签时也回落到 0。
  */
@@ -524,9 +583,8 @@ export function firstUnpinnedGroupIndex(
   state: WorkGroupOpenState,
   pinnedIds: ReadonlySet<string>,
 ): number {
-  const single = collapsePinnedIds(pinnedIds, activeTabId(state));
-  if (single.size === 0) return 0;
-  const index = state.tabGroups.findIndex((group) => !groupIsPinned(group, single));
+  if (pinnedIds.size === 0) return 0;
+  const index = state.tabGroups.findIndex((group) => !groupIsPinned(group, pinnedIds));
   return index >= 0 ? index : 0;
 }
 

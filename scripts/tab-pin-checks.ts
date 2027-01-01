@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import {
   clampOpenStateIndices,
-  collapsePinnedIds,
   createEmptyOpenState,
   ensurePinnedAtStripStart,
   ensureUniqueTabIds,
@@ -10,18 +9,21 @@ import {
   normalizeRestoredOpenState,
   openStateAfterReorderGroups,
   openStateWithoutPinned,
+  pinnedIdsInStripOrder,
   safeOpenStateIndex,
   type WorkGroupOpenState,
   type WorkGroupOpenStateTab,
 } from "../src/state/openState/model.ts";
 import {
   commitPinnedPersistence,
-  ensureSinglePinnedTab,
   hydratePersistedPins,
   isTabPinned,
-  pickSinglePinnedId,
+  pinnedIdOrder,
+  pinnedIdSet,
   pinnedTabIds,
   readPinnedSnapshots,
+  seedPersistedPinsFromDoc,
+  setPinnedTabOrder,
   togglePinnedTab,
   writePinnedSnapshots,
 } from "../src/state/tabPins.ts";
@@ -61,34 +63,40 @@ function stripIds(s: WorkGroupOpenState): (string | undefined)[] {
   return s.tabGroups.map((group) => group[0]?.id);
 }
 
-// AIA-260: pin toggle is exclusive — pinning B replaces A.
+// 多 pin：可以固定多个标签，按固定先后追加到固定块末尾。
 pinnedTabIds.value = [];
 togglePinnedTab("a");
 assert.deepEqual(pinnedTabIds.value, ["a"]);
 togglePinnedTab("b");
-assert.deepEqual(pinnedTabIds.value, ["b"]);
-assert.equal(isTabPinned("a"), false);
+assert.deepEqual(pinnedTabIds.value, ["a", "b"]);
+togglePinnedTab("c");
+assert.deepEqual(pinnedTabIds.value, ["a", "b", "c"]);
+assert.equal(isTabPinned("a"), true);
 assert.equal(isTabPinned("b"), true);
+assert.equal(isTabPinned("c"), true);
+assert.deepEqual([...pinnedIdSet()], ["a", "b", "c"]);
+assert.deepEqual(pinnedIdOrder(), ["a", "b", "c"]);
+
+// 取消固定只移除被点的那个，其余固定标签保持原顺序。
 togglePinnedTab("b");
+assert.deepEqual(pinnedTabIds.value, ["a", "c"]);
+assert.equal(isTabPinned("b"), false);
+assert.equal(isTabPinned("a"), true);
+togglePinnedTab("a");
+togglePinnedTab("c");
 assert.deepEqual(pinnedTabIds.value, []);
+assert.equal(isTabPinned("a"), false);
 
-assert.equal(pickSinglePinnedId(["p1", "p2"], "p2"), "p2");
-assert.equal(pickSinglePinnedId(["p1", "p2"], "missing"), "p1");
-assert.equal(pickSinglePinnedId([], "p1"), null);
-
-pinnedTabIds.value = ["p1", "p2", "p3"];
-ensureSinglePinnedTab("p2");
-assert.deepEqual(pinnedTabIds.value, ["p2"]);
-pinnedTabIds.value = ["p1", "p2"];
-ensureSinglePinnedTab();
-assert.deepEqual(pinnedTabIds.value, ["p1"]);
+// setPinnedTabOrder 去空去重，保留固定块内重排后的顺序。
+setPinnedTabOrder(["p2", "", "p1", "p2", "p3"]);
+assert.deepEqual(pinnedTabIds.value, ["p2", "p1", "p3"]);
 pinnedTabIds.value = [];
 
-assert.deepEqual([...collapsePinnedIds(new Set(["p1", "p2"]), "p2")], ["p2"]);
-assert.deepEqual([...collapsePinnedIds(new Set(["p1", "p2"]))], ["p1"]);
-assert.equal(collapsePinnedIds(new Set(["p1"])).size, 1);
-
 // Shared / empty ids: pinning one must not light every strip entry.
+assert.equal(isTabPinned(""), false);
+togglePinnedTab("");
+assert.deepEqual(pinnedTabIds.value, []);
+
 const collided = ensureUniqueTabIds(
   state(
     [
@@ -113,10 +121,7 @@ const emptyNormalized = emptyIds.tabGroups.map((group) => group[0]?.id);
 assert.ok(emptyNormalized.every((id) => Boolean(id)));
 assert.equal(new Set(emptyNormalized).size, 3);
 
-assert.equal(isTabPinned(""), false);
-togglePinnedTab("");
-assert.deepEqual(pinnedTabIds.value, []);
-
+// live: [p1, u1, p2, u2]，当前激活 p2（固定块里的第二个）。
 const live = state(
   [
     [tab("p1", "C:\\Temp\\afm-fixture\\pin-a")],
@@ -135,24 +140,45 @@ const restored = state(
   1,
 );
 
-// FIL-79：多 pin 输入折叠为活动 pin（p2），合并后始终在 index 0。
-const multiPinned = new Set(["p1", "p2"]);
-const merged = mergePinnedIntoOpenState(restored, live, multiPinned);
-assert.deepEqual(stripIds(merged), ["p2", "t1", "t2", "t3"]);
-assert.equal(merged.currentTabGroupIndex, 0);
+// 切换工作组：live 的全部固定标签按固定顺序整体排到目标标签之前，
+// 目标工作组已打开的文件夹保持原相对顺序紧随其后；焦点留在原活动 pin 上。
+const merged = mergePinnedIntoOpenState(restored, live, ["p1", "p2"]);
+assert.deepEqual(stripIds(merged), ["p1", "p2", "t1", "t2", "t3"]);
+assert.equal(merged.currentTabGroupIndex, 1);
 assert.equal(
   merged.tabGroups.filter((group) => group[0]?.id === "p1" || group[0]?.id === "p2").length,
-  1,
+  2,
 );
 
-const saved = openStateWithoutPinned(live, multiPinned);
-assert.deepEqual(stripIds(saved), ["p1", "u1", "u2"]);
+// 固定块顺序以传入的 pinnedOrder 为准（与 live strip 中的位置无关）。
+const mergedReorderedPins = mergePinnedIntoOpenState(restored, live, ["p2", "p1"]);
+assert.deepEqual(stripIds(mergedReorderedPins), ["p2", "p1", "t1", "t2", "t3"]);
+assert.equal(mergedReorderedPins.currentTabGroupIndex, 0);
 
-const singlePinned = new Set(["p1"]);
-const mergedSingle = mergePinnedIntoOpenState(restored, live, singlePinned);
+// live 活动标签不是 pin 时，焦点跟随目标工作组自己的活动标签（偏移固定块长度）。
+const liveActiveUnpinned = state(
+  [
+    [tab("p1", "C:\\Temp\\afm-fixture\\pin-a")],
+    [tab("u1", "C:\\Temp\\afm-fixture\\old")],
+    [tab("p2", "C:\\Temp\\afm-fixture\\pin-b")],
+  ],
+  1,
+);
+const mergedFocusTarget = mergePinnedIntoOpenState(restored, liveActiveUnpinned, ["p1", "p2"]);
+assert.deepEqual(stripIds(mergedFocusTarget), ["p1", "p2", "t1", "t2", "t3"]);
+assert.equal(mergedFocusTarget.currentTabGroupIndex, 1 + 2);
+assert.equal(mergedFocusTarget.tabGroups[mergedFocusTarget.currentTabGroupIndex]?.[0]?.id, "t2");
+
+// 保存工作组快照时剔除全部固定标签，普通标签保持相对顺序。
+const saved = openStateWithoutPinned(live, new Set(["p1", "p2"]));
+assert.deepEqual(stripIds(saved), ["u1", "u2"]);
+assert.equal(saved.currentTabGroupIndex, 0);
+
+// 单个 pin 的既有语义不变。
+const mergedSingle = mergePinnedIntoOpenState(restored, live, ["p1"]);
 assert.deepEqual(stripIds(mergedSingle), ["p1", "t1", "t2", "t3"]);
 
-// FIL-79：目标 WG strip 更短时，pin 仍在最左，不会贴尾。
+// 目标 WG strip 更短时，固定块仍在最左，不会贴尾。
 const shortRestored = state([[tab("only", "D:\\Temp\\afm-fixture\\only")]], 0);
 const shortMerged = mergePinnedIntoOpenState(
   shortRestored,
@@ -165,12 +191,12 @@ const shortMerged = mergePinnedIntoOpenState(
     ],
     1,
   ),
-  new Set(["pin"]),
+  ["pin"],
 );
 assert.deepEqual(stripIds(shortMerged), ["pin", "only"]);
 assert.equal(shortMerged.currentTabGroupIndex, 1);
 
-// FIL-79：目标 WG strip 更长时，pin 仍在最左，不插进中间。
+// 目标 WG strip 更长时，固定块仍在最左，不插进中间。
 const longRestored = state(
   [
     [tab("t1", "D:\\1")],
@@ -184,24 +210,24 @@ const longRestored = state(
 const longMerged = mergePinnedIntoOpenState(
   longRestored,
   state([[tab("pin", "C:\\pin")], [tab("x", "C:\\x")]], 0),
-  new Set(["pin"]),
+  ["pin"],
 );
 assert.deepEqual(stripIds(longMerged), ["pin", "t1", "t2", "t3", "t4", "t5"]);
 assert.equal(longMerged.currentTabGroupIndex, 0);
 
-const untouched = mergePinnedIntoOpenState(restored, live, new Set());
+const untouched = mergePinnedIntoOpenState(restored, live, []);
 assert.equal(untouched.tabGroups.length, 3);
 assert.equal(untouched.currentTabGroupIndex, 1);
 
 const duplicated = mergePinnedIntoOpenState(
   state([[tab("p1", "C:\\Temp\\afm-fixture\\pin-a")], [tab("t1", "D:\\Temp\\afm-fixture\\one")]], 0),
   live,
-  singlePinned,
+  ["p1"],
 );
 assert.equal(duplicated.tabGroups.filter((group) => group[0]?.id === "p1").length, 1);
 assert.equal(stripIds(duplicated)[0], "p1");
 
-assert.deepEqual(openStateWithoutPinned(createEmptyOpenState(), singlePinned).tabGroups, []);
+assert.deepEqual(openStateWithoutPinned(createEmptyOpenState(), new Set(["p1"])).tabGroups, []);
 
 // AIA-228: pinning the active (or earlier) tab must not emit a negative index —
 // Rust deserializes currentTabGroupIndex as usize and rejects -1, blocking WG switch.
@@ -230,6 +256,22 @@ const earlierPinned = openStateWithoutPinned(
 assert.equal(earlierPinned.currentTabGroupIndex, 1);
 assert.deepEqual(stripIds(earlierPinned), ["u1", "u2"]);
 
+// 多个固定标签都在活动标签之前：下标按剔除数量整体前移。
+const twoPinsBeforeActive = openStateWithoutPinned(
+  state(
+    [
+      [tab("p1", "C:\\p1")],
+      [tab("p2", "C:\\p2")],
+      [tab("u1", "C:\\u1")],
+      [tab("u2", "C:\\u2")],
+    ],
+    3,
+  ),
+  new Set(["p1", "p2"]),
+);
+assert.deepEqual(stripIds(twoPinsBeforeActive), ["u1", "u2"]);
+assert.equal(twoPinsBeforeActive.currentTabGroupIndex, 1);
+
 const onlyPinned = openStateWithoutPinned(
   state([[tab("p1", "C:\\Temp\\afm-fixture\\pin-a")]], 0),
   new Set(["p1"]),
@@ -243,7 +285,7 @@ const switchWithActivePin = mergePinnedIntoOpenState(
     [[tab("p1", "C:\\Temp\\afm-fixture\\pin-a")], [tab("u1", "C:\\Temp\\afm-fixture\\old")]],
     0,
   ),
-  new Set(["p1"]),
+  ["p1"],
 );
 assert.ok(switchWithActivePin.currentTabGroupIndex >= 0);
 assert.deepEqual(stripIds(switchWithActivePin), ["p1", "t1"]);
@@ -287,7 +329,7 @@ assert.equal(typeof ipcPayload.currentTabGroupIndex, "number");
 assert.ok(ipcPayload.currentTabGroupIndex >= 0);
 assert.notEqual(ipcPayload.currentTabGroupIndex, null);
 
-// FIL-79：ensurePinnedAtStripStart 把非最左 pin 钉回 0。
+// ensurePinnedAtStripStart：固定块按给定固定顺序排到最左，普通标签保持原相对顺序。
 const drifted = state(
   [
     [tab("a", "C:\\a")],
@@ -296,18 +338,38 @@ const drifted = state(
   ],
   1,
 );
-const snapped = ensurePinnedAtStripStart(drifted, new Set(["pin"]));
+const snapped = ensurePinnedAtStripStart(drifted, ["pin"]);
 assert.deepEqual(stripIds(snapped), ["pin", "a", "b"]);
 assert.equal(snapped.currentTabGroupIndex, 2);
+assert.equal(snapped.tabGroups[2]?.[0]?.id, "b");
 
 const alreadyLeft = ensurePinnedAtStripStart(
   state([[tab("pin", "C:\\pin")], [tab("a", "C:\\a")]], 1),
-  new Set(["pin"]),
+  ["pin"],
 );
 assert.deepEqual(stripIds(alreadyLeft), ["pin", "a"]);
 assert.equal(alreadyLeft.currentTabGroupIndex, 1);
 
-// FIL-79：拖拽后强制钉回最左（模拟 reorderNavigatorTabs）。
+// 多 pin 乱序：固定块内的顺序跟随 pinnedOrder，普通标签顺序保持不变，焦点跟随原活动标签。
+const scattered = state(
+  [
+    [tab("a", "C:\\a")],
+    [tab("p1", "C:\\p1")],
+    [tab("b", "C:\\b")],
+    [tab("p2", "C:\\p2")],
+    [tab("c", "C:\\c")],
+  ],
+  2,
+);
+const orderedPins = ensurePinnedAtStripStart(scattered, ["p2", "p1"]);
+assert.deepEqual(stripIds(orderedPins), ["p2", "p1", "a", "b", "c"]);
+assert.equal(orderedPins.currentTabGroupIndex, 3);
+assert.equal(orderedPins.tabGroups[3]?.[0]?.id, "b");
+
+// pinnedIdsInStripOrder 给出 strip 内的固定顺序。
+assert.deepEqual(pinnedIdsInStripOrder(scattered, new Set(["p1", "p2"])), ["p1", "p2"]);
+
+// 拖拽后强制把固定块钉回最左（模拟 reorderNavigatorTabs）。
 const afterDrag = openStateAfterReorderGroups(
   state(
     [
@@ -321,11 +383,54 @@ const afterDrag = openStateAfterReorderGroups(
   2,
 );
 assert.deepEqual(stripIds(afterDrag), ["a", "b", "pin"]);
-const afterSnap = ensurePinnedAtStripStart(afterDrag, new Set(["pin"]));
+const afterSnap = ensurePinnedAtStripStart(afterDrag, ["pin"]);
 assert.deepEqual(stripIds(afterSnap), ["pin", "a", "b"]);
 assert.equal(afterSnap.currentTabGroupIndex, 0);
 
-// FIL-68 / FIL-79：固定标签按路径持久化；stripIndex 恒为 0。
+// 固定块内拖动：顺序回写到 pinnedTabIds，焦点跟随被拖的固定标签。
+pinnedTabIds.value = ["p1", "p2"];
+const pinDragLive = state(
+  [
+    [tab("p1", "C:\\p1")],
+    [tab("p2", "C:\\p2")],
+    [tab("u1", "C:\\u1")],
+  ],
+  0,
+);
+const draggedPin = openStateAfterReorderGroups(pinDragLive, 0, 1);
+assert.deepEqual(stripIds(draggedPin), ["p2", "p1", "u1"]);
+const nextPinnedOrder = pinnedIdsInStripOrder(draggedPin, pinnedIdSet());
+assert.deepEqual(nextPinnedOrder, ["p2", "p1"]);
+setPinnedTabOrder(nextPinnedOrder);
+const settledPinDrag = ensurePinnedAtStripStart(draggedPin, pinnedIdOrder());
+assert.deepEqual(stripIds(settledPinDrag), ["p2", "p1", "u1"]);
+assert.equal(settledPinDrag.currentTabGroupIndex, 1);
+assert.equal(settledPinDrag.tabGroups[1]?.[0]?.id, "p1");
+
+// 普通标签被拖进固定块：固定块整体仍压在普通标签之前，普通标签只交换自己的相对顺序。
+pinnedTabIds.value = ["p1", "p2"];
+const unpinnedDrag = openStateAfterReorderGroups(
+  state(
+    [
+      [tab("p1", "C:\\p1")],
+      [tab("p2", "C:\\p2")],
+      [tab("u1", "C:\\u1")],
+      [tab("u2", "C:\\u2")],
+    ],
+    2,
+  ),
+  3,
+  0,
+);
+assert.deepEqual(stripIds(unpinnedDrag), ["u2", "p1", "p2", "u1"]);
+const unpinnedOrder = pinnedIdsInStripOrder(unpinnedDrag, pinnedIdSet());
+assert.deepEqual(unpinnedOrder, ["p1", "p2"]);
+setPinnedTabOrder(unpinnedOrder);
+const settledUnpinnedDrag = ensurePinnedAtStripStart(unpinnedDrag, pinnedIdOrder());
+assert.deepEqual(stripIds(settledUnpinnedDrag), ["p1", "p2", "u2", "u1"]);
+pinnedTabIds.value = [];
+
+// 持久化：多固定标签按固定顺序写入快照；stripIndex 恒为 0。
 memoryStore.clear();
 pinnedTabIds.value = [];
 writePinnedSnapshots([]);
@@ -334,52 +439,107 @@ assert.deepEqual(readPinnedSnapshots(), []);
 const persistLive = state(
   [
     [tab("keep", "C:\\Temp\\afm-fixture\\keep")],
-    [tab("pin", "C:\\Temp\\afm-fixture\\pinned")],
+    [tab("pinA", "C:\\Temp\\afm-fixture\\pinned-a")],
+    [tab("pinB", "C:\\Temp\\afm-fixture\\pinned-b")],
   ],
   0,
 );
-pinnedTabIds.value = ["pin"];
+pinnedTabIds.value = ["pinB", "pinA"];
 commitPinnedPersistence(persistLive);
 assert.deepEqual(readPinnedSnapshots(), [
   {
-    path: "C:\\Temp\\afm-fixture\\pinned",
+    path: "C:\\Temp\\afm-fixture\\pinned-b",
     type: "directory",
-    name: "pin",
+    name: "pinB",
+    stripIndex: 0,
+  },
+  {
+    path: "C:\\Temp\\afm-fixture\\pinned-a",
+    type: "directory",
+    name: "pinA",
     stripIndex: 0,
   },
 ]);
 
-// 即使快照曾带非 0 下标，冷启动仍插到最左。
+// 取消其中一个固定标签后只保留剩下的快照。
+togglePinnedTab("pinA");
+assert.deepEqual(pinnedTabIds.value, ["pinB"]);
+commitPinnedPersistence(persistLive);
+assert.deepEqual(
+  readPinnedSnapshots().map((snap) => snap.path),
+  ["C:\\Temp\\afm-fixture\\pinned-b"],
+);
+
+// 即使快照曾带非 0 下标，读入仍归一为 0，多条顺序保留。
 writePinnedSnapshots([
   {
-    path: "C:\\Temp\\afm-fixture\\pinned",
+    path: "C:\\Temp\\afm-fixture\\pinned-b",
     type: "directory",
-    name: "pin",
+    name: "pinB",
     stripIndex: 99,
   },
+  {
+    path: "C:\\Temp\\afm-fixture\\pinned-a",
+    type: "directory",
+    name: "pinA",
+    stripIndex: 42,
+  },
 ]);
-assert.equal(readPinnedSnapshots()[0]?.stripIndex, 0);
+assert.deepEqual(
+  readPinnedSnapshots().map((snap) => [snap.path, snap.stripIndex]),
+  [
+    ["C:\\Temp\\afm-fixture\\pinned-b", 0],
+    ["C:\\Temp\\afm-fixture\\pinned-a", 0],
+  ],
+);
 
+// 冷启动：两个固定标签按持久化顺序合并到 WG 标签之前；同路径已有标签复用，不重复新建。
 pinnedTabIds.value = [];
-const coldRestored = state([[tab("wg", "D:\\Temp\\afm-fixture\\wg-only")]], 0);
+const coldRestored = state(
+  [
+    [tab("wg", "D:\\Temp\\afm-fixture\\wg-only")],
+    [tab("pinA-existing", "C:\\Temp\\afm-fixture\\pinned-a")],
+    [tab("tail", "D:\\Temp\\afm-fixture\\tail")],
+  ],
+  2,
+);
 const hydrated = hydratePersistedPins(coldRestored);
 assert.deepEqual(
   hydrated.state.tabGroups.map((group) => group[0]?.path),
-  ["C:\\Temp\\afm-fixture\\pinned", "D:\\Temp\\afm-fixture\\wg-only"],
+  [
+    "C:\\Temp\\afm-fixture\\pinned-b",
+    "C:\\Temp\\afm-fixture\\pinned-a",
+    "D:\\Temp\\afm-fixture\\wg-only",
+    "D:\\Temp\\afm-fixture\\tail",
+  ],
 );
-assert.equal(hydrated.state.currentTabGroupIndex, 1);
-assert.equal(hydrated.pinnedIds.length, 1);
+assert.deepEqual(hydrated.pinnedIds, [
+  hydrated.state.tabGroups[0]?.[0]?.id,
+  "pinA-existing",
+]);
+assert.deepEqual(pinnedTabIds.value, hydrated.pinnedIds);
 assert.equal(isTabPinned(hydrated.pinnedIds[0]!), true);
-assert.equal(stripIds(hydrated.state)[0], hydrated.pinnedIds[0]);
+assert.equal(isTabPinned(hydrated.pinnedIds[1]!), true);
+// 不抢占原焦点：原活动标签 tail 挪动后仍处于活动位。
+const hydratedActiveId =
+  hydrated.state.tabGroups[hydrated.state.currentTabGroupIndex]?.[0]?.id;
+assert.equal(hydratedActiveId, "tail");
+assert.equal(hydrated.state.currentTabGroupIndex, 3);
 
-// 冷启动：活跃 WG 已有同路径普通标签 → 复用并挪到最左。
+// 冷启动：活跃 WG 已有同路径普通标签 → 复用并挪到最左；多个 pin 保持持久化顺序。
 pinnedTabIds.value = [];
 writePinnedSnapshots([
+  {
+    path: "D:\\Temp\\afm-fixture\\tail",
+    type: "directory",
+    name: "tail",
+    stripIndex: 0,
+  },
   {
     path: "D:\\Temp\\afm-fixture\\wg-only",
     type: "directory",
     name: "wg",
-    stripIndex: 5,
+    stripIndex: 0,
   },
 ]);
 const reuseHydrated = hydratePersistedPins(
@@ -392,22 +552,66 @@ const reuseHydrated = hydratePersistedPins(
     2,
   ),
 );
-assert.deepEqual(stripIds(reuseHydrated.state), ["wg", "other", "tail"]);
-assert.equal(reuseHydrated.pinnedIds[0], "wg");
-// 不抢占原焦点：原 current 在 tail，挪 pin 后仍指向 tail。
-assert.equal(reuseHydrated.state.currentTabGroupIndex, 2);
-assert.equal(reuseHydrated.state.tabGroups[2]?.[0]?.id, "tail");
+assert.deepEqual(stripIds(reuseHydrated.state), ["tail", "wg", "other"]);
+assert.deepEqual(reuseHydrated.pinnedIds, ["tail", "wg"]);
+assert.equal(reuseHydrated.state.currentTabGroupIndex, 0);
+assert.equal(reuseHydrated.state.tabGroups[0]?.[0]?.id, "tail");
 
+// 冷启动：空 strip 时按持久化顺序重建全部固定标签。
+pinnedTabIds.value = [];
 const emptyHydrated = hydratePersistedPins(createEmptyOpenState());
-assert.equal(emptyHydrated.state.tabGroups.length, 1);
-assert.equal(
-  emptyHydrated.state.tabGroups[0]?.[0]?.path,
-  "D:\\Temp\\afm-fixture\\wg-only",
+assert.deepEqual(
+  emptyHydrated.state.tabGroups.map((group) => group[0]?.path),
+  ["D:\\Temp\\afm-fixture\\tail", "D:\\Temp\\afm-fixture\\wg-only"],
 );
-assert.equal(isTabPinned(emptyHydrated.pinnedIds[0]!), true);
+assert.deepEqual(
+  emptyHydrated.pinnedIds,
+  emptyHydrated.state.tabGroups.map((group) => group[0]?.id),
+);
 assert.equal(emptyHydrated.state.currentTabGroupIndex, 0);
 
+// 取消固定一个，再提交一次快照：只剩另一个。
 togglePinnedTab(emptyHydrated.pinnedIds[0]!);
-assert.deepEqual(readPinnedSnapshots(), []);
+commitPinnedPersistence(emptyHydrated.state);
+assert.deepEqual(
+  readPinnedSnapshots().map((snap) => snap.path),
+  ["D:\\Temp\\afm-fixture\\wg-only"],
+);
+
+// 种子：新数组字段优先；旧单值 pinnedTab 也能读入；localStorage 旧数据多条迁移。
+seedPersistedPinsFromDoc(
+  [
+    { path: "E:\\a", name: "a", type: "directory", stripIndex: 0 },
+    { path: "E:\\b", name: "b", type: "directory", stripIndex: 0 },
+  ],
+  null,
+);
+assert.deepEqual(
+  readPinnedSnapshots().map((snap) => snap.path),
+  ["E:\\a", "E:\\b"],
+);
+seedPersistedPinsFromDoc(undefined, {
+  path: "E:\\legacy",
+  name: "legacy",
+  type: "directory",
+  stripIndex: 0,
+});
+assert.deepEqual(
+  readPinnedSnapshots().map((snap) => snap.path),
+  ["E:\\legacy"],
+);
+memoryStore.set(
+  "afm.pinnedTabs.v1",
+  JSON.stringify([
+    { path: "E:\\old-a", name: "old-a", type: "directory", stripIndex: 0 },
+    { path: "E:\\old-b", name: "old-b", type: "directory", stripIndex: 0 },
+  ]),
+);
+seedPersistedPinsFromDoc(undefined, undefined);
+assert.deepEqual(
+  readPinnedSnapshots().map((snap) => snap.path),
+  ["E:\\old-a", "E:\\old-b"],
+);
+memoryStore.clear();
 
 console.log("tab-pin checks OK.");

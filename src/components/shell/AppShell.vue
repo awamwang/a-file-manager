@@ -2440,7 +2440,7 @@ async function onTabClick(event: MouseEvent, groupIndex: number) {
 }
 
 function onToggleTabPin(tabId: string) {
-  // FIL-68 / FIL-79：固定后钉到最左并持久化路径（stripIndex 恒为 0）。
+  // FIL-68 / FIL-79：固定后追加进最左固定块并持久化路径；取消固定则留在原位成为普通块首。
   toggleNavigatorTabPin(tabId);
 }
 

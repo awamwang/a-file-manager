@@ -29,6 +29,7 @@ import {
   openStateFromPaths,
   openStateOpenOrFocusPath,
   openStateWithNewTab,
+  pinnedIdsInStripOrder,
   rememberHydratedWorkGroups,
   scheduleOpenStatePersist,
   snapshotLeavingOpenState,
@@ -63,9 +64,10 @@ import {
   commitPinnedPersistence,
   forgetPinnedTabs,
   hydratePersistedPins,
-  isTabPinned,
+  pinnedIdOrder,
   pinnedIdSet,
-  seedPersistedPinFromDoc,
+  seedPersistedPinsFromDoc,
+  setPinnedTabOrder,
   togglePinnedTab,
 } from "./tabPins.ts";
 import { clearSelection } from "./navigatorSelection.ts";
@@ -205,7 +207,7 @@ export function bootstrapNavigatorOpenState(): Promise<void> {
         const doc = await hydrateWorkGroups();
         activeWorkGroupId.value = doc.activeWorkGroupId;
         // FIL-68：固定标签存 work-groups.json 顶层，启动先种入内存再合并进 strip。
-        seedPersistedPinFromDoc(doc.pinnedTab);
+        seedPersistedPinsFromDoc(doc.pinnedTabs, doc.pinnedTab);
         const active = doc.workGroups.find((g) => g.id === doc.activeWorkGroupId);
         // FIL-68：固定标签按路径持久化，冷启动合并进 strip（不写入各 WG 硬状态）。
         const hydrated = hydratePersistedPins(
@@ -734,12 +736,11 @@ export async function navigateTo(
 }
 
 export async function openPathsAsNavigatorTabs(paths: string[]): Promise<void> {
-  // FIL-68 / FIL-79：固定标签不随 strip 整体替换丢失 —— merge 后钉在最左。
-  const preferredPin = activeStripTab(liveOpenState.value)?.id ?? null;
+  // FIL-68 / FIL-79：固定标签不随 strip 整体替换丢失 —— 固定块按原顺序钉在最左。
   const next = mergePinnedIntoOpenState(
     openStateFromPaths(paths),
     liveOpenState.value,
-    pinnedIdSet(preferredPin),
+    pinnedIdOrder(),
   );
   applyLiveOpenState(next, { persist: true, immediatePersist: false });
   const active = activeStripTab(liveOpenState.value);
@@ -887,25 +888,26 @@ export async function reorderNavigatorTabs(
   );
   // Reorder must never change group count (guards against insert/duplication bugs).
   if (reordered.tabGroups.length !== before) return;
-  // FIL-79：拖拽后强制把 pin 钉回最左，避免绝对下标漂移。
-  const next = ensurePinnedAtStripStart(reordered, pinnedIdSet());
+  // FIL-79：拖拽后回写固定块内顺序并把固定块整体钉回最左，普通标签保持拖后的相对顺序。
+  const pinnedOrder = pinnedIdsInStripOrder(reordered, pinnedIdSet());
+  setPinnedTabOrder(pinnedOrder);
+  const next = ensurePinnedAtStripStart(reordered, pinnedOrder);
   liveOpenState.value = next;
   // Reorder does not change active listing; debounce disk write (AIA-225).
   scheduleOpenStatePersist(false);
 }
 
 /**
- * 双击切换固定：固定后挪到 strip 最左并持久化；取消固定则清全局快照。
+ * 双击切换固定：固定后追加到固定块末尾（固定块整体在最左）；取消固定则留在原位，
+ * 成为普通标签块的首个。两种切换都同步持久化。
  * 纯会话状态更新，不阻塞 UI。
  */
 export function toggleNavigatorTabPin(tabId: string): void {
   togglePinnedTab(tabId);
-  if (isTabPinned(tabId)) {
-    applyLiveOpenState(
-      ensurePinnedAtStripStart(liveOpenState.value, pinnedIdSet(tabId)),
-      { persist: true, immediatePersist: false },
-    );
-  }
+  applyLiveOpenState(
+    ensurePinnedAtStripStart(liveOpenState.value, pinnedIdOrder()),
+    { persist: true, immediatePersist: false },
+  );
   commitPinnedPersistence(liveOpenState.value);
 }
 
@@ -990,12 +992,11 @@ export async function restoreWorkGroupOpenState(
 ): Promise<void> {
   const reveal = options?.reveal !== false;
   const previousPath = currentPath.value;
-  const preferredPin = activeStripTab(liveOpenState.value)?.id ?? null;
-  const pinnedIds = pinnedIdSet(preferredPin);
+  const pinnedIds = pinnedIdSet();
   const merged = mergePinnedIntoOpenState(
     normalizeRestoredOpenState(state),
     liveOpenState.value,
-    pinnedIds,
+    pinnedIdOrder(),
   );
   // 焦点落到工作组的第一个标签（固定标签只留在 strip 最左，不承接工作组焦点）。
   const focused = options?.focusFirstMember

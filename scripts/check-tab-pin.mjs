@@ -73,12 +73,20 @@ if (
 }
 const pins = readFileSync(join(root, "src/state/tabPins.ts"), "utf8");
 if (
-  !pins.includes("pickSinglePinnedId") ||
-  !pins.includes("ensureSinglePinnedTab") ||
   !pins.includes("pinnedIdSet") ||
-  !/pinnedTabIds\.value\s*=\s*isTabPinned\(id\)\s*\?\s*\[\]\s*:\s*\[id\]/.test(pins)
+  !pins.includes("pinnedIdOrder") ||
+  !pins.includes("setPinnedTabOrder") ||
+  !/pinnedTabIds\.value\s*=\s*isTabPinned\(id\)\s*\n?\s*\?\s*pinnedTabIds\.value\.filter\(\(item\) => item !== id\)\s*\n?\s*:\s*\[\.\.\.pinnedTabIds\.value, id\]/.test(
+    pins,
+  )
 ) {
-  console.error("tabPins must enforce single-pin toggle (AIA-260)");
+  console.error(
+    "tabPins must support multiple pinned tabs (append on pin, remove only that id on unpin)",
+  );
+  process.exit(1);
+}
+if (pins.includes("ensureSinglePinnedTab") || pins.includes("pickSinglePinnedId")) {
+  console.error("tabPins must not collapse pins back to a single tab");
   process.exit(1);
 }
 // FIL-68：固定标签按路径持久化，冷启动 hydrate，并在 Open State 落盘时同步。
@@ -89,6 +97,19 @@ if (
   !pins.includes("readPinnedSnapshots")
 ) {
   console.error("tabPins must persist pin snapshots across restart (FIL-68)");
+  process.exit(1);
+}
+// 固定标签列表持久化到 work-groups.json 顶层 pinnedTabs 数组（旧单值 pinnedTab 只在读盘迁移）。
+const rustTypes = readFileSync(join(root, "src-tauri/src/work_groups/types.rs"), "utf8");
+const rustMod = readFileSync(join(root, "src-tauri/src/work_groups/mod.rs"), "utf8");
+if (
+  !pins.includes('invoke("work_groups_set_pinned_tabs"') ||
+  !rustMod.includes("pub fn work_groups_set_pinned_tabs") ||
+  !rustTypes.includes("pub pinned_tabs: Vec<PinnedTab>")
+) {
+  console.error(
+    "pin persistence must write pinnedTabs list via work_groups_set_pinned_tabs (FE↔BE name parity)",
+  );
   process.exit(1);
 }
 // FIL-79：pin 始终最左；persist stripIndex 恒为 0；拖拽后钉回。
@@ -116,8 +137,22 @@ if (
   console.error("bootstrap/persist must hydrate and commit pinned tab snapshots");
   process.exit(1);
 }
-if (!model.includes("collapsePinnedIds") || !browse.includes("pinnedIdSet(")) {
-  console.error("OpenState pin merge/persist must collapse to a single pin id");
+if (
+  !model.includes("pinnedIdsInStripOrder") ||
+  model.includes("collapsePinnedIds") ||
+  !browse.includes("pinnedIdSet(")
+) {
+  console.error("OpenState pin merge/persist must keep all pin ids in strip order");
+  process.exit(1);
+}
+if (
+  !browse.includes("pinnedIdsInStripOrder(reordered, pinnedIdSet())") ||
+  !browse.includes("setPinnedTabOrder(pinnedOrder)") ||
+  !browse.includes("pinnedIdOrder()")
+) {
+  console.error(
+    "reorder/merge/hydrate must keep the pinned block leading in pinned order while unpinned tabs keep their relative order",
+  );
   process.exit(1);
 }
 if (!model.includes("ensureUniqueTabIds") || !model.includes("ensureUniqueTabIds({")) {

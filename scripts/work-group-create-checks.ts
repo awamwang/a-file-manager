@@ -80,7 +80,7 @@ __setInvokeHandler("navigator_list", async (args: { path?: string }) => ({
   dirCount: 0,
   fileCount: 0,
 }));
-__setInvokeHandler("work_groups_set_pinned_tab", async () => doc);
+__setInvokeHandler("work_groups_set_pinned_tabs", async () => doc);
 __setInvokeHandler("work_groups_create", async (args: Record<string, unknown>) => {
   createPayload = args;
   return {
@@ -145,5 +145,32 @@ assert.deepEqual(
   [MEMBER_A, MEMBER_B],
 );
 assert.equal(liveOpenState.value.currentTabGroupIndex, 0);
+
+// 多固定标签：建组/存成员快照都剔除全部 pin；标签带保持「[pinA][pinB][成员…]」，
+// 焦点落到新工作组自己的第一个标签。
+const PIN_A = "C:\\Temp\\afm-fixture\\pin-a";
+const PIN_B = "C:\\Temp\\afm-fixture\\pin-b";
+pinnedTabIds.value = ["pinA", "pinB"];
+applyLiveOpenState({
+  tabGroups: [
+    [tab("pinA", PIN_A)],
+    [tab("pinB", PIN_B)],
+    [tab("a", MEMBER_A)],
+    [tab("b", MEMBER_B)],
+  ],
+  currentTabGroupIndex: 3,
+  currentTabIndex: 0,
+});
+const multiId = await createWorkGroupFromLiveTabs();
+assert.equal(multiId, "wg-new");
+assert.deepEqual(snapshotPaths(createPayload), [MEMBER_A, MEMBER_B]);
+assert.deepEqual(snapshotPaths(membersPayload), [MEMBER_A, MEMBER_B]);
+assert.deepEqual(
+  stripTabs.value.map((item) => item.path),
+  [PIN_A, PIN_B, MEMBER_A, MEMBER_B],
+);
+assert.deepEqual(pinnedTabIds.value, ["pinA", "pinB"]);
+assert.equal(liveOpenState.value.currentTabGroupIndex, 2);
+assert.equal(stripTabs.value[2]?.path, MEMBER_A);
 
 console.log("work-group-create checks OK.");

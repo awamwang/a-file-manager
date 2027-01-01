@@ -80,7 +80,7 @@ pub struct WorkGroup {
 }
 
 /// 固定标签快照（FIL-68）：存于 work-groups.json 顶层，不归属任何工作组；
-/// 按 path 持久化，跨重启 / 跨工作组恢复。
+/// 按 path 与数组顺序持久化，跨重启 / 跨工作组恢复。允许多个。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct PinnedTab {
@@ -97,8 +97,10 @@ pub struct PinnedTab {
 pub struct UserWorkGroups {
     pub work_groups: Vec<WorkGroup>,
     pub active_work_group_id: String,
+    /// 固定标签列表：数组顺序即标签带固定块内的顺序。
+    /// 旧版单值 `pinnedTab` 字段在 `load_from_path` 读盘时迁移到这里，不再写盘。
     #[serde(default)]
-    pub pinned_tab: Option<PinnedTab>,
+    pub pinned_tabs: Vec<PinnedTab>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

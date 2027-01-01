@@ -4,7 +4,6 @@
 import { computed, ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  activeStripTab,
   createEmptyOpenState,
   normalizeRestoredOpenState,
   openStateWithoutPinned,
@@ -27,8 +26,10 @@ export type UserWorkGroupsDoc = {
     openState: WorkGroupOpenState | null;
   }>;
   activeWorkGroupId: string;
-  /** FIL-68：固定标签快照（work-groups.json 顶层，与打开标签同存储级别）。 */
-  pinnedTab?: PinnedTabWire;
+  /** FIL-68：固定标签快照列表（work-groups.json 顶层，与打开标签同存储级别；顺序即固定顺序）。 */
+  pinnedTabs?: PinnedTabWire[];
+  /** 旧版单固定标签字段：仅用于读取迁移，新数据写 `pinnedTabs`。 */
+  pinnedTab?: PinnedTabWire | null;
 };
 
 /** Runtime Open State for the active Work Group (Navigator tab strip). */
@@ -136,6 +137,5 @@ export function snapshotLiveOpenState(): WorkGroupOpenState {
 
 /** Same snapshot without pinned tabs, so a switch does not store them on the leaving group. */
 export function snapshotLeavingOpenState(): WorkGroupOpenState {
-  const preferredPin = activeStripTab(liveOpenState.value)?.id ?? null;
-  return openStateWithoutPinned(snapshotLiveOpenState(), pinnedIdSet(preferredPin));
+  return openStateWithoutPinned(snapshotLiveOpenState(), pinnedIdSet());
 }

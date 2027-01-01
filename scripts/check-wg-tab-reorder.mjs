@@ -8,7 +8,7 @@
  *    即真正同步已打开标签（strip）的顺序；
  *  • 拖到成员卡片时复用 addTabToMembers（与行内 ↑ / 添加到成员同一语义），整张卡片是投放目标；
  *  • 标签托起且可追加为成员时，成员卡片显示虚线框；已是成员/非文件夹标签不显示；
- *  • 固定标签固定在最左，不参与拖动；
+ *  • 固定标签块始终最左；固定标签可拖动重排（固定块内互换 / 普通标签保持相对顺序）；
  *  • 纯映射/资格判断在 src/state/workGroupTabOrder.ts 真执行（scripts/wg-tab-reorder-checks.ts）。
  */
 import assert from "node:assert/strict";
@@ -58,8 +58,9 @@ assert.ok(
 );
 assert.ok(
   wg.includes("function onLiveTabPointerDown") &&
-    /if \(isTabPinned\(tab\.id\)\) return;/.test(wg),
-  "pinned tabs stay fixed at strip start and do not drag",
+    /function onLiveTabPointerDown\([\s\S]*?onTabPointerDown\(event, tab\.id\)/.test(wg) &&
+    !wg.includes("if (isTabPinned(tab.id)) return;"),
+  "pinned tabs drag like other tabs; reorderNavigatorTabs keeps the pinned block leading",
 );
 assert.ok(
   wg.includes("path-card--tab-dragging") &&

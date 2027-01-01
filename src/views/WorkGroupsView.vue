@@ -494,9 +494,8 @@ const {
   },
 });
 
-/** 固定标签永远占 strip 最左（FIL-79），不参与拖动排序。 */
+/** 固定标签同样可拖动：固定块内可互换顺序，固定块整体始终压在普通标签之前（由 reorderNavigatorTabs 规整）。 */
 function onLiveTabPointerDown(event: PointerEvent, tab: { id: string }) {
-  if (isTabPinned(tab.id)) return;
   onTabPointerDown(event, tab.id);
 }
 

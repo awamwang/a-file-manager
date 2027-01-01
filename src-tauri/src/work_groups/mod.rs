@@ -45,15 +45,15 @@ pub fn work_groups_get(app: AppHandle) -> Result<UserWorkGroups, String> {
     load_from_path(&dir)
 }
 
-/// FIL-68：固定标签快照存于 work-groups.json 顶层（与工作组打开标签同存储级别），
-/// 不归属任何工作组；由前端在固定/取消固定/切换/落盘时写入。
+/// FIL-68：固定标签快照（可多个，数组顺序即固定块顺序）存于 work-groups.json 顶层
+/// （与工作组打开标签同存储级别），不归属任何工作组；由前端在固定/取消固定/切换/落盘时写入。
 #[tauri::command]
-pub fn work_groups_set_pinned_tab(
+pub fn work_groups_set_pinned_tabs(
     app: AppHandle,
-    pinned: Option<PinnedTab>,
+    pinned: Vec<PinnedTab>,
 ) -> Result<UserWorkGroups, String> {
     with_locked_doc(&app, |document| {
-        document.pinned_tab = pinned;
+        document.pinned_tabs = pinned;
         Ok(document.clone())
     })
 }
