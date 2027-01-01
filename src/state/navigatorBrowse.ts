@@ -1050,6 +1050,9 @@ export async function applyProjectSilentSwitch(
   if (silentSwitch.requireSavePrompt) {
     throw new Error("PROJECT_SILENT_SWITCH_SAVE_PROMPT");
   }
+  // Backend persisted the switch; keep the hydrate cache in step with disk so
+  // chrome / search never read a pre-activation active id.
+  rememberHydratedWorkGroups(silentSwitch.document);
   await restoreWorkGroupOpenState(
     silentSwitch.document.activeWorkGroupId,
     silentSwitch.openStateToRestore,
@@ -1058,14 +1061,13 @@ export async function applyProjectSilentSwitch(
 }
 
 async function rollbackSilentSwitchStrip(
-  priorDoc: UserWorkGroupsDoc,
+  priorActiveId: string,
+  priorDoc: UserWorkGroupsDoc | null,
   leavingFallback: WorkGroupOpenState,
 ): Promise<void> {
-  const prior = priorDoc.workGroups.find(
-    (group) => group.id === priorDoc.activeWorkGroupId,
-  );
+  const prior = priorDoc?.workGroups.find((group) => group.id === priorActiveId);
   await restoreWorkGroupOpenState(
-    priorDoc.activeWorkGroupId,
+    priorActiveId,
     prior?.openState ?? leavingFallback,
   );
 }
@@ -1078,7 +1080,8 @@ export async function silentSwitchWorkGroup(
   targetId: string,
   priorDoc: UserWorkGroupsDoc | null,
 ): Promise<{ result: SilentSwitchResult | null; error: string | null }> {
-  if (!targetId || targetId === priorDoc?.activeWorkGroupId) {
+  const priorActiveId = activeWorkGroupId.value;
+  if (!targetId || targetId === priorActiveId) {
     return { result: null, error: null };
   }
   cancelOpenStatePersist();
@@ -1086,7 +1089,6 @@ export async function silentSwitchWorkGroup(
   const cachedTarget = priorDoc?.workGroups.find((group) => group.id === targetId);
   let paintedOptimistic = false;
   if (priorDoc && cachedTarget) {
-    activeWorkGroupId.value = targetId;
     await restoreWorkGroupOpenState(targetId, cachedTarget.openState);
     paintedOptimistic = true;
   }
@@ -1096,8 +1098,8 @@ export async function silentSwitchWorkGroup(
       liveOpenState: leaving,
     });
     if (result.requireSavePrompt) {
-      if (paintedOptimistic && priorDoc) {
-        await rollbackSilentSwitchStrip(priorDoc, leaving);
+      if (paintedOptimistic) {
+        await rollbackSilentSwitchStrip(priorActiveId, priorDoc, leaving);
       }
       return { result, error: "REQUIRE_SAVE_PROMPT" };
     }
@@ -1109,9 +1111,9 @@ export async function silentSwitchWorkGroup(
     );
     return { result, error: null };
   } catch (err) {
-    if (paintedOptimistic && priorDoc) {
+    if (paintedOptimistic) {
       try {
-        await rollbackSilentSwitchStrip(priorDoc, leaving);
+        await rollbackSilentSwitchStrip(priorActiveId, priorDoc, leaving);
       } catch {
         /* keep switch error */
       }

@@ -118,4 +118,43 @@ if (en.chrome.workGroupMenu !== "Work Group") {
   }
 }
 
+// Single source of truth for the active Work Group: runtime `activeWorkGroupId`
+// (state/openState/session.ts). The cached list doc (`workGroupsDoc` / page
+// `document`) must never drive the dropdown label, highlight or switch guard —
+// doing so re-introduces the stale-dropdown-after-project-activation bug.
+const cachedActiveRead =
+  /(?<![A-Za-z0-9_$.])(?:workGroupsDoc(?:\??\.value)?|document(?:\??\.value)?)\??\.activeWorkGroupId\b/;
+for (const [label, text] of [
+  ["AppShell", shell],
+  ["workGroupChrome", chrome],
+  ["WorkGroupsView", wgView],
+]) {
+  const hit = text.match(cachedActiveRead);
+  if (hit) {
+    console.error(
+      `${label} must derive the active Work Group from runtime activeWorkGroupId (found ${hit[0]})`,
+    );
+    process.exit(1);
+  }
+}
+if (!chrome.includes("group.id === activeWorkGroupId.value")) {
+  console.error("activeWorkGroup must resolve the runtime activeWorkGroupId");
+  process.exit(1);
+}
+if (!shell.includes("group.id === activeWorkGroupId")) {
+  console.error("AppShell dropdown must highlight/disable by runtime activeWorkGroupId");
+  process.exit(1);
+}
+if (!browse.includes("rememberHydratedWorkGroups(silentSwitch.document)")) {
+  console.error("applyProjectSilentSwitch must refresh the hydrate cache");
+  process.exit(1);
+}
+if (
+  browse.includes("priorDoc?.activeWorkGroupId") ||
+  browse.includes("priorDoc.activeWorkGroupId")
+) {
+  console.error("silent switch must not decide the active group from the cached doc");
+  process.exit(1);
+}
+
 console.log("navigator-wg-chrome: ok");

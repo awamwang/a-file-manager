@@ -11,8 +11,10 @@ import {
 import {
   activeWorkGroupId,
   applyLiveOpenState,
+  applyProjectSilentSwitch,
   closeNavigatorTab,
   currentPath,
+  hydrateWorkGroups,
   listError,
   listing,
   liveOpenState,
@@ -20,9 +22,14 @@ import {
   newNavigatorTab,
   openOrFocusNavigatorTab,
   restoreWorkGroupOpenState,
+  silentSwitchWorkGroup,
   stripTabs,
   switchNavigatorTab,
 } from "../src/state/navigatorBrowse.ts";
+import {
+  activeWorkGroup,
+  workGroupsDoc,
+} from "../src/state/workGroup/chrome.ts";
 import {
   openStateFromPaths,
   type WorkGroupOpenState,
@@ -126,6 +133,82 @@ assert.equal(listError.value, null);
   await navigateTo(GUIDE_PATH);
   assert.equal(currentPath.value, GUIDE_PATH);
   assert.equal(liveOpenState.value, before);
+}
+
+// —— 单一数据源：当前工作组只认运行时 activeWorkGroupId，chrome 缓存只存列表 ——
+{
+  const staleDoc = {
+    workGroups: [
+      {
+        id: "wg-old",
+        name: "娱乐",
+        isDefault: false,
+        memberPaths: [],
+        openState: openStateFromPaths(["C:\\Temp\\afm-old"]),
+      },
+      {
+        id: "wg-new",
+        name: "日常开发",
+        isDefault: false,
+        memberPaths: [],
+        openState: openStateFromPaths(["C:\\Temp\\afm-new"]),
+      },
+    ],
+    activeWorkGroupId: "wg-old",
+  };
+  workGroupsDoc.value = staleDoc;
+  await restoreWorkGroupOpenState(
+    "wg-new",
+    openStateFromPaths(["C:\\Temp\\afm-new"]),
+  );
+  assert.equal(
+    activeWorkGroup.value?.id,
+    "wg-new",
+    "chrome display must follow runtime activeWorkGroupId, not the cached doc's active id",
+  );
+  assert.equal(activeWorkGroup.value?.name, "日常开发");
+
+  // Project activation refreshes the hydrate cache so chrome/search never read a pre-activation doc.
+  __setInvokeHandler("work_groups_get", async () => {
+    throw new Error("applyProjectSilentSwitch must refresh the hydrate cache");
+  });
+  await applyProjectSilentSwitch({
+    document: { ...staleDoc, activeWorkGroupId: "wg-new" },
+    openStateToRestore: openStateFromPaths(["C:\\Temp\\afm-new"]),
+    requireSavePrompt: false,
+    relativeMemberPathsToOpen: [],
+    notice: null,
+  });
+  assert.equal(activeWorkGroupId.value, "wg-new");
+  assert.equal(activeWorkGroup.value?.id, "wg-new");
+  const hydrated = await hydrateWorkGroups();
+  assert.equal(
+    hydrated.activeWorkGroupId,
+    "wg-new",
+    "hydrate cache must match the activated project's work group",
+  );
+
+  // Same-group switch is decided by runtime state, never by the stale cached doc.
+  const noop = await silentSwitchWorkGroup("wg-new", staleDoc);
+  assert.equal(noop.result, null);
+  assert.equal(noop.error, null);
+
+  // A real switch from the stale cache still updates runtime + cached list.
+  __setInvokeHandler(
+    "work_groups_silent_switch",
+    async (args: { targetWorkGroupId: string }) => ({
+      document: { ...staleDoc, activeWorkGroupId: args.targetWorkGroupId },
+      openStateToRestore: openStateFromPaths(["C:\\Temp\\afm-old"]),
+      requireSavePrompt: false,
+      relativeMemberPathsToOpen: [],
+      notice: null,
+    }),
+  );
+  const switched = await silentSwitchWorkGroup("wg-old", staleDoc);
+  assert.equal(switched.error, null);
+  assert.equal(activeWorkGroupId.value, "wg-old");
+  assert.equal(activeWorkGroup.value?.id, "wg-old");
+  assert.equal(activeWorkGroup.value?.name, "娱乐");
 }
 
 console.log("navigator-session-checks: ok");

@@ -89,7 +89,7 @@ const loading = ref(false);
 
 const active = computed(
   () =>
-    document.value?.workGroups.find((g) => g.id === document.value?.activeWorkGroupId) ?? null,
+    document.value?.workGroups.find((g) => g.id === activeWorkGroupId.value) ?? null,
 );
 
 const liveTabs = computed(() => (liveOpenState.value?.tabGroups ?? []).flat());
@@ -169,12 +169,22 @@ async function openPathInSystemExplorer(path: string) {
   }
 }
 
+/**
+ * Apply a backend work-group doc to the page list and the shared caches.
+ * The active group id always comes from the runtime `activeWorkGroupId`;
+ * `doc.activeWorkGroupId` is only what disk reported at fetch time.
+ */
+function applyWorkGroupsDoc(doc: UserWorkGroups) {
+  document.value = doc;
+  workGroupsDoc.value = doc;
+  rememberHydratedWorkGroups(doc);
+}
+
 /** AIA-276: paint from chrome hydrate cache, then reconcile. */
 function paintWorkGroupsFromCache(): boolean {
   const cached = workGroupsDoc.value;
   if (!cached) return false;
   document.value = cached as UserWorkGroups;
-  activeWorkGroupId.value = cached.activeWorkGroupId;
   loading.value = false;
   return true;
 }
@@ -185,14 +195,11 @@ async function refresh() {
   if (!hadCache) loading.value = true;
   try {
     const doc = await hydrateWorkGroups({ force: true });
-    rememberHydratedWorkGroups(doc);
-    workGroupsDoc.value = doc;
-    document.value = doc as UserWorkGroups;
-    activeWorkGroupId.value = doc.activeWorkGroupId;
-    const current = doc.workGroups.find((g) => g.id === doc.activeWorkGroupId);
+    applyWorkGroupsDoc(doc as UserWorkGroups);
+    const current = doc.workGroups.find((g) => g.id === activeWorkGroupId.value);
     // Prefer live Navigator strip; seed from disk only when strip is empty.
     if (!liveOpenState.value.tabGroups.length && current?.openState) {
-      await restoreWorkGroupOpenState(doc.activeWorkGroupId, current.openState);
+      await restoreWorkGroupOpenState(activeWorkGroupId.value, current.openState);
     }
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -224,7 +231,7 @@ async function createGroup() {
       toastError(msg);
       return;
     }
-    document.value = result.document;
+    applyWorkGroupsDoc(result.document);
     if (result.notice) {
       toastInfo(
         t("workGroups.softSync", { paths: result.notice.openedMemberPaths.join(", ") }),
@@ -252,9 +259,7 @@ async function reorderGroups(fromId: string, toId: string) {
       fromId,
       toId,
     });
-    document.value = next;
-    rememberHydratedWorkGroups(next);
-    workGroupsDoc.value = next;
+    applyWorkGroupsDoc(next);
     recordListReorderDone();
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -312,15 +317,14 @@ async function onGroupActivate(targetId: string) {
 async function silentSwitch(targetId: string) {
   error.value = null;
   const priorDoc = document.value;
-  if (!targetId || targetId === priorDoc?.activeWorkGroupId) return;
+  const priorActiveId = activeWorkGroupId.value;
+  if (!targetId || targetId === priorActiveId) return;
   // AIA-259: paint strip from local cache before awaiting silent-switch disk IPC.
   cancelOpenStatePersist();
   const leaving = snapshotLeavingOpenState();
   const cachedTarget = priorDoc?.workGroups.find((g) => g.id === targetId);
   let paintedOptimistic = false;
-  if (priorDoc && cachedTarget) {
-    document.value = { ...priorDoc, activeWorkGroupId: targetId };
-    activeWorkGroupId.value = targetId;
+  if (cachedTarget) {
     await restoreWorkGroupOpenState(targetId, cachedTarget.openState);
     paintedOptimistic = true;
   }
@@ -333,10 +337,9 @@ async function silentSwitch(targetId: string) {
       if (paintedOptimistic && priorDoc) {
         document.value = priorDoc;
         workGroupsDoc.value = priorDoc;
-        activeWorkGroupId.value = priorDoc.activeWorkGroupId;
-        const prior = priorDoc.workGroups.find((g) => g.id === priorDoc.activeWorkGroupId);
+        const prior = priorDoc.workGroups.find((g) => g.id === priorActiveId);
         await restoreWorkGroupOpenState(
-          priorDoc.activeWorkGroupId,
+          priorActiveId,
           prior?.openState ?? leaving,
         );
       }
@@ -345,10 +348,7 @@ async function silentSwitch(targetId: string) {
       toastError(msg);
       return;
     }
-    document.value = result.document;
-    // 同步 chrome 展示缓存：成员标签点击以运行时 WG 为准，避免缓存过期误判。
-    rememberHydratedWorkGroups(result.document);
-    workGroupsDoc.value = result.document;
+    applyWorkGroupsDoc(result.document);
     if (result.notice) {
       toastInfo(
         t("workGroups.softSync", { paths: result.notice.openedMemberPaths.join(", ") }),
@@ -368,10 +368,9 @@ async function silentSwitch(targetId: string) {
     if (paintedOptimistic && priorDoc) {
       document.value = priorDoc;
       workGroupsDoc.value = priorDoc;
-      activeWorkGroupId.value = priorDoc.activeWorkGroupId;
-      const prior = priorDoc.workGroups.find((g) => g.id === priorDoc.activeWorkGroupId);
+      const prior = priorDoc.workGroups.find((g) => g.id === priorActiveId);
       await restoreWorkGroupOpenState(
-        priorDoc.activeWorkGroupId,
+        priorActiveId,
         prior?.openState ?? leaving,
       );
     }
@@ -395,7 +394,7 @@ async function addMember() {
       // AIA-245：剥离固定标签，避免 pin 组被写入该工作组的 openState 落盘。
       liveOpenState: snapshotLeavingOpenState(),
     });
-    document.value = nextDoc;
+    applyWorkGroupsDoc(nextDoc);
     if (soft) {
       toastInfo(t("workGroups.softSync", { paths: soft.openedMemberPaths.join(", ") }));
     }
@@ -417,7 +416,7 @@ async function saveMembersFromTabs() {
   error.value = null;
   savingMembers.value = true;
   try {
-    document.value = await invoke<UserWorkGroups>(
+    const nextDoc = await invoke<UserWorkGroups>(
       "work_groups_save_members_from_open_state",
       {
         workGroupId: active.value.id,
@@ -426,6 +425,7 @@ async function saveMembersFromTabs() {
         liveOpenState: snapshotLeavingOpenState(),
       },
     );
+    applyWorkGroupsDoc(nextDoc);
     toastSuccess(t("workGroups.membersSavedFromTabs"));
     recordWgSaveMembers(liveTabs.value.length);
   } catch (err) {
@@ -463,9 +463,7 @@ async function addTabToMembers(
       memberPath: path,
       liveOpenState,
     });
-    document.value = nextDoc;
-    rememberHydratedWorkGroups(nextDoc);
-    workGroupsDoc.value = nextDoc;
+    applyWorkGroupsDoc(nextDoc);
     if (soft) {
       toastInfo(t("workGroups.softSync", { paths: soft.openedMemberPaths.join(", ") }));
       await restoreWorkGroupOpenState(active.value.id, nextOpen);
@@ -561,10 +559,12 @@ async function removeMember(path: string) {
   if (!active.value) return;
   error.value = null;
   try {
-    document.value = await invoke<UserWorkGroups>("work_groups_remove_member", {
-      workGroupId: active.value.id,
-      memberPath: path,
-    });
+    applyWorkGroupsDoc(
+      await invoke<UserWorkGroups>("work_groups_remove_member", {
+        workGroupId: active.value.id,
+        memberPath: path,
+      }),
+    );
     toastInfo(t("workGroups.memberRemoved"));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -697,10 +697,12 @@ async function commitInlineRename() {
   if (!next || next === active.value.name) return;
   error.value = null;
   try {
-    document.value = await invoke<UserWorkGroups>("work_groups_rename", {
-      workGroupId: active.value.id,
-      name: next,
-    });
+    applyWorkGroupsDoc(
+      await invoke<UserWorkGroups>("work_groups_rename", {
+        workGroupId: active.value.id,
+        name: next,
+      }),
+    );
     toastSuccess(t("workGroups.renamed"));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -784,10 +786,12 @@ async function commitListRename(groupId: string) {
   if (!group || !next || next === group.name) return;
   error.value = null;
   try {
-    document.value = await invoke<UserWorkGroups>("work_groups_rename", {
-      workGroupId: groupId,
-      name: next,
-    });
+    applyWorkGroupsDoc(
+      await invoke<UserWorkGroups>("work_groups_rename", {
+        workGroupId: groupId,
+        name: next,
+      }),
+    );
     toastSuccess(t("workGroups.renamed"));
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -837,7 +841,7 @@ async function copyGroup(group: WorkGroup) {
     const [nextDoc, created] = await invoke<[UserWorkGroups, WorkGroup]>("work_groups_copy", {
       workGroupId: group.id,
     });
-    document.value = nextDoc;
+    applyWorkGroupsDoc(nextDoc);
     toastSuccess(t("workGroups.copied", { name: created.name }));
   } catch (err) {
     error.value = err instanceof Error ? err.message : String(err);
@@ -860,8 +864,9 @@ async function deleteGroup(group: WorkGroup) {
   listMoreOpenId.value = null;
   moreMenuOpen.value = false;
   error.value = null;
+  let nextDoc: UserWorkGroups;
   try {
-    document.value = await invoke<UserWorkGroups>("work_groups_delete", {
+    nextDoc = await invoke<UserWorkGroups>("work_groups_delete", {
       workGroupId: deletingId,
     });
   } catch (err) {
@@ -870,13 +875,13 @@ async function deleteGroup(group: WorkGroup) {
     toastError(msg);
     return;
   }
-  activeWorkGroupId.value = document.value.activeWorkGroupId;
+  applyWorkGroupsDoc(nextDoc);
   if (wasActive) {
-    const next = document.value.workGroups.find(
-      (g) => g.id === document.value!.activeWorkGroupId,
+    const next = nextDoc.workGroups.find(
+      (g) => g.id === activeWorkGroupId.value,
     );
     await restoreWorkGroupOpenState(
-      document.value.activeWorkGroupId,
+      activeWorkGroupId.value,
       next?.openState ?? null,
     );
   }
@@ -943,7 +948,7 @@ function consumePendingRename() {
   const targetId = pendingRenameWorkGroupId.value;
   if (!targetId) return;
   pendingRenameWorkGroupId.value = null;
-  if (document.value?.activeWorkGroupId === targetId && !active.value?.isDefault) {
+  if (activeWorkGroupId.value === targetId && !active.value?.isDefault) {
     startInlineRename();
   }
 }
@@ -999,7 +1004,7 @@ onUnmounted(() => {
             :key="group.id"
             class="fluent-surface group"
             :class="{
-              'group--active fluent-accent-edge': group.id === document.activeWorkGroupId,
+              'group--active fluent-accent-edge': group.id === activeWorkGroupId,
               'group--dragging': listDragFromId === group.id && listDragMoved,
               'group--drop-target': listDragOverId === group.id,
               'group--drop-before':

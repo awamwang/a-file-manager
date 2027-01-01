@@ -20,6 +20,11 @@ import {
 
 export type WorkGroupSummary = UserWorkGroupsDoc["workGroups"][number];
 
+/**
+ * Display cache for the Work Group chrome. It owns the list only: the active
+ * group id lives in exactly one place, the runtime session `activeWorkGroupId`
+ * (state/openState/session.ts), never in this cached document.
+ */
 export const workGroupsDoc = ref<UserWorkGroupsDoc | null>(null);
 export const workGroupChromeError = ref<string | null>(null);
 export const workGroupSoftNotice = ref<SoftSyncNotice | null>(null);
@@ -28,7 +33,7 @@ export const workGroupChromeBusy = ref(false);
 export const activeWorkGroup = computed(
   () =>
     workGroupsDoc.value?.workGroups.find(
-      (group) => group.id === workGroupsDoc.value?.activeWorkGroupId,
+      (group) => group.id === activeWorkGroupId.value,
     ) ?? null,
 );
 
@@ -40,7 +45,6 @@ export async function loadWorkGroupsChrome(options?: {
   try {
     const doc = await hydrateWorkGroups(options);
     workGroupsDoc.value = doc;
-    activeWorkGroupId.value = doc.activeWorkGroupId;
     return doc;
   } catch (err) {
     workGroupChromeError.value = err instanceof Error ? err.message : String(err);
@@ -55,18 +59,11 @@ export async function silentSwitchWorkGroup(
   targetId: string,
 ): Promise<SilentSwitchResult | null> {
   const priorDoc = workGroupsDoc.value;
-  if (!targetId || targetId === priorDoc?.activeWorkGroupId) {
+  if (!targetId || targetId === activeWorkGroupId.value) {
     return null;
   }
   workGroupChromeBusy.value = true;
   workGroupChromeError.value = null;
-  const cachedTarget = priorDoc?.workGroups.find((group) => group.id === targetId);
-  if (priorDoc && cachedTarget) {
-    workGroupsDoc.value = {
-      ...priorDoc,
-      activeWorkGroupId: targetId,
-    };
-  }
   try {
     const { result, error } = await runSilentWorkGroupSwitch(targetId, priorDoc);
     if (error) {
@@ -161,26 +158,16 @@ export function consumePendingRenameWorkGroupId(): string | null {
 }
 
 /**
- * 保证目标工作组是当前运行时工作组（点击成员/项目标签前的第一步）。
- * 以 `activeWorkGroupId`（运行时）为准，先把 chrome 展示缓存对齐，避免
- * silentSwitchWorkGroup 因缓存过期而误判「已经在目标组」跳过切换。
- * 返回 null 表示已就绪，否则返回错误码供调用方提示。
+ * Make sure the target work group is the current runtime work group.
+ * `activeWorkGroupId` is the single source of truth; the cached list doc never
+ * decides whether a switch is needed.
+ * Returns null when already ready, otherwise an error code for the caller.
  */
 export async function ensureWorkGroupActive(
   targetId: string | null | undefined,
 ): Promise<string | null> {
   if (!targetId || targetId === activeWorkGroupId.value) return null;
   workGroupChromeError.value = null;
-  if (
-    workGroupsDoc.value &&
-    activeWorkGroupId.value &&
-    workGroupsDoc.value.activeWorkGroupId !== activeWorkGroupId.value
-  ) {
-    workGroupsDoc.value = {
-      ...workGroupsDoc.value,
-      activeWorkGroupId: activeWorkGroupId.value,
-    };
-  }
   const result = await silentSwitchWorkGroup(targetId);
   if (workGroupChromeError.value) return workGroupChromeError.value;
   if (result?.requireSavePrompt) return "REQUIRE_SAVE_PROMPT";

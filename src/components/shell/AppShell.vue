@@ -1148,7 +1148,7 @@ function workGroupShortcutSlot(groupId: string): number | null {
 async function onSilentSwitchWorkGroupBySlot(slot: number) {
   const target = workGroupsInShortcutOrder.value[slot];
   if (!target) return;
-  if (target.id === workGroupsDoc.value?.activeWorkGroupId) return;
+  if (target.id === activeWorkGroupId.value) return;
   await onSilentSwitchWorkGroup(target.id);
 }
 
@@ -3349,11 +3349,11 @@ onUnmounted(() => {
                     type="button"
                     class="fluent-list-row places-item"
                     :class="{
-                      'places-item--active': group.id === workGroupsDoc?.activeWorkGroupId,
+                      'places-item--active': group.id === activeWorkGroupId,
                       'places-item--guide': guideModifier === 'alt',
                     }"
                     role="menuitem"
-                    :disabled="workGroupChromeBusy || group.id === workGroupsDoc?.activeWorkGroupId"
+                    :disabled="workGroupChromeBusy || group.id === activeWorkGroupId"
                     v-action-tip="{
                       label: workGroupDisplayName(group, t('workGroups.defaultName')),
                       actionId: workGroupActionTipId(group.id),
