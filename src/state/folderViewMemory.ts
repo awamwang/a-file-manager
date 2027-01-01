@@ -23,6 +23,7 @@ import {
 } from "./navigatorColumns.ts";
 import { sortColumn, sortDirection } from "./navigatorSort.ts";
 import { getCachedSettingsValues } from "./settingsHydrate.ts";
+import { applyShowHiddenLive, showHiddenItems } from "./showHidden/index.ts";
 import {
   setTypeFilterSelection,
   typeFilterCategories,
@@ -92,6 +93,7 @@ export async function saveCurrentFolderView(path: string): Promise<void> {
     iconSize: navigatorIconSize.value ?? undefined,
     columns: visibleDetailsColumns.value ?? undefined,
     columnWidths: detailsColumnWidthOverrides.value ?? undefined,
+    showHidden: showHiddenItems.value,
   });
 }
 
@@ -155,6 +157,10 @@ export function applyResolvedView(resolved: ResolvedView): void {
   // view mode / the default column set".
   navigatorIconSize.value = resolved.iconSize ?? null;
   applyDetailsColumns(resolved.columns, resolved.columnWidths);
+  // Hidden-item visibility rides along with the folder view. Live-only: the
+  // global `core.showHidden` default stays untouched; the navigator watcher
+  // re-lists when the flag actually flips.
+  applyShowHiddenLive(resolved.showHidden);
 }
 
 /**

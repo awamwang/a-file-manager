@@ -67,6 +67,7 @@ import {
   typeFilterFacetEntries,
 } from "../../state/navigatorTypeFilter.ts";
 import { getCachedSettingsValues } from "../../state/settingsHydrate.ts";
+import { applyShowHiddenLive, showHiddenItems } from "../../state/showHidden";
 import type { PropertiesSection } from "../../state/propertiesRequest.ts";
 import {
   propertiesPaneWidth,
@@ -322,6 +323,7 @@ const uid = useId();
 const sortFieldId = `${uid}-sort-field`;
 const groupFieldId = `${uid}-group-field`;
 const iconSizeId = `${uid}-icon-size`;
+const showHiddenId = `${uid}-show-hidden`;
 
 const iconSizeAuto = computed(() => navigatorIconSize.value == null);
 
@@ -401,6 +403,15 @@ function onGroupFieldChange(event: Event): void {
   }
 }
 
+/**
+ * Show-hidden toggle (view settings). Live-only like the other view fields:
+ * nothing is written to the global settings here — Save captures the flag into
+ * this folder's view memory, Reset returns it to the global default.
+ */
+function onShowHiddenChange(event: Event): void {
+  applyShowHiddenLive((event.target as HTMLInputElement).checked);
+}
+
 async function saveView() {
   if (!props.path) return;
   savingView.value = true;
@@ -430,6 +441,9 @@ async function resetView() {
   sortDirection.value = apply.sortDirection;
   navigatorGroupBy.value = apply.groupBy;
   navigatorGroupDirection.value = apply.groupDirection;
+  // Hidden-item visibility falls back to the global default too (live only;
+  // the stored entry omits it so the folder keeps following the global value).
+  applyShowHiddenLive(apply.showHidden);
   // Icon size + column layout fall back to the view mode / the default columns.
   navigatorIconSize.value = null;
   visibleDetailsColumns.value = null;
@@ -777,6 +791,59 @@ watch(
               </div>
             </div>
 
+            <!-- Order follows the toolbar's view group: mode → sort → group →
+                 filter, then show-hidden (the item that lived as a standalone
+                 toolbar eye button before moving into view settings). -->
+            <div class="props-view-field">
+              <span class="props-view-label">
+                <FluentIcon name="filter" size="sm" />
+                {{ t("properties.viewFilter") }}
+              </span>
+              <div
+                class="props-view-chips"
+                role="group"
+                :aria-label="t('properties.viewFilter')"
+              >
+                <button
+                  v-for="facet in filterFacets"
+                  :key="facet.key"
+                  type="button"
+                  class="fluent-chip props-view-chip"
+                  :class="{ 'fluent-chip--active': typeFilterCategoryChecked(facet.key) }"
+                  :aria-pressed="typeFilterCategoryChecked(facet.key)"
+                  @click="toggleTypeFilterCategory(facet.key)"
+                >
+                  {{ t(typeCategoryLabelKey(facet.key)) }}
+                  <span class="props-view-chip-count">{{ facet.count }}</span>
+                </button>
+                <span v-if="!filterFacets.length" class="props-view-filter-empty">
+                  {{ t("properties.viewFilterEmpty") }}
+                </span>
+              </div>
+              <button
+                v-if="typeFilterActive"
+                type="button"
+                class="props-view-filter-clear"
+                @click="clearTypeFilter()"
+              >
+                {{ t("properties.viewFilterClear") }}
+              </button>
+            </div>
+
+            <div class="props-view-field">
+              <label class="props-view-label props-view-toggle" :for="showHiddenId">
+                <FluentIcon :name="showHiddenItems ? 'eye' : 'eyeOff'" size="sm" />
+                <span>{{ t("chrome.showHidden") }}</span>
+                <input
+                  :id="showHiddenId"
+                  type="checkbox"
+                  class="fluent-field-check props-view-toggle-input"
+                  :checked="showHiddenItems"
+                  @change="onShowHiddenChange"
+                />
+              </label>
+            </div>
+
             <div class="props-view-field">
               <label class="props-view-label" :for="iconSizeId">
                 <FluentIcon name="view" size="sm" />
@@ -840,42 +907,6 @@ watch(
               <p v-if="columnWidthSummary" class="props-view-hint">
                 {{ t("properties.viewColumnWidths") }}: {{ columnWidthSummary }}
               </p>
-            </div>
-
-            <div class="props-view-field">
-              <span class="props-view-label">
-                <FluentIcon name="filter" size="sm" />
-                {{ t("properties.viewFilter") }}
-              </span>
-              <div
-                class="props-view-chips"
-                role="group"
-                :aria-label="t('properties.viewFilter')"
-              >
-                <button
-                  v-for="facet in filterFacets"
-                  :key="facet.key"
-                  type="button"
-                  class="fluent-chip props-view-chip"
-                  :class="{ 'fluent-chip--active': typeFilterCategoryChecked(facet.key) }"
-                  :aria-pressed="typeFilterCategoryChecked(facet.key)"
-                  @click="toggleTypeFilterCategory(facet.key)"
-                >
-                  {{ t(typeCategoryLabelKey(facet.key)) }}
-                  <span class="props-view-chip-count">{{ facet.count }}</span>
-                </button>
-                <span v-if="!filterFacets.length" class="props-view-filter-empty">
-                  {{ t("properties.viewFilterEmpty") }}
-                </span>
-              </div>
-              <button
-                v-if="typeFilterActive"
-                type="button"
-                class="props-view-filter-clear"
-                @click="clearTypeFilter()"
-              >
-                {{ t("properties.viewFilterClear") }}
-              </button>
             </div>
 
             <div class="props-view-actions">
@@ -1139,6 +1170,15 @@ watch(
   gap: var(--fluent-space-xs);
   font-size: var(--fluent-font-size-caption);
   color: var(--fluent-color-text-secondary);
+}
+
+.props-view-toggle {
+  cursor: pointer;
+  color: var(--fluent-color-text-primary);
+}
+
+.props-view-toggle-input {
+  margin-inline-start: auto;
 }
 
 .props-view-chips {

@@ -11,6 +11,8 @@
  * only supplies view mode (e.g. feature 2 day-1) never blanks the sort.
  */
 
+import { readShowHidden } from "./showHidden/flag.ts";
+
 export type FolderViewMode =
   | "iconsExtraLarge"
   | "iconsLarge"
@@ -59,6 +61,11 @@ export interface FolderView {
   columns?: FolderColumnId[];
   /** Per-column width in pixels, keyed by column id. */
   columnWidths?: Record<string, number>;
+  /**
+   * Whether hidden items are listed in this folder. Undefined = the entry does
+   * not own the flag (falls back to the global `core.showHidden` default).
+   */
+  showHidden?: boolean;
 }
 
 /**
@@ -67,7 +74,10 @@ export interface FolderView {
  * filter" must stay distinguishable from "saved: no filter" (see FolderView).
  */
 export type ScalarFolderView = Required<
-  Pick<FolderView, "viewMode" | "sortColumn" | "sortDirection" | "groupBy" | "groupDirection">
+  Pick<
+    FolderView,
+    "viewMode" | "sortColumn" | "sortDirection" | "groupBy" | "groupDirection" | "showHidden"
+  >
 >;
 
 /** A resolved type-filter selection (mirrors the navigator's live refs). */
@@ -240,6 +250,10 @@ export function normalizeFolderView(input: unknown): FolderView {
       view.columns = ordered;
     }
   }
+  // Hidden-item visibility: only a real boolean is accepted.
+  if (typeof rec.showHidden === "boolean") {
+    view.showHidden = rec.showHidden;
+  }
   // Column widths: known ids with a sane pixel count.
   const rawWidths = rec.columnWidths;
   if (rawWidths && typeof rawWidths === "object") {
@@ -266,6 +280,7 @@ function merge(upper: FolderView | null | undefined, lower: ScalarFolderView): S
     sortDirection: upper?.sortDirection ?? lower.sortDirection,
     groupBy: upper?.groupBy ?? lower.groupBy,
     groupDirection: upper?.groupDirection ?? lower.groupDirection,
+    showHidden: upper?.showHidden ?? lower.showHidden,
   };
 }
 
@@ -337,6 +352,7 @@ export function globalViewFromValues(values: Record<string, unknown>): ScalarFol
     sortDirection: values["core.navigatorSortDirection"],
     groupBy: values["core.navigatorGroupBy"],
     groupDirection: values["core.navigatorGroupDirection"],
+    showHidden: values["core.showHidden"],
   });
   return {
     viewMode: normalized.viewMode ?? "details",
@@ -344,6 +360,7 @@ export function globalViewFromValues(values: Record<string, unknown>): ScalarFol
     sortDirection: normalized.sortDirection ?? "asc",
     groupBy: normalized.groupBy ?? "none",
     groupDirection: normalized.groupDirection ?? "asc",
+    showHidden: normalized.showHidden ?? readShowHidden(values),
   };
 }
 
@@ -353,12 +370,13 @@ export function globalViewFromValues(values: Record<string, unknown>): ScalarFol
  * - `apply` — what the live refs must show right away: the global defaults for
  *   view mode and sort, grouping explicitly off.
  * - `stored` — what the folder's memory entry keeps: ONLY the grouping marker
- *   plus an explicitly empty type filter. Mode and sort are deliberately omitted
- *   so the folder falls back to the global defaults dynamically (a later global
- *   change reaches this folder). `"none"` is a real saved group value, and `[]`
- *   is a real saved filter value ("show everything"), so both must be written
- *   explicitly — omitting them would inherit the global grouping / keep the live
- *   filter instead of turning them off.
+ *   plus an explicitly empty type filter. Mode, sort, icon size and hidden-item
+ *   visibility are deliberately omitted so the folder falls back to the global
+ *   defaults dynamically (a later global change reaches this folder). `"none"`
+ *   is a real saved group value, and `[]` is a real saved filter value ("show
+ *   everything"), so both must be written explicitly — omitting them would
+ *   inherit the global grouping / keep the live filter instead of turning them
+ *   off.
  */
 export function folderViewReset(global: ScalarFolderView): {
   apply: ScalarFolderView;

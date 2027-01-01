@@ -230,10 +230,9 @@ import {
   navigatorFilterQuery,
   primarySearchState,
   secondarySearchState,
-  scheduleFolderSearch,
 } from "../../state/navigatorFilter";
 import type { FolderSearchState } from "../../search/folderSearch";
-import { loadShowHidden, setShowHidden, showHiddenItems } from "../../state/showHidden";
+import { loadShowHidden, showHiddenItems } from "../../state/showHidden";
 import {
   MAX_DRILL_DEPTH,
   clearDrill,
@@ -956,24 +955,6 @@ async function onSaveCurrentFolderView() {
   closeGroupMenu();
   closeViewModeMenu();
   closeTypeFilterMenu();
-}
-
-async function onToggleShowHidden() {
-  await setShowHidden(!showHiddenItems.value);
-  if (currentPath.value && !isGuidePath(currentPath.value)) {
-    await navigateTo(currentPath.value, { syncOpenState: false });
-  }
-  if (
-    dualPaneEnabled.value &&
-    secondaryPath.value &&
-    !isGuidePath(secondaryPath.value)
-  ) {
-    await navigateSecondary(secondaryPath.value);
-  }
-  scheduleFolderSearch("primary", currentPath.value);
-  if (dualPaneEnabled.value) {
-    scheduleFolderSearch("secondary", secondaryPath.value);
-  }
 }
 
 function closeCrumbMenu() {
@@ -3577,6 +3558,13 @@ onUnmounted(() => {
 
           <span class="navigator-chrome-sep" aria-hidden="true" />
 
+          <!-- Toolbar view-settings group: same order as the view panel
+               (view mode → sort → group → filter → view settings). -->
+          <div
+            class="navigator-view-group"
+            role="group"
+            :aria-label="t('chrome.viewSettings')"
+          >
           <div id="navigator-view-mode-menu" class="places-menu">
             <button
               type="button"
@@ -3901,6 +3889,7 @@ onUnmounted(() => {
           >
             <FluentIcon name="tune" size="sm" />
           </button>
+          </div>
 
           <span class="navigator-chrome-sep" aria-hidden="true" />
 
@@ -4010,18 +3999,6 @@ onUnmounted(() => {
               </button>
             </div>
           </div>
-
-          <button
-            type="button"
-            class="fluent-control nav-icon-btn"
-            :class="{ 'nav-icon-btn--active': showHiddenItems }"
-            :title="t('chrome.showHidden')"
-            :aria-label="t('chrome.showHidden')"
-            :aria-pressed="showHiddenItems"
-            @click="onToggleShowHidden"
-          >
-            <FluentIcon :name="showHiddenItems ? 'eye' : 'eyeOff'" size="sm" />
-          </button>
 
           <button
             type="button"
@@ -4677,6 +4654,19 @@ onUnmounted(() => {
   display: inline-flex;
   flex-shrink: 0;
   gap: 1px;
+}
+
+/* View-settings group: view mode / sort / group / filter / view settings sit
+   inside one Fluent segmented outline, right after the navigation cluster. */
+.navigator-view-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 1px;
+  padding: 1px;
+  border: var(--fluent-stroke-width) solid var(--fluent-color-stroke-divider);
+  border-radius: var(--fluent-radius-md);
+  background: var(--fluent-color-fill-subtle);
 }
 
 .places-menu {

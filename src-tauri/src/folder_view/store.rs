@@ -55,6 +55,10 @@ pub struct FolderView {
     /// Saved specific-extension refinements of the type filter.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter_extensions: Option<Vec<String>>,
+    /// Whether hidden items are listed in this folder. `None` means the entry
+    /// does not own the flag, so the folder follows the global `core.showHidden`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_hidden: Option<bool>,
 }
 
 impl Default for FolderView {
@@ -70,6 +74,7 @@ impl Default for FolderView {
             column_widths: None,
             filter_categories: None,
             filter_extensions: None,
+            show_hidden: None,
         }
     }
 }

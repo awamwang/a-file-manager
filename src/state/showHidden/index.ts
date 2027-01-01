@@ -15,13 +15,22 @@ export { readShowHidden };
 
 export const showHiddenItems = ref(false);
 
+/**
+ * Apply the flag to the live ref WITHOUT persisting the global setting.
+ *
+ * Used by the view-settings panel and by opening a folder with a saved view
+ * (showHidden rides along with the per-folder view memory). Changing the flag
+ * drops the listing cache; the navigator watcher re-lists the visible panes.
+ */
+export function applyShowHiddenLive(next: boolean): void {
+  if (next === showHiddenItems.value) return;
+  clearListingCache();
+  showHiddenItems.value = next;
+}
+
 /** Sync apply from already-hydrated settings (cold-start critical path). */
 export function applyShowHiddenFromValues(values: Record<string, unknown>): void {
-  const next = readShowHidden(values);
-  if (next !== showHiddenItems.value) {
-    clearListingCache();
-  }
-  showHiddenItems.value = next;
+  applyShowHiddenLive(readShowHidden(values));
 }
 
 export async function loadShowHidden(): Promise<boolean> {
@@ -35,8 +44,5 @@ export async function setShowHidden(next: boolean): Promise<void> {
     patch: { "core.showHidden": next },
   });
   rememberSettingsDocument(doc);
-  if (readShowHidden(doc.values) !== showHiddenItems.value) {
-    clearListingCache();
-  }
-  showHiddenItems.value = readShowHidden(doc.values);
+  applyShowHiddenLive(readShowHidden(doc.values));
 }

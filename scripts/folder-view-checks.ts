@@ -26,6 +26,7 @@ const global = {
   sortDirection: "asc",
   groupBy: "none",
   groupDirection: "asc",
+  showHidden: false,
 } as const;
 
 // --- precedence: memory wins over system wins over global (both toggles on) ---
@@ -150,6 +151,7 @@ const fromValues = globalViewFromValues({
   "core.navigatorSortDirection": "desc",
   "core.navigatorGroupBy": "size",
   "core.navigatorGroupDirection": "desc",
+  "core.showHidden": true,
 });
 assert.deepEqual(fromValues, {
   viewMode: "list",
@@ -157,6 +159,7 @@ assert.deepEqual(fromValues, {
   sortDirection: "desc",
   groupBy: "size",
   groupDirection: "desc",
+  showHidden: true,
 });
 const fromEmpty = globalViewFromValues({});
 assert.deepEqual(fromEmpty, {
@@ -165,6 +168,7 @@ assert.deepEqual(fromEmpty, {
   sortDirection: "asc",
   groupBy: "none",
   groupDirection: "asc",
+  showHidden: false,
 });
 
 // --- reset: global defaults for mode/sort, grouping explicitly off ---
@@ -174,6 +178,7 @@ const reset = folderViewReset({
   sortDirection: "desc",
   groupBy: "type",
   groupDirection: "desc",
+  showHidden: true,
 });
 assert.deepEqual(reset.apply, {
   viewMode: "tiles",
@@ -181,6 +186,7 @@ assert.deepEqual(reset.apply, {
   sortDirection: "desc",
   groupBy: "none",
   groupDirection: "asc",
+  showHidden: true,
 });
 // The stored entry keeps ONLY the grouping marker plus an explicitly empty
 // filter, so the folder keeps following the global defaults for mode + sort.
@@ -192,6 +198,7 @@ assert.deepEqual(reset.stored, {
 });
 assert.equal(reset.stored.viewMode, undefined);
 assert.equal(reset.stored.sortColumn, undefined);
+assert.equal(reset.stored.showHidden, undefined, "reset omits showHidden so the folder follows the global default");
 
 // A reset entry resolves back to the global mode/sort with grouping off.
 const afterReset = resolveFolderView({
@@ -277,6 +284,33 @@ assert.deepEqual(
 // --- reset also clears the saved filter ---
 assert.deepEqual(reset.stored.filterCategories, []);
 assert.deepEqual(reset.stored.filterExtensions, []);
+
+// --- show-hidden: boolean-only coercion + layer precedence ---
+assert.equal(normalizeFolderView({ showHidden: true }).showHidden, true);
+assert.equal(normalizeFolderView({ showHidden: false }).showHidden, false);
+assert.equal(normalizeFolderView({ showHidden: "true" }).showHidden, undefined, "non-boolean is dropped");
+assert.equal(normalizeFolderView({ showHidden: 1 }).showHidden, undefined, "number is dropped");
+const showHiddenMemory = resolveFolderView({
+  global: { ...global },
+  memory: { showHidden: true },
+  applyMemory: true,
+  applySystem: true,
+});
+assert.equal(showHiddenMemory.showHidden, true, "memory saved showHidden wins over global");
+const showHiddenFallback = resolveFolderView({
+  global: { ...global, showHidden: true },
+  memory: { viewMode: "list" },
+  applyMemory: true,
+  applySystem: true,
+});
+assert.equal(showHiddenFallback.showHidden, true, "entry without showHidden inherits global");
+const showHiddenResetFallback = resolveFolderView({
+  global: { ...global, showHidden: true },
+  memory: reset.stored,
+  applyMemory: true,
+  applySystem: false,
+});
+assert.equal(showHiddenResetFallback.showHidden, true, "reset entry falls back to global showHidden");
 
 // --- icon size + column layout: normalization ---
 assert.equal(normalizeFolderView({ iconSize: 96 }).iconSize, 96);

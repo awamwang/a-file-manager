@@ -72,6 +72,8 @@ assert.equal(FLUENT_GLYPHS.pin.codepoint, "\uE718");
 assert.equal(FLUENT_GLYPHS.list.codepoint, "\uEA37");
 assert.equal(FLUENT_GLYPHS.eye.codepoint, "\uE7B3");
 assert.equal(FLUENT_GLYPHS.eyeOff.codepoint, "\uE894");
+// Segoe U+E894 paints an X/cross — the off state must paint the SVG eye-with-slash.
+assert.equal(FLUENT_GLYPHS.eyeOff.svgOnly, true);
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const iconVue = readFileSync(join(root, "src/components/icons/FluentIcon.vue"), "utf8");

@@ -288,4 +288,42 @@ mod tests {
         assert_eq!(without_filter, 1, "the plain entry omits the filter keys");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Hidden-item visibility rides along with the folder view and round-trips;
+    /// an entry that omits it (including reset entries) serializes no key so the
+    /// folder keeps following the global `core.showHidden` default.
+    #[test]
+    fn show_hidden_round_trips_and_is_omitted_when_unset() {
+        let dir = temp_dir("show-hidden");
+        let shown = FolderView {
+            show_hidden: Some(true),
+            ..FolderView::default()
+        };
+        write_entry(&dir, r"C:\Shown", &shown).unwrap();
+        let loaded = read_entry(&dir, r"C:\Shown").unwrap().expect("entry");
+        assert_eq!(loaded.show_hidden, Some(true));
+
+        let hidden = FolderView {
+            show_hidden: Some(false),
+            ..FolderView::default()
+        };
+        write_entry(&dir, r"C:\Hidden", &hidden).unwrap();
+        let loaded = read_entry(&dir, r"C:\Hidden").unwrap().expect("entry");
+        assert_eq!(loaded.show_hidden, Some(false), "explicit false is kept");
+
+        write_entry(&dir, r"C:\Plain", &FolderView::default()).unwrap();
+        let text = std::fs::read_to_string(folder_view_path(&dir)).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let entries = parsed["entries"].as_object().expect("entries map");
+        assert_eq!(entries.len(), 3);
+        assert_eq!(
+            entries
+                .values()
+                .filter(|entry| entry.get("showHidden").is_some())
+                .count(),
+            2,
+            "only entries that saved the flag carry showHidden",
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

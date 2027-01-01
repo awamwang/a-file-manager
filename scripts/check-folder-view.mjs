@@ -182,6 +182,8 @@ const storeFile = read("src-tauri/src/folder_view/store.rs");
 assert.ok(storeFile.includes("pub icon_size"), "FolderView must persist the icon size");
 assert.ok(storeFile.includes("pub columns"), "FolderView must persist the column set");
 assert.ok(storeFile.includes("pub column_widths"), "FolderView must persist the column widths");
+assert.ok(storeFile.includes("pub show_hidden"), "FolderView must persist the show-hidden flag");
+assert.ok(modSrc.includes("show_hidden_round_trips"), "Rust store must pin the show-hidden round-trip");
 
 // FE: the refinements are applied to the live listing.
 const coreFile = read("src/state/folderViewCore.ts");
@@ -363,6 +365,41 @@ assert.ok(
   "view section can clear the filter",
 );
 assert.ok(panel.includes("clearTypeFilter();"), "reset also clears the type filter");
+// show-hidden lives in the view panel, saved with the folder view, and resets to
+// the global default.
+assert.ok(
+  panel.includes("onShowHiddenChange") && panel.includes("applyShowHiddenLive"),
+  "view section owns the live show-hidden toggle",
+);
+assert.ok(
+  memory.includes("showHidden: showHiddenItems.value"),
+  "saveCurrentFolderView captures the live show-hidden flag",
+);
+assert.ok(
+  memory.includes("applyShowHiddenLive(resolved.showHidden)"),
+  "applyResolvedView restores the saved show-hidden flag",
+);
+assert.ok(
+  panel.includes("applyShowHiddenLive(apply.showHidden)"),
+  "reset returns hidden-item visibility to the global default",
+);
+
+// The view panel order mirrors the toolbar view group:
+// view mode → sort → group → filter → show hidden → icon size → columns.
+const panelFieldOrder = [
+  't("properties.viewMode")',
+  't("properties.viewSort")',
+  't("chrome.groupBy")',
+  't("properties.viewFilter")',
+  't("chrome.showHidden")',
+  't("properties.viewIconSize")',
+  't("properties.viewColumns")',
+].map((needle) => panel.indexOf(needle));
+assert.ok(
+  panelFieldOrder.every((idx) => idx > 0) &&
+    panelFieldOrder.every((idx, i) => i === 0 || idx > panelFieldOrder[i - 1]),
+  "view panel field order must match the toolbar view group order",
+);
 
 // the persisted payload must carry grouping (feature 1 saves what the panel edits)
 const store = read("src-tauri/src/folder_view/store.rs");

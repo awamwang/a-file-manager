@@ -268,10 +268,12 @@ import {
 } from "../state/navigatorTabScroll";
 import { normalizePathKey, pathsEqual } from "../state/pathKey";
 import {
+  invalidateListingCache,
   listingWatchNeedsSubtree,
   markListingDirty,
   visibleWatchPaths,
 } from "../state/navigatorListingCache";
+import { showHiddenItems } from "../state/showHidden";
 import {
   acceptFolderDragOver,
   armOutboundPathsForPress,
@@ -1008,6 +1010,30 @@ watch(activePane, () => {
 watch([navigatorFilterQuery, secondaryPath, dualPaneEnabled], () => {
   if (!dualPaneEnabled.value) return;
   scheduleFolderSearch("secondary", secondaryPath.value);
+});
+
+// Hidden-item visibility is a view setting now (panel toggle / saved folder view).
+// Whenever the live flag actually flips — the panel toggle, reset, forgetting a
+// folder's memory, or opening a folder whose saved view owns the flag — re-list
+// the panes and their folder searches (the listing cache is dropped by the
+// setter already; refreshing bypasses it explicitly).
+watch(showHiddenItems, (next, prev) => {
+  if (next === prev) return;
+  if (!isGuidePath(currentPath.value)) {
+    refreshActiveListing();
+  }
+  if (
+    dualPaneEnabled.value &&
+    secondaryPath.value.trim() &&
+    !isGuidePath(secondaryPath.value)
+  ) {
+    invalidateListingCache(secondaryPath.value);
+    void navigateSecondary(secondaryPath.value);
+  }
+  scheduleFolderSearch("primary", currentPath.value);
+  if (dualPaneEnabled.value) {
+    scheduleFolderSearch("secondary", secondaryPath.value);
+  }
 });
 
 function entryLocation(path: string): string {

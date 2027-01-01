@@ -1,6 +1,6 @@
 # 每目录视图记忆（集中映射 + 主动保存）+ 加载系统视图配置
 
-Status: **Accepted — feature 1 landed（记忆覆盖视图模式 / 排序 / 分组 / 图标尺寸 / 详情列 / 类型筛选，主动保存 + 重置 + 清除）；feature 2 landed read-only 于两平台（macOS `.DS_Store`；Windows Shell Bags，受 build 门控）** — supersedes the per-folder-hidden-file draft in [../per-directory-view-and-system-view-config-design.md](../per-directory-view-and-system-view-config-design.md). Resolves D1/D2/D4; D3 is **removed** by the move to centralized storage; D5 folded in.
+Status: **Accepted — feature 1 landed（记忆覆盖视图模式 / 排序 / 分组 / 图标尺寸 / 详情列 / 类型筛选 / 显示隐藏项目，主动保存 + 重置 + 清除）；feature 2 landed read-only 于两平台（macOS `.DS_Store`；Windows Shell Bags，受 build 门控）** — supersedes the per-folder-hidden-file draft in [../per-directory-view-and-system-view-config-design.md](../per-directory-view-and-system-view-config-design.md). Resolves D1/D2/D4; D3 is **removed** by the move to centralized storage; D5 folded in.
 
 ## Implementation status (2026-11-30)
 
@@ -15,6 +15,11 @@ Grouping follow-up (2026-11-29): the panel now edits **grouping** too (field + d
 - Backend: `FolderView` gains `group_by` / `group_direction` (`Option<String>`, `#[serde(default)]`) → **backward compatible**: an entry written before grouping existed still loads and simply carries no group (the resolution then falls back to the global group).
 - FE: `folderViewCore.ts` models `groupBy`/`groupDirection` (`"none"` is a real, explicitly un-grouped value), `applyResolvedView` writes the group refs, the panel binds the same `navigatorGroupBy`/`navigatorGroupDirection` refs the toolbar group menu uses (same-source), and changing the group field resets the direction to that field's Explorer default (mirrors the toolbar).
 - Panel a11y/polish: the two direction selects had a shared "Direction" accessible name — replaced by real `<label for>` pairs (`sortFieldId` / `groupFieldId`, `useId()`-scoped) plus distinct `properties.viewSortDirection` / `properties.viewGroupDirection` names; rows wrap instead of squeezing the field select at the minimum panel width; chips cap at `max-width: 100%`.
+
+Show-hidden in view settings + toolbar view group (2027-01-01):
+- **显示隐藏项目并入视图设置且可保存**：工具栏独立的眼睛按钮移除，改为属性面板「视图」段里的开关（与其它视图字段同源，改的是 live ref `showHiddenItems`，不写全局 `core.showHidden`）。`FolderView` 新增可选 `show_hidden`（Rust `show_hidden: Option<bool>` / FE `showHidden`），`saveCurrentFolderView` 捕获当前值，开目录时随 `applyResolvedView` 恢复（记忆 > 系统 > 全局 `core.showHidden`），`reset` 省略该字段回落全局默认；`NavigatorView` 侦听 `showHiddenItems` 变化后刷新主/副窗格与目录搜索。
+- **操作栏视图设置分组**：工具栏的「视图方式 → 排序 → 分组 → 筛选 → 视图设置」包进统一的 `navigator-view-group`（`role="group"`，aria-label=视图设置）；面板字段顺序同步为 视图模式 → 排序 → 分组 → 筛选 → 显示隐藏项目 → 图标大小 → 详情列，和工具栏簇一致。
+- **eyeOff 图标**：Segoe `U+E894` 实际渲染为叉号（X），不是眼睛；`eyeOff` 改为 `svgOnly` 的带斜线眼睛 SVG（Windows 也强制 SVG），关闭态不再显示叉号。
 
 Toolbar entry + reset (2026-11-29):
 - **工具栏「视图设置」按钮**（`AppShell.vue`，视图切换下拉之后）：打开当前目录的属性面板并**滚动定位到视图配置段**。跨组件请求走 `src/state/propertiesRequest.ts`（沿用 `folderContextMenu.ts` 的 `ref` + `seq` 范式）：shell 调 `requestProperties(path, "view")` → `NavigatorView` watch 后 `openProperties(path, section)` → 面板收到 `section`/`revealSeq` 后 `scrollIntoView` + 聚焦视图段标题。虚拟路径（provider / 指南 / 回收站）没有目录视图，按钮置灰。
