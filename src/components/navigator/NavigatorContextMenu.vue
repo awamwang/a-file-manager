@@ -93,6 +93,13 @@ import {
 } from "../../shortcuts/index.ts";
 import { getCachedPlatformCapabilities } from "../../config/platform.ts";
 import { recordPasteSuccess } from "../../help/tips/index.ts";
+import {
+  canRunFlatten,
+  canRunMerge,
+  runFlattenDialog,
+  runMergeDialog,
+} from "../../state/quickTools/operations.ts";
+import { toggleDrillThroughActivePane } from "../../state/quickTools/drillAction.ts";
 
 const props = defineProps<{
   entry: NavigatorEntry | null;
@@ -264,6 +271,10 @@ const items = computed(() =>
     groupState: {
       field: navigatorGroupBy.value,
       direction: navigatorGroupDirection.value,
+    },
+    quickTools: {
+      canFlatten: canRunFlatten(),
+      canMerge: canRunMerge(),
     },
   }).map((item) => ({
     ...item,
@@ -937,6 +948,15 @@ async function run(id: string) {
       break;
     case "extractZip":
       if (entry) await runExtractZip(entry);
+      break;
+    case "quickToolsDrill":
+      await toggleDrillThroughActivePane();
+      break;
+    case "quickToolsFlatten":
+      await runFlattenDialog();
+      break;
+    case "quickToolsMerge":
+      await runMergeDialog();
       break;
     case "properties":
       if (entry) emit("openProperties", entry.path);

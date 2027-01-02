@@ -96,6 +96,8 @@ export type ContextMenuBuildOptions = {
   sortState?: { column: string; direction: string };
   /** Group state for empty-area Group submenu (v17, ADR 0030). */
   groupState?: { field: string; direction: string };
+  /** ADR 0046 Quick Tools availability for the current selection. */
+  quickTools?: { canFlatten: boolean; canMerge: boolean };
 };
 
 /** Day-1 visibility rules for a single selected Navigator entry. */
@@ -313,6 +315,7 @@ export function buildContextMenuItems(
       enabled: true,
       icon: "link",
     },
+    buildQuickToolsMenuItem(options.quickTools),
     {
       id: "properties",
       labelKey: "contextMenu.properties",
@@ -466,6 +469,40 @@ export function buildSortGroupMenuItems(
       icon: "copyPath",
     },
   ];
+}
+
+/** ADR 0046: Quick Tools submenu (穿透 / 拆解文件夹… / 合并文件到文件夹…).
+ *  Available only in the entry menu; 拆解 / 合并 are enabled dynamically from
+ *  the current selection. */
+function buildQuickToolsMenuItem(
+  availability: ContextMenuBuildOptions["quickTools"],
+): ContextMenuItemDef {
+  return {
+    id: "quickTools",
+    labelKey: "quickTools.title",
+    enabled: true,
+    icon: "drill",
+    children: [
+      {
+        id: "quickToolsDrill",
+        labelKey: "quickTools.drill.menu",
+        enabled: true,
+        icon: "drill",
+      },
+      {
+        id: "quickToolsFlatten",
+        labelKey: "quickTools.flatten.menu",
+        enabled: Boolean(availability?.canFlatten),
+        icon: "folderOpen",
+      },
+      {
+        id: "quickToolsMerge",
+        labelKey: "quickTools.merge.menu",
+        enabled: Boolean(availability?.canMerge),
+        icon: "folder",
+      },
+    ],
+  };
 }
 
 /** Folder-only submenu: each Work Group by display name (AIA-248). */

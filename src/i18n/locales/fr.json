@@ -230,9 +230,64 @@
     "pinTabGesture": "Épingler l'onglet · Double-clic",
     "unpinTabGesture": "Désépingler · Double-clic"
   },
+  "quickTools":   {
+    "title": "Outils rapides",
+    "opFailed": "L’opération a échoué",
+    "drill": {
+      "menu": "Exploration récursive",
+      "localOnly": "L’exploration récursive ne fonctionne que sur les dossiers locaux"
+    },
+    "flatten": {
+      "menu": "Décomposer le dossier…",
+      "title": "Décomposer le dossier",
+      "summary": "{files} fichier(s) seront déplacés et {dirs} dossier(s) vide(s) supprimé(s)",
+      "folderCounts": "{files} fichier(s) · {dirs} dossier(s) vide(s)",
+      "empty": "Aucun fichier à décomposer (les fichiers à la racine restent)",
+      "rescanning": "Nouveau comptage…",
+      "prefixParent": "Préfixer par le dossier parent (renommer en <parent>_<nom>)",
+      "depthLimit": "Profondeur maximale",
+      "depthUnlimited": "Sans limite",
+      "depthHint": "Ne déplacer que les fichiers à N niveaux ou moins sous le dossier source (1–5 ; vide ou 0 = sans limite)",
+      "confirm": "Décomposer",
+      "noFolders": "Sélectionnez d’abord au moins un dossier local",
+      "nothing": "Rien à déplacer",
+      "cancelled": "Décomposition annulée",
+      "done": "Décomposé : {moved} fichier(s) déplacé(s), {dirs} dossier(s) vide(s) supprimé(s)",
+      "noFreeName": "Aucun nom libre pour « {name} »"
+    },
+    "merge": {
+      "menu": "Fusionner les fichiers dans un dossier…",
+      "title": "Fusionner les fichiers dans un dossier",
+      "target": "Destination : {dir}",
+      "empty": "Aucun préfixe commun regroupable détecté",
+      "groupPrefix": "Préfixe {prefix}",
+      "folderName": "Nom du dossier",
+      "existingHint": "Sera fusionné dans le dossier existant « {name} »",
+      "cancelGroup": "Annuler ce groupe (laisser sur place)",
+      "stripPrefix": "Retirer le préfixe (supprimer préfixe + délimiteur après déplacement)",
+      "confirm": "Fusionner",
+      "folderTarget": "→ dossier « {folder} »",
+      "folderNameFileConflict": "Un fichier nommé « {name} » existe déjà ici et ne peut pas être fusionné comme dossier",
+      "needSelection": "Sélectionnez d’abord au moins deux éléments",
+      "localOnly": "Seuls les chemins du système de fichiers local sont pris en charge",
+      "cancelled": "Fusion annulée ({moved} élément(s) déplacé(s))",
+      "done": "{moved} élément(s) fusionné(s) dans {groups} dossier(s)",
+      "problem": {
+        "empty": "Le nom du dossier ne peut pas être vide",
+        "invalid": "Le nom du dossier contient des caractères interdits",
+        "reserved": "Ce nom est réservé ou interdit",
+        "duplicate": "Même nom de dossier qu’un autre groupe",
+        "fileConflict": "Un fichier de ce nom existe déjà ici"
+      }
+    }
+  },
   "commands": {
+    "quickToolsDrill": "Outils rapides : explorer récursivement le volet actif",
+    "quickToolsFlatten": "Outils rapides : décomposer le dossier…",
+    "quickToolsMerge": "Outils rapides : fusionner les fichiers dans un dossier…",
     "goUp": "Remonter d’un dossier",
     "groups": {
+      "quickTools": "Outils rapides",
       "actions": "Actions",
       "navigate": "Navigation",
       "view": "Affichage"
@@ -1231,6 +1286,18 @@
   "settings": {
     "fields": {
       "core": {
+        "flattenWithParentPrefix": {
+          "title": "Décomposition : préfixer par le dossier parent",
+          "description": "Lors de la décomposition, renommer les fichiers des sous-dossiers en <dossier parent>_<nom> (les fichiers à la racine restent inchangés)"
+        },
+        "flattenDepthLimit": {
+          "title": "Décomposition : profondeur maximale",
+          "description": "Ne déplacer que les fichiers situés à N niveaux ou moins sous le dossier source (1–5) ; 0 = sans limite"
+        },
+        "mergeStripPrefix": {
+          "title": "Fusion : retirer le préfixe commun",
+          "description": "Supprimer le préfixe commun et son délimiteur des noms déplacés dans le dossier de préfixe"
+        },
         "defaultLocation": {
           "description": "Chemin OS ouvert par le bouton Accueil (défaut : {default})",
           "title": "Emplacement par défaut"

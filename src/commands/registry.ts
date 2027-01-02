@@ -4,6 +4,8 @@ import type { Router } from "vue-router";
 import { AI_ADDON_ENABLED } from "../config/flavor.ts";
 import { getCommandExtras } from "../state/featurePack/contributions.ts";
 import { lockVaultWindowAction } from "../state/vaultAccess.ts";
+import { runFlattenDialog, runMergeDialog } from "../state/quickTools/operations.ts";
+import { toggleDrillThroughActivePane } from "../state/quickTools/drillAction.ts";
 import type { AppCommand } from "./types.ts";
 
 export type TranslateFn = (key: string) => string;
@@ -99,6 +101,28 @@ export function buildAppCommands(deps: CommandPanelDeps): AppCommand[] {
       group: "View",
       keywords: ["status", "version", "diagnostics", "settings", "健康", "设置"],
       run: () => go("/settings/health"),
+    },
+    // ADR 0046: 「快捷工具」分组 — 穿透 / 拆解文件夹… / 合并文件到文件夹…
+    {
+      id: "quickTools.drill",
+      title: t("commands.quickToolsDrill"),
+      group: "QuickTools",
+      keywords: ["drill", "flatten tree", "穿透", "快捷工具"],
+      run: () => toggleDrillThroughActivePane(),
+    },
+    {
+      id: "quickTools.flatten",
+      title: t("commands.quickToolsFlatten"),
+      group: "QuickTools",
+      keywords: ["flatten", "unpack folder", "拆解", "拍平", "快捷工具"],
+      run: () => runFlattenDialog(),
+    },
+    {
+      id: "quickTools.merge",
+      title: t("commands.quickToolsMerge"),
+      group: "QuickTools",
+      keywords: ["merge", "prefix", "folder", "合并", "前缀", "快捷工具"],
+      run: () => runMergeDialog(),
     },
     {
       id: "action.refresh-health",

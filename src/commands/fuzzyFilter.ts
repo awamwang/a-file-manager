@@ -77,7 +77,7 @@ export function filterCommands(
   return ranked;
 }
 
-const GROUP_ORDER = ["Navigate", "View", "Actions"] as const;
+const GROUP_ORDER = ["Navigate", "View", "QuickTools", "Actions"] as const;
 
 export function groupOrder(group: string): number {
   const idx = GROUP_ORDER.indexOf(group as (typeof GROUP_ORDER)[number]);

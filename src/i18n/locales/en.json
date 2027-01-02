@@ -315,8 +315,63 @@
     "toolRuntimeOpen": "Open Tool Runtime",
     "knowledgeOpen": "Open Knowledge"
   },
+  "quickTools":   {
+    "title": "Quick Tools",
+    "opFailed": "The operation failed",
+    "drill": {
+      "menu": "Drill-through",
+      "localOnly": "Drill-through only works on local folders"
+    },
+    "flatten": {
+      "menu": "Flatten folder…",
+      "title": "Flatten folder",
+      "summary": "Will move {files} file(s) and remove {dirs} empty folder(s)",
+      "folderCounts": "{files} file(s) · {dirs} empty folder(s)",
+      "empty": "No files to flatten (root-level files stay)",
+      "rescanning": "Recounting…",
+      "prefixParent": "Prefix with parent folder (rename to <parent>_<name>)",
+      "depthLimit": "Depth limit",
+      "depthUnlimited": "No limit",
+      "depthHint": "Only lift files within N levels of the source folder (1–5; blank or 0 = no limit)",
+      "confirm": "Flatten",
+      "noFolders": "Select at least one local folder first",
+      "nothing": "Nothing to move",
+      "cancelled": "Flatten cancelled",
+      "done": "Flattened: moved {moved} file(s), removed {dirs} empty folder(s)",
+      "noFreeName": "No free name for “{name}”"
+    },
+    "merge": {
+      "menu": "Merge files into folders…",
+      "title": "Merge files into folders",
+      "target": "Target: {dir}",
+      "empty": "No groupable common prefixes found",
+      "groupPrefix": "Prefix {prefix}",
+      "folderName": "Folder name",
+      "existingHint": "Will merge into existing folder “{name}”",
+      "cancelGroup": "Cancel this group (leave in place)",
+      "stripPrefix": "Strip prefix (remove prefix + delimiter after moving)",
+      "confirm": "Merge",
+      "folderTarget": "→ folder “{folder}”",
+      "folderNameFileConflict": "A file named “{name}” already exists here and cannot be merged as a folder",
+      "needSelection": "Select at least two items first",
+      "localOnly": "Only local file system paths are supported",
+      "cancelled": "Merge cancelled ({moved} item(s) moved)",
+      "done": "Merged {moved} item(s) into {groups} folder(s)",
+      "problem": {
+        "empty": "Folder name must not be empty",
+        "invalid": "Folder name contains invalid characters",
+        "reserved": "This name is reserved or not allowed",
+        "duplicate": "Same folder name as another group",
+        "fileConflict": "A file with this name already exists here"
+      }
+    }
+  },
   "commands": {
+    "quickToolsDrill": "Quick Tools: drill through current pane",
+    "quickToolsFlatten": "Quick Tools: flatten folder…",
+    "quickToolsMerge": "Quick Tools: merge files into folders…",
     "groups": {
+      "quickTools": "Quick Tools",
       "navigate": "Navigate",
       "view": "View",
       "actions": "Actions"
@@ -903,6 +958,18 @@
     },
     "fields": {
       "core": {
+        "flattenWithParentPrefix": {
+          "title": "Flatten: prefix with parent folder",
+          "description": "Rename files from subfolders to <parent folder>_<name> when flattening (root-level files stay unchanged)"
+        },
+        "flattenDepthLimit": {
+          "title": "Flatten: depth limit",
+          "description": "Only lift files within N levels below the source folder (1–5); 0 = no limit"
+        },
+        "mergeStripPrefix": {
+          "title": "Merge: strip common prefix",
+          "description": "Remove the common prefix and its delimiter from names moved into the prefix folder"
+        },
         "language": {
           "title": "Language",
           "description": "UI language: en | zh-CN | zh-TW | ja | de | fr | system",

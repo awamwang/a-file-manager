@@ -12,6 +12,7 @@ import type {
 const COMMAND_GROUP_LABEL_KEY: Record<string, string> = {
   Navigate: "commands.groups.navigate",
   View: "commands.groups.view",
+  QuickTools: "commands.groups.quickTools",
   Actions: "commands.groups.actions",
 };
 

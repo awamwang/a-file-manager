@@ -241,6 +241,7 @@
     "test:work-group-create": "node scripts/check-work-group-create.mjs",
     "test:backend-command-surface": "node scripts/check-backend-command-surface.mjs",
     "test:name-conflict": "node scripts/check-name-conflict.mjs",
+    "test:quick-tools": "node scripts/check-quick-tools.mjs",
     "test:transfer-error": "node scripts/check-transfer-error.mjs",
     "test:test-hygiene": "node scripts/check-test-hygiene.mjs",
     "test:ipc-parity": "node scripts/check-ipc-parity.mjs",

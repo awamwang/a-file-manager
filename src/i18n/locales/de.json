@@ -230,9 +230,64 @@
     "pinTabGesture": "Tab anheften · Doppelklick",
     "unpinTabGesture": "Anheften aufheben · Doppelklick"
   },
+  "quickTools":   {
+    "title": "Schnellwerkzeuge",
+    "opFailed": "Der Vorgang ist fehlgeschlagen",
+    "drill": {
+      "menu": "Durchleuchten",
+      "localOnly": "Durchleuchten funktioniert nur für lokale Ordner"
+    },
+    "flatten": {
+      "menu": "Ordner auflösen…",
+      "title": "Ordner auflösen",
+      "summary": "{files} Datei(en) werden verschoben und {dirs} leere Ordner entfernt",
+      "folderCounts": "{files} Datei(en) · {dirs} leere Ordner",
+      "empty": "Keine Dateien zum Auflösen (Dateien direkt im Stamm bleiben)",
+      "rescanning": "Wird neu gezählt…",
+      "prefixParent": "Mit übergeordnetem Ordner präfixieren (umbenennen in <Ordner>_<Name>)",
+      "depthLimit": "Tiefenbegrenzung",
+      "depthUnlimited": "Keine Begrenzung",
+      "depthHint": "Nur Dateien bis N Ebenen unterhalb des Quellordners verschieben (1–5; leer oder 0 = unbegrenzt)",
+      "confirm": "Auflösen",
+      "noFolders": "Zuerst mindestens einen lokalen Ordner auswählen",
+      "nothing": "Nichts zu verschieben",
+      "cancelled": "Auflösen abgebrochen",
+      "done": "Aufgelöst: {moved} Datei(en) verschoben, {dirs} leere Ordner entfernt",
+      "noFreeName": "Kein freier Name für „{name}“"
+    },
+    "merge": {
+      "menu": "Dateien in Ordner zusammenführen…",
+      "title": "Dateien in Ordner zusammenführen",
+      "target": "Ziel: {dir}",
+      "empty": "Keine gruppierbaren gemeinsamen Präfixe gefunden",
+      "groupPrefix": "Präfix {prefix}",
+      "folderName": "Ordnername",
+      "existingHint": "Wird in den vorhandenen Ordner „{name}“ zusammengeführt",
+      "cancelGroup": "Diese Gruppe abbrechen (an Ort und Stelle lassen)",
+      "stripPrefix": "Präfix entfernen (Präfix + Trennzeichen nach dem Verschieben streichen)",
+      "confirm": "Zusammenführen",
+      "folderTarget": "→ Ordner „{folder}“",
+      "folderNameFileConflict": "Hier existiert bereits eine Datei namens „{name}“ – kann nicht als Ordner zusammengeführt werden",
+      "needSelection": "Zuerst mindestens zwei Elemente auswählen",
+      "localOnly": "Nur lokale Dateisystempfade werden unterstützt",
+      "cancelled": "Zusammenführen abgebrochen ({moved} Element(e) verschoben)",
+      "done": "{moved} Element(e) in {groups} Ordner zusammengeführt",
+      "problem": {
+        "empty": "Ordnername darf nicht leer sein",
+        "invalid": "Ordnername enthält ungültige Zeichen",
+        "reserved": "Dieser Name ist reserviert oder nicht zulässig",
+        "duplicate": "Gleicher Ordnername wie in einer anderen Gruppe",
+        "fileConflict": "Hier existiert bereits eine Datei mit diesem Namen"
+      }
+    }
+  },
   "commands": {
+    "quickToolsDrill": "Schnellwerkzeuge: Aktuellen Bereich durchleuchten",
+    "quickToolsFlatten": "Schnellwerkzeuge: Ordner auflösen…",
+    "quickToolsMerge": "Schnellwerkzeuge: Dateien in Ordner zusammenführen…",
     "goUp": "Einen Ordner nach oben",
     "groups": {
+      "quickTools": "Schnellwerkzeuge",
       "actions": "Aktionen",
       "navigate": "Navigation",
       "view": "Ansicht"
@@ -1231,6 +1286,18 @@
   "settings": {
     "fields": {
       "core": {
+        "flattenWithParentPrefix": {
+          "title": "Auflösen: Mit Elternordner präfixieren",
+          "description": "Beim Auflösen Dateien aus Unterordnern in <Elternordner>_<Name> umbenennen (Dateien im Stamm bleiben unverändert)"
+        },
+        "flattenDepthLimit": {
+          "title": "Auflösen: Tiefenbegrenzung",
+          "description": "Nur Dateien bis N Ebenen unterhalb des Quellordners verschieben (1–5); 0 = unbegrenzt"
+        },
+        "mergeStripPrefix": {
+          "title": "Zusammenführen: Präfix entfernen",
+          "description": "Gemeinsames Präfix samt Trennzeichen aus den Namen entfernen, die in den Präfixordner verschoben werden"
+        },
         "defaultLocation": {
           "description": "OS-Pfad der Schaltfläche „Home“ (Standard: {default})",
           "title": "Standardort"

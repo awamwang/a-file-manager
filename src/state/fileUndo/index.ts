@@ -10,6 +10,7 @@ import {
 } from "../fileClipboard.ts";
 import { restoreRecyclePaths } from "../recycle/bin.ts";
 import {
+  arrangeUndoRecord,
   dirsAffectedByUndo,
   isContaminated,
   committedUndoPlan,
@@ -19,6 +20,7 @@ import {
   renameUndoRecord,
   restoreMovedItems,
   type Fingerprint,
+  type TransferChange,
   type UndoRecord,
 } from "./stack.ts";
 import { showToast } from "../toast.ts";
@@ -39,7 +41,7 @@ function pushUndo(record: UndoRecord): void {
 function attachFingerprints(record: UndoRecord, paths: string[]): void {
   void invoke<Array<Fingerprint | null>>("file_ops_fingerprints", { paths })
     .then((fingerprints) => {
-      if (record.kind === "copy" || record.kind === "create") {
+      if (record.kind === "copy" || record.kind === "create" || record.kind === "arrange") {
         record.fingerprints = fingerprints;
       }
     })
@@ -51,9 +53,11 @@ async function contaminationCheck(
   record: UndoRecord,
   paths: string[],
 ): Promise<boolean> {
-  if (record.kind !== "copy" && record.kind !== "create") return false;
+  if (record.kind !== "copy" && record.kind !== "create" && record.kind !== "arrange") {
+    return false;
+  }
   const stored =
-    record.kind === "copy" || record.kind === "create"
+    record.kind === "copy" || record.kind === "create" || record.kind === "arrange"
       ? record.fingerprints
       : undefined;
   if (!stored) return false;
@@ -114,6 +118,47 @@ async function undoTop(): Promise<FileOpsResult & { undone: UndoRecord | null }>
       const restored = before.slice(record.items.length);
       if (result.ok) discard();
       return { ...result, undone: restored.length ? moveUndoRecord(restored) : null };
+    }
+    case "arrange": {
+      // ADR 0046: one whole Flatten / Merge batch. Undo restores from the
+      // recorded original paths (directory levels + names), never from naming
+      // rules; the fingerprint baseline guards the moved-to targets.
+      const targets = record.moves.map((item) => item.to);
+      if (await contaminationCheck(record, targets)) {
+        discard();
+        return contaminatedRefusal();
+      }
+      type ArrangeUndoOutcome = {
+        ok: boolean;
+        changes?: TransferChange[];
+        error?: string | null;
+      };
+      const outcome = await invoke<ArrangeUndoOutcome>("file_ops_arrange_undo", {
+        moves: record.moves.map((item) => ({ current: item.to, original: item.from })),
+        createdDirs: record.createdDirs,
+        removedDirs: record.removedDirs,
+      }).catch((err) => ({ ok: false, changes: [], error: String(err) }));
+      const restoredCurrent = new Set((outcome.changes ?? []).map((change) => change.from));
+      if (!outcome.ok) {
+        // Partial restore: keep only the moves that are still un-restored in the
+        // record (same order + matching fingerprint slots) and leave it on top.
+        if (restoredCurrent.size) {
+          const keepIndexes = record.moves
+            .map((item, index) => ({ item, index }))
+            .filter(({ item }) => !restoredCurrent.has(item.to));
+          record.moves = keepIndexes.map(({ item }) => item);
+          if (record.fingerprints) {
+            record.fingerprints = keepIndexes.map(({ index }) => record.fingerprints![index] ?? null);
+          }
+        }
+        return { ok: false, paths: [], error: outcome.error ?? null, undone: null };
+      }
+      result = {
+        ok: true,
+        paths: (outcome.changes ?? []).map((change) => change.to),
+        error: null,
+      };
+      break;
     }
     case "copy":
       // UN-008: refuse when a foreign program modified the created items since
@@ -179,6 +224,18 @@ export function recordCreateUndo(path: string): void {
   const record: UndoRecord = { kind: "create", path };
   pushUndo(record);
   attachFingerprints(record, [record.path]);
+}
+
+/** ADR 0046: record one whole Flatten / Prefix-Merge batch (single Ctrl+Z step). */
+export function recordArrangeUndo(
+  changes: readonly TransferChange[],
+  createdDirs: readonly string[] = [],
+  removedDirs: readonly string[] = [],
+): void {
+  const record = arrangeUndoRecord(changes, createdDirs, removedDirs);
+  if (!record.moves.length && !record.createdDirs.length && !record.removedDirs.length) return;
+  pushUndo(record);
+  attachFingerprints(record, record.moves.map((item) => item.to));
 }
 
 export function recordDeleteUndo(originalPaths: string[]): void {

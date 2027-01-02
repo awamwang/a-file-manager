@@ -3,6 +3,7 @@
 //! Recycle Bin is the default delete. Permanent delete is a separate confirmed command.
 //! AIA-275: disk-safe move/copy via `safe_io` (staging + verify before source delete).
 
+pub(crate) mod arrange;
 pub(crate) mod cancel;
 pub(crate) mod clipboard;
 pub(crate) mod lock;

@@ -315,8 +315,63 @@
     "toolRuntimeOpen": "打开工具运行时",
     "knowledgeOpen": "打开知识库"
   },
+  "quickTools":   {
+    "title": "快捷工具",
+    "opFailed": "操作失败",
+    "drill": {
+      "menu": "穿透",
+      "localOnly": "穿透仅支持本机文件夹"
+    },
+    "flatten": {
+      "menu": "拆解文件夹…",
+      "title": "拆解文件夹",
+      "summary": "将移动 {files} 个文件，删除 {dirs} 个空文件夹",
+      "folderCounts": "{files} 个文件 · {dirs} 个空文件夹",
+      "empty": "没有可拆解的文件（根层文件不参与）",
+      "rescanning": "正在重新统计…",
+      "prefixParent": "拼原路径（改名：父文件夹名_原名）",
+      "depthLimit": "深度上限",
+      "depthUnlimited": "不限",
+      "depthHint": "只上提相对深度不超过该值的文件（1–5，留空或 0 = 不限）",
+      "confirm": "开始拆解",
+      "noFolders": "请先选中至少一个本机文件夹",
+      "nothing": "没有需要移动的文件",
+      "cancelled": "已取消拆解",
+      "done": "已拆解：移动 {moved} 个文件，删除 {dirs} 个空文件夹",
+      "noFreeName": "无法为「{name}」找到可用的新名称"
+    },
+    "merge": {
+      "menu": "合并文件到文件夹…",
+      "title": "合并文件到文件夹",
+      "target": "目标位置：{dir}",
+      "empty": "未检测到可分组的前缀",
+      "groupPrefix": "前缀 {prefix}",
+      "folderName": "文件夹名",
+      "existingHint": "将并入已有文件夹「{name}」",
+      "cancelGroup": "取消此组（留在原地）",
+      "stripPrefix": "剥离前缀（移入后去掉「前缀 + 分隔符」）",
+      "confirm": "开始合并",
+      "folderTarget": "→ 文件夹「{folder}」",
+      "folderNameFileConflict": "目标位置已有同名的文件「{name}」，无法作为文件夹并入",
+      "needSelection": "请先选中至少两项",
+      "localOnly": "仅支持本机文件系统路径",
+      "cancelled": "已取消合并（已移动 {moved} 项）",
+      "done": "已合并 {moved} 项到 {groups} 个文件夹",
+      "problem": {
+        "empty": "文件夹名不能为空",
+        "invalid": "文件夹名包含非法字符",
+        "reserved": "该名称为保留名称或无效",
+        "duplicate": "与其他组的文件夹名重复",
+        "fileConflict": "目标位置已有同名的文件"
+      }
+    }
+  },
   "commands": {
+    "quickToolsDrill": "快捷工具：穿透当前窗格",
+    "quickToolsFlatten": "快捷工具：拆解文件夹…",
+    "quickToolsMerge": "快捷工具：合并文件到文件夹…",
     "groups": {
+      "quickTools": "快捷工具",
       "navigate": "导航",
       "view": "视图",
       "actions": "操作"
@@ -903,6 +958,18 @@
     },
     "fields": {
       "core": {
+        "flattenWithParentPrefix": {
+          "title": "拆解：拼原路径",
+          "description": "拆解时把子目录里的文件改名为「直接父目录名_原名」（根层文件不改名）"
+        },
+        "flattenDepthLimit": {
+          "title": "拆解：深度上限",
+          "description": "只上提相对源文件夹 N 层以内的文件（1–5）；0 = 不限"
+        },
+        "mergeStripPrefix": {
+          "title": "合并：剥离前缀",
+          "description": "移入前缀文件夹后去掉文件名开头的共同前缀及其分隔符"
+        },
         "language": {
           "title": "语言",
           "description": "界面语言：en | zh-CN | zh-TW | ja | de | fr | system",

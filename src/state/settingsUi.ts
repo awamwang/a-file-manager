@@ -32,6 +32,11 @@ export const SETTINGS_UI_HIDDEN_KEYS = [
   // ADR 0031: the drill depth is edited from the Navigator toolbar drill menu,
   // so the settings page must not offer a second entry point.
   "core.navigatorDrillDepth",
+  // ADR 0046: Quick Tools preferences are remembered by the Flatten / Merge
+  // dialogs themselves — the settings page must not offer a second entry point.
+  "core.flattenWithParentPrefix",
+  "core.flattenDepthLimit",
+  "core.mergeStripPrefix",
   // 类型筛选的大类↔扩展名映射：编辑入口在设置 → 文件类型分区。
   "core.typeCategoryExtensions",
   // Providers 页已有网关地址编辑，避免双入口。

@@ -13,6 +13,7 @@
 - [快捷键引导（Shortcut Guide）](./docs/glossary-shortcut-guide.md)：按住修饰键在已有可见目标上就地叠加数字徽标/键名提示；原地徽标形态、两个数字家族先行、settings 总开关。
 - [应用自更新（App Self-Update）](./docs/glossary-app-update.md)：AFM 自身安装包的在线替换；Release Host / 更新清单 / 优选源 / Flavor 与版本通道的口径。
 - [任务中心（Task Center）](./docs/glossary-task-center.md)：右下角文件操作状态区；「进行中 / 记录」两个列表与打断语义的权威定义。
+- [文件夹拆解与按前缀合并（Folder Flatten & Prefix Merge）](./docs/glossary-folder-flatten-merge.md)：快捷工具入口、拆解（原地拍平 / 深度上限 / 拼原路径）、合并（共同前缀分组 / 前缀剥离 / 可编辑预览）。
 
 ## Relationships
 

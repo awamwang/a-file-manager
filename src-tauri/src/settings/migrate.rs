@@ -318,6 +318,18 @@ fn migrate_step(
             );
             Ok(())
         }
+        (22, 23) => {
+            // ADR 0046: additive Quick Tools preferences — backfill defaults
+            // only (拼原路径 off / 剥离前缀 on / depth limit unlimited).
+            for (key, value) in default_document().values {
+                values.entry(key).or_insert(value);
+            }
+            notes.push(
+                "Added core.flattenWithParentPrefix, core.flattenDepthLimit, core.mergeStripPrefix (schema v23)"
+                    .to_string(),
+            );
+            Ok(())
+        }
         _ => Err(format!("No migration path from {from} → {to}")),
     }
 }
@@ -571,6 +583,27 @@ mod tests {
         assert_eq!(
             result.document.values.get("power.perPathOverridesEnabled"),
             Some(&json!(false))
+        );
+    }
+
+    #[test]
+    fn migrates_v22_to_v23_filling_quick_tools_defaults() {
+        let raw = json!({ "version": 22, "values": {} });
+        let result = migrate_to_latest(&raw).unwrap();
+        assert_eq!(result.from_version, 22);
+        assert_eq!(result.to_version, 23);
+        assert!(result.notes.iter().any(|note| note.contains("schema v23")));
+        assert_eq!(
+            result.document.values.get("core.flattenWithParentPrefix"),
+            Some(&json!(false))
+        );
+        assert_eq!(
+            result.document.values.get("core.flattenDepthLimit"),
+            Some(&json!(0.0))
+        );
+        assert_eq!(
+            result.document.values.get("core.mergeStripPrefix"),
+            Some(&json!(true))
         );
     }
 }

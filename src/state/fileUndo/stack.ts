@@ -27,6 +27,19 @@ export type UndoRecord =
       previousName: string;
     }
   | {
+      /** ADR 0046: one whole Flatten / Prefix-Merge batch. Undo restores from the
+       *  recorded original paths (`moves[].from` = original directory + name,
+       *  `moves[].to` = current path) — never inferred from naming rules. */
+      kind: "arrange";
+      moves: TransferChange[];
+      /** Folders created by the merge (deleted on undo when empty). */
+      createdDirs: string[];
+      /** Empty folders removed by the flatten (recreated on undo). */
+      removedDirs: string[];
+      /** UN-008: record-time fingerprints of the `to` targets (same order as moves). */
+      fingerprints?: Array<Fingerprint | null>;
+    }
+  | {
       kind: "move";
       items: TransferChange[];
     }
@@ -107,6 +120,22 @@ export function renameUndoRecord(fromPath: string, toPath: string): UndoRecord {
   };
 }
 
+/** Build the single batch record for a Flatten / Prefix-Merge operation. */
+export function arrangeUndoRecord(
+  changes: readonly TransferChange[],
+  createdDirs: readonly string[] = [],
+  removedDirs: readonly string[] = [],
+): Extract<UndoRecord, { kind: "arrange" }> {
+  return {
+    kind: "arrange",
+    moves: changes.filter(({ kind, from, to }) =>
+      (kind === "moved" || kind === "movedReplace") && from !== to,
+    ),
+    createdDirs: [...createdDirs],
+    removedDirs: [...removedDirs],
+  };
+}
+
 export function moveUndoRecord(changes: readonly TransferChange[]): Extract<UndoRecord, { kind: "move" }> {
   return {
     kind: "move",
@@ -156,6 +185,17 @@ export function dirsAffectedByUndo(record: UndoRecord): string[] {
   switch (record.kind) {
     case "rename":
       push(parentDir(record.currentPath));
+      break;
+    case "arrange":
+      for (const item of record.moves) {
+        push(parentDir(item.to));
+        push(parentDir(item.from));
+      }
+      for (const dir of record.createdDirs) push(dir);
+      for (const dir of record.removedDirs) {
+        push(dir);
+        push(parentDir(dir));
+      }
       break;
     case "move":
       for (const item of record.items) {

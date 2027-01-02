@@ -61,8 +61,8 @@ const commands = buildAppCommands({
 assert.ok(commands.length >= 8, "expected built-in commands");
 assert.deepEqual(
   [...new Set(commands.map((c) => c.group))].sort(),
-  ["Actions", "Navigate", "View"],
-  "expected Navigate / View / Actions groups",
+  ["Actions", "Navigate", "QuickTools", "View"],
+  "expected Navigate / View / QuickTools / Actions groups (ADR 0046 adds QuickTools)",
 );
 
 const ids = new Set(commands.map((c) => c.id));
@@ -95,7 +95,7 @@ assert.equal(settingsFirst[0]?.command.id, "view.settings");
 const sections = groupRankedCommands(filterCommands(commands, ""));
 assert.deepEqual(
   sections.map((s) => s.group),
-  ["Navigate", "View", "Actions"],
+  ["Navigate", "View", "QuickTools", "Actions"],
 );
 
 await commands.find((c) => c.id === "view.settings")!.run();

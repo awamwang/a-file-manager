@@ -19,7 +19,15 @@ import UpdateRecommendCard from "./UpdateRecommendCard.vue";
 import TaskCenterHost from "./TaskCenterHost.vue";
 import ConfirmDialogHost from "./ConfirmDialogHost.vue";
 import NameConflictDialogHost from "./NameConflictDialogHost.vue";
+import FlattenDialogHost from "./FlattenDialogHost.vue";
+import MergeDialogHost from "./MergeDialogHost.vue";
 import TransferErrorDialogHost from "./TransferErrorDialogHost.vue";
+import {
+  canRunFlatten,
+  canRunMerge,
+  runFlattenDialog,
+  runMergeDialog,
+} from "../../state/quickTools/operations.ts";
 import DeleteFailureDialogHost from "./DeleteFailureDialogHost.vue";
 import UnlockDialogHost from "./UnlockDialogHost.vue";
 import PromptDialogHost from "./PromptDialogHost.vue";
@@ -822,6 +830,20 @@ function chooseDrillSliderTick(depth: number) {
 function chooseDrillOff() {
   clearDrill(drillPane.value);
   closeDrillMenu();
+}
+
+/* Quick Tools (ADR 0046): the 快捷工具 popover hosts 穿透 + 拆解 + 合并. */
+const quickToolsFlattenEnabled = computed(() => canRunFlatten());
+const quickToolsMergeEnabled = computed(() => canRunMerge());
+
+function chooseFlattenTool() {
+  closeDrillMenu();
+  void runFlattenDialog();
+}
+
+function chooseMergeTool() {
+  closeDrillMenu();
+  void runMergeDialog();
 }
 
 /** Turn drill-through off for the primary pane (breadcrumb chip). */
@@ -3898,8 +3920,8 @@ onUnmounted(() => {
               type="button"
               class="fluent-control nav-icon-btn places-trigger"
               :class="{ 'nav-icon-btn--active': drillMenuOpen || drillActive }"
-              :title="t('chrome.drillThrough')"
-              :aria-label="t('chrome.drillThrough')"
+              :title="t('quickTools.title')"
+              :aria-label="t('quickTools.title')"
               :aria-expanded="drillMenuOpen"
               aria-haspopup="menu"
               @click.stop="toggleDrillMenu"
@@ -3996,6 +4018,29 @@ onUnmounted(() => {
                   class="places-item-check"
                 />
                 <span>{{ t("chrome.drillDepth", { depth }) }}</span>
+              </button>
+              <div class="places-sep" role="separator" />
+              <button
+                id="quick-tool-flatten"
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitem"
+                :disabled="!quickToolsFlattenEnabled"
+                @click="chooseFlattenTool"
+              >
+                <FluentIcon name="folderOpen" size="sm" />
+                <span>{{ t("quickTools.flatten.menu") }}</span>
+              </button>
+              <button
+                id="quick-tool-merge"
+                type="button"
+                class="fluent-list-row places-item"
+                role="menuitem"
+                :disabled="!quickToolsMergeEnabled"
+                @click="chooseMergeTool"
+              >
+                <FluentIcon name="folder" size="sm" />
+                <span>{{ t("quickTools.merge.menu") }}</span>
               </button>
             </div>
           </div>
@@ -4446,6 +4491,8 @@ onUnmounted(() => {
 
     <ConfirmDialogHost />
     <NameConflictDialogHost />
+    <FlattenDialogHost />
+    <MergeDialogHost />
     <TransferErrorDialogHost />
     <DeleteFailureDialogHost />
     <UnlockDialogHost />

@@ -315,8 +315,63 @@
     "toolRuntimeOpen": "開啟工具執行時",
     "knowledgeOpen": "開啟知識庫"
   },
+  "quickTools":   {
+    "title": "快捷工具",
+    "opFailed": "操作失敗",
+    "drill": {
+      "menu": "穿透",
+      "localOnly": "穿透僅支援本機資料夾"
+    },
+    "flatten": {
+      "menu": "拆解資料夾…",
+      "title": "拆解資料夾",
+      "summary": "將移動 {files} 個檔案，刪除 {dirs} 個空資料夾",
+      "folderCounts": "{files} 個檔案 · {dirs} 個空資料夾",
+      "empty": "沒有可拆解的檔案（根層檔案不參與）",
+      "rescanning": "正在重新統計…",
+      "prefixParent": "拼原路徑（改名：父資料夾名_原名）",
+      "depthLimit": "深度上限",
+      "depthUnlimited": "不限",
+      "depthHint": "只上提相對深度不超過該值的檔案（1–5，留空或 0 = 不限）",
+      "confirm": "開始拆解",
+      "noFolders": "請先選取至少一個本機資料夾",
+      "nothing": "沒有需要移動的檔案",
+      "cancelled": "已取消拆解",
+      "done": "已拆解：移動 {moved} 個檔案，刪除 {dirs} 個空資料夾",
+      "noFreeName": "無法為「{name}」找到可用的新名稱"
+    },
+    "merge": {
+      "menu": "合併檔案到資料夾…",
+      "title": "合併檔案到資料夾",
+      "target": "目標位置：{dir}",
+      "empty": "未偵測到可分組的前綴",
+      "groupPrefix": "前綴 {prefix}",
+      "folderName": "資料夾名稱",
+      "existingHint": "將併入既有資料夾「{name}」",
+      "cancelGroup": "取消此組（留在原地）",
+      "stripPrefix": "剝離前綴（移入後去掉「前綴 + 分隔符」）",
+      "confirm": "開始合併",
+      "folderTarget": "→ 資料夾「{folder}」",
+      "folderNameFileConflict": "目標位置已有同名的檔案「{name}」，無法作為資料夾併入",
+      "needSelection": "請先選取至少兩項",
+      "localOnly": "僅支援本機檔案系統路徑",
+      "cancelled": "已取消合併（已移動 {moved} 項）",
+      "done": "已合併 {moved} 項到 {groups} 個資料夾",
+      "problem": {
+        "empty": "資料夾名稱不能為空",
+        "invalid": "資料夾名稱包含非法字元",
+        "reserved": "該名稱為保留名稱或無效",
+        "duplicate": "與其他組的資料夾名稱重複",
+        "fileConflict": "目標位置已有同名的檔案"
+      }
+    }
+  },
   "commands": {
+    "quickToolsDrill": "快捷工具：穿透目前窗格",
+    "quickToolsFlatten": "快捷工具：拆解資料夾…",
+    "quickToolsMerge": "快捷工具：合併檔案到資料夾…",
     "groups": {
+      "quickTools": "快捷工具",
       "navigate": "導航",
       "view": "檢視",
       "actions": "操作"
@@ -903,6 +958,18 @@
     },
     "fields": {
       "core": {
+        "flattenWithParentPrefix": {
+          "title": "拆解：拼原路徑",
+          "description": "拆解時把子資料夾裡的檔案改名為「直接父資料夾名_原名」（根層檔案不改名）"
+        },
+        "flattenDepthLimit": {
+          "title": "拆解：深度上限",
+          "description": "只上提相對來源資料夾 N 層以內的檔案（1–5）；0 = 不限"
+        },
+        "mergeStripPrefix": {
+          "title": "合併：剝離前綴",
+          "description": "移入前綴資料夾後去掉檔名開頭的共同前綴及其分隔符"
+        },
         "language": {
           "title": "語言",
           "description": "介面語言：en | zh-CN | zh-TW | ja | de | fr | system",

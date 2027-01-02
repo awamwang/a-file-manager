@@ -230,9 +230,64 @@
     "pinTabGesture": "タブを固定 · ダブルクリック",
     "unpinTabGesture": "固定を解除 · ダブルクリック"
   },
+  "quickTools":   {
+    "title": "クイックツール",
+    "opFailed": "操作に失敗しました",
+    "drill": {
+      "menu": "ドリル表示",
+      "localOnly": "ドリル表示はローカルフォルダーのみ対応しています"
+    },
+    "flatten": {
+      "menu": "フォルダーを分解…",
+      "title": "フォルダーを分解",
+      "summary": "{files} 個のファイルを移動し、{dirs} 個の空フォルダーを削除します",
+      "folderCounts": "{files} ファイル · {dirs} 空フォルダー",
+      "empty": "分解できるファイルがありません（ルート直下のファイルは対象外）",
+      "rescanning": "再集計中…",
+      "prefixParent": "元のパスを付ける（親フォルダー名_元の名前）",
+      "depthLimit": "深さの上限",
+      "depthUnlimited": "無制限",
+      "depthHint": "元のフォルダーから N 階層以内のファイルだけを移動します（1–5、空欄または 0 = 無制限）",
+      "confirm": "分解を実行",
+      "noFolders": "先にローカルフォルダーを 1 つ以上選択してください",
+      "nothing": "移動するファイルがありません",
+      "cancelled": "分解をキャンセルしました",
+      "done": "分解完了：{moved} 個のファイルを移動し、{dirs} 個の空フォルダーを削除しました",
+      "noFreeName": "「{name}」に使える新しい名前が見つかりません"
+    },
+    "merge": {
+      "menu": "ファイルをフォルダーにまとめる…",
+      "title": "ファイルをフォルダーにまとめる",
+      "target": "保存先：{dir}",
+      "empty": "グループ化できる共通プレフィックスが見つかりません",
+      "groupPrefix": "プレフィックス {prefix}",
+      "folderName": "フォルダー名",
+      "existingHint": "既存のフォルダー「{name}」に統合します",
+      "cancelGroup": "このグループをキャンセル（そのまま残す）",
+      "stripPrefix": "プレフィックスを削除（移動後に「プレフィックス + 区切り文字」を除去）",
+      "confirm": "まとめる",
+      "folderTarget": "→ フォルダー「{folder}」",
+      "folderNameFileConflict": "保存先に同名のファイル「{name}」があるため、フォルダーとして統合できません",
+      "needSelection": "先に 2 つ以上選択してください",
+      "localOnly": "ローカルファイルシステムのパスのみ対応しています",
+      "cancelled": "まとめる処理をキャンセルしました（{moved} 項目を移動済み）",
+      "done": "{moved} 項目を {groups} 個のフォルダーにまとめました",
+      "problem": {
+        "empty": "フォルダー名は空にできません",
+        "invalid": "フォルダー名に使用できない文字が含まれています",
+        "reserved": "この名前は予約されているか無効です",
+        "duplicate": "他のグループと同じフォルダー名です",
+        "fileConflict": "保存先に同名のファイルがあります"
+      }
+    }
+  },
   "commands": {
+    "quickToolsDrill": "クイックツール：現在のペインをドリル表示",
+    "quickToolsFlatten": "クイックツール：フォルダーを分解…",
+    "quickToolsMerge": "クイックツール：ファイルをフォルダーにまとめる…",
     "goUp": "一つ上のフォルダーへ",
     "groups": {
+      "quickTools": "クイックツール",
       "actions": "操作",
       "navigate": "移動",
       "view": "表示"
@@ -1231,6 +1286,18 @@
   "settings": {
     "fields": {
       "core": {
+        "flattenWithParentPrefix": {
+          "title": "分解：元のパスを付ける",
+          "description": "分解時にサブフォルダー内のファイル名を「直接の親フォルダー名_元の名前」に変更します（ルート直下は変更なし）"
+        },
+        "flattenDepthLimit": {
+          "title": "分解：深さの上限",
+          "description": "元のフォルダーから N 階層以内のファイルだけを移動します（1–5）。0 = 無制限"
+        },
+        "mergeStripPrefix": {
+          "title": "まとめる：プレフィックスを削除",
+          "description": "プレフィックス用フォルダーへ移動したファイル名から、共通プレフィックスと区切り文字を除きます"
+        },
         "defaultLocation": {
           "description": "ホームボタンで開く OS パス（既定：{default}）",
           "title": "既定の場所"

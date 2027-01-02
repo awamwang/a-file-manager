@@ -305,6 +305,35 @@ pub(crate) fn raw_setting_definitions() -> Vec<SettingDefinition> {
             None,
             json!(2),
         ),
+        // ADR 0046: Quick Tools preferences. All three are remembered from the
+        // last confirmed Flatten / Merge dialog.
+        def(
+            "core.flattenWithParentPrefix",
+            SettingsTier::Core,
+            "Flatten: prefix with parent folder",
+            "Rename every flattened file to <parent folder>_<name> (root-level files stay unchanged)",
+            SettingValueKind::Boolean,
+            None,
+            json!(false),
+        ),
+        def(
+            "core.flattenDepthLimit",
+            SettingsTier::Core,
+            "Flatten: depth limit",
+            "Only lift files within N levels below the source folder (1..5); 0 = no limit",
+            SettingValueKind::Number,
+            None,
+            json!(0),
+        ),
+        def(
+            "core.mergeStripPrefix",
+            SettingsTier::Core,
+            "Merge: strip common prefix",
+            "Remove the group prefix (and its delimiter) from names moved into the prefix folder",
+            SettingValueKind::Boolean,
+            None,
+            json!(true),
+        ),
         def(
             "core.newTabBehavior",
             SettingsTier::Core,
