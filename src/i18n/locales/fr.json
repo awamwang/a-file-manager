@@ -282,7 +282,7 @@
     }
   },
   "commands": {
-    "quickToolsDrill": "Outils rapides : explorer récursivement le volet actif",
+    "quickToolsDrill": "Outils rapides : vue récursive du volet actif",
     "quickToolsFlatten": "Outils rapides : décomposer le dossier…",
     "quickToolsMerge": "Outils rapides : fusionner les fichiers dans un dossier…",
     "goUp": "Remonter d’un dossier",
