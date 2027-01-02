@@ -88,5 +88,10 @@ packs/*/.afm-deps
 __pycache__/
 *.pyc
 
+# CLI-Anything AFM harness 本地安装与测试产物
+agent-harness/.pytest_cache/
+agent-harness/*.egg-info/
+agent-harness/.cli-anything-progress.json
+
 # code-review 等技能的本地评审产物（phases/*/*.md），仅本机过程记录，不入库。
 .planning/
