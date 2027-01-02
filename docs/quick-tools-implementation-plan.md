@@ -43,3 +43,9 @@
 - Cargo：`arrange.rs` 覆盖 scan（深度限制、根层不改名候选、空目录候选、不跟随链接）、apply（replace/conflict 失败即停、空目录删除）、undo（还原原名/目录、删新建空夹、部分失败保留现场）。
 - FE 单测：`scripts/quick-tools-checks.ts`（前缀切分/分组/剥离/uniqueCopyName/拼父目录名/深度钳制/对话框状态）；`scripts/check-quick-tools.mjs` 静态断言入口、i18n、命令名奇偶 + spawn 单测；`package.json` 增 `test:quick-tools`；刷覆盖台账。
 - 验证：`cargo check --tests` → `npm run test:rust`（或定向 cargo test）→ `npm run build` → 相关 `node scripts/check-*.mjs`（quick-tools / ipc-parity / i18n / navigator-drill / type-filter / folder-view / icon-split / sort-group）→ 本地提交。
+
+## 落地备注（2026-01-02）
+
+- 合并的「剥离前缀」/ 改名需要**边移动边改名**：`file_ops_move` 只能保持原名，实际实现改为合并与拆解共用 `file_ops_flatten_apply` 作为移动内核（新建组文件夹仍用 `file_ops_create_dir`）。
+- webdemo mock（`webdemo/mocks/vfs.ts`）补齐三条新命令 + `QuickToolsDemo` 固定数据；`settings_set` mock 改为真实扁平 patch 语义。
+- E2E：`e2e/quick-tools.spec.ts`（5 用例，用户批准后新增），全量 E2E 16 通过 / 1 跳过。

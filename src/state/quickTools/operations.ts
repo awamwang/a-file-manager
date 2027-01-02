@@ -31,7 +31,7 @@ import {
   type FlattenScan,
   type FlattenScanItem,
 } from "./flatten.ts";
-import { detectPrefixGroups, type PrefixEntry } from "./prefixMerge.ts";
+import { copyCandidateName, detectPrefixGroups, type PrefixEntry } from "./prefixMerge.ts";
 import {
   mergeEntryFinalName,
   openFlattenDialog,
@@ -342,10 +342,13 @@ async function executeMerge(
   stripPrefix: boolean,
 ): Promise<void> {
   resetNameConflictBatch();
-  const changes: TransferChange[] = [];
   const createdDirs: string[] = [];
   const touchedDirs = new Set<string>([targetDir]);
-  let moved = 0;
+  const ops: FlattenOp[] = [];
+  // Names this batch will have created inside each group folder
+  // (case-insensitive, mirroring Windows collisions + batch-internal clashes).
+  const planned = new Set<string>();
+  let plannedMoved = 0;
   let firstError: string | null = null;
   let cancelled = false;
   let aborted = false;
@@ -370,7 +373,7 @@ async function executeMerge(
       const created = await invoke<FileOpsResult>("file_ops_create_dir", {
         parent: targetDir,
         name: folderName,
-      }).catch((error) => ({ ok: false, paths: [], error: String(error) }));
+      }).catch((error): FileOpsResult => ({ ok: false, paths: [], error: String(error) }));
       if (!created.ok) {
         firstError = created.error ?? t("quickTools.opFailed");
         break;
@@ -382,28 +385,62 @@ async function executeMerge(
     for (const entry of group.entries) {
       const finalName = mergeEntryFinalName(entry, group.prefix, stripPrefix);
       const info = await nameConflictInfo(folderPath, finalName, entry.path);
-      let conflict: "keep" | "skip" | "replace" = "keep";
-      if (info.exists) {
-        const answer = await resolveNameConflictChoice(finalName, info.typeMismatch);
+      const plannedClash = planned.has(nameKey(folderPath, finalName));
+      let destName = finalName;
+      let replace = false;
+      if (info.exists || plannedClash) {
+        const answer = await resolveNameConflictChoice(finalName, info.exists && info.typeMismatch);
         if (answer === "cancel") {
           cancelled = true;
           aborted = true;
           break;
         }
-        conflict = answer;
+        if (answer === "skip") continue;
+        if (answer === "replace") {
+          replace = true;
+        } else {
+          // 保留两者 → shared x - Copy.ext / x - Copy (2).ext series.
+          let free: string | null = null;
+          for (let attempt = 1; attempt <= 10_000; attempt += 1) {
+            const candidate = copyCandidateName(finalName, attempt);
+            if (planned.has(nameKey(folderPath, candidate))) continue;
+            if (!(await nameConflictInfo(folderPath, candidate, entry.path)).exists) {
+              free = candidate;
+              break;
+            }
+          }
+          if (free === null) {
+            firstError = t("quickTools.flatten.noFreeName", { name: finalName });
+            aborted = true;
+            break;
+          }
+          destName = free;
+        }
       }
-      const result = await invoke<FileOpsResult>("file_ops_move", {
-        sources: [entry.path],
-        destDir: folderPath,
-        conflict,
-      }).catch((error): FileOpsResult => ({ ok: false, paths: [], error: String(error) }));
-      if (result.changes?.length) changes.push(...result.changes);
-      if (!result.ok) {
-        firstError = result.error ?? t("quickTools.opFailed");
-        aborted = true;
-        break;
-      }
-      if (result.changes?.length) moved += 1;
+      // `file_ops_move` cannot rename while moving; the arrange kernel's apply
+      // command moves source → dest (directory + final name) and reports the receipt.
+      ops.push({
+        source: entry.path,
+        dest: joinFsPath(folderPath, destName),
+        replace,
+      });
+      planned.add(nameKey(folderPath, destName));
+      plannedMoved += 1;
+    }
+  }
+
+  let changes: TransferChange[] = [];
+  let applyError: string | null = null;
+  if (ops.length) {
+    try {
+      const applied = await invoke<FlattenApplyResult>("file_ops_flatten_apply", {
+        ops,
+        removableDirs: [],
+      });
+      changes = applied.changes ?? [];
+      if (!applied.ok) applyError = applied.error ?? t("quickTools.opFailed");
+    } catch (error) {
+      applyError = error instanceof Error ? error.message : String(error);
     }
   }
 
@@ -419,12 +456,15 @@ async function executeMerge(
   });
 
   if (cancelled) {
-    showToast(t("quickTools.merge.cancelled", { moved }), "info");
+    showToast(t("quickTools.merge.cancelled", { moved: changes.length }), "info");
     return;
   }
-  if (firstError) {
-    toastError(firstError);
+  if (firstError || applyError) {
+    toastError(firstError ?? applyError ?? t("quickTools.opFailed"));
     return;
   }
-  showToast(t("quickTools.merge.done", { moved, groups: groups.length }), "success");
+  showToast(
+    t("quickTools.merge.done", { moved: changes.length || plannedMoved, groups: groups.length }),
+    "success",
+  );
 }

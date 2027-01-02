@@ -88,14 +88,19 @@ assert.ok(operations.includes("flattenKeepCandidates"), "拆解保留两者拼�
 assert.ok(operations.includes("detectPrefixGroups"), "合并共同前缀检测");
 assert.ok(operations.includes("recordArrangeUndo"), "整批一步撤销记录");
 
-// ---- FE↔BE command name parity ----
+// ---- FE↔BE command name parity (+ webdemo mock for E2E parity) ----
+const vfsMock = read("webdemo/mocks/vfs.ts");
 const commands = ["file_ops_flatten_scan", "file_ops_flatten_apply", "file_ops_arrange_undo"];
 for (const name of commands) {
   assert.ok(operations.includes(`"${name}"`) || undoIndex.includes(`"${name}"`), `FE invokes ${name}`);
   assert.ok(arrangeRs.includes(`pub async fn ${name}(`), `BE command ${name}`);
   assert.ok(libRs.includes(`file_ops::arrange::${name}`), `lib.rs registers ${name}`);
+  assert.ok(vfsMock.includes(`case "${name}"`), `webdemo mock implements ${name}`);
 }
-assert.ok(operations.includes('"file_ops_move"'), "合并复用现有 move 命令");
+assert.ok(existsSync(join(root, "e2e/quick-tools.spec.ts")), "quick tools e2e spec exists");
+// 合并的「剥离前缀」需要边移动边改名，所以与拆解共用 arrange apply 内核（不能只靠保留原名的 move）。
+assert.ok(operations.includes('"file_ops_flatten_apply"'), "合并经 arrange apply 移动并改名");
+assert.ok(operations.includes("mergeEntryFinalName"), "合并按剥离前缀计算目标名");
 assert.ok(operations.includes('"file_ops_create_dir"'), "合并复用现有 create_dir 命令");
 assert.ok(operations.includes('"file_ops_name_conflict_info"'), "冲突预检复用现有命令");
 assert.ok(modRs.includes("pub(crate) mod arrange;"), "arrange 模块挂载");

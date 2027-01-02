@@ -143,6 +143,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
         </section>
         <label class="quick-dialog-check">
           <input
+            id="afm-merge-strip-prefix"
             type="checkbox"
             class="fluent-field-check"
             :checked="request.stripPrefix"

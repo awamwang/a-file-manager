@@ -89,3 +89,10 @@
 - **设置**：新增 3 个偏好键并升级 `SETTINGS_SCHEMA_VERSION` + `migrate.rs` 增量迁移。
 - **已知不对称（手动操作，已接受）**：合并剥离前缀后，文件落在新文件夹根层；拆解勾「拼原路径」时根层文件不改名，故手动「拆解 → 合并」不构成自动往返（用户手动改名还原）。
 - **系统还原不受上述不对称影响**：撤销记录保存每个条目的原始目录层级与原名（结构化 from → to 映射 + 目录增删清单），撤销时按记录原样还原，不依赖命名规则倒推；撤销记录的数据结构必须足以恢复被删除的目录树。
+
+## 实施记录（2026-01-02）
+
+- 后端命令：`file_ops_flatten_scan` / `file_ops_flatten_apply` / `file_ops_arrange_undo`（`src-tauri/src/file_ops/arrange.rs`），设置 schema v23（`core.flattenWithParentPrefix` / `core.flattenDepthLimit` / `core.mergeStripPrefix`）。
+- **合并与拆解共用 apply 内核**：「剥离前缀」与预览里改文件夹名都要求边移动边改名，而现有 `file_ops_move` 只能保持原名，因此合并也用 `file_ops_flatten_apply` 执行移动（新建组文件夹仍用 `file_ops_create_dir`）；冲突仍走现有 `nameConflict` 弹窗（合并的保留两者 = `x - Copy.ext` 序列）。
+- 未接入任务中心字节进度 / `file_ops_cancel`（同卷移动为瞬时 rename；跨卷大目录场景后续可补）。
+- E2E：`e2e/quick-tools.spec.ts`（webdemo mock 补齐三条新命令与 `QuickToolsDemo` 固定数据）覆盖拆解冲突保留两者、拼原路径 + 深度上限重扫、按前缀合并（并入已有文件夹 / 剥离 / 新建夹）、可编辑预览（取消组 / 改名）、空态与三个入口，以及撤销按记录还原；该 E2E 在实施中抓出并修正了「合并用 `file_ops_move` 导致剥离前缀不生效」的缺陷。

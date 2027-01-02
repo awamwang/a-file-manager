@@ -29,6 +29,21 @@ const parentPath = (p: string): string | null => {
 };
 const join = (dir: string, name: string) => norm(dir) + "\\" + name;
 
+/** Create any missing directories along `path` (mkdir -p), mirroring move_to_vacant_path. */
+function ensureDirPath(path: string): void {
+  const n = norm(path);
+  const parts = n.split("\\");
+  const rootKey = parts[0].endsWith(":") ? parts[0] : parts[0] + ":";
+  let cur = tree[rootKey];
+  if (!cur) return;
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i];
+    if (!cur.children[seg]) cur.children[seg] = dir(seg);
+    cur = cur.children[seg];
+    if (cur.kind === "file") return;
+  }
+}
+
 const file = (name: string, size = 2048): VNode => ({ name, kind: "file", size, modifiedMs: Date.now() });
 const dir = (name: string, children: Record<string, VNode> = {}): VNode => ({ name, kind: "dir", modifiedMs: Date.now(), children });
 
@@ -111,6 +126,26 @@ const G = mk("G:", {
     adr: { "0001-record-architecture-decisions.md": 2_400 },
     glossary: { "术语表.md": 5_200, "架构笔记.md": 15_800 },
     "reading-list.md": 3_100, "ideas.md": 2_600,
+  },
+  // ADR 0046 Quick Tools e2e fixtures (e2e/quick-tools.spec.ts).
+  QuickToolsDemo: {
+    拆解Demo: {
+      "根层说明.txt": 120,
+      第一层: { "报告.txt": 1_000, "同名.txt": 300, 第二层: { "计划.txt": 800 } },
+      另一层: { "同名.txt": 400 },
+    },
+    深度Demo: {
+      "顶层.txt": 90,
+      一层: { "文件1.txt": 110, 深层: { "文件2.txt": 220 } },
+    },
+    合并Demo: {
+      "项目A_需求.docx": 1_000,
+      "项目A_设计.pptx": 2_000,
+      "项目B_报价.xlsx": 1_500,
+      "项目B_合同.pdf": 2_500,
+      "readme.md": 500,
+      项目A: { "已有文件.txt": 700 },
+    },
   },
 });
 
@@ -265,7 +300,7 @@ export function handle(cmd: string, a: any = {}): any {
   switch (cmd) {
     /* settings */
     case "settings_get": return settingsDoc;
-    case "settings_set": { Object.assign(settingsDoc.values, a.patch?.values || {}); return JSON.parse(JSON.stringify(settingsDoc)); }
+    case "settings_set": { Object.assign(settingsDoc.values, a.patch || {}); return JSON.parse(JSON.stringify(settingsDoc)); }
     case "platform_capabilities": return {
       os: "windows", arch: "x86_64", primaryModifier: "ctrl", pathSeparator: "\\", caseInsensitivePaths: true,
       shellIcons: false, systemThumbnails: false, trashDelete: true, trashListRestore: true, shellClipboard: false,
@@ -463,6 +498,130 @@ export function handle(cmd: string, a: any = {}): any {
     }
     case "file_ops_can_recycle": return [];
     case "file_ops_fingerprints": return (a.paths || []).map(() => null);
+    /* ADR 0046 Quick Tools: flatten scan/apply + arrange undo (mirrors arrange.rs). */
+    case "file_ops_flatten_scan": {
+      const limitRaw = Number(a.depthLimit) || 0;
+      const limit = limitRaw > 0 ? Math.min(5, limitRaw) : 0; // 0 = unlimited
+      const items: any[] = [];
+      const removable: string[] = [];
+      const folders: any[] = [];
+      const scanDir = (node: VNode, dirPath: string, level: number, rootPath: string): { cand: boolean; untouched: boolean } => {
+        let cand = false;
+        let untouched = false;
+        for (const name of Object.keys(node.children).sort()) {
+          const child = node.children[name];
+          const cp = join(dirPath, name);
+          if (child.kind === "dir") {
+            const childLevel = level + 1;
+            if (limit > 0 && childLevel > limit) { untouched = true; continue; }
+            const r = scanDir(child, cp, childLevel, rootPath);
+            if (r.untouched || !r.cand) untouched = true;
+            else { removable.push(cp); cand = true; }
+          } else {
+            const eligible = level >= 1 && (limit === 0 || level <= limit);
+            if (!eligible) { untouched = true; continue; }
+            items.push({ folder: rootPath, source: cp, name, parentName: baseName(dirPath), depth: level });
+            cand = true;
+          }
+        }
+        return { cand, untouched };
+      };
+      for (const f of a.folders || []) {
+        const fp = norm(f);
+        const node = findNode(fp);
+        if (!node || node.kind !== "dir") continue;
+        const beforeItems = items.length;
+        const beforeDirs = removable.length;
+        scanDir(node, fp, 0, fp);
+        folders.push({ folder: fp, fileCount: items.length - beforeItems, dirCount: removable.length - beforeDirs });
+      }
+      return { folders, items, removableDirs: removable };
+    }
+    case "file_ops_flatten_apply": {
+      commit();
+      const paths: string[] = [];
+      const changes: Array<{ from: string; to: string; kind: string }> = [];
+      const removedDirs: string[] = [];
+      let okFlag = true;
+      let error: string | null = null;
+      for (const op of a.ops || []) {
+        const sp = norm(op.source);
+        const dp = norm(op.dest);
+        const srcParent = findNode(parentPath(sp) || "");
+        const srcNode = srcParent?.children?.[baseName(sp)];
+        const dstParent = findNode(parentPath(dp) || "");
+        const dstName = baseName(dp);
+        if (!srcNode || !srcParent || !dstParent || dstParent.kind === "file" || sp === dp) {
+          okFlag = false;
+          error = "source or destination missing";
+          break;
+        }
+        const existed = !!dstParent.children[dstName];
+        if (existed && !op.replace) {
+          okFlag = false;
+          error = "destination already exists";
+          break;
+        }
+        if (existed) delete dstParent.children[dstName];
+        delete srcParent.children[baseName(sp)];
+        srcNode.name = dstName;
+        srcNode.modifiedMs = Date.now();
+        dstParent.children[dstName] = srcNode;
+        paths.push(dp);
+        changes.push({ from: sp, to: dp, kind: existed ? "movedReplace" : "moved" });
+      }
+      if (okFlag) {
+        const dirs = (a.removableDirs || [])
+          .map((d: string) => norm(d))
+          .sort((x: string, y: string) => y.split("\\").length - x.split("\\").length);
+        for (const d of dirs) {
+          const pn = findNode(parentPath(d) || "");
+          const node = pn?.children?.[baseName(d)];
+          if (node && node.kind === "dir" && Object.keys(node.children).length === 0) {
+            delete pn!.children[baseName(d)];
+            removedDirs.push(d);
+          }
+        }
+      }
+      return { ok: okFlag, paths, changes, removedDirs, error };
+    }
+    case "file_ops_arrange_undo": {
+      commit();
+      const changes: Array<{ from: string; to: string; kind: string }> = [];
+      let okFlag = true;
+      let error: string | null = null;
+      for (const m of [...(a.moves || [])].reverse()) {
+        const cp = norm(m.current);
+        const op = norm(m.original);
+        const curParent = findNode(parentPath(cp) || "");
+        const node = curParent?.children?.[baseName(cp)];
+        ensureDirPath(parentPath(op) || "");
+        const origParent = findNode(parentPath(op) || "");
+        const origName = baseName(op);
+        if (!node || !curParent || !origParent || origParent.kind === "file" || origParent.children[origName]) {
+          okFlag = false;
+          error = "original path unavailable";
+          break;
+        }
+        delete curParent.children[baseName(cp)];
+        node.name = origName;
+        node.modifiedMs = Date.now();
+        origParent.children[origName] = node;
+        changes.push({ from: cp, to: op, kind: "moved" });
+      }
+      if (okFlag) {
+        for (const d of (a.removedDirs || []).map((x: string) => norm(x))) ensureDirPath(d);
+        const created = (a.createdDirs || [])
+          .map((d: string) => norm(d))
+          .sort((x: string, y: string) => y.split("\\").length - x.split("\\").length);
+        for (const d of created) {
+          const pn = findNode(parentPath(d) || "");
+          const node = pn?.children?.[baseName(d)];
+          if (node && node.kind === "dir" && Object.keys(node.children).length === 0) delete pn!.children[baseName(d)];
+        }
+      }
+      return { ok: okFlag, changes, error };
+    }
     case "file_undo_pop": case "file_ops_undo": { const s = undoStack.pop(); if (!s) return { ok: false, paths: [], error: "没有可撤销的操作" }; restoreSnap(s); return { ok: true, paths: [], error: null }; }
 
     /* knowledge service (demo: one note with a vaulted secret) */
